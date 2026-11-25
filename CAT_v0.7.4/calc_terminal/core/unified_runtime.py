@@ -155,8 +155,13 @@ class UnifiedAgentRuntime:
         subtask_prompt: str,
         ctx: AgentExecutionContext,
         tools_allowed: Optional[List[str]] = None,
+        timeout_seconds: float = 120.0,
+        should_cancel: Optional[Any] = None,
+        permission_callback: Optional[Any] = None,
+        executor_fn: Optional[Any] = None,
+        max_steps: int = 8,
     ) -> Dict[str, Any]:
-        """Delegate subtask to specialized worker agent without mode cluttering per §10."""
+        """Delegate subtask to a real specialized worker agent with timeout and cancellation."""
         old_worker = ctx.active_worker
         ctx.active_worker = worker_type
 
@@ -165,19 +170,119 @@ class UnifiedAgentRuntime:
             phase="PLAN",
             worker=worker_type,
             action=f"Spawn worker {worker_type.value}",
-            observation=f"Task: {subtask_prompt}",
+            observation=f"Task: {subtask_prompt[:200]}",
             duration_ms=0.0,
         )
         ctx.steps.append(step_start)
 
-        # Worker logic
+        if should_cancel and callable(should_cancel) and should_cancel():
+            ctx.active_worker = old_worker
+            return {
+                "worker": worker_type.value,
+                "task": subtask_prompt,
+                "status": "cancelled",
+                "output": "",
+                "steps": [],
+                "files_changed": [],
+                "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+            }
+
+        worker_to_kitty = {
+            WorkerType.COORDINATOR: ("nova", "agent"),
+            WorkerType.RESEARCH: ("sage", "research"),
+            WorkerType.CODING: ("aria", "build"),
+            WorkerType.TESTING: ("dex", "debugger"),
+            WorkerType.BROWSER: ("aria", "build"),
+            WorkerType.SECURITY: ("dex", "debugger"),
+            WorkerType.REVIEW: ("mira", "plan"),
+        }
+        kitty_id, primary_mode = worker_to_kitty.get(worker_type, ("nova", "agent"))
+
+        def _run_worker() -> Dict[str, Any]:
+            if executor_fn is not None:
+                res = executor_fn(worker_type, subtask_prompt, tools_allowed)
+                if isinstance(res, dict):
+                    return res
+                return {"output": str(res), "steps": [], "files_changed": [], "status": "completed"}
+
+            from ..agents.registry import get_agent_registry
+            from .. import agent as _agent_mod
+            import dataclasses
+
+            reg = get_agent_registry()
+            spec = reg.get(kitty_id)
+            if spec and tools_allowed is not None:
+                spec = dataclasses.replace(spec, tools=list(tools_allowed))
+
+            final_text, exec_steps, meta = _agent_mod.run_agent(
+                user_text=subtask_prompt,
+                max_steps=max_steps,
+                verbose=False,
+                mode=primary_mode,
+                permission_callback=permission_callback,
+                should_cancel=should_cancel,
+                agent_spec=spec,
+            )
+            files_changed = list(meta.get("files_changed", []) or []) if isinstance(meta, dict) else []
+            for st in exec_steps or []:
+                if isinstance(st, (list, tuple)) and len(st) >= 2 and isinstance(st[1], dict):
+                    p = st[1].get("path")
+                    if p and st[0] in ("write_file", "edit_file", "delete_file", "create_folder") and p not in files_changed:
+                        files_changed.append(str(p))
+            return {
+                "output": final_text,
+                "steps": exec_steps,
+                "files_changed": files_changed,
+                "meta": meta,
+                "status": "cancelled" if (should_cancel and callable(should_cancel) and should_cancel()) else "completed",
+            }
+
+        import concurrent.futures
+        status = "completed"
+        output = ""
+        exec_steps: List[Any] = []
+        files_changed: List[str] = []
+        error_msg: Optional[str] = None
+
+        try:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"cat-sub-{kitty_id}") as pool:
+                fut = pool.submit(_run_worker)
+                raw_res = fut.result(timeout=max(0.1, float(timeout_seconds)))
+                output = str(raw_res.get("output", ""))
+                exec_steps = list(raw_res.get("steps", []) or [])
+                files_changed = list(raw_res.get("files_changed", []) or [])
+                status = str(raw_res.get("status", "completed"))
+                error_msg = raw_res.get("error")
+        except concurrent.futures.TimeoutError:
+            status = "timed_out"
+            error_msg = f"Subagent '{worker_type.value}' timed out after {timeout_seconds}s"
+            output = error_msg
+        except Exception as exc:
+            status = "failed"
+            error_msg = f"{type(exc).__name__}: {exc}"
+            output = error_msg
+
+        dur_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        ctx.steps.append(RuntimeStep(
+            phase="VERIFY" if status == "completed" else "EXEC",
+            worker=worker_type,
+            action=f"Finish worker {worker_type.value} ({status})",
+            observation=output[:300],
+            duration_ms=dur_ms,
+        ))
+        ctx.active_worker = old_worker
         result = {
             "worker": worker_type.value,
+            "kitty": kitty_id,
             "task": subtask_prompt,
-            "status": "completed",
-            "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+            "status": status,
+            "output": output,
+            "steps": exec_steps,
+            "files_changed": files_changed,
+            "duration_ms": dur_ms,
         }
-        ctx.active_worker = old_worker
+        if error_msg:
+            result["error"] = error_msg
         return result
 
 

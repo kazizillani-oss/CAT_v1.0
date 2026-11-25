@@ -44,6 +44,8 @@ if __name__ == "__main__":
 
 import os
 import threading
+import time
+from typing import Any, Dict, List
 
 try:
     from watchdog.observers import Observer
@@ -211,10 +213,12 @@ class WorkspaceWatcher:
         internal TOOL_FILE_* notifications). Bursts are coalesced and
         flushed once the stream goes quiet for DEBOUNCE seconds."""
         if path and not is_ignored_path(path):
+            abs_p = os.path.abspath(path)
+            mark_file_externally_modified(abs_p)
             with self._lock:
                 if self._root is None:
                     return
-                self._pending.add(os.path.abspath(path))
+                self._pending.add(abs_p)
                 self._cancel_debounce_locked()
                 timer = threading.Timer(self.DEBOUNCE, self._flush)
                 timer.daemon = True
@@ -312,5 +316,66 @@ class _Handler(_WdHandler):
         self._emit(event.dest_path)
 
     def _emit(self, path):
-        if path and not is_ignored_path(path):
-            self._watcher.report(path)
+        self._watcher.report(path)
+
+
+# ---------------------------------------------------------------------------
+# Agent Stale-File Tracking & Notification Registry
+# ---------------------------------------------------------------------------
+
+_STALE_LOCK = threading.RLock()
+_READ_TIMESTAMPS: Dict[str, float] = {}
+_STALE_NOTIFICATIONS: Dict[str, float] = {}
+
+
+def track_agent_read(path: str) -> None:
+    """Record when the agent read `path` (clears any previous stale notice)."""
+    if not path:
+        return
+    norm = os.path.normcase(os.path.abspath(path))
+    with _STALE_LOCK:
+        _READ_TIMESTAMPS[norm] = time.time()
+        _STALE_NOTIFICATIONS.pop(norm, None)
+
+
+def mark_file_externally_modified(path: str) -> None:
+    """Called when filesystem watcher observes a change on `path`."""
+    if not path:
+        return
+    norm = os.path.normcase(os.path.abspath(path))
+    with _STALE_LOCK:
+        if norm in _READ_TIMESTAMPS:
+            _STALE_NOTIFICATIONS[norm] = time.time()
+
+
+def is_file_stale(path: str) -> bool:
+    """True if `path` changed on disk since the agent last read it."""
+    if not path:
+        return False
+    norm = os.path.normcase(os.path.abspath(path))
+    with _STALE_LOCK:
+        if norm in _STALE_NOTIFICATIONS:
+            return True
+        read_at = _READ_TIMESTAMPS.get(norm)
+    if read_at is None or not os.path.isfile(path):
+        return False
+    try:
+        return os.stat(path).st_mtime > read_at + 0.01
+    except OSError:
+        return False
+
+
+def consume_stale_notifications() -> List[str]:
+    """Drain queued stale-file alerts so the agent loop injects them cleanly."""
+    with _STALE_LOCK:
+        paths = sorted(_STALE_NOTIFICATIONS.keys())
+        _STALE_NOTIFICATIONS.clear()
+        return paths
+
+
+def get_stale_files_snapshot() -> List[Dict[str, Any]]:
+    with _STALE_LOCK:
+        return [
+            {"path": p, "detected_at": ts}
+            for p, ts in sorted(_STALE_NOTIFICATIONS.items())
+        ]

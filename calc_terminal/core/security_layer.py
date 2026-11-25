@@ -23,8 +23,8 @@ class PermissionTier(str, enum.Enum):
 
 # Regex patterns for common secret credentials
 SECRET_PATTERNS = [
-    # AI & Cloud API keys
-    (re.compile(r"(sk-[a-zA-Z0-9]{20,})"), "[REDACTED_API_KEY]"),
+    # AI & Cloud API keys (legacy sk-..., sk-proj-..., sk-ant-..., etc.)
+    (re.compile(r"(sk-[a-zA-Z0-9][a-zA-Z0-9_-]{19,})"), "[REDACTED_API_KEY]"),
     (re.compile(r"(ghp_[a-zA-Z0-9]{36,})"), "[REDACTED_GITHUB_TOKEN]"),
     (re.compile(r"(gho_[a-zA-Z0-9]{36,})"), "[REDACTED_GITHUB_TOKEN]"),
     (re.compile(r"(hf_[a-zA-Z0-9]{34,})"), "[REDACTED_HF_TOKEN]"),

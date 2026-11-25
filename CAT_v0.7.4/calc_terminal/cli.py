@@ -122,12 +122,23 @@ def get_command_safety(argv=None) -> dict:
     if args and args[0] in ("models", "--models") and len(args) == 1:
         pass
     elif args and args[0] in (
+        "command-center", "command_center", "rules", "--rules"
+    ):
+        return {
+            "classification": SAFETY_READ_ONLY,
+            "safe_to_automate": True,
+            "changes_state": False,
+            "reason": f"Read-only query of CAT {args[0]}.",
+        }
+    elif args and args[0] in (
         "agents", "agent", "missions", "mission", "storage", "integrations", "integration",
         "doctor", "--doctor", "hardware", "--hardware", "lab", "--lab",
         "benchmark", "benchmarks", "--benchmark", "model", "--model",
-        "dataset", "datasets", "--dataset", "experiment", "experiments", "--experiment"
+        "dataset", "datasets", "--dataset", "experiment", "experiments", "--experiment",
+        "graph", "--graph", "workflows", "--workflows", "remote", "--remote",
+        "worktrees", "--worktrees", "hooks", "--hooks"
     ):
-        if len(args) == 1 or args[1] in ("list", "ls", "search", "status", "path", "info", "view", "open", "gpu", "cpu", "memory"):
+        if len(args) == 1 or args[1] in ("list", "ls", "search", "status", "path", "info", "view", "open", "gpu", "cpu", "memory", "summary", "tree", "devices", "history", "export", "diff", "impact", "--json"):
             return {
                 "classification": SAFETY_READ_ONLY,
                 "safe_to_automate": True,
@@ -253,6 +264,13 @@ def _usage(prog: str = None) -> str:
         "  extensions      manage extensions: list | info | install | uninstall | update | enable | disable\n"
         "  skills          manage Kitty skills: list | info\n"
         "  commands        custom CLI commands: list\n"
+        "  command-center  live operational snapshot (agents, processes, checkpoints, cost) [--json]\n"
+        "  graph           project intelligence graph: summary | tree | impact <file> | --html [out] [--json]\n"
+        "  workflows       DAG workflow studio: list | history | run <id> | export <id> [--json]\n"
+        "  remote          localhost encrypted remote bridge: status | devices | pair [name] | revoke <id> [--json]\n"
+        "  rules           inspect hierarchical AGENTS.md / CAT.md / .cat/rules files [--json]\n"
+        "  worktrees       manage Git worktrees: list | create <kitty> | diff <branch> | remove <path> | merge <branch>\n"
+        "  hooks           manage lifecycle hooks: list | history | load | trust <id> [--json]\n"
         "  curl [options] <url>  HTTP/REST client: GET, POST, headers, json, output download\n"
         "  brew <subcommand>     package manager & formula bridge: install, list, search, doctor\n"
         "  sudo <command>        execute commands with elevated administrator privileges\n"
@@ -1280,6 +1298,170 @@ def main(argv=None):
         print("Opened http://localhost:8765/ in your default browser.")
         return 0
 
+    # --- CAT AI Dev Environment Subcommands (also consumed by VS Code bridge via --json) ---
+    if argv and argv[0] in ("command-center", "command_center", "--command-center"):
+        import json as _json
+        from .command_center import get_command_center_snapshot
+        snap = get_command_center_snapshot(os.getcwd())
+        if "--json" in argv:
+            print(_json.dumps(snap, indent=2, default=str))
+        else:
+            print(
+                f"CAT Command Center | Agents: {len(snap.get('agents', []))} | "
+                f"Swarms: {len(snap.get('swarms', []))} | "
+                f"Processes: {len(snap.get('processes', []))} | "
+                f"Checkpoints: {len(snap.get('checkpoints', []))}"
+            )
+            cost = snap.get("cost") or {}
+            print(f"Estimated Cost (total): ${cost.get('total_cost_usd', 0):.4f}")
+        return 0
+
+    if argv and argv[0] in ("graph", "--graph"):
+        import json as _json
+        from .core.project_graph import project_graph
+        sub = [a for a in argv[1:] if a != "--json"]
+        action = sub[0] if sub else "summary"
+        target_dir = os.getcwd()
+        project_graph.scan_directory(target_dir)
+        if action in ("summary", "status"):
+            data = project_graph.summarize()
+        elif action == "tree":
+            q = sub[1] if len(sub) > 1 else ""
+            data = {"summary": project_graph.summarize(), "nodes": project_graph.tree_summary(filter_query=q)}
+        elif action == "impact":
+            changed = sub[1:] or []
+            data = {"changed": changed, "impacted_tests": project_graph.impacted_tests(changed)}
+        elif action in ("--html", "html"):
+            out_path = sub[1] if len(sub) > 1 else os.path.join(target_dir, "cat_project_graph.html")
+            project_graph.export_interactive_html(out_path)
+            data = {"exported": out_path, **project_graph.summarize()}
+        else:
+            data = project_graph.summarize()
+        if "--json" in argv:
+            print(_json.dumps(data, indent=2, default=str))
+        else:
+            print(f"Project Graph: {data}")
+        return 0
+
+    if argv and argv[0] in ("workflows", "--workflows"):
+        import json as _json
+        from .workflow_builder import get_workflow_builder
+        wb = get_workflow_builder()
+        sub = [a for a in argv[1:] if a != "--json"]
+        action = sub[0] if sub else "list"
+        if action == "list":
+            data = {"workflows": wb.list_workflows()}
+        elif action == "history":
+            data = {"history": wb.get_run_history()}
+        elif action == "export" and len(sub) > 1:
+            exported = wb.export_workflow(sub[1])
+            if "--json" in argv:
+                print(exported or _json.dumps({"error": "Workflow not found"}))
+            else:
+                print(exported or f"Workflow '{sub[1]}' not found.")
+            return 0 if exported else 1
+        elif action == "run" and len(sub) > 1:
+            data = wb.run_workflow(sub[1], workspace_root=os.getcwd())
+        else:
+            data = {"workflows": wb.list_workflows(), "history": wb.get_run_history(limit=10)}
+        if "--json" in argv:
+            print(_json.dumps(data, indent=2, default=str))
+        else:
+            for wf in data.get("workflows", []):
+                print(f"- {wf.get('id')}: {wf.get('name')} ({len(wf.get('nodes', []))} nodes)")
+            if "workflows" not in data:
+                print(_json.dumps(data, indent=2, default=str))
+        return 0
+
+    if argv and argv[0] in ("remote", "--remote"):
+        import json as _json
+        from .remote import get_remote_manager
+        mgr = get_remote_manager()
+        sub = [a for a in argv[1:] if a != "--json"]
+        action = sub[0] if sub else "status"
+        if action in ("status", "devices", "list"):
+            data = {
+                "bind_host": mgr.bind_host,
+                "localhost_only": mgr.is_localhost_only(),
+                "devices": mgr.list_devices(include_revoked=True),
+            }
+        elif action == "pair":
+            name = sub[1] if len(sub) > 1 else "cli-device"
+            req = mgr.create_pairing_code(name)
+            data = {"pairing_code": req.code, "device_name": req.device_name, "expires_at": req.expires_at, "localhost_only": mgr.is_localhost_only()}
+        elif action == "revoke" and len(sub) > 1:
+            ok = mgr.revoke_device(sub[1])
+            data = {"revoked": ok, "device_id": sub[1]}
+        else:
+            data = {"error": f"Unknown remote subcommand: {action}"}
+        if "--json" in argv:
+            print(_json.dumps(data, indent=2, default=str))
+        else:
+            print(_json.dumps(data, indent=2, default=str))
+        return 0
+
+    if argv and argv[0] in ("rules", "--rules"):
+        import json as _json
+        from .project_rules import discover_rules, format_rules_summary
+        cwd = os.getcwd()
+        if "--json" in argv:
+            docs = [d.to_dict() for d in discover_rules(workspace_root=cwd)]
+            print(_json.dumps({"workspace": cwd, "rules": docs}, indent=2, default=str))
+        else:
+            print(format_rules_summary(workspace_root=cwd))
+        return 0
+
+    if argv and argv[0] in ("worktrees", "--worktrees"):
+        import json as _json
+        from .worktrees import get_worktree_manager
+        wm = get_worktree_manager()
+        cwd = os.getcwd()
+        sub = [a for a in argv[1:] if a not in ("--json", "--force")]
+        force = "--force" in argv
+        action = sub[0] if sub else "list"
+        if action == "list":
+            data = {"worktrees": wm.list_worktrees(cwd)}
+        elif action == "create" and len(sub) > 1:
+            data = wm.create_worktree(cwd, kitty_id=sub[1])
+        elif action == "diff" and len(sub) > 1:
+            data = wm.diff_worktree(cwd, branch=sub[1])
+        elif action == "merge" and len(sub) > 1:
+            data = wm.merge_worktree(cwd, branch=sub[1])
+        elif action == "remove" and len(sub) > 1:
+            data = wm.remove_worktree(cwd, sub[1], force=force)
+        else:
+            data = {"worktrees": wm.list_worktrees(cwd)}
+        if "--json" in argv:
+            print(_json.dumps(data, indent=2, default=str))
+        else:
+            print(_json.dumps(data, indent=2, default=str))
+        return 0
+
+    if argv and argv[0] in ("hooks", "--hooks"):
+        import json as _json
+        from .hooks import get_hooks_manager
+        hm = get_hooks_manager()
+        cwd = os.getcwd()
+        sub = [a for a in argv[1:] if a != "--json"]
+        action = sub[0] if sub else "list"
+        if action == "list":
+            data = {"hooks": hm.list_hooks()}
+        elif action == "history":
+            data = {"history": hm.get_history()}
+        elif action == "load":
+            count = hm.load_config_hooks(workspace_root=cwd)
+            data = {"loaded": count, "hooks": hm.list_hooks()}
+        elif action == "trust" and len(sub) > 1:
+            hm.trust_hook(sub[1])
+            data = {"trusted": sub[1]}
+        else:
+            data = {"hooks": hm.list_hooks(), "history": hm.get_history(limit=10)}
+        if "--json" in argv:
+            print(_json.dumps(data, indent=2, default=str))
+        else:
+            print(_json.dumps(data, indent=2, default=str))
+        return 0
+
     # --- CAT Browser (real Qt WebEngine / Chromium) ----------------------
     # `cat browse [url]` / `cat --browser [url]` — opens CAT's real browser
     # using QWebEngineView (Chromium via Qt WebEngine). Real HTML/CSS/JS.
@@ -1605,12 +1787,43 @@ def main(argv=None):
     # initialization before the main application starts. If that fails
     # nothing is marked as done, the error is reported, and the next
     # `cct` retries. Every later launch skips straight to the app.
-    from .first_run import ensure_first_run
-    rc = ensure_first_run()
-    if rc != 0:
-        return rc
-
-    return bootstrap()
+    try:
+        from .first_run import ensure_first_run
+        rc = ensure_first_run()
+        if rc != 0:
+            return rc
+        return bootstrap()
+    except KeyboardInterrupt:
+        try:
+            from .terminal_host import sanitize_terminal
+            sanitize_terminal()
+        except Exception:
+            pass
+        return 130
+    except Exception as exc:
+        import traceback
+        tb = traceback.format_exc()
+        _log_startup_failure("fatal_main", f"{type(exc).__name__}: {exc}\n{tb}")
+        try:
+            from .terminal_host import sanitize_terminal
+            sanitize_terminal()
+        except Exception:
+            pass
+        try:
+            cat_log_dir = os.path.join(os.path.expanduser("~"), ".cat", "logs")
+            os.makedirs(cat_log_dir, exist_ok=True)
+            with open(os.path.join(cat_log_dir, "crash.log"), "a", encoding="utf-8") as cf:
+                cf.write(f"\n=== FATAL CLI CRASH ===\n{tb}\n")
+        except Exception:
+            pass
+        print(f"\n  [CAT CLI Crash Guard] Unexpected error: {exc}", file=sys.stderr)
+        print("  Details logged to ~/.cct_startup.log and ~/.cat/logs/crash.log", file=sys.stderr)
+        if sys.stdin.isatty() and sys.stdout.isatty():
+            try:
+                input("\n  Press [Enter] to exit CAT CLI...")
+            except (EOFError, KeyboardInterrupt):
+                pass
+        return 1
 
 
 def _launch_cat_terminal():

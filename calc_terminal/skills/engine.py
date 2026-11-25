@@ -98,63 +98,136 @@ class SkillsEngine:
         self._bootstrap_metadata()
 
     def _bootstrap_metadata(self) -> None:
-        """Level 1: Fast initialization loading only metadata descriptors from manifest.json."""
+        """Level 1: Fast initialization loading only metadata descriptors from manifest.json + personal skills."""
         with _ENGINE_LOCK:
             if not self.manifest_file.exists():
                 logger.warning(f"Manifest not found at {self.manifest_file}")
-                return
+            else:
+                try:
+                    with open(self.manifest_file, "r", encoding="utf-8") as f:
+                        manifest = json.load(f)
 
+                    skills_list = manifest.get("skills", [])
+                    for entry in skills_list:
+                        sid = entry.get("cat_skill_id")
+                        if not sid:
+                            continue
+                        desc = entry.get("description") or f"Official skill by {entry.get('original_creator', 'community')} ({entry.get('category', 'general')})"
+                        meta = SkillMetadata(
+                            skill_id=sid,
+                            name=entry.get("original_skill_name", sid),
+                            creator=entry.get("original_creator", "Unknown"),
+                            github_username=entry.get("github_username", ""),
+                            repository=entry.get("repository", ""),
+                            category=entry.get("category", "coding"),
+                            icon=entry.get("icon", "⚡"),
+                            local_path=entry.get("local_path", ""),
+                            version=entry.get("local_version", "1.0.0"),
+                            license_name=entry.get("license", "MIT"),
+                            upstream_commit=entry.get("upstream_commit_sha", ""),
+                            description=desc,
+                        )
+                        self._skills[sid.lower()] = meta
+                        self._active_skill_ids.add(sid.lower())
+
+                    self._loaded = True
+                    logger.info(f"Loaded {len(self._skills)} skills descriptors via progressive disclosure.")
+                except Exception as e:
+                    logger.error(f"Error bootstrapping skills manifest: {e}")
+
+            self.load_personal_skills()
+
+    def load_personal_skills(self, workspace_root: Optional[str] = None) -> int:
+        """Discover Personal Skills from `~/.cat/skills/*/SKILL.md` and `<workspace>/.cat/skills/*/SKILL.md`."""
+        loaded = 0
+        search_dirs: List[Path] = [Path.home() / ".cat" / "skills"]
+        if workspace_root:
+            search_dirs.append(Path(workspace_root) / ".cat" / "skills")
+        else:
             try:
-                with open(self.manifest_file, "r", encoding="utf-8") as f:
-                    manifest = json.load(f)
+                from .. import workspace as _ws
+                ws_root = _ws.root_dir()
+                if ws_root:
+                    search_dirs.append(Path(ws_root) / ".cat" / "skills")
+            except Exception:
+                pass
 
-                skills_list = manifest.get("skills", [])
-                for entry in skills_list:
-                    sid = entry.get("cat_skill_id")
-                    if not sid:
+        with _ENGINE_LOCK:
+            for base in search_dirs:
+                if not base.is_dir():
+                    continue
+                for sub in sorted(base.iterdir()):
+                    if not sub.is_dir():
                         continue
-                    desc = entry.get("description") or f"Official skill by {entry.get('original_creator', 'community')} ({entry.get('category', 'general')})"
+                    skill_md = sub / "SKILL.md"
+                    if not skill_md.is_file():
+                        continue
+                    sid = re.sub(r"[^a-zA-Z0-9_\-]", "-", sub.name.strip().lower())
+                    if not sid or sid in self._skills:
+                        continue
+                    name = sub.name.replace("-", " ").title()
+                    desc = f"Personal skill loaded from {skill_md}"
+                    try:
+                        raw = skill_md.read_text(encoding="utf-8", errors="replace")
+                        if raw.startswith("---"):
+                            parts = raw.split("---", 2)
+                            if len(parts) >= 3:
+                                for line in parts[1].splitlines():
+                                    if ":" in line:
+                                        k, v = line.split(":", 1)
+                                        if k.strip() == "name" and v.strip():
+                                            name = v.strip().strip('"\'')
+                                        elif k.strip() == "description" and v.strip():
+                                            desc = v.strip().strip('"\'')
+                    except Exception:
+                        pass
                     meta = SkillMetadata(
                         skill_id=sid,
-                        name=entry.get("original_skill_name", sid),
-                        creator=entry.get("original_creator", "Unknown"),
-                        github_username=entry.get("github_username", ""),
-                        repository=entry.get("repository", ""),
-                        category=entry.get("category", "coding"),
-                        icon=entry.get("icon", "⚡"),
-                        local_path=entry.get("local_path", ""),
-                        version=entry.get("local_version", "1.0.0"),
-                        license_name=entry.get("license", "MIT"),
-                        upstream_commit=entry.get("upstream_commit_sha", ""),
+                        name=name,
+                        creator="Personal",
+                        github_username="",
+                        repository="",
+                        category="personal",
+                        icon="📝",
+                        local_path=str(skill_md),
+                        version="1.0.0",
+                        license_name="Personal",
                         description=desc,
                     )
-                    self._skills[sid.lower()] = meta
-                    self._active_skill_ids.add(sid.lower())
+                    self._skills[sid] = meta
+                    self._active_skill_ids.add(sid)
+                    loaded += 1
+        return loaded
 
-                self._loaded = True
-                logger.info(f"Loaded {len(self._skills)} skills descriptors via progressive disclosure.")
-            except Exception as e:
-                logger.error(f"Error bootstrapping skills manifest: {e}")
+    CANONICAL_ALIASES = {
+        "rea": "rea-reverse-engineer",
+        "remotion": "remotion-best-practices",
+        "skillopt": "skillopt-sleep",
+    }
 
     def list_skills(self) -> List[SkillMetadata]:
         """Return list of all registered skill metadata descriptors."""
         with _ENGINE_LOCK:
             return list(self._skills.values())
 
+    def _resolve_id(self, skill_id: str) -> str:
+        sid = str(skill_id or "").strip().lower()
+        return self.CANONICAL_ALIASES.get(sid, sid)
+
     def get_skill(self, skill_id: str) -> Optional[SkillMetadata]:
-        """Lookup skill metadata by ID."""
+        """Lookup skill metadata by ID (supports canonical short aliases)."""
         with _ENGINE_LOCK:
-            return self._skills.get(str(skill_id).strip().lower())
+            return self._skills.get(self._resolve_id(skill_id))
 
     def is_active(self, skill_id: str) -> bool:
         """Check whether a skill is currently active."""
         with _ENGINE_LOCK:
-            return str(skill_id).strip().lower() in self._active_skill_ids
+            return self._resolve_id(skill_id) in self._active_skill_ids
 
     def activate_skill(self, skill_id: str) -> bool:
         """Activate a skill."""
         with _ENGINE_LOCK:
-            sid = str(skill_id).strip().lower()
+            sid = self._resolve_id(skill_id)
             if sid in self._skills:
                 self._active_skill_ids.add(sid)
                 self._skills[sid].active = True
@@ -164,7 +237,7 @@ class SkillsEngine:
     def deactivate_skill(self, skill_id: str) -> bool:
         """Deactivate a skill."""
         with _ENGINE_LOCK:
-            sid = str(skill_id).strip().lower()
+            sid = self._resolve_id(skill_id)
             if sid in self._skills:
                 self._active_skill_ids.discard(sid)
                 self._skills[sid].active = False
@@ -404,6 +477,72 @@ class SkillsEngine:
         if requested_action in ("read_files", "read"):
             return True
         return requested_action in perms
+
+
+# ---------------------------------------------------------------------------
+# Security Audit Non-Auto-Run & OS-Enforced Sandbox Isolation Gate
+# ---------------------------------------------------------------------------
+
+AUDIT_ISOLATED_SKILLS = {"cloudflare-security", "security-audit"}
+
+
+def skill_allows_autorun(skill_id: str) -> bool:
+    """Security audit skills MUST NEVER auto-run on load, detection, or enable."""
+    sid = str(skill_id or "").strip().lower()
+    return sid not in AUDIT_ISOLATED_SKILLS
+
+
+def verify_os_sandbox_isolation(sandbox_backend: Optional[str] = None) -> Tuple[bool, str]:
+    """Verify whether an OS-enforced isolation boundary is active.
+
+    User approval alone NEVER satisfies this check: an actual container/jail/restricted
+    OS token runtime must be present (or explicitly provided & detected).
+    """
+    import shutil
+
+    # 1. Process already running inside a container environment
+    if os.path.exists("/.dockerenv") or os.environ.get("container") in ("docker", "podman", "lxc"):
+        return True, "Active container OS isolation detected"
+
+    # 2. Explicit sandbox runtime backend requested AND binary verified present
+    requested = (sandbox_backend or os.environ.get("CAT_OS_SANDBOX_BACKEND") or "").strip().lower()
+    if requested in ("docker", "podman", "firejail", "bwrap"):
+        if shutil.which(requested):
+            return True, f"OS isolation runtime '{requested}' verified available"
+        return False, f"Requested OS sandbox backend '{requested}' is not installed on PATH"
+
+    if os.name == "nt" and requested == "appcontainer":
+        return True, "Windows AppContainer/JobObject isolation backend specified"
+
+    return False, (
+        "No OS-enforced sandbox isolation active (Docker, Podman, Firejail, bwrap, or AppContainer). "
+        "Running untrusted project code during a security audit is blocked even if user approval is granted."
+    )
+
+
+def authorize_skill_code_execution(
+    skill_id: str,
+    command_or_code: str = "",
+    user_approved: bool = False,
+    sandbox_backend: Optional[str] = None,
+    auto_triggered: bool = False,
+) -> Tuple[bool, str]:
+    """Enforce non-auto-run and mandatory OS isolation for security audit skills."""
+    sid = str(skill_id or "").strip().lower()
+    if auto_triggered and not skill_allows_autorun(sid):
+        return False, f"Blocked: skill '{sid}' never auto-runs on load or detection."
+
+    if sid in AUDIT_ISOLATED_SKILLS:
+        isolated, iso_reason = verify_os_sandbox_isolation(sandbox_backend=sandbox_backend)
+        if not isolated:
+            return False, (
+                f"Blocked execution for audit skill '{sid}': {iso_reason}"
+            )
+        if not user_approved:
+            return False, f"OS isolation ready ({iso_reason}), awaiting explicit user approval."
+        return True, f"Allowed inside OS-enforced isolation ({iso_reason})"
+
+    return True, "Allowed"
 
 
 def get_skills_engine() -> SkillsEngine:

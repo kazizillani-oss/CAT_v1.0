@@ -323,5 +323,82 @@ class ContextEngine:
             })
         return res
 
+    def fit_to_provider_window(
+        self,
+        history: List[Dict[str, str]],
+        system_prompt: str,
+        model: str,
+        reserve_output_tokens: int = 2048,
+        keep_recent_turns: int = 6,
+    ) -> tuple[List[Dict[str, str]], Dict[str, Any]]:
+        """Compress history cleanly to fit within the target provider's context window."""
+        try:
+            from . import aicore
+            window = aicore.context_window_for(model) or 32000
+        except Exception:
+            window = 32000
+
+        def _est_tokens(txt: str) -> int:
+            return max(1, len(txt or "") // 4)
+
+        sys_tokens = _est_tokens(system_prompt)
+        budget = max(1024, int(window) - int(reserve_output_tokens) - sys_tokens)
+        total_hist_tokens = sum(_est_tokens(m.get("text") or m.get("content") or "") for m in history)
+
+        if total_hist_tokens <= budget:
+            return list(history), {
+                "compressed": False,
+                "model": model,
+                "window_tokens": window,
+                "budget_tokens": budget,
+                "before_tokens": total_hist_tokens,
+                "after_tokens": total_hist_tokens,
+                "dropped_turns": 0,
+            }
+
+        recent = list(history[-keep_recent_turns:]) if keep_recent_turns > 0 else []
+        older = list(history[:-keep_recent_turns]) if keep_recent_turns > 0 else list(history)
+
+        summary_lines = []
+        for turn in older:
+            role = turn.get("role", "user")
+            text = (turn.get("text") or turn.get("content") or "").strip().replace("\n", " ")
+            if text:
+                summary_lines.append(f"- [{role}] {text[:160]}")
+
+        max_summary_chars = max(400, (budget // 3) * 4)
+        summary_block = "Compressed earlier context:\n" + "\n".join(summary_lines[-20:])
+        if len(summary_block) > max_summary_chars:
+            summary_block = summary_block[:max_summary_chars] + "\n... [trimmed]"
+
+        result: List[Dict[str, str]] = []
+        if older:
+            result.append({"role": "system", "text": summary_block})
+        result.extend(recent)
+
+        # Trim oldest post-summary turns if still over budget
+        while len(result) > 1 and sum(_est_tokens(m.get("text") or m.get("content") or "") for m in result) > budget:
+            # keep index 0 summary if present, pop earliest turn after it
+            pop_idx = 1 if (result[0].get("role") == "system" and len(result) > 2) else 0
+            result.pop(pop_idx)
+
+        after_tokens = sum(_est_tokens(m.get("text") or m.get("content") or "") for m in result)
+        self.compression_events.append({
+            "timestamp": time.time(),
+            "model": model,
+            "before_tokens": total_hist_tokens,
+            "after_tokens": after_tokens,
+            "window_tokens": window,
+        })
+        return result, {
+            "compressed": True,
+            "model": model,
+            "window_tokens": window,
+            "budget_tokens": budget,
+            "before_tokens": total_hist_tokens,
+            "after_tokens": after_tokens,
+            "dropped_turns": max(0, len(history) - len(result)),
+        }
+
 
 context_engine = ContextEngine.get()

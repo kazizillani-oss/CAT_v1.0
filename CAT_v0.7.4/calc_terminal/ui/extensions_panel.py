@@ -508,7 +508,7 @@ if TEXTUAL_AVAILABLE:
             background: $surface; border: tall $border; padding: 0;
             layout: vertical; overflow: hidden;
         }
-        #create-ext-titlebar { height: 3; min-height: 3; max-height: 3; padding: 0 2; border-bottom: solid $border; layout: horizontal; align-vertical: middle; background: $surface-dark; }
+        #create-ext-titlebar { height: 3; min-height: 3; max-height: 3; padding: 0 2; border-bottom: solid $border; layout: horizontal; align-vertical: middle; background: $panel; }
         #create-ext-title { width: 1fr; text-style: bold; color: $text; }
         #create-ext-body { height: auto; padding: 1 2; layout: vertical; }
         .create-field-label { width: 100%; height: 1; color: $text-muted; margin-top: 1; }

@@ -39,9 +39,14 @@ REDACTED_PLACEHOLDER = "[REDACTED]"
 
 def _sanitize_content(text: str) -> str:
     """Detect and redact API keys, passwords, tokens before storage."""
-    sanitized = text
+    sanitized = str(text or "")
     for pattern in API_KEY_PATTERNS:
-        sanitized = pattern.sub(lambda m: f"{m.group(1)}={REDACTED_PLACEHOLDER}", sanitized)
+        sanitized = pattern.sub(lambda m: f"{m.group(1)}={REDACTED_PLACEHOLDER}" if m.lastindex and m.lastindex >= 1 else REDACTED_PLACEHOLDER, sanitized)
+    try:
+        from .core.security_layer import security_layer
+        sanitized = security_layer.redact_secrets(sanitized)
+    except Exception:
+        pass
     return sanitized
 
 

@@ -3,7 +3,7 @@
   "displayName": "CAT — Coding Agent Terminal",
   "description": "CAT — Coding Agent Terminal (also known as CCT) is an AI CLI and AI coding assistant for VS Code — a terminal AI and coding agent for terminal-first development, coding, debugging, research and planning. Launches the real CAT terminal assistant inside the VS Code integrated terminal.",
   "publisher": "KaziZillani",
-  "version": "0.9.000",
+  "version": "0.9.0",
   "engines": {
     "vscode": "^1.100.0"
   },
@@ -118,13 +118,75 @@
         "title": "CAT: Check Installation",
         "category": "CAT",
         "icon": "$(check)"
+      },
+      {
+        "command": "kazizillani.cat.commandCenter",
+        "title": "CAT: Command Center",
+        "category": "CAT",
+        "icon": "$(dashboard)"
+      },
+      {
+        "command": "kazizillani.cat.doctor",
+        "title": "CAT: Doctor Diagnostics",
+        "category": "CAT",
+        "icon": "$(pulse)"
+      },
+      {
+        "command": "kazizillani.cat.projectGraph",
+        "title": "CAT: Project Graph",
+        "category": "CAT",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "kazizillani.cat.workflows",
+        "title": "CAT: Workflows",
+        "category": "CAT",
+        "icon": "$(workflow)"
+      },
+      {
+        "command": "kazizillani.cat.refreshViews",
+        "title": "CAT: Refresh Views",
+        "category": "CAT",
+        "icon": "$(refresh)"
       }
     ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "catDevEnv",
+          "title": "CAT Dev Environment",
+          "icon": "media/activity-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "catDevEnv": [
+        {
+          "id": "catCommandCenter",
+          "name": "Command Center"
+        },
+        {
+          "id": "catCheckpointsDiffs",
+          "name": "Checkpoints & Diffs"
+        },
+        {
+          "id": "catDiagnosticsWorkflows",
+          "name": "Diagnostics & Workflows"
+        }
+      ]
+    },
     "menus": {
       "editor/title": [
         {
           "command": "kazizillani.cat.open",
           "group": "navigation@90"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "kazizillani.cat.refreshViews",
+          "when": "view == catCommandCenter || view == catCheckpointsDiffs || view == catDiagnosticsWorkflows",
+          "group": "navigation"
         }
       ],
       "commandPalette": [
@@ -142,6 +204,26 @@
         },
         {
           "command": "kazizillani.cat.checkInstallation",
+          "when": "true"
+        },
+        {
+          "command": "kazizillani.cat.commandCenter",
+          "when": "true"
+        },
+        {
+          "command": "kazizillani.cat.doctor",
+          "when": "true"
+        },
+        {
+          "command": "kazizillani.cat.projectGraph",
+          "when": "true"
+        },
+        {
+          "command": "kazizillani.cat.workflows",
+          "when": "true"
+        },
+        {
+          "command": "kazizillani.cat.refreshViews",
           "when": "true"
         }
       ]

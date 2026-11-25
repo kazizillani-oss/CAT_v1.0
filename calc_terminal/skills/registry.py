@@ -297,11 +297,10 @@ class SkillRegistry:
 
     def _bootstrap(self) -> None:
         with _SKILLS_LOCK:
-            # Register built-ins
-            for skill in BUILTIN_SKILLS:
-                self._skills[skill.id.lower()] = skill
+            alias_map = {"rea": "rea-reverse-engineer", "remotion": "remotion-best-practices", "skillopt": "skillopt-sleep"}
+            manifest_ids: set[str] = set()
 
-            # Register built-ins from progressive disclosure manifest.json
+            # Register built-ins from progressive disclosure manifest.json first (canonical IDs)
             manifest_file = os.path.join(os.path.dirname(__file__), "builtin", "manifest.json")
             if os.path.exists(manifest_file):
                 try:
@@ -309,8 +308,9 @@ class SkillRegistry:
                         manifest = json.load(f)
                     for item in manifest.get("skills", []):
                         sid = item.get("cat_skill_id")
-                        if not sid or sid.lower() in self._skills:
+                        if not sid:
                             continue
+                        manifest_ids.add(sid.lower())
                         self._skills[sid.lower()] = SkillDefinition(
                             id=sid,
                             name=item.get("original_skill_name", sid),
@@ -324,8 +324,48 @@ class SkillRegistry:
                 except Exception as e:
                     logger.warning(f"Error loading manifest skills into registry: {e}")
 
-            # Load persistent user skills from disk
+            # Register non-duplicate BUILTIN_SKILLS (merge instructions onto canonical manifest ID if aliased)
+            for skill in BUILTIN_SKILLS:
+                canon_id = alias_map.get(skill.id.lower(), skill.id.lower())
+                if canon_id in self._skills and canon_id != skill.id.lower():
+                    existing = self._skills[canon_id]
+                    if skill.instructions and not existing.instructions:
+                        existing.instructions = skill.instructions
+                    if skill.required_tools and not existing.required_tools:
+                        existing.required_tools = list(skill.required_tools)
+                    if skill.permission_scope and not existing.permission_scope:
+                        existing.permission_scope = dict(skill.permission_scope)
+                    continue
+                if skill.id.lower() not in self._skills:
+                    self._skills[skill.id.lower()] = skill
+                elif skill.instructions and not self._skills[skill.id.lower()].instructions:
+                    self._skills[skill.id.lower()].instructions = skill.instructions
+
+            # Load persistent user skills from disk + personal workspace skills
             self._load_from_disk()
+            self._load_personal_skills()
+
+    def _load_personal_skills(self) -> None:
+        try:
+            from .engine import get_skills_engine
+            eng = get_skills_engine()
+            eng.load_personal_skills()
+            for sk in eng.list_skills():
+                if sk.category == "personal" and sk.skill_id.lower() not in self._skills:
+                    instr = eng.load_skill_instructions(sk.skill_id)
+                    self._skills[sk.skill_id.lower()] = SkillDefinition(
+                        id=sk.skill_id,
+                        name=sk.name,
+                        version=sk.version,
+                        description=sk.description,
+                        category="personal",
+                        instructions=instr,
+                        tags=["personal", sk.skill_id],
+                        builtin=False,
+                        enabled=sk.active,
+                    )
+        except Exception:
+            pass
 
     def _load_from_disk(self) -> None:
         if not os.path.isdir(self.skills_dir):
@@ -375,9 +415,13 @@ class SkillRegistry:
         return True, None
 
     def get(self, skill_id: str) -> Optional[SkillDefinition]:
-        """Lookup skill by ID (case-insensitive) or by exact name."""
+        """Lookup skill by ID (case-insensitive, supports canonical short aliases) or exact name."""
+        alias_map = {"rea": "rea-reverse-engineer", "remotion": "remotion-best-practices", "skillopt": "skillopt-sleep"}
         with _SKILLS_LOCK:
             sid = str(skill_id or "").strip().lower()
+            canon = alias_map.get(sid, sid)
+            if canon in self._skills:
+                return self._skills[canon]
             if sid in self._skills:
                 return self._skills[sid]
             # Secondary match on name

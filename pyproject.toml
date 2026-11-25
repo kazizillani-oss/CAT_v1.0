@@ -129,6 +129,20 @@ exclude = ["calc_terminal.tests*"]
 "calc_terminal" = ["cat.ico", "*.ico", "cat_browser.ico", "cat_browser.png", "*.png"]
 "calc_terminal.models" = ["*.json"]
 "calc_terminal.providers" = ["*.json"]
+"calc_terminal.skills" = [
+    "builtin/*",
+    "builtin/**/*",
+    "builtin/**/*.md",
+    "builtin/**/*.json",
+    "builtin/**/*.py",
+]
+"calc_terminal.sdk" = [
+    "examples/*",
+    "examples/**/*",
+]
+"calc_terminal.browser_gui" = [
+    "icons/*",
+]
 "calc_terminal.fomoji_server" = [
     "package.json",
     "package-lock.json",
@@ -145,5 +159,6 @@ exclude = ["calc_terminal.tests*"]
     "static/css/*",
     "static/js/*",
     "static/icons/*",
+    "static/mascots/*",
 ]
 

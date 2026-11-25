@@ -886,3 +886,104 @@ def build_cross_chat_memory_context(
         "and maintain seamless continuity across all sessions."
     )
     return header + "\n".join(blocks) + "\n" + footer
+
+
+def search_chats(query: str, workspace_root: Optional[str] = None, limit: int = 20) -> List[Dict]:
+    """Search saved chats across titles, summaries, and turn contents."""
+    q = (query or "").strip().lower()
+    if not q:
+        return list_chats()[:limit]
+    norm_ws = normalize_workspace_path(workspace_root) if workspace_root else None
+    matches: List[Dict] = []
+    for meta in list_chats():
+        if norm_ws and normalize_workspace_path(meta.get("workspace_root", "")) != norm_ws:
+            continue
+        chat = get_chat(meta.get("id", "")) or meta
+        hay = " ".join([
+            str(chat.get("name", "")),
+            str(chat.get("summary", "")),
+            " ".join(str(t.get("content", ""))[:400] for t in (chat.get("turns") or [])),
+        ]).lower()
+        if q in hay:
+            matches.append(meta)
+            if len(matches) >= limit:
+                break
+    return matches
+
+
+def restore_session_state(chat_id: str) -> Optional[Dict[str, Any]]:
+    """Return full restorable session state (turns, mode, kitty/agent, provider, model)."""
+    chat = get_chat(chat_id)
+    if not chat:
+        return None
+    turns = chat.get("turns", [])
+    last_mode = chat.get("current_mode") or "agent"
+    return {
+        "chat_id": chat.get("id"),
+        "name": chat.get("name", "Untitled"),
+        "workspace_root": chat.get("workspace_root", ""),
+        "current_mode": last_mode,
+        "provider": chat.get("provider", ""),
+        "model": chat.get("model", ""),
+        "turns": turns,
+        "turn_count": len(turns),
+        "summary": chat.get("summary", ""),
+    }
+
+
+def export_chat(chat_id: str, fmt: str = "markdown", redact_secrets: bool = True) -> Optional[str]:
+    """Export a saved session to Markdown, JSON, or HTML with mandatory secret redaction."""
+    chat = get_chat(chat_id)
+    if not chat:
+        return None
+
+    def _redact(text: str) -> str:
+        if not redact_secrets:
+            return text
+        try:
+            from .core.security_layer import security_layer
+            return security_layer.redact_secrets(text)
+        except Exception:
+            return text
+
+    f_low = (fmt or "markdown").strip().lower()
+    turns = chat.get("turns", [])
+    title = _redact(str(chat.get("name") or "CAT Session"))
+
+    if f_low == "json":
+        cleaned = dict(chat)
+        cleaned["name"] = title
+        cleaned["turns"] = [
+            {**t, "content": _redact(str(t.get("content", "")))}
+            for t in turns
+        ]
+        return json.dumps(cleaned, indent=2)
+
+    if f_low == "html":
+        import html as _html
+        rows = []
+        for t in turns:
+            role = _html.escape(str(t.get("role", "user")).title())
+            body = _html.escape(_redact(str(t.get("content", "")))).replace("\n", "<br>")
+            rows.append(f"<section><h3>{role}</h3><div>{body}</div></section>")
+        return (
+            "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+            f"<title>{_html.escape(title)}</title></head><body>"
+            f"<h1>{_html.escape(title)}</h1>"
+            + "\n".join(rows)
+            + "</body></html>"
+        )
+
+    lines = [
+        f"# {title}",
+        f"- **Workspace**: `{chat.get('workspace_root', '')}`",
+        f"- **Mode**: `{chat.get('current_mode', 'agent')}`",
+        f"- **Turns**: {len(turns)}",
+        "",
+    ]
+    for t in turns:
+        role = "User" if t.get("role") == "user" else "CAT Bot"
+        lines.append(f"### {role}")
+        lines.append(_redact(str(t.get("content", ""))))
+        lines.append("")
+    return "\n".join(lines)

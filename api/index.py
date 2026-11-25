@@ -1,6 +1,6 @@
 """
 Vercel Serverless Function entry point for FATTY CAT Web Server & Cloud IDE.
-Designed for 100% uptime, zero-dependency graceful fallback, and native ASGI.
+Designed for 100% uptime, graceful fallback on minimal runtimes, and native ASGI.
 """
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-# 1. Serverless environment configuration
+# 1. Serverless environment configuration (always use writable temp paths)
 _tmp = tempfile.gettempdir()
 _cat_home = os.path.join(_tmp, "cat_home")
 _cat_ws = os.path.join(_tmp, "cat_workspace")
@@ -31,15 +31,15 @@ _repo_root = _current_dir.parent
 _cat_dir = _repo_root / "CAT_v0.7.4"
 
 for p in (str(_repo_root), str(_cat_dir)):
-    if p not in sys.path:
+    if os.path.isdir(p) and p not in sys.path:
         sys.path.insert(0, p)
 
 # 3. Read cached index HTML for instant static fallback
 _index_candidates = [
-    _current_dir / "static" / "index.html",
-    _current_dir / "index.html",
     _repo_root / "public" / "index.html",
     _repo_root / "calc_terminal" / "web" / "static" / "index.html",
+    _current_dir / "static" / "index.html",
+    _current_dir / "index.html",
 ]
 _cached_html = ""
 for _ic in _index_candidates:
@@ -61,61 +61,68 @@ if not _cached_html:
         "<div class='box'><h1>FATTY CAT Cloud IDE</h1><p>Active &amp; ready on Vercel Serverless.</p></div></body></html>"
     )
 
-# 4. Initialize FastAPI application
-from fastapi import FastAPI, Request
+# 4. Use backend FastAPI app directly when importable so middleware, routes & static mounts stay intact
+from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse
 
-app = FastAPI(
-    title="FATTY CAT Cloud IDE",
-    description="Mobile PWA & Cloud IDE for CAT",
-    version="0.7.9.0",
-)
-
-# 5. Mount full web server if calc_terminal is importable, or register resilient handlers
+_backend_app = None
+_backend_import_error: str | None = None
 try:
     from calc_terminal.web.server import app as _backend_app
-
-    # Mount all routes from backend app
-    for route in _backend_app.routes:
-        try:
-            app.routes.append(route)
-        except Exception:
-            pass
 except Exception as _exc:
-    # Graceful standalone mode
-    pass
+    _backend_import_error = f"{type(_exc).__name__}: {_exc}"
 
-@app.get("/", response_class=HTMLResponse)
-async def serve_root():
-    return HTMLResponse(content=_cached_html, status_code=200)
+if _backend_app is not None:
+    app = _backend_app
+else:
+    app = FastAPI(
+        title="FATTY CAT Cloud IDE",
+        description="Mobile PWA & Cloud IDE for CAT",
+        version="0.9.000",
+    )
 
-@app.get("/health")
-async def health_check():
-    return JSONResponse({
-        "status": "healthy",
-        "service": "FATTY CAT Cloud IDE",
-        "version": "0.7.9.0",
-        "platform": "vercel-serverless",
-    })
+    @app.get("/", response_class=HTMLResponse)
+    async def serve_root():
+        return HTMLResponse(content=_cached_html, status_code=200)
 
-@app.get("/api/diag")
-async def serverless_diagnostics():
-    import platform
-    return {
-        "status": "healthy",
-        "service": "FATTY CAT Cloud IDE",
-        "version": "0.7.9.0",
-        "python": sys.version,
-        "platform": platform.platform(),
-        "serverless": True,
-        "writable_workspace": _cat_ws,
-    }
+    @app.get("/health")
+    async def health_check():
+        return JSONResponse({
+            "status": "degraded" if _backend_import_error else "healthy",
+            "service": "FATTY CAT Cloud IDE",
+            "version": "0.9.000",
+            "platform": "vercel-serverless",
+            "backend_loaded": False,
+        })
 
-@app.get("/api/status")
-async def api_status():
-    return {
-        "status": "online",
-        "version": "0.7.9.0",
-        "authenticated": True,
-        "cloud_mode": True,
-    }
+    @app.get("/api/status")
+    async def api_status():
+        return {
+            "status": "online",
+            "version": "0.9.000",
+            "authenticated": True,
+            "cloud_mode": True,
+            "backend_loaded": False,
+        }
+
+
+def _register_diag_routes(target_app: FastAPI) -> None:
+    existing_paths = {getattr(r, "path", None) for r in target_app.routes}
+    if "/api/diag" not in existing_paths:
+        @target_app.get("/api/diag")
+        async def serverless_diagnostics():
+            import platform
+            return {
+                "status": "healthy" if _backend_import_error is None else "degraded",
+                "service": "FATTY CAT Cloud IDE",
+                "version": "0.9.000",
+                "python": sys.version,
+                "platform": platform.platform(),
+                "serverless": True,
+                "backend_loaded": _backend_app is not None,
+                "backend_error": _backend_import_error,
+                "writable_workspace": _cat_ws,
+            }
+
+
+_register_diag_routes(app)

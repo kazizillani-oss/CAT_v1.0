@@ -625,6 +625,16 @@ def report(fix=False):
         print(f"    Lab Err     : {e}")
 
     print("=" * 60)
+    try:
+        from .diagnostics.doctor_engine import doctor_engine
+        rep = doctor_engine.run_diagnostics()
+        print(f"Unified Diagnostics Engine: {rep.overall_status} ({len(rep.dimensions)} checks)")
+        for dim in rep.dimensions:
+            if dim.status != "HEALTHY" or dim.dimension_id in ("node_runtime", "auth_status", "storage_integrity", "extensions_health"):
+                print(f"  [{dim.status:<14}] {dim.name}: {dim.summary}")
+    except Exception:
+        pass
+    print("=" * 60)
     if ok:
         print("Everything looks good. Run `cat` from any terminal.")
         print("On Windows for real browser inside CAT:  cat --host  or  cat --host-browser")
@@ -690,7 +700,18 @@ def main(argv=None):
     fix_path_flag = "--fix-path" in argv
     fix_ps_flag = "--fix-powershell" in argv
     fix_terminal_flag = "--fix-terminal" in argv
+    json_flag = "--json" in argv
     yes = "--yes" in argv or "-y" in argv
+    if json_flag:
+        try:
+            from .diagnostics.doctor_engine import doctor_engine
+            rep = doctor_engine.run_diagnostics()
+            import json as _json
+            print(_json.dumps(rep.to_dict(), indent=2))
+            return 0 if rep.overall_status != "UNAVAILABLE" else 1
+        except Exception as exc:
+            print(f'{{"error": "{exc}"}}')
+            return 1
     if fix_path_flag or fix_ps_flag or fix_terminal_flag:
         rc = 0
         if fix_path_flag:

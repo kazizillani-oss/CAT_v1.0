@@ -4773,6 +4773,41 @@ if TEXTUAL_AVAILABLE:
                                  self._on_user_panel_action)
                 return
 
+            if action == "command_center":
+                from .command_center_screen import CommandCenterScreen
+                self.push_screen(CommandCenterScreen(workspace_root=self._workspace_root))
+                return
+
+            if action == "project_graph":
+                from .project_graph_screen import ProjectGraphScreen
+                self.push_screen(ProjectGraphScreen(workspace_root=self._workspace_root))
+                return
+
+            if action in ("workflows", "workflow"):
+                from .workflow_studio_screen import WorkflowStudioScreen
+                self.push_screen(WorkflowStudioScreen(workspace_root=self._workspace_root))
+                return
+
+            if action in ("diffs", "diff"):
+                from .diff_panel import DiffViewerPanel
+                self.push_screen(DiffViewerPanel())
+                return
+
+            if action == "processes":
+                from .process_manager_screen import ProcessManagerScreen
+                self.push_screen(ProcessManagerScreen())
+                return
+
+            if action in ("cost_manager", "cost", "analytics"):
+                from .cost_analytics_screen import AICostAnalyticsScreen
+                self.push_screen(AICostAnalyticsScreen())
+                return
+
+            if action == "doctor":
+                from .doctor_screen import DoctorScreen
+                self.push_screen(DoctorScreen())
+                return
+
             if action == "chats":
                 from .chats_panel import ChatsPanel
                 from .. import chat_store
@@ -8932,9 +8967,156 @@ if TEXTUAL_AVAILABLE:
 
             # CAT Doctor & System Diagnostics per §32
             if word == "/doctor":
+                sub = (arg or "").strip().lower()
+                if sub in ("ui", "panel", "screen"):
+                    from .doctor_screen import DoctorScreen
+                    self.push_screen(DoctorScreen())
+                    return
                 from ..diagnostics import doctor_engine
                 rep = doctor_engine.run_diagnostics()
                 self._system_note(f"```\n{rep.format_text()}\n```", role="assistant")
+                return
+
+            if word in ("/command-center", "/commandcenter", "/cc"):
+                from .command_center_screen import CommandCenterScreen
+                self.push_screen(CommandCenterScreen(workspace_root=self._workspace_root))
+                return
+
+            if word in ("/graph", "/arch", "/project-graph"):
+                if (arg or "").strip().lower() == "html":
+                    from ..core.project_graph import project_graph
+                    ws = self._workspace_root or os.getcwd()
+                    project_graph.scan_directory(ws)
+                    out = os.path.join(ws, "cat_project_graph.html")
+                    project_graph.export_interactive_html(out)
+                    self._system_note(f"✓ Exported interactive HTML Project Graph to `{out}`.", role="assistant")
+                    return
+                from .project_graph_screen import ProjectGraphScreen
+                self.push_screen(ProjectGraphScreen(workspace_root=self._workspace_root))
+                return
+
+            if word in ("/workflows", "/workflow", "/studio"):
+                from .workflow_studio_screen import WorkflowStudioScreen
+                self.push_screen(WorkflowStudioScreen(workspace_root=self._workspace_root))
+                return
+
+            if word in ("/diffs", "/diff"):
+                from .diff_panel import DiffViewerPanel
+                self.push_screen(DiffViewerPanel())
+                return
+
+            if word in ("/processes", "/procs", "/process"):
+                from .process_manager_screen import ProcessManagerScreen
+                self.push_screen(ProcessManagerScreen())
+                return
+
+            if word in ("/cost", "/usage", "/analytics", "/ai-cost", "/ai-usage"):
+                from .cost_analytics_screen import AICostAnalyticsScreen
+                self.push_screen(AICostAnalyticsScreen())
+                return
+
+            if word == "/rules":
+                from ..project_rules import format_rules_summary
+                self._system_note(format_rules_summary(workspace_root=self._workspace_root), role="assistant")
+                return
+
+            if word == "/hooks":
+                from ..hooks import get_hooks_manager
+                hm = get_hooks_manager()
+                hm.load_config_hooks(workspace_root=self._workspace_root)
+                hooks_list = hm.list_hooks()
+                if not hooks_list:
+                    self._system_note("No lifecycle hooks registered. Add `.cat/hooks.json` or use `HooksManager`.", role="assistant")
+                else:
+                    lines = ["**Configured Lifecycle Hooks**", ""]
+                    for h in hooks_list:
+                        lines.append(f"- `{h['id']}` ({h['event']}) [{h['source']}] trusted={h['trusted']} enabled={h['enabled']}")
+                    self._system_note("\n".join(lines), role="assistant")
+                return
+
+            if word == "/worktrees":
+                from ..worktrees import get_worktree_manager
+                ws = self._workspace_root or os.getcwd()
+                wm = get_worktree_manager()
+                if not wm.is_git_repo(ws):
+                    self._system_note("Active workspace is not a Git repository.", role="assistant")
+                else:
+                    wts = wm.list_worktrees(ws)
+                    lines = ["**Git Worktrees**", ""]
+                    for w in wts:
+                        tag = f" [Kitty: {w['kitty_id']}]" if w.get("kitty_id") else ""
+                        lines.append(f"- `{w['path']}` (branch `{w.get('branch', '?')}`){tag}")
+                    self._system_note("\n".join(lines), role="assistant")
+                return
+
+            if word == "/remote":
+                from ..remote import get_remote_manager
+                rm = get_remote_manager()
+                sub = (arg or "").strip().lower()
+                if sub == "pair":
+                    req = rm.create_pairing_code()
+                    self._system_note(
+                        f"🔐 **CAT Remote Pairing Code**: `{req.code}` (valid 5m, bind `{rm.bind_host}`, localhost_only={rm.is_localhost_only()})",
+                        role="assistant",
+                    )
+                    return
+                if sub.startswith("revoke "):
+                    did = arg.strip().split(None, 1)[1].strip()
+                    ok_r = rm.revoke_device(did)
+                    self._system_note(f"{'✓ Revoked' if ok_r else '✗ Device not found'}: `{did}`", role="assistant")
+                    return
+                devs = rm.list_devices()
+                lines = [f"**CAT Remote** (bind `{rm.bind_host}`, localhost_only={rm.is_localhost_only()})", ""]
+                if not devs:
+                    lines.append("- No paired devices. Run `/remote pair` to generate a pairing code.")
+                else:
+                    for d in devs:
+                        lines.append(f"- `{d['device_id']}` **{d['name']}** (perms: {', '.join(d['permissions'])})")
+                self._system_note("\n".join(lines), role="assistant")
+                return
+
+            if word == "/swarm":
+                if not arg:
+                    from ..agents.swarm import get_swarm_coordinator
+                    runs = get_swarm_coordinator().list_swarms(limit=5)
+                    if not runs:
+                        self._system_note("Usage: `/swarm <objective>` — runs coordinated 6-Kitty Swarm (or single Kitty for simple tasks).", role="assistant")
+                    else:
+                        lines = ["**Recent Kitty Swarm Runs**", ""]
+                        for r in runs:
+                            lines.append(f"- `{r['swarm_id']}` [{r['status']}] ({r['strategy']}): {r['objective'][:80]}")
+                        self._system_note("\n".join(lines), role="assistant")
+                    return
+                self._system_note(f"🐱 **Kitty Swarm assessing task**: `{arg[:100]}`", role="assistant")
+                def _swarm_worker():
+                    from ..agents.swarm import get_swarm_coordinator
+                    run = get_swarm_coordinator().run_swarm(arg, workspace_root=self._workspace_root)
+                    self.call_from_thread(
+                        self._system_note,
+                        f"🐾 **Swarm `{run.swarm_id}` [{run.status}] ({run.strategy})**\nKitties: {', '.join(run.kitties)}\n\n{run.summary}",
+                        role="assistant",
+                    )
+                import threading
+                threading.Thread(target=_swarm_worker, daemon=True).start()
+                return
+
+            if word == "/export":
+                fmt = (arg or "markdown").strip().lower()
+                if fmt not in ("markdown", "md", "json", "html"):
+                    fmt = "markdown"
+                if fmt == "md":
+                    fmt = "markdown"
+                if self._current_chat_id:
+                    from .. import chat_store
+                    content = chat_store.export_chat(self._current_chat_id, fmt=fmt, redact_secrets=True)
+                    if content:
+                        ext = "md" if fmt == "markdown" else fmt
+                        out = os.path.join(self._workspace_root or os.path.expanduser("~"), f"chat_export_{self._current_chat_id}.{ext}")
+                        with open(out, "w", encoding="utf-8") as ef:
+                            ef.write(content)
+                        self._system_note(f"✓ Secret-redacted {fmt.upper()} export saved to `{out}`.", role="assistant")
+                        return
+                self._export_chat()
                 return
 
             # CAT Automated Self-Test per §33

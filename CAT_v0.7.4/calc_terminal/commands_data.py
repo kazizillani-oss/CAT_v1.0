@@ -270,6 +270,18 @@ COMMANDS = [
     ("/learn agents", "Interactive tutorial: Autonomous Kitties and handoffs"),
     ("/learn mcp", "Interactive tutorial: Model Context Protocol tools"),
     ("/learn commands", "Interactive tutorial: Essential slash commands reference"),
+    ("/command-center", "Open Live Command Center (Agents, Swarms, Processes, Checkpoints, Costs)"),
+    ("/swarm", "Coordinate multi-Kitty Swarm on complex engineering tasks"),
+    ("/graph", "Open Interactive Project Intelligence Graph (multi-language AST/symbols/tests)"),
+    ("/workflows", "Open Interactive Workflow Studio (DAG pipelines, history, export/import)"),
+    ("/diffs", "Open Enhanced Diff Viewer (Side-by-Side & Inline, Accept/Reject/Restore)"),
+    ("/processes", "Open Concurrent Subprocess & Terminal Manager"),
+    ("/cost", "Open AI Cost Tracker & Session Analytics Dashboard"),
+    ("/doctor", "Run Unified 24-dimension CAT System Diagnostics"),
+    ("/rules", "Inspect hierarchical project rules (AGENTS.md / CAT.md)"),
+    ("/worktrees", "Manage isolated per-Kitty Git worktrees"),
+    ("/hooks", "Inspect and trigger permission-gated lifecycle hooks"),
+    ("/remote", "Manage encrypted localhost-default CAT Remote paired devices"),
 ]
 
 # Commands calc_terminal/ui/app.py's CCTApp runs natively, in-process,
@@ -290,5 +302,5 @@ NATIVE_UI_COMMANDS = {
                        "/preview", "/browser", "/browse",
                        "/vision", "/signout", "/logout", "/touch",
                        "/doctor", "/self-test", "/verify", "/checkpoint",
-                       "/compute", "/fabric", "/curl", "/brew", "/sudo", "/index", "/project", "/code", "/security", "/deploy", "/release", "/ai cost", "/ai usage", "/ai budget", "/ai benchmark", "/automation", "/db", "/workflow", "/github", "/cloud", "/remote", "/docker", "/knowledge", "/docs", "/apps", "/integrations"}
+                       "/compute", "/fabric", "/curl", "/brew", "/sudo", "/index", "/project", "/code", "/security", "/deploy", "/release", "/ai cost", "/ai usage", "/ai budget", "/ai benchmark", "/automation", "/db", "/workflow", "/workflows", "/studio", "/command-center", "/cc", "/swarm", "/graph", "/arch", "/diffs", "/diff", "/processes", "/procs", "/cost", "/usage", "/analytics", "/rules", "/worktrees", "/hooks", "/remote", "/export", "/github", "/cloud", "/docker", "/knowledge", "/docs", "/apps", "/integrations"}
 

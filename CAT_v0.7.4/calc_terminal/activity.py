@@ -513,6 +513,7 @@ class Activity:
     pid: Optional[int] = None
     lines_added: int = 0
     lines_removed: int = 0
+    provenance: str = "observed_runtime"  # "observed_runtime" | "agent_reported"
 
     def __post_init__(self):
         # keep aliases in sync - description/details, timestamp/updated_time

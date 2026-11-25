@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 def test_vercel_config_files_exist():
     """Verify that all files necessary for Vercel deployment exist in the root."""
-    root = Path(__file__).resolve().parents[3]
+    root = Path(__file__).resolve().parents[2]
     vercel_json = root / "vercel.json"
     api_index = root / "api" / "index.py"
     req_txt = root / "requirements.txt"
@@ -33,7 +33,7 @@ def test_vercel_config_files_exist():
 def test_vercel_api_entrypoint_and_routes():
     """Verify api/index.py imports app cleanly and responds with 200 on key endpoints."""
     import sys
-    root = Path(__file__).resolve().parents[3]
+    root = Path(__file__).resolve().parents[2]
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))
 

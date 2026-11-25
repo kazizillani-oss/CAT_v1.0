@@ -216,11 +216,29 @@ def _load_metadata_items():
         return iter(())
 
 
-def record_usage(prompt_tokens, completion_tokens):
-    SESSION_USAGE["prompt_tokens"] += int(prompt_tokens or 0)
-    SESSION_USAGE["completion_tokens"] += int(completion_tokens or 0)
-    SESSION_USAGE["total_tokens"] += int(prompt_tokens or 0) + int(completion_tokens or 0)
+def record_usage(prompt_tokens, completion_tokens, cached_tokens=0, model=None, provider=None):
+    p_tok = int(prompt_tokens or 0)
+    c_tok = int(completion_tokens or 0)
+    cached = int(cached_tokens or 0)
+    SESSION_USAGE["prompt_tokens"] += p_tok
+    SESSION_USAGE["completion_tokens"] += c_tok
+    SESSION_USAGE["total_tokens"] += p_tok + c_tok
     SESSION_USAGE["requests"] += 1
+    try:
+        from .ai_cost_manager import get_ai_cost_manager
+        cfg = load_config() or {}
+        m = model or cfg.get("model", "")
+        p = provider or cfg.get("provider", "auto")
+        if m:
+            get_ai_cost_manager().record_usage(
+                model=str(m),
+                prompt_tokens=p_tok,
+                completion_tokens=c_tok,
+                provider=str(p),
+                cached_tokens=cached,
+            )
+    except Exception:
+        pass
 
 
 def get_session_usage():
@@ -252,18 +270,31 @@ def _track_usage_from_data(api_style, data, prompt_text, completion_text):
     try:
         if api_style == "openai" and isinstance(data, dict) and isinstance(data.get("usage"), dict):
             u = data["usage"]
-            record_usage(u.get("prompt_tokens", estimate_tokens(prompt_text)),
-                         u.get("completion_tokens", estimate_tokens(completion_text)))
+            details = u.get("prompt_tokens_details") or {}
+            cached = details.get("cached_tokens", 0) if isinstance(details, dict) else 0
+            record_usage(
+                u.get("prompt_tokens", estimate_tokens(prompt_text)),
+                u.get("completion_tokens", estimate_tokens(completion_text)),
+                cached_tokens=cached,
+            )
             return
         if api_style == "anthropic" and isinstance(data, dict) and isinstance(data.get("usage"), dict):
             u = data["usage"]
-            record_usage(u.get("input_tokens", estimate_tokens(prompt_text)),
-                         u.get("output_tokens", estimate_tokens(completion_text)))
+            cached = u.get("cache_read_input_tokens", 0) or 0
+            record_usage(
+                u.get("input_tokens", estimate_tokens(prompt_text)),
+                u.get("output_tokens", estimate_tokens(completion_text)),
+                cached_tokens=cached,
+            )
             return
         if api_style == "gemini" and isinstance(data, dict) and isinstance(data.get("usageMetadata"), dict):
             u = data["usageMetadata"]
-            record_usage(u.get("promptTokenCount", estimate_tokens(prompt_text)),
-                         u.get("candidatesTokenCount", estimate_tokens(completion_text)))
+            cached = u.get("cachedContentTokenCount", 0) or 0
+            record_usage(
+                u.get("promptTokenCount", estimate_tokens(prompt_text)),
+                u.get("candidatesTokenCount", estimate_tokens(completion_text)),
+                cached_tokens=cached,
+            )
             return
         if api_style == "ollama" and isinstance(data, dict) and "eval_count" in data:
             record_usage(data.get("prompt_eval_count", estimate_tokens(prompt_text)),

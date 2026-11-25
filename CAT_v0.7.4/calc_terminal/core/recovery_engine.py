@@ -77,16 +77,27 @@ class RecoveryEngine:
 
     _instance = None
 
-    def __init__(self, checkpoint_mgr: Optional[CheckpointManager] = None, storage_dir: Optional[str] = None):
+    def __init__(
+        self,
+        checkpoint_mgr: Optional[CheckpointManager] = None,
+        storage_dir: Optional[str] = None,
+        storage_path: Optional[str] = None,
+    ):
         self.checkpoint_mgr = checkpoint_mgr or checkpoint_manager
         self.audit_log: List[ChangeRecord] = []
         self.undo_stack: List[str] = []  # checkpoint IDs
         self.redo_stack: List[str] = []  # checkpoint IDs
         self.active_transaction: Optional[RecoveryTransaction] = None
-        self.storage_dir = storage_dir or os.path.join(os.path.expanduser("~"), ".cat_recovery")
-        os.makedirs(self.storage_dir, exist_ok=True)
+        if storage_path:
+            abs_sp = os.path.abspath(os.path.expanduser(storage_path))
+            self.storage_dir = storage_dir or os.path.dirname(abs_sp)
+            os.makedirs(self.storage_dir, exist_ok=True)
+            self.crash_file = abs_sp
+        else:
+            self.storage_dir = storage_dir or os.path.join(os.path.expanduser("~"), ".cat_recovery")
+            os.makedirs(self.storage_dir, exist_ok=True)
+            self.crash_file = os.path.join(self.storage_dir, "crash_recovery_state.json")
         self.audit_file = os.path.join(self.storage_dir, "audit_log.json")
-        self.crash_file = os.path.join(self.storage_dir, "crash_recovery_state.json")
         self._active_crash_snapshot: Optional[RecoverySnapshot] = None
         self._load_audit_log()
         self._load_crash_state()
@@ -276,13 +287,13 @@ class RecoveryEngine:
             "recoverable": True,
         }
 
-    def rollback_operation(self, checkpoint_id: str) -> Tuple[bool, List[str]]:
-        ok, files = self.checkpoint_mgr.rollback(checkpoint_id)
+    def rollback_operation(self, checkpoint_id: str, force: bool = False) -> Tuple[bool, List[str]]:
+        ok, files = self.checkpoint_mgr.rollback(checkpoint_id, force=force)
         if ok:
             self.track_change("rollback", f"Rollback to {checkpoint_id}", f"Restored {len(files)} files.", checkpoint_id=checkpoint_id)
         return ok, files
 
-    def restore_file(self, checkpoint_id: str, file_path: str) -> Tuple[bool, str]:
+    def restore_file(self, checkpoint_id: str, file_path: str, force: bool = True) -> Tuple[bool, str]:
         chk = self.checkpoint_mgr.checkpoints.get(checkpoint_id)
         if not chk:
             return False, f"Checkpoint {checkpoint_id} not found"
@@ -291,6 +302,11 @@ class RecoveryEngine:
         snap = chk.snapshots.get(norm_path)
         if not snap:
             return False, f"File {file_path} not found in checkpoint {checkpoint_id}"
+
+        if not force:
+            conflicts = [c for c in self.checkpoint_mgr.detect_external_conflicts(checkpoint_id) if os.path.abspath(c["path"]) == norm_path]
+            if conflicts:
+                return False, f"Refused: '{os.path.basename(norm_path)}' has newer external modifications ({conflicts[0]['reason']})."
 
         try:
             if snap.existed:
@@ -306,15 +322,16 @@ class RecoveryEngine:
         except Exception as e:
             return False, f"Failed to restore {norm_path}: {e}"
 
-    def undo(self) -> Tuple[bool, str]:
+    def undo(self, force: bool = True) -> Tuple[bool, str]:
         if not self.undo_stack:
             return False, "Nothing to undo."
-        cid = self.undo_stack.pop()
-        self.redo_stack.append(cid)
-        ok, files = self.checkpoint_mgr.rollback(cid)
+        cid = self.undo_stack[-1]
+        ok, files = self.checkpoint_mgr.rollback(cid, force=force)
         if ok:
+            self.undo_stack.pop()
+            self.redo_stack.append(cid)
             return True, f"Undo successful: restored {len(files)} file(s) from {cid}."
-        return False, f"Undo failed: {files}"
+        return False, f"Undo blocked: {'; '.join(files)}"
 
     def redo(self) -> Tuple[bool, str]:
         if not self.redo_stack:

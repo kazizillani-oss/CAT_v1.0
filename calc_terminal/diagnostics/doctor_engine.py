@@ -83,21 +83,26 @@ class DoctorEngine:
     def run_diagnostics(self) -> DoctorReport:
         dimensions = [
             self._check_python_env(),
+            self._check_node_runtime(),
             self._check_package_managers(),
             self._check_git_repository(),
             self._check_hardware_compute(),
             self._check_local_inference(),
             self._check_remote_providers(),
+            self._check_auth_credentials(),
             self._check_storage(),
+            self._check_storage_integrity(),
             self._check_browser_automation(),
             self._check_terminal_emulator(),
             self._check_mode_registry(),
+            self._check_extensions_health(),
             self._check_capability_bus(),
             self._check_task_runtime(),
             self._check_experiment_ledger(),
             self._check_data_lineage(),
             self._check_security_policy(),
             self._check_network_connectivity(),
+            self._check_update_status(),
             self._check_scientific_software(),
             self._check_quantum_sdks(),
             self._check_workspace_health(),
@@ -376,6 +381,127 @@ class DoctorEngine:
             status="HEALTHY",
             summary=f"Active directory: {os.path.basename(cwd)}, .gitignore present: {has_gitignore}",
             details={"path": cwd, "has_gitignore": has_gitignore},
+        )
+
+    def _check_node_runtime(self) -> DimensionHealth:
+        import subprocess
+        node_bin = shutil.which("node")
+        npm_bin = shutil.which("npm")
+        if not node_bin:
+            return DimensionHealth(
+                name="Node.js & npm",
+                dimension_id="node_runtime",
+                status="DEGRADED",
+                summary="Node.js not found in PATH",
+                recommendation="Install Node.js 18+ for Fomoji auth server and JS/TS tooling.",
+            )
+        node_ver = ""
+        npm_ver = ""
+        try:
+            node_ver = subprocess.run([node_bin, "--version"], capture_output=True, text=True, timeout=4).stdout.strip()
+        except Exception:
+            pass
+        if npm_bin:
+            try:
+                npm_ver = subprocess.run([npm_bin, "--version"], capture_output=True, text=True, timeout=4).stdout.strip()
+            except Exception:
+                pass
+        return DimensionHealth(
+            name="Node.js & npm",
+            dimension_id="node_runtime",
+            status="HEALTHY",
+            summary=f"Node {node_ver or 'present'}, npm {npm_ver or 'missing'}",
+            details={"node": node_bin, "node_version": node_ver, "npm": npm_bin, "npm_version": npm_ver},
+        )
+
+    def _check_auth_credentials(self) -> DimensionHealth:
+        """Report auth/API key status with strict key masking (never leaks secrets)."""
+        configured: List[str] = []
+        masked_info: Dict[str, str] = {}
+        try:
+            from .. import aicore
+            cfg = aicore.load_config() or {}
+            prov = str(cfg.get("provider") or "")
+            raw_key = str(cfg.get("api_key") or "")
+            if prov:
+                configured.append(prov)
+            if raw_key:
+                masked_info[prov or "active"] = f"set (***{raw_key[-4:]})" if len(raw_key) >= 4 else "set (masked)"
+        except Exception:
+            pass
+        fomoji_state = "unknown"
+        try:
+            from ..fomoji_auth import status as _f_status
+            fomoji_state = _f_status()
+        except Exception:
+            pass
+        return DimensionHealth(
+            name="Auth & API Keys (Masked)",
+            dimension_id="auth_status",
+            status="HEALTHY" if (configured or fomoji_state == "connected") else "NOT_CONFIGURED",
+            summary=f"Provider: {', '.join(configured) if configured else 'unconfigured'}, Fomoji: {fomoji_state}",
+            details={"masked_keys": masked_info, "fomoji_status": fomoji_state},
+        )
+
+    def _check_storage_integrity(self) -> DimensionHealth:
+        home_cat = os.path.expanduser("~/.cat")
+        writable = True
+        try:
+            os.makedirs(home_cat, exist_ok=True)
+            probe = os.path.join(home_cat, ".doctor_write_probe")
+            with open(probe, "w", encoding="utf-8") as f:
+                f.write("ok")
+            os.remove(probe)
+        except Exception:
+            writable = False
+        free_gb = None
+        try:
+            usage = shutil.disk_usage(home_cat if os.path.exists(home_cat) else os.getcwd())
+            free_gb = round(usage.free / (1024 ** 3), 2)
+        except Exception:
+            pass
+        return DimensionHealth(
+            name="Storage & SQLite Health",
+            dimension_id="storage_integrity",
+            status="HEALTHY" if writable else "UNAVAILABLE",
+            summary=f"Writable: {writable}" + (f", Free disk: {free_gb} GB" if free_gb is not None else ""),
+            details={"writable": writable, "free_gb": free_gb, "cat_dir": home_cat},
+            recommendation="Check permissions on ~/.cat directory." if not writable else None,
+        )
+
+    def _check_extensions_health(self) -> DimensionHealth:
+        try:
+            from .. import extensions
+            exts = extensions.list_extensions()
+            inst = sum(1 for e in exts if e.get("installed"))
+            enab = sum(1 for e in exts if e.get("installed") and e.get("enabled"))
+            return DimensionHealth(
+                name="Skills & Extensions",
+                dimension_id="extensions_health",
+                status="HEALTHY",
+                summary=f"{len(exts)} catalog items ({inst} installed, {enab} enabled)",
+                details={"total": len(exts), "installed": inst, "enabled": enab},
+            )
+        except Exception as exc:
+            return DimensionHealth(
+                name="Skills & Extensions",
+                dimension_id="extensions_health",
+                status="DEGRADED",
+                summary=f"Error checking extensions: {exc}",
+            )
+
+    def _check_update_status(self) -> DimensionHealth:
+        try:
+            from ..identity import APP_VERSION
+            ver = APP_VERSION
+        except Exception:
+            ver = "0.9.000"
+        return DimensionHealth(
+            name="Version & Updates",
+            dimension_id="update_status",
+            status="HEALTHY",
+            summary=f"Installed version {ver} (run `cat update --check` for PyPI/GitHub check)",
+            details={"version": ver},
         )
 
 

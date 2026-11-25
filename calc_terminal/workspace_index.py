@@ -383,3 +383,138 @@ def summarize_context(ctx):
         lines.append(f"- **Structure**: {top}")
     lines.append(f"- **Indexed in**: {ctx['elapsed']}s")
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Secret/gitignore filtering & Semantic Search (TF-IDF + optional embeddings)
+# ---------------------------------------------------------------------------
+
+import fnmatch
+import math
+import re
+
+_EMBEDDING_PROVIDER = None
+
+
+def set_embedding_provider(fn) -> None:
+    """Register optional external embedding function `fn(List[str]) -> List[List[float]]`."""
+    global _EMBEDDING_PROVIDER
+    _EMBEDDING_PROVIDER = fn
+
+
+def load_gitignore_patterns(root: str) -> list[str]:
+    gi = os.path.join(root, ".gitignore")
+    if not os.path.isfile(gi):
+        return []
+    pats: list[str] = []
+    try:
+        for line in open(gi, "r", encoding="utf-8", errors="ignore"):
+            s = line.strip()
+            if s and not s.startswith("#") and not s.startswith("!"):
+                pats.append(s.rstrip("/"))
+    except OSError:
+        pass
+    return pats
+
+
+def is_secret_or_ignored(rel_path: str, gitignore_patterns: list[str] | None = None) -> bool:
+    base = os.path.basename(rel_path).lower()
+    if any(fnmatch.fnmatch(base, p) for p in (".env", ".env.*", "*.pem", "*.key", "*.p12", "id_rsa*", "id_ed25519*", "*credentials*", "*secret*")):
+        return True
+    rel_p = rel_path.replace("\\", "/")
+    parts = rel_p.split("/")
+    if any(part in (".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build") for part in parts):
+        return True
+    for pat in (gitignore_patterns or []):
+        clean = pat.lstrip("/")
+        if fnmatch.fnmatch(rel_p, clean) or any(fnmatch.fnmatch(part, clean) for part in parts):
+            return True
+    return False
+
+
+def _tokenize_code(text: str) -> list[str]:
+    return [t.lower() for t in re.findall(r"[A-Za-z_][A-Za-z0-9_]{1,}", text or "") if len(t) >= 2]
+
+
+def _cosine(a: list[float], b: list[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b))
+    na = math.sqrt(sum(x * x for x in a))
+    nb = math.sqrt(sum(y * y for y in b))
+    if na == 0.0 or nb == 0.0:
+        return 0.0
+    return dot / (na * nb)
+
+
+def semantic_search(workspace_root: str, query: str, top_k: int = 8, max_files: int = 300) -> list[dict]:
+    """Search workspace files semantically using optional embeddings or TF-IDF cosine ranking.
+    Respects `.gitignore` and skips `.env`/secret/credential files strictly."""
+    if not workspace_root or not os.path.isdir(workspace_root) or not (query or "").strip():
+        return []
+    gi = load_gitignore_patterns(workspace_root)
+    docs: list[tuple[str, str]] = []
+    exts = {".py", ".js", ".jsx", ".ts", ".tsx", ".md", ".json", ".toml", ".yaml", ".yml"}
+
+    for dp, dirs, fns in os.walk(workspace_root):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("node_modules", "__pycache__", ".venv", "venv", "dist", "build")]
+        for fn in fns:
+            if os.path.splitext(fn)[1].lower() not in exts:
+                continue
+            full = os.path.join(dp, fn)
+            rel = os.path.relpath(full, workspace_root)
+            if is_secret_or_ignored(rel, gi):
+                continue
+            try:
+                content = open(full, "r", encoding="utf-8", errors="ignore").read(24000)
+                if content.strip():
+                    docs.append((rel.replace("\\", "/"), content))
+            except OSError:
+                continue
+            if len(docs) >= max_files:
+                break
+        if len(docs) >= max_files:
+            break
+
+    if not docs:
+        return []
+
+    if _EMBEDDING_PROVIDER is not None:
+        try:
+            q_vec = _EMBEDDING_PROVIDER([query])[0]
+            d_vecs = _EMBEDDING_PROVIDER([c[:2000] for _, c in docs])
+            scored = [
+                {"path": rel, "score": round(_cosine(q_vec, dv), 4), "mode": "embeddings"}
+                for (rel, _), dv in zip(docs, d_vecs)
+            ]
+            scored.sort(key=lambda x: x["score"], reverse=True)
+            return scored[:top_k]
+        except Exception:
+            pass
+
+    q_tokens = _tokenize_code(query)
+    if not q_tokens:
+        return []
+    doc_tokens = [_tokenize_code(c) for _, c in docs]
+    df: dict[str, int] = {}
+    for toks in doc_tokens:
+        for t in set(toks):
+            df[t] = df.get(t, 0) + 1
+    n_docs = len(docs)
+
+    def _tfidf(toks: list[str]) -> dict[str, float]:
+        tf: dict[str, int] = {}
+        for t in toks:
+            tf[t] = tf.get(t, 0) + 1
+        return {t: (cnt / len(toks)) * (1.0 + math.log((n_docs + 1) / (df.get(t, 0) + 1))) for t, cnt in tf.items()} if toks else {}
+
+    q_vec_map = _tfidf(q_tokens)
+    q_norm = math.sqrt(sum(v * v for v in q_vec_map.values())) or 1.0
+    results = []
+    for (rel, content), toks in zip(docs, doc_tokens):
+        d_vec = _tfidf(toks)
+        dot = sum(q_vec_map[t] * d_vec[t] for t in q_vec_map if t in d_vec)
+        d_norm = math.sqrt(sum(v * v for v in d_vec.values())) or 1.0
+        sim = dot / (q_norm * d_norm)
+        if sim > 0:
+            results.append({"path": rel, "score": round(sim, 4), "mode": "tfidf"})
+    results.sort(key=lambda x: x["score"], reverse=True)
+    return results[:top_k]

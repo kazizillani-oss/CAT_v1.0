@@ -736,3 +736,165 @@ def route_task_to_agent_and_mission(
         "task_types": list(types),
     }
 
+
+# ---------------------------------------------------------------------------
+# Provider/Model Capabilities, Latency/Cost Awareness & Manual Override
+# ---------------------------------------------------------------------------
+
+_MANUAL_MODEL_OVERRIDE: Optional[Dict[str, str]] = None
+
+
+def set_manual_override(provider: str, model: str) -> Dict[str, str]:
+    """Pin routing to an explicit provider/model until cleared."""
+    global _MANUAL_MODEL_OVERRIDE
+    _MANUAL_MODEL_OVERRIDE = {
+        "provider": str(provider or "").strip(),
+        "model": str(model or "").strip(),
+    }
+    return dict(_MANUAL_MODEL_OVERRIDE)
+
+
+def clear_manual_override() -> None:
+    global _MANUAL_MODEL_OVERRIDE
+    _MANUAL_MODEL_OVERRIDE = None
+
+
+def get_manual_override() -> Optional[Dict[str, str]]:
+    return dict(_MANUAL_MODEL_OVERRIDE) if _MANUAL_MODEL_OVERRIDE else None
+
+
+def get_model_capabilities(model: str, provider: str = "") -> Dict[str, Any]:
+    """Honest capability detection for a model without inventing unverified claims."""
+    m = str(model or "").strip().lower()
+    p = str(provider or "").strip().lower()
+    if not m:
+        return {
+            "model": "",
+            "provider": provider,
+            "vision": "unknown",
+            "reasoning": "unknown",
+            "coding": "unknown",
+            "local": p == "ollama",
+            "known": False,
+        }
+
+    if any(nh in m for nh in _NON_VISION_HINTS):
+        vis: Any = False
+    elif any(vh in m for vh in _VISION_HINTS):
+        vis = True
+    else:
+        vis = "unknown"
+
+    reasoning = any(k in m for k in ("o1", "o3", "o4", "reasoner", "r1", "thinking", "sonnet", "opus", "pro"))
+    coding = any(k in m for k in ("coder", "codex", "sonnet", "gpt-4o", "gpt-4.1", "gpt-5", "deepseek", "qwen", "claude"))
+
+    try:
+        from . import aicore
+        ctx = aicore.context_window_for(model)
+    except Exception:
+        ctx = None
+
+    return {
+        "model": model,
+        "provider": provider,
+        "vision": vis,
+        "reasoning": reasoning,
+        "coding": coding,
+        "local": p == "ollama",
+        "context_window": ctx,
+        "known": vis != "unknown" or reasoning or coding or bool(ctx),
+    }
+
+
+def smart_route_model(
+    prompt: str,
+    mode: Optional[str] = None,
+    prefer_local: bool = False,
+    require_vision: bool = False,
+    candidates: Optional[List[Dict[str, str]]] = None,
+) -> Dict[str, Any]:
+    """Route a task cleanly considering manual override, complexity, capabilities, and observed health."""
+    override = get_manual_override()
+    if override and (override.get("provider") or override.get("model")):
+        return {
+            "provider": override.get("provider", ""),
+            "model": override.get("model", ""),
+            "reason": "manual_override",
+            "override": True,
+            "capabilities": get_model_capabilities(override.get("model", ""), override.get("provider", "")),
+        }
+
+    types = classify(prompt, mode=mode)
+    c_cls = complexity_class(types, prompt, mode=mode)
+
+    try:
+        from . import aicore
+        cfg = aicore.load_config() or {}
+    except Exception:
+        cfg = {}
+
+    cur_provider = str(cfg.get("provider") or "").lower()
+    cur_model = str(cfg.get("model") or "")
+
+    pool = list(candidates or [])
+    if not pool and (cur_provider or cur_model):
+        pool.append({"provider": cur_provider, "model": cur_model})
+
+    try:
+        from .resilience.health_monitor import get_health_monitor
+        hm = get_health_monitor()
+    except Exception:
+        hm = None
+
+    def _score_candidate(cand: Dict[str, str]) -> float:
+        prov = str(cand.get("provider") or "").lower()
+        mod = str(cand.get("model") or "")
+        caps = get_model_capabilities(mod, prov)
+        score = 50.0
+        if require_vision:
+            if caps["vision"] is True:
+                score += 40.0
+            elif caps["vision"] is False:
+                score -= 100.0
+        if prefer_local and prov == "ollama":
+            score += 25.0
+        if c_cls in (CLASS_TRIVIAL, CLASS_SIMPLE):
+            if any(k in mod.lower() for k in ("mini", "flash", "haiku", "nano", "3b", "7b", "8b")):
+                score += 15.0
+        else:
+            if caps["reasoning"] or caps["coding"]:
+                score += 15.0
+        if hm is not None:
+            try:
+                stats = hm.get_stats(prov, mod) if hasattr(hm, "get_stats") else None
+                if isinstance(stats, dict):
+                    lat = float(stats.get("avg_latency_ms") or 0)
+                    if lat > 0:
+                        score -= min(20.0, lat / 500.0)
+                    if stats.get("consecutive_failures", 0) > 0:
+                        score -= 30.0
+            except Exception:
+                pass
+        return score
+
+    if not pool:
+        return {
+            "provider": cur_provider,
+            "model": cur_model,
+            "reason": "no_candidates_configured",
+            "override": False,
+            "complexity_class": c_cls,
+            "capabilities": get_model_capabilities(cur_model, cur_provider),
+        }
+
+    best = max(pool, key=_score_candidate)
+    return {
+        "provider": best.get("provider", cur_provider),
+        "model": best.get("model", cur_model),
+        "reason": f"routed_for_{c_cls}",
+        "override": False,
+        "complexity_class": c_cls,
+        "capabilities": get_model_capabilities(best.get("model", ""), best.get("provider", "")),
+    }
+
+

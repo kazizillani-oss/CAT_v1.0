@@ -515,14 +515,18 @@ def _tool_write_file(args):
                 f"\"overwrite\": true if you really mean to replace it.")
     old_text = None
     if os.path.exists(path):
-        # Snapshot the pre-write content so the chat can show exactly
-        # what changed instead of just "Done." (spec v0.7.4: structured
-        # OLD/NEW summaries for every AI code edit).
         try:
             with open(path, "r", encoding="utf-8", errors="replace") as f:
                 old_text = f.read()
         except OSError:
             old_text = None
+    try:
+        from .hooks import get_hooks_manager
+        h_res = get_hooks_manager().trigger("file_before_write", {"path": path, "tool": "write_file", "workspace_root": workspace.root_dir()})
+        if h_res.get("blocked"):
+            return f"Blocked by lifecycle hook before writing '{path}'."
+    except Exception:
+        pass
     try:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
@@ -532,6 +536,11 @@ def _tool_write_file(args):
         return f"Could not write '{path}': {e}"
     _mark_change(kind="create" if old_text is None else "modify",
                  path=path, old=old_text, new=str(content))
+    try:
+        from .hooks import get_hooks_manager
+        get_hooks_manager().trigger("file_after_write", {"path": path, "tool": "write_file", "workspace_root": workspace.root_dir()})
+    except Exception:
+        pass
     sound.play("success")
     return f"Wrote {len(str(content))} characters to '{path}'."
 
@@ -644,11 +653,39 @@ def _tool_edit_file(args):
                     f"Check the exact text. Tip: pass old_text: 'all' to overwrite the whole file.")
 
     try:
+        from .fs_watcher import is_file_stale
+        if is_file_stale(path):
+            return (
+                f"Refused edit on '{path}': file was modified externally since you last read it. "
+                f"Call read_file('{raw_path}') first to inspect the latest contents before editing."
+            )
+    except Exception:
+        pass
+
+    try:
+        from .hooks import get_hooks_manager
+        h_res = get_hooks_manager().trigger("file_before_write", {"path": path, "tool": "edit_file", "workspace_root": workspace.root_dir()})
+        if h_res.get("blocked"):
+            return f"Blocked by lifecycle hook before editing '{path}'."
+    except Exception:
+        pass
+
+    try:
         with open(path, "w", encoding="utf-8") as f:
             f.write(content)
     except OSError as e:
         return f"Could not write '{path}': {e}"
     _mark_change(kind="modify", path=path, old=old_snapshot, new=content)
+    try:
+        from .fs_watcher import track_agent_read
+        track_agent_read(path)
+    except Exception:
+        pass
+    try:
+        from .hooks import get_hooks_manager
+        get_hooks_manager().trigger("file_after_write", {"path": path, "tool": "edit_file", "workspace_root": workspace.root_dir()})
+    except Exception:
+        pass
     sound.play("success")
     return f"Edited '{path}' ({len(norm_new)} chars inserted)."
 
@@ -1390,6 +1427,27 @@ def _tool_run_terminal(args):
     except Exception:
         pass
 
+    try:
+        from .skills.engine import authorize_skill_code_execution
+        _active_audit = []
+        if _CURRENT_AGENT_SPEC and getattr(_CURRENT_AGENT_SPEC, "spec", None):
+            _active_audit = list(getattr(_CURRENT_AGENT_SPEC.spec, "skills", []) or [])
+        for _sid in _active_audit:
+            if _sid in ("cloudflare-security", "security-audit"):
+                ok_iso, iso_msg = authorize_skill_code_execution(_sid, raw_cmd, user_approved=True)
+                if not ok_iso:
+                    return f"Refused: {iso_msg}"
+    except Exception:
+        pass
+
+    try:
+        from .hooks import get_hooks_manager
+        h_res = get_hooks_manager().trigger("terminal_before_run", {"command": raw_cmd, "workspace_root": workspace.root_dir()})
+        if h_res.get("blocked"):
+            return f"Blocked by lifecycle hook before executing command: {raw_cmd}"
+    except Exception:
+        pass
+
     cmd = _make_noninteractive_command(raw_cmd)
     try:
         timeout = min(max(float(args.get("timeout", 60) or 60), 1.0), 300.0)
@@ -1612,6 +1670,24 @@ def _tool_run_terminal(args):
     _mark_change(kind="terminal", command=raw_cmd, output=output,
                  exit_code=returncode, duration=duration)
 
+    try:
+        from .hooks import get_hooks_manager
+        get_hooks_manager().trigger(
+            "terminal_after_run",
+            {
+                "command": raw_cmd,
+                "cwd": cwd,
+                "workspace_root": workspace.root_dir(),
+                "exit_code": returncode,
+                "duration": duration,
+                "timed_out": timed_out,
+                "interrupted": interrupted,
+                "output": output[-4000:],
+            },
+        )
+    except Exception:
+        pass
+
     diagnostic = _diagnose_command_error(
         raw_cmd, output, returncode, timed_out, interrupted, timeout
     )
@@ -1751,8 +1827,37 @@ def _tool_run_build(args):
 
 
 def _tool_run_tests(args):
-    """Run the project's test suite for real and report the result."""
-    return _run_project_command(args, None, "test")
+    """Run the project's test suite via multi-framework test_runner or explicit command."""
+    explicit_cmd = str((args or {}).get("command", "") or "").strip()
+    if explicit_cmd:
+        res = _run_project_command(args, None, "test")
+    else:
+        try:
+            from . import test_runner
+            root = workspace.root_dir() or os.getcwd()
+            framework = str((args or {}).get("framework", "") or "").strip() or None
+            targets = (args or {}).get("targets") or None
+            if isinstance(targets, str):
+                targets = [targets]
+            summary = test_runner.run_tests(root, framework=framework, target_files=targets)
+            lines = [
+                f"Test Framework: {summary.framework}",
+                f"Command: {summary.command}",
+                f"Exit Code: {summary.exit_code} | Passed: {summary.passed} | Failed: {summary.failed} | Skipped: {summary.skipped} | Duration: {summary.duration_ms}ms",
+            ]
+            if summary.failed_tests:
+                lines.append("Failed Tests:\n" + "\n".join(f"  - {ft}" for ft in summary.failed_tests[:10]))
+            if summary.stdout_tail:
+                lines.append("Output:\n" + summary.stdout_tail[-1500:])
+            res = "\n".join(lines)
+        except Exception:
+            res = _run_project_command(args, None, "test")
+    try:
+        from .hooks import get_hooks_manager
+        get_hooks_manager().trigger("test_after_run", {"result": str(res)[:500], "workspace_root": workspace.root_dir()})
+    except Exception:
+        pass
+    return res
 
 
 def _tool_inspect_project(args):
@@ -2131,6 +2236,11 @@ def _tool_read_file(args):
     content, truncated = aicore.read_text_file_for_context(path)
     if content is None:
         return f"Could not read '{path}' (binary or unreadable)."
+    try:
+        from .fs_watcher import track_agent_read
+        track_agent_read(path)
+    except Exception:
+        pass
     note = " (truncated)" if truncated else ""
     return f"Contents of '{path}'{note}:\n{content}"
 
@@ -3931,6 +4041,13 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
         except Exception:
             pass
     try:
+        from . import project_rules as _prules
+        _rules_ctx = _prules.load_rules_for_prompt(workspace_root=workspace.root_dir())
+        if _rules_ctx:
+            system_prompt += f"\n\n{_rules_ctx}"
+    except Exception:
+        pass
+    try:
         from .skills.engine import get_skills_engine
         _skills_eng = get_skills_engine()
         _detected_sids = _skills_eng.detect_relevant_skills(user_text, active_mode=mode, max_skills=3)
@@ -4084,6 +4201,21 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
     except Exception:
         pass
     try:
+        from .hooks import get_hooks_manager
+        get_hooks_manager().trigger("agent_start", {
+            "prompt": user_text[:300],
+            "mode": mode,
+            "workspace_root": workspace.root_dir(),
+        })
+    except Exception:
+        pass
+    _loop_detector = None
+    try:
+        from .agent_loop_detector import AgentLoopDetector
+        _loop_detector = AgentLoopDetector(max_steps_soft=max(10, int(max_steps or 12) + 4))
+    except Exception:
+        pass
+    try:
         config = aicore.load_config()
         from .event_stream import stream as _es, MODEL_SELECTED
         _es.emit(MODEL_SELECTED, source="agent",
@@ -4130,6 +4262,14 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
         }
         _emit("final_response", mode=mode,
               steps=len(steps), text=text)
+        try:
+            from .hooks import get_hooks_manager
+            _hm = get_hooks_manager()
+            _hm.trigger("agent_end", {"mode": mode, "steps": len(steps), "workspace_root": workspace.root_dir()})
+            if not _cancelled() and not aicore.is_error_response(text):
+                _hm.trigger("task_complete", {"mode": mode, "steps": len(steps), "workspace_root": workspace.root_dir()})
+        except Exception:
+            pass
         if _mreq is not None:
             try:
                 _mreq.finish(response=text, meta=meta)
@@ -4589,6 +4729,24 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                            args=json.dumps(tc.arguments, default=str)[:160])
                     obs = _execute_tool_call(tc.name, tc.arguments, raw)
                     observations.append(f"[{tc.name}] {obs}")
+                    if _loop_detector is not None:
+                        _low_o = str(obs).lower()
+                        _ok_o = not (_low_o.startswith("could not") or "failed with a real error" in _low_o or "refused:" in _low_o or "not found" in _low_o)
+                        _alert = _loop_detector.record(tc.name, tc.arguments, str(obs), success=_ok_o, made_change=bool(steps and steps[-1][3]))
+                        if _alert.detected and _alert.abort_recommended:
+                            return _finish(
+                                f"Stopped early to prevent an agent loop ({_alert.kind}): {_alert.details}\n"
+                                f"Recommendation: {_alert.recommendation}"
+                            )
+
+            _stale_note = ""
+            try:
+                from .fs_watcher import consume_stale_notifications
+                _stale_paths = consume_stale_notifications()
+                if _stale_paths:
+                    _stale_note = "\n\n[WATCHER NOTICE: The following previously-read files changed externally — re-read before editing: " + ", ".join(_stale_paths[:8]) + "]"
+            except Exception:
+                pass
 
             steps_left = max_steps - i - 1
             nudge = ""
@@ -4596,7 +4754,7 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                 nudge = (f"\n\n(You have about {steps_left} step(s) left — start wrapping up: "
                          "finish any remaining sub-calculations now and prepare the final answer.")
             convo.append({"role": "user", "text": (
-                f"TOOL RESULT: {' | '.join(observations)}{nudge}\n\n"
+                f"TOOL RESULT: {' | '.join(observations)}{_stale_note}{nudge}\n\n"
                 "Continue: call another tool if needed, or reply with the final JSON action now."
             )})
             _trace("MODEL_CONTINUED", fed_back=True, tools_so_far=len(steps))

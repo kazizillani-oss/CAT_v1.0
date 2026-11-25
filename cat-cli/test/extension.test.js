@@ -182,6 +182,25 @@ suite('CAT CLI extension (integration)', () => {
 		assert.strictEqual(typeof CatTerminalManager.prototype.notifyError, 'function');
 	});
 
+	test('12. dev environment commands and Activity Bar views are contributed and registered', async () => {
+		const registered = await vscode.commands.getCommands(true);
+		for (const id of [
+			'kazizillani.cat.commandCenter',
+			'kazizillani.cat.doctor',
+			'kazizillani.cat.projectGraph',
+			'kazizillani.cat.workflows',
+			'kazizillani.cat.refreshViews',
+		]) {
+			assert.ok(registered.includes(id), `dev environment command missing: ${id}`);
+		}
+		const pkg = vscode.extensions.getExtension(EXT_ID).packageJSON;
+		const containers = (pkg.contributes.viewsContainers && pkg.contributes.viewsContainers.activitybar) || [];
+		assert.ok(containers.some((c) => c.id === 'catDevEnv'), 'catDevEnv Activity Bar container missing');
+		const views = (pkg.contributes.views && pkg.contributes.views.catDevEnv) || [];
+		const viewIds = views.map((v) => v.id);
+		assert.deepStrictEqual(viewIds, ['catCommandCenter', 'catCheckpointsDiffs', 'catDiagnosticsWorkflows']);
+	});
+
 	suiteTeardown(async function () {
 		this.timeout(30000);
 		// Close CAT terminals so repeated runs are deterministic. Only CAT

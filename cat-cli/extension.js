@@ -17,6 +17,15 @@
 
 const vscode = require('vscode');
 const { CatTerminalManager } = require('./catTerminal');
+const {
+	CatCliRunner,
+	CheckpointsDiffsTreeProvider,
+	CommandCenterTreeProvider,
+	DiagnosticsWorkflowsTreeProvider,
+	openProjectGraphWebview,
+	runDoctorCommand,
+	runWorkflowsCommand,
+} = require('./catViews');
 
 /** @param {vscode.ExtensionContext} context */
 function activate(context) {
@@ -24,8 +33,26 @@ function activate(context) {
 	output.appendLine('CAT — Coding Agent Terminal extension activating…');
 
 	const manager = new CatTerminalManager(context, output);
+	const runner = new CatCliRunner(manager, output);
+	const commandCenterProvider = new CommandCenterTreeProvider(runner);
+	const checkpointsProvider = new CheckpointsDiffsTreeProvider(runner);
+	const diagnosticsProvider = new DiagnosticsWorkflowsTreeProvider(runner);
+
+	const refreshAll = () => {
+		commandCenterProvider.refresh();
+		checkpointsProvider.refresh();
+		diagnosticsProvider.refresh();
+	};
 
 	const disposable = vscode.Disposable.from(
+		// Activity Bar views backed by real Python CAT CLI --json output
+		vscode.window.registerTreeDataProvider('catCommandCenter', commandCenterProvider),
+		vscode.window.registerTreeDataProvider('catCheckpointsDiffs', checkpointsProvider),
+		vscode.window.registerTreeDataProvider('catDiagnosticsWorkflows', diagnosticsProvider),
+		commandCenterProvider,
+		checkpointsProvider,
+		diagnosticsProvider,
+
 		// CAT: Open — reuse the CAT terminal if one exists.
 		vscode.commands.registerCommand('kazizillani.cat.open', async () => {
 			const result = await manager.launch();
@@ -51,6 +78,32 @@ function activate(context) {
 		// CAT: Check Installation — verify CAT is properly installed.
 		vscode.commands.registerCommand('kazizillani.cat.checkInstallation', async () => {
 			await manager.checkInstallation();
+		}),
+
+		// CAT: Command Center — focus the CAT Activity Bar sidebar & refresh views.
+		vscode.commands.registerCommand('kazizillani.cat.commandCenter', async () => {
+			refreshAll();
+			await vscode.commands.executeCommand('workbench.view.extension.catDevEnv');
+		}),
+
+		// CAT: Doctor Diagnostics — run Python CAT Doctor and show results.
+		vscode.commands.registerCommand('kazizillani.cat.doctor', async () => {
+			await runDoctorCommand(runner, output);
+		}),
+
+		// CAT: Project Graph — open interactive project intelligence Webview.
+		vscode.commands.registerCommand('kazizillani.cat.projectGraph', async () => {
+			await openProjectGraphWebview(runner);
+		}),
+
+		// CAT: Workflows — list and run workflows via Python CAT CLI.
+		vscode.commands.registerCommand('kazizillani.cat.workflows', async () => {
+			await runWorkflowsCommand(runner, output);
+		}),
+
+		// CAT: Refresh Views — refresh all CAT Activity Bar TreeViews.
+		vscode.commands.registerCommand('kazizillani.cat.refreshViews', () => {
+			refreshAll();
 		}),
 
 		// Status bar: one native item that opens CAT.

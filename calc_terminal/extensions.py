@@ -338,6 +338,14 @@ _BUILTIN_PATHS = {
 # Backward compat alias (old code imported EXTENSIONS)
 EXTENSIONS = BUILTIN_EXTENSIONS
 
+# Canonical alias mapping so short builtin IDs never duplicate manifest skills
+_CANONICAL_SKILL_ALIASES = {
+    "rea": "rea-reverse-engineer",
+    "remotion": "remotion-best-practices",
+    "skillopt": "skillopt-sleep",
+}
+_REVERSE_SKILL_ALIASES = {v: k for k, v in _CANONICAL_SKILL_ALIASES.items()}
+
 # Registry file (source of truth)
 REGISTRY_FILE = Path.home() / ".cct_extensions_registry.json"
 
@@ -508,21 +516,25 @@ def discover() -> List[Dict[str, Any]]:
     return list_extensions()
 
 def is_installed(extension_id: str) -> bool:
+    cid = _CANONICAL_SKILL_ALIASES.get(extension_id, extension_id)
     data = _load_registry()
-    rec = data.get(extension_id)
+    rec = data.get(cid) if cid in data else data.get(extension_id)
     if rec is not None:
         return bool(rec.get("installed", False))
-    if extension_id in BUILTIN_EXTENSIONS:
+    if extension_id in BUILTIN_EXTENSIONS or cid in BUILTIN_EXTENSIONS:
         return True
     try:
         from .skills.engine import get_skills_engine
-        if get_skills_engine().get_skill(extension_id) is not None:
+        if get_skills_engine().get_skill(cid) is not None:
             return True
     except Exception:
         pass
     try:
         from .skills.registry import get_skill_registry
-        if get_skill_registry().get(extension_id) is not None:
+        sk = get_skill_registry().get(cid)
+        if sk is not None and getattr(sk, "builtin", False):
+            return True
+        if sk is not None and (CUSTOM_EXTENSIONS_DIR / cid).exists():
             return True
     except Exception:
         pass
@@ -531,14 +543,15 @@ def is_installed(extension_id: str) -> bool:
 def is_enabled(extension_id: str) -> bool:
     if not is_installed(extension_id):
         return False
+    cid = _CANONICAL_SKILL_ALIASES.get(extension_id, extension_id)
     data = _load_registry()
-    rec = data.get(extension_id)
+    rec = data.get(cid) if cid in data else data.get(extension_id)
     if rec is not None and "enabled" in rec:
         return bool(rec.get("enabled", False))
     try:
         from .skills.engine import get_skills_engine
-        if get_skills_engine().get_skill(extension_id) is not None:
-            return get_skills_engine().is_active(extension_id)
+        if get_skills_engine().get_skill(cid) is not None:
+            return get_skills_engine().is_active(cid)
     except Exception:
         pass
     return True
@@ -556,23 +569,24 @@ def get_state(extension_id: str) -> str:
 
 def get_metadata(extension_id: str) -> Optional[Dict[str, Any]]:
     """Return full rich metadata for extension, including live size, installed/enabled."""
-    base = BUILTIN_EXTENSIONS.get(extension_id)
+    cid = _CANONICAL_SKILL_ALIASES.get(extension_id, extension_id)
+    base = BUILTIN_EXTENSIONS.get(extension_id) or BUILTIN_EXTENSIONS.get(_REVERSE_SKILL_ALIASES.get(cid, ""))
     data = _load_registry()
-    rec = data.get(extension_id, {})
+    rec = data.get(cid) or data.get(extension_id) or {}
 
-    if not base:
-        # Check SkillsEngine for built-in or progressive disclosure skills
+    if not base or cid != extension_id or cid in _REVERSE_SKILL_ALIASES:
+        # Check SkillsEngine first for canonical manifest/personal skill metadata
         try:
             from .skills.engine import get_skills_engine
-            sk_eng = get_skills_engine().get_skill(extension_id)
+            sk_eng = get_skills_engine().get_skill(cid)
             if sk_eng:
                 inst = bool(rec.get("installed", True)) if rec else True
-                enab = bool(rec.get("enabled", True)) if (rec and "enabled" in rec) else get_skills_engine().is_active(extension_id)
+                enab = bool(rec.get("enabled", True)) if (rec and "enabled" in rec) else get_skills_engine().is_active(cid)
                 if not inst:
                     enab = False
                 state = "INSTALLED_ENABLED" if (inst and enab) else ("INSTALLED_DISABLED" if inst else "NOT_INSTALLED")
                 return {
-                    "id": extension_id,
+                    "id": cid,
                     "name": sk_eng.name,
                     "display_name": sk_eng.name,
                     "type": "skill",
@@ -581,19 +595,19 @@ def get_metadata(extension_id: str) -> Optional[Dict[str, Any]]:
                     "publisher": sk_eng.creator,
                     "publisher_id": sk_eng.github_username,
                     "publisher_type": "organization" if any(k in sk_eng.github_username.lower() for k in ("anthropic", "microsoft", "cloudflare", "cat", "remotion")) else "individual",
-                    "publisher_verified": True,
-                    "verified": True,
+                    "publisher_verified": sk_eng.category != "personal",
+                    "verified": sk_eng.category != "personal",
                     "trusted": True,
                     "version": sk_eng.version,
                     "category": sk_eng.category.title(),
-                    "keywords": [extension_id, sk_eng.category, sk_eng.creator],
+                    "keywords": [cid, sk_eng.category, sk_eng.creator],
                     "size_bytes": 1024 * 32,
                     "size_display": "32.0 KB",
                     "installed": inst,
                     "enabled": enab,
                     "install_time": rec.get("install_time", 0) if rec else 0,
                     "updated_at": rec.get("updated_at", 0) if rec else 0,
-                    "install_source": "builtin",
+                    "install_source": "personal" if sk_eng.category == "personal" else "builtin",
                     "permissions": ["read_files"],
                     "dependencies": [],
                     "cat_compatibility": ">=0.9.0",
@@ -601,16 +615,17 @@ def get_metadata(extension_id: str) -> Optional[Dict[str, Any]]:
                     "install_error": None,
                     "runtime_error": None,
                     "state": state,
-                    "kind": "builtin",
-                    "action": f"skill_{extension_id}",
+                    "kind": "personal" if sk_eng.category == "personal" else "builtin",
+                    "action": f"skill_{cid}",
                     "repository": sk_eng.repository,
                     "license": sk_eng.license_name,
                 }
         except Exception:
             pass
 
+    if not base:
         # Check custom extension directory ~/.cct_extensions/<id>/
-        ext_dir = CUSTOM_EXTENSIONS_DIR / extension_id
+        ext_dir = CUSTOM_EXTENSIONS_DIR / cid
         manifest_file = ext_dir / "extension.json"
         manifest = {}
         if manifest_file.exists():
@@ -659,6 +674,48 @@ def get_metadata(extension_id: str) -> Optional[Dict[str, Any]]:
                 "kind": "custom",
                 "action": manifest.get("action", f"ext_{extension_id}"),
             }
+        try:
+            from .skills.registry import get_skill_registry
+            sk_reg = get_skill_registry().get(cid)
+            if sk_reg is not None and (getattr(sk_reg, "builtin", False) or cid in data or (CUSTOM_EXTENSIONS_DIR / cid).exists()):
+                inst = bool(rec.get("installed", True)) if rec else True
+                enab = bool(rec.get("enabled", getattr(sk_reg, "enabled", True))) if (rec and "enabled" in rec) else bool(getattr(sk_reg, "enabled", True))
+                if not inst:
+                    enab = False
+                return {
+                    "id": cid,
+                    "name": sk_reg.name,
+                    "display_name": sk_reg.name,
+                    "type": "skill",
+                    "description": sk_reg.description,
+                    "icon": "🧩",
+                    "publisher": "CAT Skills Registry",
+                    "publisher_type": "official" if getattr(sk_reg, "builtin", False) else "individual",
+                    "publisher_verified": bool(getattr(sk_reg, "builtin", False)),
+                    "verified": bool(getattr(sk_reg, "builtin", False)),
+                    "trusted": bool(getattr(sk_reg, "builtin", False)),
+                    "version": getattr(sk_reg, "version", "1.0.0"),
+                    "category": str(getattr(sk_reg, "category", "general")).title(),
+                    "keywords": list(getattr(sk_reg, "tags", []) or [cid]),
+                    "size_bytes": 1024 * 16,
+                    "size_display": "16.0 KB",
+                    "installed": inst,
+                    "enabled": enab,
+                    "install_time": rec.get("install_time", 0) if rec else 0,
+                    "updated_at": rec.get("updated_at", 0) if rec else 0,
+                    "install_source": "builtin" if getattr(sk_reg, "builtin", False) else "local",
+                    "permissions": [k for k, v in (getattr(sk_reg, "permission_scope", {}) or {}).items() if v],
+                    "dependencies": [],
+                    "cat_compatibility": ">=0.9.0",
+                    "platform_compatibility": ["windows", "linux", "darwin"],
+                    "install_error": rec.get("install_error") if rec else None,
+                    "runtime_error": rec.get("runtime_error") if rec else None,
+                    "state": get_state(cid),
+                    "kind": "builtin" if getattr(sk_reg, "builtin", False) else "custom",
+                    "action": f"skill_{cid}",
+                }
+        except Exception:
+            pass
         return None
 
     # Built-in extension
@@ -694,40 +751,62 @@ def list_extensions(category: Optional[str] = None, component_type: Optional[str
     """
     out = []
     seen = set()
-    # Built-ins first
+    # Built-ins first (deduplicate aliased skill entries onto canonical manifest IDs)
     for kid in BUILTIN_EXTENSIONS:
-        meta = get_metadata(kid)
+        cid = _CANONICAL_SKILL_ALIASES.get(kid, kid)
+        if cid in seen:
+            continue
+        meta = get_metadata(cid) or get_metadata(kid)
         if meta:
             out.append(meta)
+            seen.add(cid)
             seen.add(kid)
     # Discover custom extensions from ~/.cct_extensions
     if CUSTOM_EXTENSIONS_DIR.exists():
         try:
             for sub in CUSTOM_EXTENSIONS_DIR.iterdir():
-                if sub.is_dir() and sub.name not in seen:
-                    meta = get_metadata(sub.name)
-                    if meta:
-                        out.append(meta)
-                        seen.add(sub.name)
+                if sub.is_dir():
+                    cid = _CANONICAL_SKILL_ALIASES.get(sub.name, sub.name)
+                    if cid not in seen:
+                        meta = get_metadata(cid)
+                        if meta:
+                            out.append(meta)
+                            seen.add(cid)
         except Exception:
             pass
     # Add any custom installed extensions in registry not in directories
     data = _load_registry()
     for kid in data:
-        if kid not in seen:
-            meta = get_metadata(kid)
+        cid = _CANONICAL_SKILL_ALIASES.get(kid, kid)
+        if cid not in seen:
+            meta = get_metadata(cid)
             if meta:
                 out.append(meta)
-                seen.add(kid)
+                seen.add(cid)
 
-    # Discover skills registered in SkillRegistry
+    # Discover progressive-disclosure & personal skills directly from SkillsEngine
+    try:
+        from .skills.engine import get_skills_engine
+        eng = get_skills_engine()
+        eng.load_personal_skills()
+        for sk in eng.list_skills():
+            sid = _CANONICAL_SKILL_ALIASES.get(sk.skill_id, sk.skill_id)
+            if sid not in seen:
+                meta = get_metadata(sid)
+                if meta:
+                    out.append(meta)
+                    seen.add(sid)
+    except Exception:
+        pass
+
+    # Discover additional skills registered only in SkillRegistry (deduplicated)
     try:
         from .skills.registry import get_skill_registry
         for sk in get_skill_registry().list_skills():
-            sk_id = sk.id
+            sk_id = _CANONICAL_SKILL_ALIASES.get(sk.id, sk.id)
             if sk_id not in seen:
                 rec_sk = data.get(sk_id)
-                inst = bool(rec_sk.get("installed", True)) if rec_sk else True
+                inst = bool(rec_sk.get("installed", True)) if rec_sk else bool(getattr(sk, "builtin", False) or (CUSTOM_EXTENSIONS_DIR / sk_id).exists())
                 enab = bool(rec_sk.get("enabled", sk.enabled)) if (rec_sk and "enabled" in rec_sk) else sk.enabled
                 if not inst:
                     enab = False

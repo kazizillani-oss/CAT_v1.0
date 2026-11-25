@@ -23,7 +23,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -4960,6 +4960,157 @@ def stop_fatty_server():
                     os.kill(pid, signal.SIGTERM)
     except Exception:
         pass
+
+
+# ============================================================
+# CAT AI Dev Environment APIs (Command Center, Graph, Workflows, Cost, Doctor, Remote)
+# ============================================================
+
+class _WorkflowRunBody(BaseModel):
+    workflow_id: str
+    workspace_root: Optional[str] = None
+
+
+class _RemotePairBody(BaseModel):
+    device_name: str = "paired-device"
+    code: Optional[str] = None
+    permissions: Optional[List[str]] = None
+
+
+class _RemoteCommandBody(BaseModel):
+    device_id: str
+    envelope: Dict[str, Any]
+
+
+class _RemoteRevokeBody(BaseModel):
+    device_id: str
+
+
+def _require_localhost_remote(request: Request) -> None:
+    from ..remote import get_remote_manager
+    mgr = get_remote_manager()
+    if not mgr.is_localhost_only():
+        return
+    xff = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    if xff and xff not in ("127.0.0.1", "::1", "localhost"):
+        raise HTTPException(403, "CAT Remote rejects forwarded non-localhost requests while in localhost-only mode.")
+    host = request.client.host if request.client else ""
+    if host not in ("127.0.0.1", "::1", "localhost", "testclient"):
+        raise HTTPException(403, "CAT Remote is restricted to localhost by default.")
+
+
+@app.get("/api/command-center")
+async def api_command_center(path: Optional[str] = None):
+    from ..command_center import get_command_center_snapshot
+    ws = path or os.getcwd()
+    return {"ok": True, **get_command_center_snapshot(ws)}
+
+
+@app.get("/api/graph")
+async def api_project_graph(path: Optional[str] = None, q: str = ""):
+    from ..core.project_graph import project_graph
+    ws = path or os.getcwd()
+    if not os.path.isdir(ws):
+        raise HTTPException(400, f"Invalid workspace directory: {ws}")
+    project_graph.scan_directory(ws)
+    return {
+        "ok": True,
+        "summary": project_graph.summarize(),
+        "nodes": project_graph.tree_summary(filter_query=q),
+    }
+
+
+@app.get("/api/workflows")
+async def api_workflows_list():
+    from ..workflow_builder import get_workflow_builder
+    wb = get_workflow_builder()
+    return {
+        "ok": True,
+        "workflows": wb.list_workflows(),
+        "history": wb.get_run_history(limit=25),
+    }
+
+
+@app.post("/api/workflows/run")
+async def api_workflows_run(req: _WorkflowRunBody):
+    from ..workflow_builder import get_workflow_builder
+    wb = get_workflow_builder()
+    res = wb.run_workflow(req.workflow_id, workspace_root=req.workspace_root or os.getcwd())
+    if not res.get("success", False) and "not found" in str(res.get("error", "")).lower():
+        raise HTTPException(404, res.get("error"))
+    return {"ok": bool(res.get("success", False)), **res}
+
+
+@app.get("/api/cost")
+async def api_cost_and_analytics():
+    from ..ai_cost_manager import get_ai_cost_manager
+    from ..session_analytics import collect_session_analytics
+    return {
+        "ok": True,
+        **get_ai_cost_manager().get_summary(),
+        "analytics": collect_session_analytics(),
+    }
+
+
+@app.get("/api/doctor")
+async def api_doctor_diagnostics():
+    from ..diagnostics.doctor_engine import doctor_engine
+    rep = doctor_engine.run_diagnostics()
+    return {"ok": True, **rep.to_dict()}
+
+
+@app.post("/api/remote/pair")
+async def api_remote_pair(request: Request, req: _RemotePairBody):
+    _require_localhost_remote(request)
+    from ..remote import get_remote_manager
+    mgr = get_remote_manager()
+    if req.code:
+        res = mgr.complete_pairing(req.code, device_name=req.device_name, permissions=req.permissions)
+        if not res.get("success"):
+            raise HTTPException(400, res.get("error", "Pairing failed"))
+        return {"ok": True, **res}
+    pr = mgr.create_pairing_code(req.device_name)
+    return {
+        "ok": True,
+        "code": pr.code,
+        "device_name": pr.device_name,
+        "expires_at": pr.expires_at,
+        "localhost_only": mgr.is_localhost_only(),
+    }
+
+
+@app.get("/api/remote/devices")
+async def api_remote_devices(request: Request):
+    _require_localhost_remote(request)
+    from ..remote import get_remote_manager
+    mgr = get_remote_manager()
+    return {
+        "ok": True,
+        "bind_host": mgr.bind_host,
+        "localhost_only": mgr.is_localhost_only(),
+        "devices": mgr.list_devices(include_revoked=True),
+    }
+
+
+@app.post("/api/remote/command")
+async def api_remote_command(request: Request, req: _RemoteCommandBody):
+    _require_localhost_remote(request)
+    from ..remote import get_remote_manager
+    mgr = get_remote_manager()
+    res = mgr.process_encrypted_command(req.device_id, req.envelope)
+    if not res.get("authorized", False):
+        raise HTTPException(403, res.get("error", "Unauthorized"))
+    return {"ok": bool(res.get("success", False)), **res}
+
+
+@app.post("/api/remote/revoke")
+async def api_remote_revoke(request: Request, req: _RemoteRevokeBody):
+    _require_localhost_remote(request)
+    from ..remote import get_remote_manager
+    ok = get_remote_manager().revoke_device(req.device_id)
+    if not ok:
+        raise HTTPException(404, "Device not found")
+    return {"ok": True, "revoked": req.device_id}
 
 
 # ============================================================
