@@ -316,7 +316,8 @@ class _Handler(_WdHandler):
         self._emit(event.dest_path)
 
     def _emit(self, path):
-        self._watcher.report(path)
+        if path and not is_ignored_path(path):
+            self._watcher.report(path)
 
 
 # ---------------------------------------------------------------------------

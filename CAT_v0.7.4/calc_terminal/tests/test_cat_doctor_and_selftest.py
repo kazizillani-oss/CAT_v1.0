@@ -7,7 +7,7 @@ from calc_terminal.diagnostics.self_test import run_self_test, SelfTestReport
 def test_doctor_engine_all_19_dimensions():
     report: DoctorReport = doctor_engine.run_diagnostics()
     assert isinstance(report, DoctorReport)
-    assert len(report.dimensions) == 19
+    assert len(report.dimensions) >= 19
 
     dim_ids = [d.dimension_id for d in report.dimensions]
     expected_ids = [

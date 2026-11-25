@@ -653,12 +653,12 @@ def get_recent_chats(limit: int = 10, workspace_root: Optional[str] = None) -> L
 
 def search_chats(
     query: str,
-    *,
     workspace_root: Optional[str] = None,
     scope: str = "current",
     mode_filter: Optional[str] = None,
     provider_filter: Optional[str] = None,
     date_after: Optional[float] = None,
+    limit: Optional[int] = None,
 ) -> List[Dict]:
     """Search chat metadata and message content."""
     q = (query or "").strip().lower()
@@ -709,7 +709,7 @@ def search_chats(
                 results.append(entry)
                 seen.add(cid)
                 break
-    return results
+    return results[:limit] if (limit is not None and limit > 0) else results
 
 
 def export_chat_markdown(chat_id: str) -> Optional[str]:
@@ -886,29 +886,6 @@ def build_cross_chat_memory_context(
         "and maintain seamless continuity across all sessions."
     )
     return header + "\n".join(blocks) + "\n" + footer
-
-
-def search_chats(query: str, workspace_root: Optional[str] = None, limit: int = 20) -> List[Dict]:
-    """Search saved chats across titles, summaries, and turn contents."""
-    q = (query or "").strip().lower()
-    if not q:
-        return list_chats()[:limit]
-    norm_ws = normalize_workspace_path(workspace_root) if workspace_root else None
-    matches: List[Dict] = []
-    for meta in list_chats():
-        if norm_ws and normalize_workspace_path(meta.get("workspace_root", "")) != norm_ws:
-            continue
-        chat = get_chat(meta.get("id", "")) or meta
-        hay = " ".join([
-            str(chat.get("name", "")),
-            str(chat.get("summary", "")),
-            " ".join(str(t.get("content", ""))[:400] for t in (chat.get("turns") or [])),
-        ]).lower()
-        if q in hay:
-            matches.append(meta)
-            if len(matches) >= limit:
-                break
-    return matches
 
 
 def restore_session_state(chat_id: str) -> Optional[Dict[str, Any]]:

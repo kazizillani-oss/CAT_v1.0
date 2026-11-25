@@ -133,6 +133,16 @@ class WorkflowBuilder:
     def _bootstrap_templates(self) -> None:
         templates = [
             WorkflowDefinition(
+                id="wf_workspace_health",
+                name="Workspace Security & Structure Scan",
+                description="Scans workspace structure and audits source files for hardcoded secrets.",
+                nodes=[
+                    WorkflowNode(id="step_index", name="Index Project Symbols", node_type="tool", payload="inspect_project"),
+                    WorkflowNode(id="step_sec", name="Scan Workspace Secrets", node_type="tool", payload="security_scan", depends_on=["step_index"]),
+                    WorkflowNode(id="step_gate", name="Verify Clean Exit", node_type="condition", payload="last_exit_code == 0", depends_on=["step_sec"]),
+                ],
+            ),
+            WorkflowDefinition(
                 id="wf_code_review",
                 name="Automated Code Review Pipeline",
                 description="Extracts git diff, scans security hazards, and audits changes via Dex.",
@@ -309,16 +319,22 @@ class WorkflowBuilder:
             if node.payload == "security_scan":
                 from . import security_scanner
                 findings = []
+                scanned = 0
+                skip_dirs = {".git", "node_modules", "__pycache__", ".vscode-test", ".cat_worktrees", "dist", "build", "coverage"}
                 for dp, dirs, fns in os.walk(cwd):
-                    dirs[:] = [d for d in dirs if d not in (".git", "node_modules", ".venv", "__pycache__")]
+                    dirs[:] = [
+                        d for d in dirs
+                        if d not in skip_dirs and not d.startswith(".venv") and not d.startswith("venv") and not d.startswith(".")
+                    ]
                     for fn in fns:
-                        if fn.endswith(".py"):
+                        if fn.endswith((".py", ".js", ".ts", ".jsx", ".tsx")):
                             findings.extend(security_scanner.scan_file(os.path.join(dp, fn)))
-                            if len(findings) >= 50:
+                            scanned += 1
+                            if len(findings) >= 50 or scanned >= 400:
                                 break
-                    if len(findings) >= 50:
+                    if len(findings) >= 50 or scanned >= 400:
                         break
-                return True, f"Security scan complete: {security_scanner.summarize(findings)}", 0
+                return True, f"Security scan complete ({scanned} files): {security_scanner.summarize(findings)}", 0
             from . import agent as _agent_mod
             spec = _agent_mod.TOOLS.get(node.payload)
             if spec:

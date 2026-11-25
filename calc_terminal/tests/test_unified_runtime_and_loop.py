@@ -36,6 +36,12 @@ class TestUnifiedRuntimeAndLoop:
             worker_type=WorkerType.RESEARCH,
             subtask_prompt="Find relevant papers on transformer attention",
             ctx=ctx,
+            executor_fn=lambda wt, prompt, tools: {
+                "output": f"Researched via {wt.value}: {prompt}",
+                "steps": [],
+                "files_changed": [],
+                "status": "completed",
+            },
         )
         assert res["worker"] == "research_worker"
         assert res["status"] == "completed"
