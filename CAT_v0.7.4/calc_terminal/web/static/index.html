@@ -1148,14 +1148,24 @@
 
   <!-- MODAL: Create Extension -->
   <div class="cct-modal-backdrop" id="cct-create-ext-modal" style="display: none;" onclick="FATTY.closeCreateExtensionModal(event)">
-    <div class="cct-modal-box" style="width: 520px;" onclick="event.stopPropagation()">
+    <div class="cct-modal-box" style="width: 560px;" onclick="event.stopPropagation()">
       <div class="cct-modal-titlebar">
-        <span>⚡ Create Custom Extension</span>
+        <span>⚡ Create Custom Extension / Import Skill</span>
         <button class="cct-modal-close-btn" onclick="FATTY.closeCreateExtensionModal()">✕</button>
       </div>
       <div class="cct-modal-content" style="display: flex; flex-direction: column; gap: 10px;">
+        <div id="cct-create-dropzone"
+             ondragover="event.preventDefault(); this.style.borderColor='#f59e0b'; this.style.background='rgba(245,158,11,0.08)';"
+             ondragleave="this.style.borderColor='var(--term-accent, #f59e0b)'; this.style.background='rgba(255,255,255,0.02)';"
+             ondrop="FATTY.handleExtensionFileDrop(event)"
+             onclick="document.getElementById('cct-create-file-input').click()"
+             style="border: 2px dashed var(--term-accent, #f59e0b); border-radius: 4px; padding: 12px; text-align: center; cursor: pointer; background: rgba(255,255,255,0.02);">
+          <div style="font-size: 12px; font-weight: 700; color: var(--term-accent, #f59e0b);">📦 Drag &amp; Drop Skill (.md), Extension (.zip), or Package</div>
+          <div id="cct-create-drop-status" style="font-size: 11px; color: var(--term-text-muted); margin-top: 4px;">Drop SKILL.md / .zip here or click to browse</div>
+          <input type="file" id="cct-create-file-input" accept=".md,.markdown,.zip" style="display: none;" onchange="FATTY.handleExtensionFileSelect(this.files)" />
+        </div>
         <div>
-          <label style="font-size: 11px; color: var(--term-text-muted); display: block; margin-bottom: 4px;">Extension Name *</label>
+          <label style="font-size: 11px; color: var(--term-text-muted); display: block; margin-bottom: 4px;">Extension / Skill Name *</label>
           <input type="text" id="cct-create-ext-name" class="cct-input" placeholder="e.g. Code Formatter Pro" style="width: 100%; box-sizing: border-box;" />
         </div>
         <div style="display: flex; gap: 10px;">
@@ -1170,18 +1180,32 @@
         </div>
         <div>
           <label style="font-size: 11px; color: var(--term-text-muted); display: block; margin-bottom: 4px;">Description</label>
-          <input type="text" id="cct-create-ext-desc" class="cct-input" placeholder="What does this extension do?" style="width: 100%; box-sizing: border-box;" />
+          <input type="text" id="cct-create-ext-desc" class="cct-input" placeholder="What does this extension or skill do?" style="width: 100%; box-sizing: border-box;" />
         </div>
-        <div>
-          <label style="font-size: 11px; color: var(--term-text-muted); display: block; margin-bottom: 4px;">Category</label>
-          <select id="cct-create-ext-cat" class="cct-input" style="width: 100%; box-sizing: border-box;">
-            <option value="Productivity">Productivity</option>
-            <option value="Developer Tools">Developer Tools</option>
-            <option value="AI & ML">AI & ML</option>
-            <option value="Utilities">Utilities</option>
-            <option value="Custom">Custom</option>
-          </select>
+        <div style="display: flex; gap: 10px;">
+          <div style="flex: 1;">
+            <label style="font-size: 11px; color: var(--term-text-muted); display: block; margin-bottom: 4px;">Category</label>
+            <select id="cct-create-ext-cat" class="cct-input" style="width: 100%; box-sizing: border-box;">
+              <option value="Productivity">Productivity</option>
+              <option value="Developer Tools">Developer Tools</option>
+              <option value="AI &amp; ML">AI &amp; ML</option>
+              <option value="Imported Skills">Imported Skills</option>
+              <option value="Utilities">Utilities</option>
+              <option value="Custom">Custom</option>
+            </select>
+          </div>
+          <div style="flex: 1;">
+            <label style="font-size: 11px; color: var(--term-text-muted); display: block; margin-bottom: 4px;">Type</label>
+            <select id="cct-create-ext-type" class="cct-input" style="width: 100%; box-sizing: border-box;">
+              <option value="extension">Extension</option>
+              <option value="skill">Agent Skill</option>
+            </select>
+          </div>
         </div>
+        <label style="display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--term-text); cursor: pointer;">
+          <input type="checkbox" id="cct-create-ext-autoinstall" checked />
+          Install &amp; enable immediately in Extensions
+        </label>
         <div id="cct-create-ext-error" style="color: var(--term-error, #f43f5e); font-size: 11px; display: none;"></div>
       </div>
       <div class="cct-modal-footer" style="display: flex; justify-content: flex-end; gap: 8px;">

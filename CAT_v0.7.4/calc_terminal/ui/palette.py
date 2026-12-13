@@ -75,19 +75,132 @@ class SuggestionEngine:
     _HIDDEN_IN_CHAT = {"/notebook", "/workspace", }
 
     @classmethod
+    def _dynamic_extension_commands(cls):
+        """Return (cmd, desc) pairs for enabled CustomCommandRegistry commands,
+        installed+enabled extensions/skills (e.g. /gnu8085, /catx8085), and
+        custom imported skills."""
+        extra = []
+        seen = set()
+
+        def _add(cmd_str, desc_str):
+            c = "/" + str(cmd_str or "").strip().lstrip("/")
+            if len(c) <= 1 or " " in c:
+                return
+            k = c.lower()
+            if k in seen:
+                return
+            seen.add(k)
+            extra.append((c, str(desc_str or "").strip()))
+
+        # 1. Registered CustomCommandRegistry commands (enabled only)
+        try:
+            from ..commands_registry import get_command_registry
+            for spec in get_command_registry().list_commands(include_disabled=False):
+                if getattr(spec, "builtin", False):
+                    continue
+                d = spec.description or f"Extension command ({spec.extension_id})"
+                if spec.extension_id and spec.extension_id not in d:
+                    d = f"{d} [{spec.extension_id}]"
+                _add(spec.name, d)
+        except Exception:
+            pass
+
+        # 2. Installed & enabled Extensions / Skills
+        enabled_ext_ids = set()
+        try:
+            from .. import extensions as _ext_mgr
+            for ext in _ext_mgr.list_enabled():
+                eid = str(ext.get("id") or "").strip()
+                if not eid:
+                    continue
+                enabled_ext_ids.add(eid.lower())
+                ename = ext.get("name") or eid
+                edesc = (ext.get("description") or f"Enabled {ext.get('type', 'extension')}").replace("\n", " ").strip()
+                if len(edesc) > 95:
+                    edesc = edesc[:92].rstrip() + "..."
+                ctype = str(ext.get("type") or "extension").lower()
+                tag = "Skill" if ctype == "skill" else ("Cmd" if ctype == "command" else "Ext")
+
+                manifest = ext.get("manifest") if isinstance(ext.get("manifest"), dict) else {}
+                # Explicit slash aliases on manifest/extension metadata
+                if eid == "catx8085":
+                    _add("/gnu8085", "Intel 8085 / GNUSim8085 simulator, trace & assignment skill [catx8085]")
+                for alias_key in ("slash_command", "command_name"):
+                    if manifest.get(alias_key):
+                        _add(manifest[alias_key], f"{ename} — {edesc} [{tag}]")
+                for cmd_entry in (ext.get("commands") or manifest.get("commands") or []):
+                    if isinstance(cmd_entry, str):
+                        _add(cmd_entry, f"{ename} — {edesc} [{tag}]")
+                    elif isinstance(cmd_entry, dict) and cmd_entry.get("name"):
+                        _add(cmd_entry["name"], cmd_entry.get("description") or f"{ename} [{tag}]")
+
+                _add(eid, f"{ename} — {edesc} [{tag}]")
+        except Exception:
+            _ext_mgr = None
+
+        # 3. SkillsEngine skills (only if not disabled/uninstalled in ExtensionsManager)
+        try:
+            from ..skills.engine import get_skills_engine
+            eng = get_skills_engine()
+            for sk in eng.list_skills():
+                sid = str(getattr(sk, "id", "") or "").strip()
+                if not sid:
+                    continue
+                # Respect ExtensionManager lifecycle state if tracked there
+                if _ext_mgr is not None:
+                    meta = _ext_mgr.get_metadata(sid)
+                    if meta and not (meta.get("installed") and meta.get("enabled")):
+                        continue
+                desc = (getattr(sk, "description", "") or getattr(sk, "name", "")).replace("\n", " ").strip()
+                if len(desc) > 95:
+                    desc = desc[:92].rstrip() + "..."
+                _add(sid, f"{getattr(sk, 'name', sid)} — {desc} [Skill]")
+                for trig in (getattr(sk, "commands", None) or []):
+                    _add(trig, f"{getattr(sk, 'name', sid)} command [Skill]")
+        except Exception:
+            pass
+
+        return extra
+
+    @classmethod
     def match(cls, query, limit=30):
         query = (query or "").strip()
         scored = []
         is_cmd_query = query.startswith("/")
         search_term = query[1:].strip() if is_cmd_query else query
 
-        # 1. Match slash commands
+        all_commands = []
+        dynamic_keys = set()
+        seen_cmds = set()
         for cmd, desc in COMMANDS:
             if cmd in cls._HIDDEN_IN_CHAT:
                 continue
+            k = cmd.lower()
+            if k not in seen_cmds:
+                seen_cmds.add(k)
+                all_commands.append((cmd, desc))
+        for cmd, desc in cls._dynamic_extension_commands():
+            if cmd in cls._HIDDEN_IN_CHAT:
+                continue
+            k = cmd.lower()
+            dynamic_keys.add(k)
+            if k not in seen_cmds:
+                seen_cmds.add(k)
+                all_commands.append((cmd, desc))
+
+        # 1. Match slash commands
+        for cmd, desc in all_commands:
             if is_cmd_query:
-                # Slash query: match against command name
-                score = cls.fuzzy_score(search_term, cmd[1:])
+                if not search_term and cmd.lower() in dynamic_keys:
+                    # Surface newly added extension/skill commands near the top on bare '/'
+                    score = -1
+                else:
+                    # Slash query: match against command name (and description fallback if >=2 chars)
+                    score = cls.fuzzy_score(search_term, cmd[1:])
+                    if score is None and len(search_term) >= 2:
+                        dscore = cls.fuzzy_score(search_term, desc)
+                        if dscore is not None:
+                            score = 45 + min(dscore, 40)
             elif search_term:
                 # Plain text: match against command name as fallback
                 score = cls.fuzzy_score(search_term, cmd[1:])

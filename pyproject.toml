@@ -135,6 +135,7 @@ exclude = ["calc_terminal.tests*"]
     "builtin/**/*.md",
     "builtin/**/*.json",
     "builtin/**/*.py",
+    "builtin/**/*.svg",
 ]
 "calc_terminal.sdk" = [
     "examples/*",

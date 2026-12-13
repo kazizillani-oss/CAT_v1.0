@@ -300,10 +300,15 @@ class WorkflowBuilder:
 
         if nt == "command":
             from . import permissions as perm
+            import sys as _sys
             if not perm.manager.allowed("shell_commands") or perm.manager.mode == "restricted":
                 return False, "Blocked: `shell_commands` disabled or restricted permission mode active.", 1
+            cmd_str = node.payload
+            if isinstance(cmd_str, str) and (cmd_str.startswith("python ") or cmd_str.startswith("python3 ")):
+                tail = cmd_str.split(" ", 1)[1]
+                cmd_str = f'"{_sys.executable}" {tail}'
             proc = subprocess.run(
-                node.payload,
+                cmd_str,
                 shell=True,
                 cwd=cwd if os.path.isdir(cwd) else None,
                 capture_output=True,
@@ -338,14 +343,38 @@ class WorkflowBuilder:
             from . import agent as _agent_mod
             spec = _agent_mod.TOOLS.get(node.payload)
             if spec:
-                res = spec["run"]({})
+                res = spec["run"]({"path": cwd} if node.payload == "inspect_project" else {})
                 return True, str(res)[:4000], 0
             return False, f"Unknown tool '{node.payload}'", 1
 
         if nt == "agent":
-            from . import agent as _agent_mod
-            text_out, _steps, _meta = _agent_mod.run_agent(node.payload, max_steps=6, verbose=False)
-            return True, str(text_out)[:4000], 0
+            from . import agent as _agent_mod, aicore as _aicore_mod, workspace as _ws_mod
+            dep_notes = []
+            prev_map = env_vars.get("node_outputs") or {}
+            for dep in node.depends_on:
+                if dep in prev_map:
+                    dep_notes.append(f"[{dep} output]: {str(prev_map[dep])[:1200]}")
+            prompt_txt = node.payload
+            if cwd:
+                prompt_txt = f"Active Workspace: {cwd}\n{prompt_txt}"
+            if dep_notes:
+                prompt_txt = prompt_txt + "\n\nUpstream workflow step results:\n" + "\n".join(dep_notes)
+            prev_proj = _ws_mod.active_project() if hasattr(_ws_mod, "active_project") else None
+            switched_ws = False
+            try:
+                if cwd and os.path.isdir(cwd) and hasattr(_ws_mod, "set_active_project"):
+                    if not prev_proj or os.path.normcase(os.path.abspath(cwd)) != os.path.normcase(os.path.abspath(prev_proj)):
+                        _ws_mod.set_active_project(cwd)
+                        switched_ws = True
+                text_out, _steps, _meta = _agent_mod.run_agent(prompt_txt, max_steps=8, verbose=False)
+            finally:
+                if switched_ws and hasattr(_ws_mod, "set_active_project"):
+                    try:
+                        _ws_mod.set_active_project(prev_proj)
+                    except Exception:
+                        pass
+            ok_ai = bool(text_out and text_out.strip()) and not _aicore_mod.is_error_response(text_out)
+            return ok_ai, str(text_out or "Agent produced no output.")[:4000], (0 if ok_ai else 1)
 
         if nt == "script":
             proc = subprocess.run(
@@ -425,6 +454,7 @@ class WorkflowBuilder:
 
                 env_vars["last_exit_code"] = exit_code
                 env_vars["last_status"] = "success" if ok else "failed"
+                env_vars.setdefault("node_outputs", {})[node.id] = output
                 step_dur = (time.time() - step_start) * 1000.0
                 node_results[node.id] = {
                     "name": node.name,

@@ -136,6 +136,20 @@ class SkillsEngine:
                     logger.error(f"Error bootstrapping skills manifest: {e}")
 
             self.load_personal_skills()
+            self._sync_disabled_from_registry()
+
+    def _sync_disabled_from_registry(self) -> None:
+        """Respect explicit disable/uninstall state persisted in ~/.cct_extensions_registry.json."""
+        try:
+            from ..extensions import _load_registry
+            reg = _load_registry()
+            for sid, meta in self._skills.items():
+                rec = reg.get(sid)
+                if isinstance(rec, dict) and (not rec.get("installed", False) or not rec.get("enabled", False)):
+                    self._active_skill_ids.discard(sid)
+                    meta.active = False
+        except Exception:
+            pass
 
     def load_personal_skills(self, workspace_root: Optional[str] = None) -> int:
         """Discover Personal Skills from `~/.cat/skills/*/SKILL.md` and `<workspace>/.cat/skills/*/SKILL.md`."""
@@ -384,6 +398,7 @@ class SkillsEngine:
             (["video", "animation", "motion graphics", "render mp4", "remotion"], ["remotion-best-practices"]),
             (["analyze project", "project structure", "workspace summary", "tech stack"], ["cat-project-analyzer"]),
             (["superpower", "sysadmin", "system recon", "processes", "daemon"], ["superpowers"]),
+            (["8085", "catx8085", "gnu8085", "/gnu8085", "gnusim8085", "opcode vault", "accumulator", "8085 assembly"], ["catx8085"]),
         ]
 
         for keywords, skill_list in keyword_rules:

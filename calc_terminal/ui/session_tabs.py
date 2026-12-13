@@ -24,6 +24,16 @@ except Exception:
     TEXTUAL_AVAILABLE = False
 
 
+def _safe_glyph(glyph: str, fallback: str) -> str:
+    try:
+        import sys
+        enc = getattr(sys.stdout, "encoding", None) or "utf-8"
+        glyph.encode(enc)
+        return glyph
+    except Exception:
+        return fallback
+
+
 class ChatSessionTabBar(Horizontal if TEXTUAL_AVAILABLE else object):
     """Horizontal tab bar for chat sessions placed directly above the conversation."""
 
@@ -32,76 +42,90 @@ class ChatSessionTabBar(Horizontal if TEXTUAL_AVAILABLE else object):
         height: 1;
         min-height: 1;
         max-height: 1;
-        width: 100%;
+        width: 1fr;
         background: transparent;
         layout: horizontal;
         padding: 0;
         margin: 0;
         overflow: hidden;
     }
-    .cct-session-tab {
+    ChatSessionTabBar Button.cct-session-tab {
         width: auto;
-        min-width: 10;
+        min-width: 8;
         max-width: 28;
         height: 1;
         min-height: 1;
         max-height: 1;
-        background: #1c1e2e;
-        color: #9399b2;
+        background: $surface;
+        color: $accent;
         border: none;
         padding: 0 1;
-        margin: 0 1 0 0;
-        text-style: none;
-    }
-    .cct-session-tab:hover {
-        background: #25283c;
-        color: #cdd6f4;
-    }
-    .cct-session-tab-active {
-        background: #252839;
-        color: #cdd6f4;
+        margin: 0 0 0 1;
         text-style: bold;
+        content-align: center middle;
+        tint: transparent;
+        offset: 0 0;
     }
-    .cct-session-tab-active:hover {
-        background: #2b2e42;
+    ChatSessionTabBar Button.cct-session-tab:hover {
+        background: $accent;
         color: #ffffff;
+        border: none;
     }
-    .cct-session-close-btn {
-        width: 2;
-        min-width: 2;
-        max-width: 2;
+    ChatSessionTabBar Button.cct-session-tab-active {
+        background: $surface;
+        color: $accent;
+        border: none;
+        text-style: bold underline;
+    }
+    ChatSessionTabBar Button.cct-session-tab-active:hover {
+        background: $accent;
+        color: #ffffff;
+        border: none;
+    }
+    ChatSessionTabBar Button.cct-session-close-btn {
+        width: 3;
+        min-width: 3;
+        max-width: 3;
         height: 1;
         min-height: 1;
         max-height: 1;
-        background: transparent;
-        color: #6c7086;
+        background: $surface;
+        color: $accent;
         border: none;
         padding: 0;
         margin: 0;
+        text-style: bold;
         content-align: center middle;
+        tint: transparent;
+        offset: 0 0;
     }
-    .cct-session-close-btn:hover {
-        background: #f38ba8;
-        color: #11111b;
+    ChatSessionTabBar Button.cct-session-close-btn:hover {
+        background: $accent;
+        color: #ffffff;
+        border: none;
         text-style: bold;
     }
-    .cct-session-new-btn {
+    ChatSessionTabBar Button.cct-session-new-btn {
         width: auto;
-        min-width: 3;
-        max-width: 16;
+        min-width: 8;
+        max-width: 18;
         height: 1;
         min-height: 1;
         max-height: 1;
-        background: transparent;
-        color: #89b4fa;
+        background: $surface;
+        color: $accent;
         border: none;
         padding: 0 1;
-        margin: 0;
+        margin: 0 0 0 1;
         text-style: bold;
+        content-align: center middle;
+        tint: transparent;
+        offset: 0 0;
     }
-    .cct-session-new-btn:hover {
-        background: #89b4fa;
-        color: #11111b;
+    ChatSessionTabBar Button.cct-session-new-btn:hover {
+        background: $accent;
+        color: #ffffff;
+        border: none;
     }
     """
 
@@ -133,18 +157,27 @@ class ChatSessionTabBar(Horizontal if TEXTUAL_AVAILABLE else object):
             return
         yield from self._render_tabs()
 
+    @staticmethod
+    def _format_tab_label(session: Dict) -> str:
+        title = session.get("title", "Session")
+        if session.get("unread"):
+            icon = _safe_glyph("●", "*")
+        else:
+            icon = _safe_glyph("💬", ">")
+        return f"{icon} {title}"
+
     def _render_tabs(self):
+        close_icon = _safe_glyph("✕", "x")
+        new_icon = _safe_glyph("✚", "+")
         for s in self.sessions:
             sid = s["id"]
-            title = s["title"]
             is_active = (sid == self.active_id)
-            dot = "● " if s.get("unread") else ""
-            tab_label = f"{dot}{title}"
+            tab_label = self._format_tab_label(s)
             cls = "cct-session-tab cct-session-tab-active" if is_active else "cct-session-tab"
             yield Button(tab_label, id=f"cct-stab-{sid}", classes=cls)
             if is_active:
-                yield Button("✕", id=f"cct-sclose-{sid}", classes="cct-session-close-btn", tooltip="Close Session (Ctrl+Alt+W)")
-        yield Button("+ New session", id="cct-snew-btn", classes="cct-session-new-btn", tooltip="New Session (+)")
+                yield Button(close_icon, id=f"cct-sclose-{sid}", classes="cct-session-close-btn", tooltip="Close Session (Ctrl+Alt+W)")
+        yield Button(f"{new_icon} New session", id="cct-snew-btn", classes="cct-session-new-btn", tooltip="New Session (+)")
 
     def set_active_title(self, title: str):
         for s in self.sessions:
@@ -175,15 +208,16 @@ class ChatSessionTabBar(Horizontal if TEXTUAL_AVAILABLE else object):
         try:
             # In-place update when tab structure matches, avoiding unmounted widget leaks in event pump
             existing_tabs = {b.id: b for b in self.query(".cct-session-tab")}
+            existing_close = [b.id for b in self.query(".cct-session-close-btn")]
             session_ids = [s["id"] for s in self.sessions]
             expected_tab_ids = [f"cct-stab-{sid}" for sid in session_ids]
-            if list(existing_tabs.keys()) == expected_tab_ids:
+            expected_close_ids = [f"cct-sclose-{self.active_id}"] if self.active_id in session_ids else []
+            if list(existing_tabs.keys()) == expected_tab_ids and existing_close == expected_close_ids:
                 for s in self.sessions:
                     sid = s["id"]
                     bid = f"cct-stab-{sid}"
                     btn = existing_tabs[bid]
-                    dot = "● " if s.get("unread") else ""
-                    btn.label = f"{dot}{s['title']}"
+                    btn.label = self._format_tab_label(s)
                     is_active = (sid == self.active_id)
                     btn.set_class(is_active, "cct-session-tab-active")
                 return

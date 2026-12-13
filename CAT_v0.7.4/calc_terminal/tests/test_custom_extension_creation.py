@@ -1,5 +1,6 @@
 import os
 import shutil
+import tempfile
 import unittest
 from pathlib import Path
 from calc_terminal import extensions as cct_ext
@@ -10,18 +11,35 @@ from textual.widgets import Input, Button
 
 class TestCustomExtensionCreation(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="cat_custom_ext_test_")
+        self._orig_reg = cct_ext.REGISTRY_FILE
+        self._orig_custom = cct_ext.CUSTOM_EXTENSIONS_DIR
+        self._orig_home = os.environ.get("HOME")
+        self._orig_up = os.environ.get("USERPROFILE")
+        os.environ["HOME"] = self.tmp
+        os.environ["USERPROFILE"] = self.tmp
+        cct_ext.REGISTRY_FILE = Path(self.tmp) / ".cct_extensions_registry.json"
+        cct_ext.CUSTOM_EXTENSIONS_DIR = Path(self.tmp) / ".cct_extensions"
+        cct_ext.CUSTOM_EXTENSIONS_DIR.mkdir(parents=True, exist_ok=True)
+        cct_ext._cached_state = None
+        cct_ext._cached_mtime = 0
         self.test_ext_id = "test_custom_math_tool"
         self.test_dir = cct_ext.CUSTOM_EXTENSIONS_DIR / self.test_ext_id
-        if self.test_dir.exists():
-            shutil.rmtree(self.test_dir, ignore_errors=True)
 
     def tearDown(self):
-        if self.test_dir.exists():
-            shutil.rmtree(self.test_dir, ignore_errors=True)
-        reg = cct_ext._load_registry()
-        if self.test_ext_id in reg:
-            reg.pop(self.test_ext_id, None)
-            cct_ext._save_registry(reg)
+        cct_ext.REGISTRY_FILE = self._orig_reg
+        cct_ext.CUSTOM_EXTENSIONS_DIR = self._orig_custom
+        if self._orig_home is None:
+            os.environ.pop("HOME", None)
+        else:
+            os.environ["HOME"] = self._orig_home
+        if self._orig_up is None:
+            os.environ.pop("USERPROFILE", None)
+        else:
+            os.environ["USERPROFILE"] = self._orig_up
+        cct_ext._cached_state = None
+        cct_ext._cached_mtime = 0
+        shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_create_extension_backend(self):
         ok, res = cct_ext.create_extension(

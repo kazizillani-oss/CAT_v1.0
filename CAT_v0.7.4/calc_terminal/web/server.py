@@ -195,7 +195,7 @@ class CustomizationLayoutRequest(BaseModel):
 
 class ExtensionToggleRequest(BaseModel):
     id: str
-    enabled: bool
+    enabled: Optional[bool] = None
 
 
 class ExtensionCreateRequest(BaseModel):
@@ -207,6 +207,25 @@ class ExtensionCreateRequest(BaseModel):
     category: Optional[str] = "Custom"
     version: Optional[str] = "1.0.0"
     script_code: Optional[str] = ""
+    component_type: Optional[str] = "extension"
+    instructions: Optional[str] = ""
+    auto_install: Optional[bool] = True
+    auto_enable: Optional[bool] = True
+
+
+class ExtensionImportRequest(BaseModel):
+    filename: Optional[str] = ""
+    source_path: Optional[str] = ""
+    content_base64: Optional[str] = ""
+    id: Optional[str] = ""
+    name: Optional[str] = ""
+    description: Optional[str] = ""
+    icon: Optional[str] = ""
+    category: Optional[str] = ""
+    component_type: Optional[str] = ""
+    auto_install: Optional[bool] = True
+    auto_enable: Optional[bool] = True
+    inspect_only: Optional[bool] = False
 
 
 class ScienceSolveRequest(BaseModel):
@@ -1394,26 +1413,26 @@ async def select_theme(req: ThemeSelectRequest):
 
 @app.post("/api/extensions/{ext_id}/install")
 async def install_extension(ext_id: str):
-    ok = cct_ext.install(ext_id)
-    return {"id": ext_id, "success": ok, "state": cct_ext.get_state(ext_id)}
+    ok, msg = cct_ext.install(ext_id)
+    return {"id": ext_id, "success": bool(ok), "message": msg, "state": cct_ext.get_state(ext_id)}
 
 
 @app.post("/api/extensions/{ext_id}/uninstall")
 async def uninstall_extension(ext_id: str):
-    ok = cct_ext.uninstall(ext_id)
-    return {"id": ext_id, "success": ok, "state": cct_ext.get_state(ext_id)}
+    ok, msg = cct_ext.uninstall(ext_id)
+    return {"id": ext_id, "success": bool(ok), "message": msg, "state": cct_ext.get_state(ext_id)}
 
 
 @app.post("/api/extensions/{ext_id}/enable")
 async def enable_extension(ext_id: str):
-    ok = cct_ext.enable(ext_id)
-    return {"id": ext_id, "success": ok, "state": cct_ext.get_state(ext_id)}
+    ok, msg = cct_ext.enable(ext_id)
+    return {"id": ext_id, "success": bool(ok), "message": msg, "state": cct_ext.get_state(ext_id)}
 
 
 @app.post("/api/extensions/{ext_id}/disable")
 async def disable_extension(ext_id: str):
-    ok = cct_ext.disable(ext_id)
-    return {"id": ext_id, "success": ok, "state": cct_ext.get_state(ext_id)}
+    ok, msg = cct_ext.disable(ext_id)
+    return {"id": ext_id, "success": bool(ok), "message": msg, "state": cct_ext.get_state(ext_id)}
 
 
 # --- Users & Authentication ---
@@ -2720,7 +2739,7 @@ async def toggle_extension(request: ExtensionToggleRequest):
 
 @app.post("/api/extensions/create")
 async def create_extension(request: ExtensionCreateRequest):
-    """Create a new custom extension."""
+    """Create a new custom extension or skill."""
     ok, res = cct_ext.create_extension(
         extension_id=request.id,
         name=request.name,
@@ -2730,8 +2749,56 @@ async def create_extension(request: ExtensionCreateRequest):
         category=request.category or "Custom",
         version=request.version or "1.0.0",
         script_code=request.script_code or "",
+        component_type=request.component_type or "extension",
+        instructions=request.instructions or "",
+        auto_install=bool(True if request.auto_install is None else request.auto_install),
+        auto_enable=bool(True if request.auto_enable is None else request.auto_enable),
     )
     return {"success": ok, "message": res, "extension": res, "extensions": runtime.list_extensions()}
+
+
+@app.post("/api/extensions/import")
+async def import_extension_package(request: ExtensionImportRequest):
+    """Inspect or import a dropped .md skill, .zip archive, or local skill folder."""
+    import base64
+    raw_bytes = None
+    if request.content_base64:
+        try:
+            raw_bytes = base64.b64decode(request.content_base64)
+        except Exception as e:
+            return {"success": False, "valid": False, "message": f"Invalid base64 payload: {e}"}
+
+    if request.inspect_only:
+        info = cct_ext.inspect_local_skill_package(
+            source_path=request.source_path or "",
+            raw_bytes=raw_bytes,
+            filename=request.filename or "",
+        )
+        return {"success": bool(info.get("valid")), **info}
+
+    ok, msg, meta = cct_ext.import_custom_extension_package(
+        source_path=request.source_path or "",
+        raw_bytes=raw_bytes,
+        filename=request.filename or "",
+        auto_install=bool(True if request.auto_install is None else request.auto_install),
+        auto_enable=bool(True if request.auto_enable is None else request.auto_enable),
+        override_meta={
+            k: v for k, v in {
+                "id": request.id,
+                "name": request.name,
+                "description": request.description,
+                "icon": request.icon,
+                "category": request.category,
+                "type": request.component_type,
+            }.items() if v
+        },
+    )
+    return {
+        "success": ok,
+        "message": msg,
+        "extension": meta,
+        "extensions": runtime.list_extensions(),
+    }
 
 
 # --- Science Engine & Notebook ---

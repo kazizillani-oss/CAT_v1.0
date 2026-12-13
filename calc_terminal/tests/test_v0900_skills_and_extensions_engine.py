@@ -183,7 +183,7 @@ def test_nav_items_includes_all_installed_extensions():
     assert len(actions) <= 25, f"Main menu should be clean, got {len(actions)} items"
 
 
-def test_nav_panel_portrait_logic_fixed():
+def test_nav_panel_portrait_logic_fixed(tmp_path):
     """Verify is_portrait does not falsely classify standard 80x24/100x30 terminals as portrait."""
     panel = NavPanel()
     class FakeApp:
@@ -202,33 +202,78 @@ def test_nav_panel_portrait_logic_fixed():
     panel._app.size = MobileSize()
     assert panel.is_portrait() is True
 
-    # In portrait mode, _get_filtered() still retains chats, ai_agents, and Downloaded Extensions
-    filtered = panel._get_filtered()
-    filtered_actions = [it[0] for it in filtered]
-    assert "chats" in filtered_actions
-    assert "ai_agents" in filtered_actions
-    assert "__section_dl" in filtered_actions
+    # In portrait mode, _get_filtered() retains chats, ai_agents, and shows Downloaded Extensions once installed
+    orig_reg = ext_mgr.REGISTRY_FILE
+    orig_custom = ext_mgr.CUSTOM_EXTENSIONS_DIR
+    ext_mgr.REGISTRY_FILE = tmp_path / ".cct_extensions_registry.json"
+    ext_mgr.CUSTOM_EXTENSIONS_DIR = tmp_path / ".cct_extensions"
+    ext_mgr.CUSTOM_EXTENSIONS_DIR.mkdir(parents=True, exist_ok=True)
+    ext_mgr._cached_state = None
+    ext_mgr._cached_mtime = 0
+    try:
+        # Before installing any extension, Downloaded Extensions header is absent
+        before_actions = [it[0] for it in panel._get_filtered()]
+        assert "__section_dl" not in before_actions
+
+        ok, _ = ext_mgr.install("gestures")
+        assert ok is True
+        filtered = panel._get_filtered()
+        filtered_actions = [it[0] for it in filtered]
+        assert "chats" in filtered_actions
+        assert "ai_agents" in filtered_actions
+        assert "__section_dl" in filtered_actions
+    finally:
+        ext_mgr.REGISTRY_FILE = orig_reg
+        ext_mgr.CUSTOM_EXTENSIONS_DIR = orig_custom
+        ext_mgr._cached_state = None
+        ext_mgr._cached_mtime = 0
 
 
-def test_extensions_manager_lifecycle_and_discovery():
-    """Verify list_extensions returns 40+ items and enable/disable updates both registries."""
-    all_exts = ext_mgr.list_extensions()
-    assert len(all_exts) >= 40, f"Expected >= 40 extensions/skills, got {len(all_exts)}"
+def test_extensions_manager_lifecycle_and_discovery(tmp_path):
+    """Verify extensions/skills start NOT_INSTALLED without user request, and install/enable/disable/uninstall work cleanly."""
+    orig_reg = ext_mgr.REGISTRY_FILE
+    orig_custom = ext_mgr.CUSTOM_EXTENSIONS_DIR
+    ext_mgr.REGISTRY_FILE = tmp_path / ".cct_extensions_registry.json"
+    ext_mgr.CUSTOM_EXTENSIONS_DIR = tmp_path / ".cct_extensions"
+    ext_mgr.CUSTOM_EXTENSIONS_DIR.mkdir(parents=True, exist_ok=True)
+    ext_mgr._cached_state = None
+    ext_mgr._cached_mtime = 0
+    try:
+        all_exts = ext_mgr.list_extensions()
+        assert len(all_exts) >= 40, f"Expected >= 40 extensions/skills, got {len(all_exts)}"
 
-    # Ensure clean enabled baseline
-    ext_mgr.enable("cat-quantum")
-    assert ext_mgr.is_enabled("cat-quantum") is True
-    engine = get_skills_engine()
-    assert engine.is_active("cat-quantum") is True
+        # Without explicit user install request, extensions/skills MUST NOT be pre-installed or pre-enabled
+        assert ext_mgr.list_installed() == []
+        assert ext_mgr.list_enabled() == []
+        assert ext_mgr.is_installed("cat-quantum") is False
+        assert ext_mgr.is_enabled("cat-quantum") is False
+        assert ext_mgr.get_state("cat-quantum") == "NOT_INSTALLED"
 
-    # Test disabling a skill
-    ok, msg = ext_mgr.disable("cat-quantum")
-    assert ok is True
-    assert engine.is_active("cat-quantum") is False
-    assert ext_mgr.is_enabled("cat-quantum") is False
+        # Enable before install must fail
+        en_fail, _ = ext_mgr.enable("cat-quantum")
+        assert en_fail is False
 
-    # Test re-enabling
-    ok, msg = ext_mgr.enable("cat-quantum")
-    assert ok is True
-    assert engine.is_active("cat-quantum") is True
-    assert ext_mgr.is_enabled("cat-quantum") is True
+        # Explicit install activates both registries
+        ok, _ = ext_mgr.install("cat-quantum")
+        assert ok is True
+        assert ext_mgr.is_installed("cat-quantum") is True
+        assert ext_mgr.is_enabled("cat-quantum") is True
+        engine = get_skills_engine()
+        assert engine.is_active("cat-quantum") is True
+
+        # Test disabling a skill
+        ok, msg = ext_mgr.disable("cat-quantum")
+        assert ok is True
+        assert engine.is_active("cat-quantum") is False
+        assert ext_mgr.is_enabled("cat-quantum") is False
+
+        # Test re-enabling
+        ok, msg = ext_mgr.enable("cat-quantum")
+        assert ok is True
+        assert engine.is_active("cat-quantum") is True
+        assert ext_mgr.is_enabled("cat-quantum") is True
+    finally:
+        ext_mgr.REGISTRY_FILE = orig_reg
+        ext_mgr.CUSTOM_EXTENSIONS_DIR = orig_custom
+        ext_mgr._cached_state = None
+        ext_mgr._cached_mtime = 0

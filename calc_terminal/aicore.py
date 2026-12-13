@@ -2505,12 +2505,20 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
             built_ctx = ctx_mgr.build_context(req, profile=profile)
             messages = built_ctx.messages
 
-            # If caller supplied a custom system prompt (and not default), apply it to system role
+            # Apply custom system prompt cleanly without truncating tool protocols or workspace context
             if system_prompt and system_prompt != DEFAULT_SYSTEM_PROMPT and messages and messages[0]["role"] == "system":
-                if profile.is_small_or_base() and len(system_prompt) > 800:
-                    messages[0]["content"] = system_prompt[:800] + "\nAnswer concisely."
+                if profile.is_small_or_base() and len(system_prompt) > 4000:
+                    # Preserve critical workspace & tool protocol tails for tiny local models
+                    head = system_prompt[:1400]
+                    tail_idx = system_prompt.find("ACTIVE WORKSPACE")
+                    proto_idx = system_prompt.find('{"action"')
+                    anchor = min(
+                        (i for i in (tail_idx, proto_idx) if i > 0),
+                        default=max(0, len(system_prompt) - 2400),
+                    )
+                    messages[0]["content"] = (head + "\n...\n" + system_prompt[anchor:])[:4000]
                 else:
-                    messages[0]["content"] = system_prompt
+                    messages[0]["content"] = system_prompt[:16000]
 
             ollama_prov = OllamaProvider(base_url)
             _register_provider(ollama_prov)

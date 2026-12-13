@@ -2965,7 +2965,9 @@
         const card = document.createElement('div');
         card.className = 'cct-ext-card';
         const icon = ext.icon || '🧩';
-        const isEnabled = ext.enabled || ext.state === 'INSTALLED_ENABLED';
+        const isInstalled = !!ext.installed || ext.state === 'INSTALLED_ENABLED' || ext.state === 'INSTALLED_DISABLED';
+        const isEnabled = !!ext.enabled || ext.state === 'INSTALLED_ENABLED';
+        const btnLabel = !isInstalled ? 'Install' : (isEnabled ? 'Enabled' : 'Disabled');
         card.innerHTML = `
           <div class="cct-ext-info">
             <span class="cct-ext-title">${this.escapeHtml(icon)} ${this.escapeHtml(ext.name || ext.display_name || ext.id)}</span>
@@ -2973,7 +2975,7 @@
             <span style="font-size: 11px; color: var(--term-text-faint); margin-top: 3px; display: block;">${this.escapeHtml(ext.publisher || 'Custom')} · v${this.escapeHtml(ext.version || '1.0.0')} · ${this.escapeHtml(ext.category || 'General')}</span>
           </div>
           <button class="cct-ext-toggle-btn ${isEnabled ? 'active' : ''}">
-            ${isEnabled ? 'Enabled' : 'Disabled'}
+            ${btnLabel}
           </button>
         `;
         card.querySelector('.cct-ext-toggle-btn').addEventListener('click', () => {
@@ -2995,8 +2997,13 @@
     openCreateExtensionModal() {
       const modal = document.getElementById('cct-create-ext-modal');
       if (!modal) return;
+      this._droppedExtFile = null;
       const err = document.getElementById('cct-create-ext-error');
       if (err) { err.style.display = 'none'; err.textContent = ''; }
+      const dropStatus = document.getElementById('cct-create-drop-status');
+      if (dropStatus) dropStatus.textContent = 'Drop SKILL.md / .zip here or click to browse';
+      const fileInp = document.getElementById('cct-create-file-input');
+      if (fileInp) fileInp.value = '';
       const nameInput = document.getElementById('cct-create-ext-name');
       const idInput = document.getElementById('cct-create-ext-id');
       const descInput = document.getElementById('cct-create-ext-desc');
@@ -3005,6 +3012,64 @@
       if (descInput) descInput.value = '';
       modal.style.display = 'flex';
       if (nameInput) nameInput.focus();
+    },
+
+    handleExtensionFileDrop(e) {
+      e.preventDefault();
+      const dz = document.getElementById('cct-create-dropzone');
+      if (dz) {
+        dz.style.borderColor = 'var(--term-accent, #f59e0b)';
+        dz.style.background = 'rgba(255,255,255,0.02)';
+      }
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (files && files.length) this.handleExtensionFileSelect(files);
+    },
+
+    async handleExtensionFileSelect(files) {
+      if (!files || !files.length) return;
+      const file = files[0];
+      const err = document.getElementById('cct-create-ext-error');
+      const dropStatus = document.getElementById('cct-create-drop-status');
+      if (err) { err.style.display = 'none'; err.textContent = ''; }
+      if (dropStatus) dropStatus.textContent = `Inspecting ${file.name}...`;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const dataUrl = reader.result || '';
+          const b64 = String(dataUrl).includes(',') ? String(dataUrl).split(',')[1] : '';
+          const res = await api.post('/api/extensions/import', {
+            filename: file.name,
+            content_base64: b64,
+            inspect_only: true,
+          });
+          if (res && res.success) {
+            this._droppedExtFile = { filename: file.name, content_base64: b64 };
+            const nameInput = document.getElementById('cct-create-ext-name');
+            const idInput = document.getElementById('cct-create-ext-id');
+            const iconInput = document.getElementById('cct-create-ext-icon');
+            const descInput = document.getElementById('cct-create-ext-desc');
+            const catInput = document.getElementById('cct-create-ext-cat');
+            const typeInput = document.getElementById('cct-create-ext-type');
+            if (nameInput && res.name) nameInput.value = res.name;
+            if (idInput && res.id) idInput.value = res.id;
+            if (iconInput && res.icon) iconInput.value = res.icon;
+            if (descInput && res.description) descInput.value = res.description;
+            if (catInput && res.category) catInput.value = res.category;
+            if (typeInput && res.type) typeInput.value = res.type;
+            if (dropStatus) {
+              dropStatus.textContent = `✓ Loaded [${(res.format || 'pkg').toUpperCase()}] ${res.name} (${res.file_count || 1} file(s))`;
+            }
+          } else {
+            this._droppedExtFile = null;
+            if (dropStatus) dropStatus.textContent = 'Drop SKILL.md / .zip here or click to browse';
+            if (err) { err.textContent = (res && res.error) || 'Unsupported package format.'; err.style.display = 'block'; }
+          }
+        } catch (ex) {
+          this._droppedExtFile = null;
+          if (err) { err.textContent = ex.message || 'Failed to inspect dropped file.'; err.style.display = 'block'; }
+        }
+      };
+      reader.readAsDataURL(file);
     },
 
     closeCreateExtensionModal(e) {
@@ -3019,18 +3084,22 @@
       const iconInput = document.getElementById('cct-create-ext-icon');
       const descInput = document.getElementById('cct-create-ext-desc');
       const catInput = document.getElementById('cct-create-ext-cat');
+      const typeInput = document.getElementById('cct-create-ext-type');
+      const autoInstallInput = document.getElementById('cct-create-ext-autoinstall');
       const err = document.getElementById('cct-create-ext-error');
       const submitBtn = document.getElementById('cct-create-ext-submit');
 
       const name = nameInput ? nameInput.value.trim() : '';
       let extId = idInput ? idInput.value.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_') : '';
-      if (!name) {
-        if (err) { err.textContent = 'Please enter an extension name.'; err.style.display = 'block'; }
+      if (!name && !this._droppedExtFile) {
+        if (err) { err.textContent = 'Please drop a skill/.zip file or enter an extension name.'; err.style.display = 'block'; }
         return;
       }
-      if (!extId) {
+      if (!extId && name) {
         extId = name.toLowerCase().replace(/[^a-z0-9_]/g, '_');
       }
+      const autoInstall = autoInstallInput ? !!autoInstallInput.checked : true;
+      const ctype = (typeInput && typeInput.value) || 'extension';
 
       if (submitBtn) {
         submitBtn.disabled = true;
@@ -3038,21 +3107,40 @@
       }
 
       try {
-        const payload = {
-          id: extId,
-          name: name,
-          icon: (iconInput && iconInput.value.trim()) || '⚡',
-          description: (descInput && descInput.value.trim()) || '',
-          category: (catInput && catInput.value) || 'Custom',
-          publisher: 'You (Custom)',
-        };
-        const res = await api.post('/api/extensions/create', payload);
+        let res;
+        if (this._droppedExtFile) {
+          res = await api.post('/api/extensions/import', {
+            filename: this._droppedExtFile.filename,
+            content_base64: this._droppedExtFile.content_base64,
+            id: extId,
+            name: name,
+            icon: (iconInput && iconInput.value.trim()) || '🧠',
+            description: (descInput && descInput.value.trim()) || '',
+            category: (catInput && catInput.value) || 'Imported Skills',
+            component_type: ctype,
+            auto_install: autoInstall,
+            auto_enable: autoInstall,
+          });
+        } else {
+          res = await api.post('/api/extensions/create', {
+            id: extId,
+            name: name,
+            icon: (iconInput && iconInput.value.trim()) || '⚡',
+            description: (descInput && descInput.value.trim()) || '',
+            category: (catInput && catInput.value) || 'Custom',
+            publisher: 'You (Custom)',
+            component_type: ctype,
+            auto_install: autoInstall,
+            auto_enable: autoInstall,
+          });
+        }
         if (res && res.success) {
+          this._droppedExtFile = null;
           this.closeCreateExtensionModal();
           await this.loadExtensions();
         } else {
           if (err) {
-            err.textContent = (res && res.extension && res.extension.message) || 'Failed to create extension.';
+            err.textContent = (res && (res.message || (res.extension && res.extension.message))) || 'Failed to create extension.';
             err.style.display = 'block';
           }
         }

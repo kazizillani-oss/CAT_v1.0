@@ -79,11 +79,14 @@ _VISION_PATTERNS = [
 ]
 
 _REASONING_PATTERNS = [
-    re.compile(r"(o1|o3|r1|reasoning|deepseek-r1)", re.IGNORECASE),
+    re.compile(r"(o1|o3|o4|r1|reasoning|deepseek-r1|qwq|qwen3|thinking)", re.IGNORECASE),
 ]
 
 _TOOL_CAPABLE_PATTERNS = [
-    re.compile(r"(gpt-4|claude-3|gemini|llama-?3\.[123]|qwen2\.5.*(7b|14b|32b|72b)|mistral)", re.IGNORECASE),
+    re.compile(
+        r"(gpt-4|gpt-oss|claude|gemini|llama-?3|qwen2\.5|qwen3|deepseek|r1|mistral|mixtral|codestral|devstral|codellama|command-r|gemma-?[23]|phi-?4|granite)",
+        re.IGNORECASE,
+    ),
 ]
 
 
@@ -97,7 +100,10 @@ def detect_capabilities(provider: str, model_name: str) -> ModelCapabilities:
 
     # Base models do not reliably follow complex multi-turn instruction schemas
     instruction_following = not is_base
-    tool_calling = False if (is_base or is_small) else any(p.search(model_str) for p in _TOOL_CAPABLE_PATTERNS)
+    tool_calling = False if is_base else (
+        any(p.search(model_str) for p in _TOOL_CAPABLE_PATTERNS)
+        or (provider_str == "ollama" and not is_small)
+    )
 
     # If provider is OpenAI/Anthropic/Gemini standard models, tool calling is standard
     if provider_str in ("openai", "anthropic", "gemini") and not is_small:
@@ -108,7 +114,7 @@ def detect_capabilities(provider: str, model_name: str) -> ModelCapabilities:
     reasoning = any(p.search(model_str) for p in _REASONING_PATTERNS)
 
     if is_small:
-        context_length = 2048
+        context_length = 4096 if provider_str == "ollama" else 2048
     elif is_base:
         context_length = 2048
     elif "16k" in model_str:
@@ -117,6 +123,8 @@ def detect_capabilities(provider: str, model_name: str) -> ModelCapabilities:
         context_length = 32768
     elif "128k" in model_str or "gpt-4o" in model_str or "gemini" in model_str:
         context_length = 131072
+    elif provider_str == "ollama":
+        context_length = 16384
     else:
         context_length = 4096
 

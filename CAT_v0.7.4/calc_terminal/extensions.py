@@ -333,6 +333,7 @@ BUILTIN_EXTENSIONS: Dict[str, Dict[str, Any]] = {
 _BUILTIN_PATHS = {
     "gestures": [_PKG_ROOT / "gestures", _PKG_ROOT / "ui" / "gestures_panel.py"],
     "personalize": [_PKG_ROOT / "ai_personalization.py", _PKG_ROOT / "ui" / "personalize_center.py"],
+    "catx8085": [_PKG_ROOT / "skills" / "builtin" / "catx8085"],
 }
 
 # Backward compat alias (old code imported EXTENSIONS)
@@ -414,19 +415,21 @@ def _load_registry() -> Dict[str, Dict[str, Any]]:
             except Exception:
                 data = {}
 
-        # Migration from legacy config.extensions (simple bool dict)
-        if not data:
+        # Migration from legacy config.extensions (simple bool dict, only within matching home/data dir)
+        if not data and not REGISTRY_FILE.exists():
             try:
                 from . import config as _cfg
-                legacy = getattr(_cfg.load_config(), "extensions", None) or {}
-                if isinstance(legacy, dict) and legacy:
-                    for k, v in legacy.items():
-                        if k in BUILTIN_EXTENSIONS:
-                            b_meta = BUILTIN_EXTENSIONS[k]
-                            if isinstance(v, bool):
-                                data[str(k)] = {
-                                    "installed": True,
-                                    "enabled": bool(v),
+                cfg_path = getattr(_cfg, "CONFIG_PATH", "")
+                if cfg_path and Path(cfg_path).parent.resolve() == REGISTRY_FILE.parent.resolve():
+                    legacy = getattr(_cfg.load_config(), "extensions", None) or {}
+                    if isinstance(legacy, dict) and legacy:
+                        for k, v in legacy.items():
+                            if k in BUILTIN_EXTENSIONS:
+                                b_meta = BUILTIN_EXTENSIONS[k]
+                                if isinstance(v, bool):
+                                    data[str(k)] = {
+                                        "installed": True,
+                                        "enabled": bool(v),
                                     "version": b_meta.get("version", "1.0.0"),
                                     "install_time": time.time(),
                                     "size_bytes": _get_size_for(k),
@@ -515,46 +518,38 @@ def discover() -> List[Dict[str, Any]]:
     """Discover available extensions (built-in + installed third-party)."""
     return list_extensions()
 
+def _normalize_id(extension_id: str) -> str:
+    return _CANONICAL_SKILL_ALIASES.get(extension_id, extension_id)
+
+
+def _get_registry_record(data: Dict[str, Dict[str, Any]], extension_id: str) -> Optional[Dict[str, Any]]:
+    cid = _normalize_id(extension_id)
+    if cid in data:
+        return data[cid]
+    if extension_id in data:
+        return data[extension_id]
+    rev = _REVERSE_SKILL_ALIASES.get(cid)
+    if rev and rev in data:
+        return data[rev]
+    return None
+
+
 def is_installed(extension_id: str) -> bool:
-    cid = _CANONICAL_SKILL_ALIASES.get(extension_id, extension_id)
+    """Return True ONLY when the extension/skill is explicitly installed in REGISTRY_FILE."""
     data = _load_registry()
-    rec = data.get(cid) if cid in data else data.get(extension_id)
+    rec = _get_registry_record(data, extension_id)
     if rec is not None:
         return bool(rec.get("installed", False))
-    if extension_id in BUILTIN_EXTENSIONS or cid in BUILTIN_EXTENSIONS:
-        return True
-    try:
-        from .skills.engine import get_skills_engine
-        if get_skills_engine().get_skill(cid) is not None:
-            return True
-    except Exception:
-        pass
-    try:
-        from .skills.registry import get_skill_registry
-        sk = get_skill_registry().get(cid)
-        if sk is not None and getattr(sk, "builtin", False):
-            return True
-        if sk is not None and (CUSTOM_EXTENSIONS_DIR / cid).exists():
-            return True
-    except Exception:
-        pass
     return False
 
 def is_enabled(extension_id: str) -> bool:
     if not is_installed(extension_id):
         return False
-    cid = _CANONICAL_SKILL_ALIASES.get(extension_id, extension_id)
     data = _load_registry()
-    rec = data.get(cid) if cid in data else data.get(extension_id)
+    rec = _get_registry_record(data, extension_id)
     if rec is not None and "enabled" in rec:
         return bool(rec.get("enabled", False))
-    try:
-        from .skills.engine import get_skills_engine
-        if get_skills_engine().get_skill(cid) is not None:
-            return get_skills_engine().is_active(cid)
-    except Exception:
-        pass
-    return True
+    return False
 
 def is_disabled(extension_id: str) -> bool:
     return is_installed(extension_id) and not is_enabled(extension_id)
@@ -580,42 +575,50 @@ def get_metadata(extension_id: str) -> Optional[Dict[str, Any]]:
             from .skills.engine import get_skills_engine
             sk_eng = get_skills_engine().get_skill(cid)
             if sk_eng:
-                inst = bool(rec.get("installed", True)) if rec else True
-                enab = bool(rec.get("enabled", True)) if (rec and "enabled" in rec) else get_skills_engine().is_active(cid)
-                if not inst:
-                    enab = False
-                state = "INSTALLED_ENABLED" if (inst and enab) else ("INSTALLED_DISABLED" if inst else "NOT_INSTALLED")
+                inst = is_installed(cid)
+                enab = is_enabled(cid)
+                state = get_state(cid)
+                custom_manifest = {}
+                custom_dir = CUSTOM_EXTENSIONS_DIR / cid
+                custom_mf = custom_dir / "extension.json"
+                if custom_mf.is_file():
+                    try:
+                        custom_manifest = json.loads(custom_mf.read_text(encoding="utf-8"))
+                    except Exception:
+                        custom_manifest = {}
+                is_custom = bool(custom_manifest) or sk_eng.category == "personal"
+                nbytes = _calc_size([custom_dir]) if custom_dir.exists() else (1024 * 32)
                 return {
                     "id": cid,
-                    "name": sk_eng.name,
-                    "display_name": sk_eng.name,
+                    "name": custom_manifest.get("name") or sk_eng.name,
+                    "display_name": custom_manifest.get("display_name") or custom_manifest.get("name") or sk_eng.name,
                     "type": "skill",
-                    "description": sk_eng.description,
-                    "icon": sk_eng.icon,
-                    "publisher": sk_eng.creator,
+                    "description": custom_manifest.get("description") or sk_eng.description,
+                    "icon": custom_manifest.get("icon") or sk_eng.icon,
+                    "publisher": custom_manifest.get("publisher") or sk_eng.creator,
                     "publisher_id": sk_eng.github_username,
                     "publisher_type": "organization" if any(k in sk_eng.github_username.lower() for k in ("anthropic", "microsoft", "cloudflare", "cat", "remotion")) else "individual",
-                    "publisher_verified": sk_eng.category != "personal",
-                    "verified": sk_eng.category != "personal",
+                    "publisher_verified": not is_custom,
+                    "verified": not is_custom,
                     "trusted": True,
-                    "version": sk_eng.version,
-                    "category": sk_eng.category.title(),
-                    "keywords": [cid, sk_eng.category, sk_eng.creator],
-                    "size_bytes": 1024 * 32,
-                    "size_display": "32.0 KB",
+                    "version": custom_manifest.get("version") or sk_eng.version,
+                    "category": custom_manifest.get("category") or sk_eng.category.title(),
+                    "keywords": custom_manifest.get("keywords") or [cid, sk_eng.category, sk_eng.creator],
+                    "size_bytes": nbytes,
+                    "size_display": _format_size(nbytes),
                     "installed": inst,
                     "enabled": enab,
                     "install_time": rec.get("install_time", 0) if rec else 0,
                     "updated_at": rec.get("updated_at", 0) if rec else 0,
-                    "install_source": "personal" if sk_eng.category == "personal" else "builtin",
-                    "permissions": ["read_files"],
+                    "install_source": "local" if bool(custom_manifest) else ("personal" if sk_eng.category == "personal" else "builtin"),
+                    "permissions": list(custom_manifest.get("permissions") or ["read_files"]),
                     "dependencies": [],
                     "cat_compatibility": ">=0.9.0",
                     "platform_compatibility": ["windows", "linux", "darwin"],
                     "install_error": None,
                     "runtime_error": None,
                     "state": state,
-                    "kind": "personal" if sk_eng.category == "personal" else "builtin",
+                    "kind": "custom" if bool(custom_manifest) else ("personal" if sk_eng.category == "personal" else "builtin"),
                     "action": f"skill_{cid}",
                     "repository": sk_eng.repository,
                     "license": sk_eng.license_name,
@@ -658,8 +661,8 @@ def get_metadata(extension_id: str) -> Optional[Dict[str, Any]]:
                 "keywords": manifest.get("keywords", ["custom", extension_id]),
                 "size_bytes": nbytes,
                 "size_display": _format_size(nbytes),
-                "installed": bool(rec.get("installed", True)),
-                "enabled": bool(rec.get("enabled", True)),
+                "installed": bool(rec.get("installed", False)),
+                "enabled": bool(rec.get("enabled", False)) if bool(rec.get("installed", False)) else False,
                 "install_time": rec.get("install_time", 0),
                 "published_at": manifest.get("published_at", rec.get("published_at")),
                 "updated_at": rec.get("updated_at", 0),
@@ -678,10 +681,8 @@ def get_metadata(extension_id: str) -> Optional[Dict[str, Any]]:
             from .skills.registry import get_skill_registry
             sk_reg = get_skill_registry().get(cid)
             if sk_reg is not None and (getattr(sk_reg, "builtin", False) or cid in data or (CUSTOM_EXTENSIONS_DIR / cid).exists()):
-                inst = bool(rec.get("installed", True)) if rec else True
-                enab = bool(rec.get("enabled", getattr(sk_reg, "enabled", True))) if (rec and "enabled" in rec) else bool(getattr(sk_reg, "enabled", True))
-                if not inst:
-                    enab = False
+                inst = is_installed(cid)
+                enab = is_enabled(cid)
                 return {
                     "id": cid,
                     "name": sk_reg.name,
@@ -805,12 +806,9 @@ def list_extensions(category: Optional[str] = None, component_type: Optional[str
         for sk in get_skill_registry().list_skills():
             sk_id = _CANONICAL_SKILL_ALIASES.get(sk.id, sk.id)
             if sk_id not in seen:
-                rec_sk = data.get(sk_id)
-                inst = bool(rec_sk.get("installed", True)) if rec_sk else bool(getattr(sk, "builtin", False) or (CUSTOM_EXTENSIONS_DIR / sk_id).exists())
-                enab = bool(rec_sk.get("enabled", sk.enabled)) if (rec_sk and "enabled" in rec_sk) else sk.enabled
-                if not inst:
-                    enab = False
-                state = "INSTALLED_ENABLED" if (inst and enab) else ("INSTALLED_DISABLED" if inst else "NOT_INSTALLED")
+                inst = is_installed(sk_id)
+                enab = is_enabled(sk_id)
+                state = get_state(sk_id)
                 sk_meta = {
                     "id": sk_id,
                     "name": sk.name,
@@ -854,6 +852,7 @@ def list_extensions(category: Optional[str] = None, component_type: Optional[str
                 st = _mcp.server_status(s)
                 tools_list = s.get("tools") or []
                 tools_desc = f"Tools: {', '.join(tools_list[:4])}" if tools_list else "Dynamic MCP Protocol Tools"
+                mcp_enabled = bool(s.get("enabled", False))
                 mcp_meta = {
                     "id": sid,
                     "name": s.get("name") or s.get("id"),
@@ -872,8 +871,8 @@ def list_extensions(category: Optional[str] = None, component_type: Optional[str
                     "size_bytes": 1024 * 50,
                     "size_display": "50.0 KB",
                     "installed": True,
-                    "enabled": bool(st.get("state") in ("connected", "ready", "idle") or True),
-                    "state": "INSTALLED_ENABLED" if st.get("state") != "disconnected" else "INSTALLED_DISABLED",
+                    "enabled": mcp_enabled,
+                    "state": "INSTALLED_ENABLED" if mcp_enabled else "INSTALLED_DISABLED",
                     "install_time": time.time(),
                     "updated_at": time.time(),
                     "install_source": "mcp_registry",
@@ -911,20 +910,25 @@ def list_enabled(component_type: Optional[str] = None) -> List[Dict[str, Any]]:
 
 def install(extension_id: str) -> Tuple[bool, str]:
     """INSTALL: NOT_INSTALLED -> INSTALLED_ENABLED. Returns (ok, msg)."""
-    # 1. If it's a built-in extension
-    if extension_id in BUILTIN_EXTENSIONS:
+    cid = _normalize_id(extension_id)
+    rev_id = _REVERSE_SKILL_ALIASES.get(cid)
+    builtin_key = extension_id if extension_id in BUILTIN_EXTENSIONS else (rev_id if rev_id in BUILTIN_EXTENSIONS else (cid if cid in BUILTIN_EXTENSIONS else None))
+
+    # 1. If it's a built-in extension (preferring SkillsEngine canonical record for canonical skills)
+    is_skill_alias = bool(rev_id or (builtin_key and BUILTIN_EXTENSIONS[builtin_key].get("type") == "skill"))
+    if builtin_key and not is_skill_alias:
         data = _load_registry()
-        rec = data.get(extension_id)
+        rec = _get_registry_record(data, builtin_key)
         if rec and rec.get("installed"):
             if not rec.get("enabled"):
                 rec["enabled"] = True
                 _save_registry(data)
-                return True, f"✓ {BUILTIN_EXTENSIONS[extension_id]['display_name']} enabled"
+                return True, f"✓ {BUILTIN_EXTENSIONS[builtin_key]['display_name']} enabled"
             return False, f"{extension_id} is already installed"
 
-        nbytes = _get_size_for(extension_id)
-        b_meta = BUILTIN_EXTENSIONS[extension_id]
-        data[extension_id] = {
+        nbytes = _get_size_for(builtin_key)
+        b_meta = BUILTIN_EXTENSIONS[builtin_key]
+        data[cid] = {
             "installed": True,
             "enabled": True,
             "version": b_meta.get("version", "1.0.0"),
@@ -936,29 +940,38 @@ def install(extension_id: str) -> Tuple[bool, str]:
             "size_bytes": nbytes,
             "source": "builtin",
         }
+        if extension_id != cid:
+            data.pop(extension_id, None)
         _save_registry(data)
-        return True, f"✓ {b_meta.get('display_name', extension_id)} installed successfully"
+        return True, f"✓ {b_meta.get('display_name', cid)} installed successfully"
 
     # 2. If it's a built-in skill or registered skill
     try:
         from .skills.engine import get_skills_engine
-        sk_eng = get_skills_engine().get_skill(extension_id)
+        sk_eng = get_skills_engine().get_skill(cid)
         if sk_eng:
             data = _load_registry()
-            data[extension_id] = {
+            rec = _get_registry_record(data, cid)
+            if rec and rec.get("installed"):
+                if not rec.get("enabled"):
+                    return enable(cid)
+                return False, f"Skill '{sk_eng.name}' is already installed"
+            data[cid] = {
                 "installed": True,
                 "enabled": True,
                 "version": sk_eng.version,
                 "install_time": time.time(),
                 "type": "skill",
-                "source": "builtin",
+                "source": "personal" if sk_eng.category == "personal" else "builtin",
                 "display_name": sk_eng.name,
             }
+            if rev_id and rev_id in data:
+                data.pop(rev_id, None)
             _save_registry(data)
-            get_skills_engine().activate_skill(extension_id)
+            get_skills_engine().activate_skill(cid)
             try:
                 from .skills.registry import get_skill_registry
-                sk_obj = get_skill_registry().get(extension_id)
+                sk_obj = get_skill_registry().get(cid)
                 if sk_obj:
                     sk_obj.enabled = True
             except Exception:
@@ -967,17 +980,62 @@ def install(extension_id: str) -> Tuple[bool, str]:
     except Exception:
         pass
 
-    # 3. Check if already installed
+    if builtin_key:
+        data = _load_registry()
+        rec = _get_registry_record(data, cid)
+        if rec and rec.get("installed"):
+            if not rec.get("enabled"):
+                return enable(cid)
+            return False, f"{cid} is already installed"
+        nbytes = _get_size_for(builtin_key)
+        b_meta = BUILTIN_EXTENSIONS[builtin_key]
+        data[cid] = {
+            "installed": True,
+            "enabled": True,
+            "version": b_meta.get("version", "1.0.0"),
+            "install_time": time.time(),
+            "published_at": b_meta.get("published_at"),
+            "type": b_meta.get("type", "skill"),
+            "permissions": b_meta.get("permissions", []),
+            "dependencies": b_meta.get("dependencies", []),
+            "size_bytes": nbytes,
+            "source": "builtin",
+        }
+        _save_registry(data)
+        return True, f"✓ {b_meta.get('display_name', cid)} installed successfully"
+
+    # 3. Check custom extension on disk (~/.cct_extensions/<cid>) or SkillRegistry
     data = _load_registry()
-    if extension_id in data and data[extension_id].get("installed"):
-        if not data[extension_id].get("enabled"):
-            return enable(extension_id)
+    rec = _get_registry_record(data, cid)
+    if rec and rec.get("installed"):
+        if not rec.get("enabled"):
+            return enable(cid)
         return False, f"Extension '{extension_id}' is already installed"
+
+    ext_dir = CUSTOM_EXTENSIONS_DIR / cid
+    manifest_file = ext_dir / "extension.json"
+    if manifest_file.exists():
+        try:
+            manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+        except Exception:
+            manifest = {}
+        data[cid] = {
+            "installed": True,
+            "enabled": True,
+            "version": manifest.get("version", "1.0.0"),
+            "install_time": time.time(),
+            "type": str(manifest.get("type", "extension")).lower(),
+            "source": manifest.get("source", "local"),
+            "display_name": manifest.get("display_name") or manifest.get("name") or cid,
+            "manifest": manifest,
+        }
+        _save_registry(data)
+        return True, f"✓ '{data[cid]['display_name']}' installed successfully"
 
     # 4. Check if available in curated catalogue
     from .extension_installer import CURATED_CATALOGUE
     for item in CURATED_CATALOGUE:
-        if item["id"] == extension_id:
+        if item["id"] == cid:
             return install_from_github(item["repo_url"])
 
     return False, f"Extension '{extension_id}' not found in marketplace"
@@ -1053,44 +1111,50 @@ def check_for_dependencies(extension_id: str) -> List[str]:
 
 def uninstall(extension_id: str, force: bool = False) -> Tuple[bool, str]:
     """UNINSTALL: Removes registered capabilities and managed files safely."""
-    if not is_installed(extension_id):
+    cid = _normalize_id(extension_id)
+    if not is_installed(cid):
         return False, f"'{extension_id}' is not installed"
 
     # Dependency check: warn if other extensions rely on this one
-    dependents = check_for_dependencies(extension_id)
+    dependents = check_for_dependencies(cid)
     if dependents and not force:
         return False, (
             f"Cannot uninstall '{extension_id}': Required as a dependency by {dependents}. "
             f"Disable or uninstall them first."
         )
 
-    meta = get_metadata(extension_id) or {}
+    meta = get_metadata(cid) or {}
     ctype = meta.get("type", "extension")
-    display_name = meta.get("display_name") or meta.get("name") or extension_id
+    display_name = meta.get("display_name") or meta.get("name") or cid
 
     # 1. Unregister from Kitty Skills if it's a Skill
     try:
         from .skills.registry import get_skill_registry
-        get_skill_registry().unregister(extension_id)
+        get_skill_registry().unregister(cid)
     except Exception:
         pass
     try:
         from .skills.engine import get_skills_engine
-        get_skills_engine().deactivate_skill(extension_id)
+        get_skills_engine().deactivate_skill(cid)
     except Exception:
         pass
 
     # 2. Unregister from Custom Commands if it's a Command
-    if ctype == "command" or extension_id:
+    if ctype == "command" or cid:
         try:
             from .commands_registry import get_command_registry
-            get_command_registry().unregister_by_extension(extension_id)
+            get_command_registry().unregister_by_extension(cid)
         except Exception:
             pass
 
     # 3. Mark uninstalled in source-of-truth registry
     data = _load_registry()
-    data[extension_id] = {
+    rev = _REVERSE_SKILL_ALIASES.get(cid)
+    if rev and rev in data:
+        data.pop(rev, None)
+    if extension_id != cid:
+        data.pop(extension_id, None)
+    data[cid] = {
         "installed": False,
         "enabled": False,
         "uninstalled_at": time.time(),
@@ -1101,7 +1165,7 @@ def uninstall(extension_id: str, force: bool = False) -> Tuple[bool, str]:
 
     # 4. Safely remove ONLY the extension's managed directory
     try:
-        ext_dir = CUSTOM_EXTENSIONS_DIR / extension_id
+        ext_dir = CUSTOM_EXTENSIONS_DIR / cid
         if ext_dir.exists() and ext_dir.is_dir():
             shutil.rmtree(ext_dir, ignore_errors=True)
     except Exception:
@@ -1112,110 +1176,92 @@ def uninstall(extension_id: str, force: bool = False) -> Tuple[bool, str]:
 
 def enable(extension_id: str) -> Tuple[bool, str]:
     """ENABLE: INSTALLED_DISABLED -> INSTALLED_ENABLED."""
+    cid = _normalize_id(extension_id)
     data = _load_registry()
-    rec = data.get(extension_id)
+    rec = _get_registry_record(data, cid)
     if not rec or not rec.get("installed"):
-        if is_installed(extension_id):
-            meta = get_metadata(extension_id) or {}
-            data[extension_id] = {
-                "installed": True,
-                "enabled": True,
-                "version": meta.get("version", "1.0.0"),
-                "install_time": time.time(),
-                "updated_at": time.time(),
-                "type": meta.get("type", "extension"),
-                "permissions": meta.get("permissions", []),
-                "dependencies": meta.get("dependencies", []),
-            }
-            rec = data[extension_id]
-        else:
-            return False, f"'{extension_id}' is not installed — install first"
-    elif rec.get("enabled"):
+        return False, f"'{extension_id}' is not installed — install first"
+    if rec.get("enabled"):
         return False, f"'{extension_id}' is already enabled"
 
     rec["enabled"] = True
     rec["updated_at"] = time.time()
+    data[cid] = rec
+    rev = _REVERSE_SKILL_ALIASES.get(cid)
+    if rev and rev != cid:
+        data.pop(rev, None)
     _save_registry(data)
 
-    meta = get_metadata(extension_id) or {}
+    meta = get_metadata(cid) or {}
     ctype = meta.get("type", "extension")
 
     # Re-enable in subsystem
     try:
         from .skills.registry import get_skill_registry
-        sk = get_skill_registry().get(extension_id)
+        sk = get_skill_registry().get(cid)
         if sk:
             sk.enabled = True
     except Exception:
         pass
     try:
         from .skills.engine import get_skills_engine
-        get_skills_engine().activate_skill(extension_id)
+        get_skills_engine().activate_skill(cid)
     except Exception:
         pass
 
     if ctype == "command":
         try:
             from .commands_registry import get_command_registry
-            get_command_registry().set_extension_enabled(extension_id, True)
+            get_command_registry().set_extension_enabled(cid, True)
         except Exception:
             pass
 
-    return True, f"✓ {meta.get('display_name', extension_id)} enabled"
+    return True, f"✓ {meta.get('display_name', cid)} enabled"
 
 
 def disable(extension_id: str) -> Tuple[bool, str]:
     """DISABLE: INSTALLED_ENABLED -> INSTALLED_DISABLED."""
+    cid = _normalize_id(extension_id)
     data = _load_registry()
-    rec = data.get(extension_id)
+    rec = _get_registry_record(data, cid)
     if not rec or not rec.get("installed"):
-        if is_installed(extension_id):
-            meta = get_metadata(extension_id) or {}
-            data[extension_id] = {
-                "installed": True,
-                "enabled": False,
-                "version": meta.get("version", "1.0.0"),
-                "install_time": time.time(),
-                "updated_at": time.time(),
-                "type": meta.get("type", "extension"),
-                "permissions": meta.get("permissions", []),
-                "dependencies": meta.get("dependencies", []),
-            }
-            rec = data[extension_id]
-        else:
-            return False, f"'{extension_id}' is not installed"
-    elif not rec.get("enabled"):
+        return False, f"'{extension_id}' is not installed"
+    if not rec.get("enabled"):
         return False, f"'{extension_id}' is already disabled"
 
     rec["enabled"] = False
     rec["updated_at"] = time.time()
+    data[cid] = rec
+    rev = _REVERSE_SKILL_ALIASES.get(cid)
+    if rev and rev != cid:
+        data.pop(rev, None)
     _save_registry(data)
 
-    meta = get_metadata(extension_id) or {}
+    meta = get_metadata(cid) or {}
     ctype = meta.get("type", "extension")
 
     # Deactivate in subsystem
     try:
         from .skills.registry import get_skill_registry
-        sk = get_skill_registry().get(extension_id)
+        sk = get_skill_registry().get(cid)
         if sk:
             sk.enabled = False
     except Exception:
         pass
     try:
         from .skills.engine import get_skills_engine
-        get_skills_engine().deactivate_skill(extension_id)
+        get_skills_engine().deactivate_skill(cid)
     except Exception:
         pass
 
     if ctype == "command":
         try:
             from .commands_registry import get_command_registry
-            get_command_registry().set_extension_enabled(extension_id, False)
+            get_command_registry().set_extension_enabled(cid, False)
         except Exception:
             pass
 
-    return True, f"✓ {meta.get('display_name', extension_id)} disabled"
+    return True, f"✓ {meta.get('display_name', cid)} disabled"
 
 
 def toggle(extension_id: str) -> Tuple[bool, str]:
@@ -1287,26 +1333,36 @@ def create_extension(
     version: str = "1.0.0",
     script_code: str = "",
     component_type: str = "extension",
+    instructions: str = "",
+    auto_install: bool = True,
+    auto_enable: bool = True,
 ) -> Tuple[bool, str]:
-    """Create a new custom extension in ~/.cct_extensions/<id>/ and register it."""
+    """Create a new custom extension or skill in ~/.cct_extensions/<id>/ and register it."""
     try:
-        clean_id = (extension_id or "").strip().lower().replace(" ", "_").replace("-", "_")
+        import re as _re
+        clean_id = _re.sub(r"[^a-z0-9_\-]", "_", (extension_id or "").strip().lower().replace(" ", "_").replace("-", "_"))
+        clean_id = clean_id.strip("_")
         if not clean_id:
             return False, "Extension ID cannot be empty."
-        if clean_id in BUILTIN_EXTENSIONS:
+        if clean_id in BUILTIN_EXTENSIONS or clean_id in _REVERSE_SKILL_ALIASES or clean_id in _CANONICAL_SKILL_ALIASES:
             return False, f"'{clean_id}' conflicts with a built-in extension."
 
         ext_dir = CUSTOM_EXTENSIONS_DIR / clean_id
         ext_dir.mkdir(parents=True, exist_ok=True)
 
-        display_name = (name or "").strip() or clean_id.title()
+        display_name = (name or "").strip() or clean_id.replace("_", " ").title()
+        desc_text = (description or "").strip() or "Custom user-created extension"
+        ctype = str(component_type or "extension").strip().lower()
+        if ctype not in ("extension", "skill", "command", "integration"):
+            ctype = "extension"
+
         manifest = {
             "id": clean_id,
             "name": display_name,
             "display_name": display_name,
-            "type": component_type,
-            "description": (description or "").strip() or "Custom user-created extension",
-            "icon": (icon or "").strip() or "🧩",
+            "type": ctype,
+            "description": desc_text,
+            "icon": (icon or "").strip() or ("🧠" if ctype == "skill" else "🧩"),
             "publisher": (publisher or "").strip() or "User",
             "publisher_type": "individual",
             "publisher_verified": False,
@@ -1314,17 +1370,36 @@ def create_extension(
             "trusted": True,
             "version": (version or "").strip() or "1.0.0",
             "category": (category or "").strip() or "Custom",
-            "keywords": ["custom", clean_id],
+            "keywords": ["custom", ctype, clean_id],
             "kind": "custom",
-            "action": f"ext_{clean_id}",
+            "action": f"skill_{clean_id}" if ctype == "skill" else f"ext_{clean_id}",
             "published_at": time.strftime("%Y-%m-%d"),
-            "permissions": [],
+            "permissions": ["read_files"] if ctype == "skill" else [],
             "dependencies": [],
         }
+        if instructions:
+            manifest["instructions"] = instructions
 
         manifest_file = ext_dir / "extension.json"
         with open(manifest_file, "w", encoding="utf-8") as f:
             json.dump(manifest, f, indent=2)
+
+        if ctype == "skill" and instructions:
+            skill_md_content = (
+                f"---\n"
+                f"name: {display_name}\n"
+                f"description: {desc_text}\n"
+                f"---\n\n"
+                f"{instructions.strip()}\n"
+            )
+            with open(ext_dir / "SKILL.md", "w", encoding="utf-8") as f:
+                f.write(skill_md_content)
+            try:
+                personal_dir = Path.home() / ".cat" / "skills" / clean_id
+                personal_dir.mkdir(parents=True, exist_ok=True)
+                (personal_dir / "SKILL.md").write_text(skill_md_content, encoding="utf-8")
+            except Exception:
+                pass
 
         script_file = ext_dir / f"{clean_id}.py"
         if not script_file.exists() or script_code:
@@ -1333,23 +1408,415 @@ def create_extension(
                 f.write(code)
 
         data = _load_registry()
+        installed_flag = bool(auto_install)
+        enabled_flag = bool(auto_install and auto_enable)
         data[clean_id] = {
-            "installed": True,
-            "enabled": True,
+            "installed": installed_flag,
+            "enabled": enabled_flag,
             "version": manifest["version"],
-            "install_time": time.time(),
+            "install_time": time.time() if installed_flag else 0,
             "published_at": manifest["published_at"],
-            "type": component_type,
+            "type": ctype,
             "size_bytes": _calc_size([ext_dir]),
             "manifest": manifest,
             "source": "local",
-            "permissions": [],
+            "permissions": manifest["permissions"],
             "dependencies": [],
         }
         _save_registry(data)
-        return True, f"✓ Custom extension '{display_name}' created and enabled successfully!"
+
+        if ctype == "skill":
+            try:
+                from .skills.registry import get_skill_registry
+                from .skills.skill_model import SkillDefinition
+                get_skill_registry().register(
+                    SkillDefinition(
+                        id=clean_id,
+                        name=display_name,
+                        version=manifest["version"],
+                        description=desc_text,
+                        category=manifest["category"].lower(),
+                        instructions=instructions or desc_text,
+                        tags=[clean_id, manifest["category"].lower()],
+                        enabled=enabled_flag,
+                        builtin=False,
+                    ),
+                    persist=True,
+                )
+            except Exception:
+                pass
+            try:
+                from .skills.engine import get_skills_engine
+                eng = get_skills_engine()
+                eng.load_personal_skills()
+                if enabled_flag:
+                    eng.activate_skill(clean_id)
+                else:
+                    eng.deactivate_skill(clean_id)
+            except Exception:
+                pass
+
+        if installed_flag and enabled_flag:
+            return True, f"✓ Custom {ctype} '{display_name}' created and enabled successfully!"
+        if installed_flag:
+            return True, f"✓ Custom {ctype} '{display_name}' created and installed (disabled)."
+        return True, f"✓ Custom {ctype} '{display_name}' added to Extensions (ready to install)."
     except Exception as e:
         return False, f"Failed to create extension: {e}"
+
+
+def _clean_dropped_path(raw: str) -> str:
+    """Clean drag-and-dropped file/folder paths from Windows Explorer, PowerShell, macOS, or Linux shells."""
+    s = (raw or "").strip()
+    if not s:
+        return ""
+    if s.startswith("& "):
+        s = s[2:].strip()
+    if (s.startswith('"') and s.endswith('"')) or (s.startswith("'") and s.endswith("'")):
+        s = s[1:-1].strip()
+    return s
+
+
+def _parse_markdown_skill(md_text: str, fallback_name: str = "") -> Dict[str, Any]:
+    """Parse SKILL.md YAML frontmatter and markdown body safely."""
+    import re as _re
+    text = (md_text or "").lstrip("\ufeff")
+    front: Dict[str, Any] = {}
+    body = text
+
+    if text.startswith("---"):
+        parts = text.split("---", 2)
+        if len(parts) >= 3:
+            raw_yaml, body = parts[1], parts[2].strip()
+            for line in raw_yaml.splitlines():
+                if ":" in line and not line.strip().startswith("#"):
+                    k, v = line.split(":", 1)
+                    key = k.strip().lower().replace("-", "_")
+                    val = v.strip().strip('"\'')
+                    if val.startswith("[") and val.endswith("]"):
+                        items = [x.strip().strip('"\'') for x in val[1:-1].split(",") if x.strip()]
+                        front[key] = items
+                    elif val:
+                        front[key] = val
+
+    name = front.get("name") or ""
+    if not name:
+        for line in body.splitlines():
+            s = line.strip()
+            if s.startswith("# "):
+                name = s[2:].strip()
+                break
+    if not name:
+        name = fallback_name or "Custom Skill"
+
+    raw_id = front.get("id") or front.get("slug") or name
+    clean_id = _re.sub(r"[^a-z0-9_]+", "_", str(raw_id).lower().strip()).strip("_") or "custom_skill"
+    desc = front.get("description") or ""
+    if not desc:
+        for line in body.splitlines():
+            s = line.strip()
+            if s and not s.startswith("#") and not s.startswith("```"):
+                desc = s[:220]
+                break
+    if not desc:
+        desc = f"Imported Markdown skill: {name}"
+
+    perms = front.get("permissions") or front.get("allowed_tools") or ["read_files"]
+    if isinstance(perms, str):
+        perms = [x.strip() for x in perms.split(",") if x.strip()]
+
+    return {
+        "id": clean_id,
+        "name": name,
+        "display_name": name,
+        "type": "skill",
+        "description": desc,
+        "icon": front.get("icon") or "📝",
+        "publisher": front.get("author") or front.get("publisher") or "You (Custom)",
+        "category": front.get("category") or "Imported Skills",
+        "version": front.get("version") or "1.0.0",
+        "permissions": perms,
+        "instructions": text,
+    }
+
+
+def inspect_local_skill_package(
+    source_path: Optional[str] = None,
+    raw_bytes: Optional[bytes] = None,
+    filename: str = "",
+) -> Dict[str, Any]:
+    """
+    Inspect a local skill/extension (.md markdown, .zip archive, or folder) without executing code.
+    Validates archive paths against traversal before reading.
+    """
+    import io
+    import re as _re
+    import zipfile
+    from .extension_installer import adapt_manifest, is_safe_relpath, MANIFEST_FILENAMES
+
+    try:
+        cleaned = _clean_dropped_path(source_path or "")
+        p = Path(cleaned) if cleaned else None
+        fname = filename or (p.name if p else "")
+        low_name = fname.lower()
+
+        # Case A: Markdown (.md / .markdown / raw text with frontmatter)
+        if raw_bytes is not None and (low_name.endswith(".md") or low_name.endswith(".markdown")):
+            md_text = raw_bytes.decode("utf-8", errors="replace")
+            meta = _parse_markdown_skill(md_text, fallback_name=Path(fname).stem)
+            return {
+                "valid": True,
+                "format": "markdown",
+                "file_count": 1,
+                **meta,
+                "instructions_preview": md_text[:300],
+            }
+
+        if p and p.is_file() and p.suffix.lower() in (".md", ".markdown"):
+            md_text = p.read_text(encoding="utf-8", errors="replace")
+            fb = p.parent.name if p.stem.lower() == "skill" else p.stem
+            meta = _parse_markdown_skill(md_text, fallback_name=fb)
+            return {
+                "valid": True,
+                "format": "markdown",
+                "file_count": 1,
+                **meta,
+                "instructions_preview": md_text[:300],
+            }
+
+        # Case B: ZIP package (bytes or path)
+        if raw_bytes is not None or (p and p.is_file() and p.suffix.lower() == ".zip"):
+            zbytes = raw_bytes if raw_bytes is not None else p.read_bytes()
+            manifest_data: Dict[str, Any] = {}
+            skill_md_text = ""
+            skill_md_parent = ""
+            file_count = 0
+
+            with zipfile.ZipFile(io.BytesIO(zbytes)) as zf:
+                members = zf.infolist()
+                for member in members:
+                    parts = Path(member.filename).parts
+                    if not parts:
+                        continue
+                    rel_check = os.path.join(*parts[1:]) if len(parts) > 1 else parts[0]
+                    if not is_safe_relpath(member.filename) or not is_safe_relpath(rel_check):
+                        return {
+                            "valid": False,
+                            "error": f"SECURITY REJECTION: Unsafe path traversal detected in ZIP member '{member.filename}'.",
+                        }
+                for member in members:
+                    if member.is_dir():
+                        continue
+                    file_count += 1
+                    base_name = Path(member.filename).name
+                    if base_name in MANIFEST_FILENAMES and not manifest_data:
+                        try:
+                            raw_json = json.loads(zf.read(member.filename).decode("utf-8", errors="replace"))
+                            if isinstance(raw_json, dict):
+                                manifest_data = adapt_manifest(raw_json)
+                        except Exception:
+                            pass
+                    elif base_name.lower() == "skill.md" and not skill_md_text:
+                        skill_md_text = zf.read(member.filename).decode("utf-8", errors="replace")
+                        skill_md_parent = Path(member.filename).parent.name
+                if not skill_md_text:
+                    for member in members:
+                        if not member.is_dir() and member.filename.lower().endswith(".md") and Path(member.filename).name.lower() != "readme.md":
+                            skill_md_text = zf.read(member.filename).decode("utf-8", errors="replace")
+                            skill_md_parent = Path(member.filename).stem
+                            break
+
+            if not manifest_data and not skill_md_text:
+                return {
+                    "valid": False,
+                    "error": "ZIP package does not contain a recognized manifest (extension.json / skill.json) or SKILL.md.",
+                }
+
+            fallback_stem = Path(fname).stem if fname else (skill_md_parent or "zip_skill")
+            parsed_md = _parse_markdown_skill(skill_md_text, fallback_name=fallback_stem) if skill_md_text else {}
+            merged_id = (manifest_data.get("id") or parsed_md.get("id") or _re.sub(r"[^a-z0-9_]+", "_", fallback_stem.lower())).strip("_-")
+            merged_name = manifest_data.get("display_name") or parsed_md.get("name") or fallback_stem.title()
+            merged_type = manifest_data.get("type") or ("skill" if skill_md_text else "extension")
+            merged_desc = manifest_data.get("description") or parsed_md.get("description") or f"Imported ZIP {merged_type}: {merged_name}"
+            return {
+                "valid": True,
+                "format": "zip",
+                "file_count": file_count,
+                "id": merged_id,
+                "name": merged_name,
+                "display_name": merged_name,
+                "type": merged_type,
+                "description": merged_desc,
+                "icon": manifest_data.get("icon") or parsed_md.get("icon") or ("🧠" if merged_type == "skill" else "📦"),
+                "publisher": manifest_data.get("publisher") or parsed_md.get("publisher") or "You (Custom)",
+                "category": manifest_data.get("category") or parsed_md.get("category") or "Imported Skills",
+                "version": manifest_data.get("version") or parsed_md.get("version") or "1.0.0",
+                "permissions": manifest_data.get("permissions") or parsed_md.get("permissions") or ["read_files"],
+                "instructions": skill_md_text or manifest_data.get("instructions", ""),
+                "manifest": manifest_data,
+                "instructions_preview": (skill_md_text or merged_desc)[:300],
+            }
+
+        # Case C: Local folder containing SKILL.md or manifest
+        if p and p.is_dir():
+            manifest_data = {}
+            skill_md_text = ""
+            files = [f for f in p.rglob("*") if f.is_file()]
+            for mf in MANIFEST_FILENAMES:
+                cand = p / mf
+                if cand.is_file():
+                    try:
+                        manifest_data = adapt_manifest(json.loads(cand.read_text(encoding="utf-8")))
+                        break
+                    except Exception:
+                        pass
+            if (p / "SKILL.md").is_file():
+                skill_md_text = (p / "SKILL.md").read_text(encoding="utf-8", errors="replace")
+            if not manifest_data and not skill_md_text:
+                return {"valid": False, "error": f"Folder '{p.name}' does not contain SKILL.md or extension.json."}
+            parsed_md = _parse_markdown_skill(skill_md_text, fallback_name=p.name) if skill_md_text else {}
+            merged_id = (manifest_data.get("id") or parsed_md.get("id") or _re.sub(r"[^a-z0-9_]+", "_", p.name.lower())).strip("_-")
+            merged_name = manifest_data.get("display_name") or parsed_md.get("name") or p.name.title()
+            merged_type = manifest_data.get("type") or ("skill" if skill_md_text else "extension")
+            merged_desc = manifest_data.get("description") or parsed_md.get("description") or f"Imported folder {merged_type}"
+            return {
+                "valid": True,
+                "format": "directory",
+                "file_count": len(files),
+                "id": merged_id,
+                "name": merged_name,
+                "display_name": merged_name,
+                "type": merged_type,
+                "description": merged_desc,
+                "icon": manifest_data.get("icon") or parsed_md.get("icon") or "📁",
+                "publisher": manifest_data.get("publisher") or parsed_md.get("publisher") or "You (Custom)",
+                "category": manifest_data.get("category") or parsed_md.get("category") or "Imported Skills",
+                "version": manifest_data.get("version") or parsed_md.get("version") or "1.0.0",
+                "permissions": manifest_data.get("permissions") or parsed_md.get("permissions") or ["read_files"],
+                "instructions": skill_md_text or manifest_data.get("instructions", ""),
+                "manifest": manifest_data,
+                "instructions_preview": (skill_md_text or merged_desc)[:300],
+            }
+
+        if cleaned:
+            return {"valid": False, "error": f"Path not found or unsupported format: '{cleaned}'. Drop a .md, .zip, or skill folder."}
+        return {"valid": False, "error": "No file or folder provided."}
+    except zipfile.BadZipFile:
+        return {"valid": False, "error": "Invalid or corrupted ZIP archive."}
+    except Exception as e:
+        return {"valid": False, "error": f"Failed to inspect package: {e}"}
+
+
+def import_custom_extension_package(
+    source_path: Optional[str] = None,
+    raw_bytes: Optional[bytes] = None,
+    filename: str = "",
+    auto_install: bool = True,
+    auto_enable: bool = True,
+    override_meta: Optional[Dict[str, Any]] = None,
+) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
+    """
+    Import a user's .md skill, .zip package, or skill directory into CAT Extensions
+    and optionally install/enable it immediately.
+    """
+    import io
+    import zipfile
+    from .extension_installer import is_safe_relpath
+
+    insp = inspect_local_skill_package(source_path=source_path, raw_bytes=raw_bytes, filename=filename)
+    if not insp.get("valid"):
+        return False, insp.get("error", "Invalid package"), None
+
+    overrides = override_meta or {}
+    clean_id = (overrides.get("id") or insp["id"]).strip().lower().replace(" ", "_").replace("-", "_")
+    name = (overrides.get("name") or insp["name"]).strip() or clean_id.title()
+    description = (overrides.get("description") or insp["description"]).strip()
+    icon = (overrides.get("icon") or insp["icon"]).strip() or "🧠"
+    category = (overrides.get("category") or insp["category"]).strip() or "Imported Skills"
+    publisher = (overrides.get("publisher") or insp["publisher"]).strip() or "You (Custom)"
+    version = (overrides.get("version") or insp["version"]).strip() or "1.0.0"
+    ctype = str(overrides.get("type") or insp["type"] or "skill").lower()
+    instructions = insp.get("instructions") or ""
+
+    ok, msg = create_extension(
+        extension_id=clean_id,
+        name=name,
+        description=description,
+        icon=icon,
+        publisher=publisher,
+        category=category,
+        version=version,
+        component_type=ctype,
+        instructions=instructions,
+        auto_install=auto_install,
+        auto_enable=auto_enable,
+    )
+    if not ok:
+        return False, msg, None
+
+    ext_dir = CUSTOM_EXTENSIONS_DIR / clean_id
+    cleaned = _clean_dropped_path(source_path or "")
+    p = Path(cleaned) if cleaned else None
+
+    try:
+        # Copy additional bundled assets/scripts from ZIP or directory safely
+        if insp["format"] == "zip":
+            zbytes = raw_bytes if raw_bytes is not None else p.read_bytes()
+            with zipfile.ZipFile(io.BytesIO(zbytes)) as zf:
+                top_dirs = {Path(m.filename).parts[0] for m in zf.infolist() if Path(m.filename).parts}
+                strip_top = len(top_dirs) == 1
+                for member in zf.infolist():
+                    if member.is_dir():
+                        continue
+                    parts = Path(member.filename).parts
+                    rel_parts = parts[1:] if (strip_top and len(parts) > 1) else parts
+                    if not rel_parts:
+                        continue
+                    rel_path = Path(*rel_parts)
+                    if not is_safe_relpath(str(rel_path)):
+                        continue
+                    if rel_path.name == "extension.json":
+                        continue
+                    dest = ext_dir / rel_path
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    with zf.open(member) as src, open(dest, "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+        elif insp["format"] == "directory" and p and p.is_dir():
+            for item in p.rglob("*"):
+                if not item.is_file():
+                    continue
+                rel = item.relative_to(p)
+                if rel.name == "extension.json":
+                    continue
+                dest = ext_dir / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(item, dest)
+
+        if ctype == "skill":
+            personal_dir = Path.home() / ".cat" / "skills" / clean_id
+            personal_dir.mkdir(parents=True, exist_ok=True)
+            for item in ext_dir.rglob("*"):
+                if item.is_file():
+                    rel = item.relative_to(ext_dir)
+                    if rel.name == "extension.json":
+                        continue
+                    p_dest = personal_dir / rel
+                    p_dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(item, p_dest)
+            try:
+                from .skills.engine import get_skills_engine
+                eng = get_skills_engine()
+                eng.load_personal_skills()
+                if auto_install and auto_enable:
+                    eng.activate_skill(clean_id)
+                else:
+                    eng.deactivate_skill(clean_id)
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+    return True, msg, get_metadata(clean_id)
 
 
 # --------------------------------------------------------------------------

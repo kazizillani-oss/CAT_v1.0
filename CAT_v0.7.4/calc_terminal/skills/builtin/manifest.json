@@ -1,7 +1,7 @@
 {
   "version": "0.9.000",
-  "updated_at": "2026-11-14T11:00:00Z",
-  "total_skills": 39,
+  "updated_at": "2026-12-13T14:00:00Z",
+  "total_skills": 40,
   "skills": [
     {
       "cat_skill_id": "rea-reverse-engineer",
@@ -657,6 +657,23 @@
       "icon": "\u269b\ufe0f",
       "description": "Constructs quantum circuits, implements quantum algorithms (Grover, VQE, Shor), and performs statevector simulations.",
       "local_path": "calc_terminal\\skills\\builtin\\cat-quantum\\SKILL.md"
+    },
+    {
+      "cat_skill_id": "catx8085",
+      "original_skill_name": "CAT×8085 (/gnu8085) — GNUSim8085 Intel 8085 Simulator & IDE",
+      "original_creator": "Kazi Zillani",
+      "github_username": "@kazizillani-oss",
+      "repository": "https://github.com/kazizillani-oss/catx8085-gnusim8085_by_Kazi-Zillani",
+      "original_file_path": "skills/catx8085/SKILL.md",
+      "upstream_commit_sha": "v3.1.0",
+      "license": "MIT",
+      "installation_date": "2026-12-13",
+      "local_version": "3.1.0",
+      "update_available": false,
+      "category": "engineering",
+      "icon": "\ud83d\udd0c",
+      "description": "GNUSim8085-exact Intel 8085 assembly simulator, terminal IDE, MCP agent, SVG screenshot generator, practical assignment automator (/gnu8085), and Opcode Vault game. Created by Kazi Zillani (@kazizillani-oss).",
+      "local_path": "calc_terminal\\skills\\builtin\\catx8085\\SKILL.md"
     }
   ]
 }

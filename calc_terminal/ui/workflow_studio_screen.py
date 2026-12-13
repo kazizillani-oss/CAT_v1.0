@@ -29,13 +29,17 @@ if TEXTUAL_AVAILABLE:
         WorkflowStudioScreen { align: center middle; background: rgba(0, 0, 0, 0.72); }
         #wf-box {
             width: 88%; max-width: 112; height: 85%; background: $surface;
-            border: tall $border; layout: vertical;
+            border: tall $border; layout: vertical; overflow: hidden;
         }
         #wf-titlebar {
-            height: 3; padding: 0 2; background: $panel;
-            border-bottom: solid $border; layout: horizontal; align-vertical: middle;
+            height: 3; min-height: 3; max-height: 3; padding: 0 1; background: $panel;
+            border-bottom: solid $border; layout: horizontal; align-vertical: middle; overflow: hidden;
         }
         #wf-title { width: 1fr; text-style: bold; color: #e0af68; }
+        Button.cct-modal-close-btn, Button.cct-modal-close-btn:ansi.-style-default, Button.cct-modal-close-btn:ansi.-style-flat {
+            width: 4; min-width: 4; max-width: 4; height: 1; min-height: 1; max-height: 1;
+            padding: 0; margin: 0; border: none; offset: 0 0;
+        }
         #wf-body { height: 1fr; padding: 1 2; }
         .wf-card { background: $panel; border: solid $border; padding: 1 2; margin-bottom: 1; height: auto; }
         .wf-card-actions { height: 3; margin-top: 1; layout: horizontal; }
@@ -78,12 +82,15 @@ if TEXTUAL_AVAILABLE:
 
             for wf in wb.list_workflows():
                 nodes_txt = " -> ".join(f"{n['name']} ({n['node_type']})" for n in wf.get("nodes", []))
-                card = Vertical(classes="wf-card")
+                card = Vertical(
+                    Static(f"[b]{wf['name']}[/b]  [dim]({wf['id']})[/dim]\n{wf.get('description', '')}\nSteps: {nodes_txt}"),
+                    Horizontal(
+                        Button("▶ Run", id=f"wf-run-{wf['id']}", variant="primary"),
+                        classes="wf-card-actions",
+                    ),
+                    classes="wf-card",
+                )
                 body.mount(card)
-                card.mount(Static(f"[b]{wf['name']}[/b]  [dim]({wf['id']})[/dim]\n{wf.get('description', '')}\nSteps: {nodes_txt}"))
-                act_row = Horizontal(classes="wf-card-actions")
-                card.mount(act_row)
-                act_row.mount(Button("▶ Run", id=f"wf-run-{wf['id']}", variant="primary"))
 
             hist = wb.get_run_history(limit=5)
             if hist:

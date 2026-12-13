@@ -598,6 +598,17 @@ if TEXTUAL_AVAILABLE:
                     with Horizontal(classes="user-toggle-row"):
                         yield Static("Word Wrap", classes="user-toggle-label")
                         yield Switch(value=True, id="user-wordwrap-switch")
+                    yield Static("Developer Environment & Diagnostics", classes="user-section")
+                    with Horizontal(classes="user-prefs"):
+                        yield Button(" \U0001f3db Command Center ", id="user-command-center", classes="cct-btn cct-btn-sm")
+                        yield Button(" \U0001f578 Project Graph ", id="user-project-graph", classes="cct-btn cct-btn-sm")
+                        yield Button(" \U0001f500 Workflows ", id="user-workflows", classes="cct-btn cct-btn-sm")
+                    with Horizontal(classes="user-prefs"):
+                        yield Button(" \U0001f4dd Session Diffs ", id="user-diffs", classes="cct-btn cct-btn-sm")
+                        yield Button(" \u2699 Processes ", id="user-processes", classes="cct-btn cct-btn-sm")
+                    with Horizontal(classes="user-prefs"):
+                        yield Button(" \U0001f4b0 Cost & Analytics ", id="user-cost-manager", classes="cct-btn cct-btn-sm")
+                        yield Button(" \U0001fa7a Doctor Diagnostics ", id="user-doctor", classes="cct-btn cct-btn-sm")
                     yield Static("Automation & Shortcuts", classes="user-section")
                     with Horizontal(classes="user-prefs"):
                         yield Button("  \u2328 Shortcuts  ", id="user-shortcuts", classes="cct-btn cct-btn-sm")
@@ -741,6 +752,20 @@ if TEXTUAL_AVAILABLE:
                 self.dismiss("gestures")
             elif event.button.id == "user-automation":
                 self.dismiss("automation")
+            elif event.button.id == "user-command-center":
+                self.dismiss("command_center")
+            elif event.button.id == "user-project-graph":
+                self.dismiss("project_graph")
+            elif event.button.id == "user-workflows":
+                self.dismiss("workflows")
+            elif event.button.id == "user-diffs":
+                self.dismiss("diffs")
+            elif event.button.id == "user-processes":
+                self.dismiss("processes")
+            elif event.button.id == "user-cost-manager":
+                self.dismiss("cost_manager")
+            elif event.button.id == "user-doctor":
+                self.dismiss("doctor")
             elif event.button.id == "user-settings":
                 self.dismiss("settings")
 

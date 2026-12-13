@@ -309,21 +309,25 @@ class OllamaProvider:
         # to maximize GPU offloading and ensure 4x faster CPU inference.
         total_chars = sum(len(m.get("content", "")) for m in messages if isinstance(m, dict))
         est_tokens = int(total_chars / 3.5)
-        if est_tokens >= 1500:
-            recommended_ctx = min(32768, int(est_tokens * 1.25) + 1024)
-            if "num_ctx" not in eff_options or eff_options["num_ctx"] < recommended_ctx:
-                eff_options["num_ctx"] = recommended_ctx
-        else:
-            eff_options.setdefault("num_ctx", 2048)
+        is_reasoning = any(r in model.lower() for r in ("r1", "reason", "qwq", "qwen3", "thinking"))
+        is_agent_prompt = any(
+            k in (m.get("content", "") or "")
+            for m in messages if isinstance(m, dict)
+            for k in ('"action":', "AVAILABLE TOOLS", "ACTIVE WORKSPACE", "TEAM PLAN")
+        )
+        min_ctx = 8192 if (is_reasoning or is_agent_prompt or est_tokens >= 600) else 4096
+        recommended_ctx = min(32768, max(min_ctx, int(est_tokens * 1.4) + 2048))
+        if "num_ctx" not in eff_options or eff_options["num_ctx"] < recommended_ctx:
+            eff_options["num_ctx"] = recommended_ctx
 
         # Allocate optimal physical CPU cores for multi-threaded inference without thread thrashing
         optimal_threads = min(8, max(2, (os.cpu_count() or 4) // 2 if (os.cpu_count() or 4) > 4 else (os.cpu_count() or 4)))
         eff_options.setdefault("num_thread", optimal_threads)
         # DeepSeek-R1 / reasoning models: default temperature 0.6 prevents runaway thinking loops
-        if any(r in model.lower() for r in ("r1", "reason", "qwq")):
+        if is_reasoning:
             eff_options.setdefault("temperature", 0.6)
-        # Ensure generation stops cleanly without spinning indefinitely
-        eff_options.setdefault("num_predict", 1024)
+        # Allocate generous generation budget for reasoning models so <think> does not starve the final JSON/answer
+        eff_options.setdefault("num_predict", 4096 if is_reasoning else 2048)
         # Ensure stop tokens are passed so models like DeepSeek-R1 / Qwen don't leak EOS tokens
         default_stops = ["<|imend|>", "<|im_end|>", "<|endoftext|>", "<|eot_id|>", "<|end_of_text|>"]
         cur_stops = eff_options.get("stop", [])
@@ -565,6 +569,7 @@ class OllamaProvider:
                 yield f"Error: Ollama ({resp.status_code}): {err_body}"
                 return
 
+            emitted_visible_len = 0
             for raw_line in resp.iter_lines(decode_unicode=True):
                 # Check deadline if specified
                 if deadline and time.monotonic() > deadline:
@@ -591,10 +596,21 @@ class OllamaProvider:
                     yield f"Ollama Error: {chunk_obj['error']}"
                     return
 
-                # Extract token from message.content or message.thinking (for DeepSeek-R1 / Qwen reasoning)
+                # Extract token from message.content, message.thinking, or native message.tool_calls
                 msg = chunk_obj.get("message") or {}
                 content_part = msg.get("content", "")
                 thinking_part = msg.get("thinking") or msg.get("reasoning_content") or chunk_obj.get("thinking") or ""
+                if not content_part and isinstance(msg.get("tool_calls"), list) and msg["tool_calls"]:
+                    tc0 = msg["tool_calls"][0]
+                    fn = tc0.get("function") if isinstance(tc0, dict) else None
+                    if isinstance(fn, dict) and fn.get("name"):
+                        t_args = fn.get("arguments") or {}
+                        if isinstance(t_args, str):
+                            try:
+                                t_args = json.loads(t_args)
+                            except Exception:
+                                t_args = {}
+                        content_part = json.dumps({"action": "tool", "tool": fn["name"], "args": t_args})
 
                 # Route thinking in real time to Live Activities; token holds only answer text
                 token = filter_stream.process(thinking_part, content_part)
@@ -615,6 +631,7 @@ class OllamaProvider:
                     if token:
                         ok, safe_token = guard.feed(token)
                         if safe_token:
+                            emitted_visible_len += len(safe_token)
                             yield safe_token
                         if not ok or stop_hit:
                             break
@@ -626,8 +643,28 @@ class OllamaProvider:
                     if tail:
                         ok, safe_token = guard.feed(tail)
                         if safe_token:
+                            emitted_visible_len += len(safe_token)
                             yield safe_token
                     break
+
+            if emitted_visible_len == 0 and thinking_buffer:
+                # Reasoning model exhausted tokens or embedded its answer strictly inside thinking;
+                # recover trailing JSON action or distilled conclusion rather than returning blank.
+                full_thought = "".join(thinking_buffer).strip()
+                recovered = ""
+                for m_json in re.finditer(r"\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}", full_thought):
+                    cand = m_json.group(0)
+                    if '"action"' in cand or '"tool"' in cand or '"plan"' in cand:
+                        try:
+                            json.loads(cand)
+                            recovered = cand
+                        except Exception:
+                            pass
+                if not recovered and full_thought:
+                    paras = [p.strip() for p in full_thought.split("\n\n") if p.strip()]
+                    recovered = paras[-1] if paras else full_thought[-1500:]
+                if recovered:
+                    yield recovered
 
             with self._lock:
                 if self._state != RequestState.CANCELLED:

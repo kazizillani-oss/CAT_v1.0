@@ -233,7 +233,7 @@ class AgentModeMenu(Screen):
         border-left: tall #89b4fa;
         border-bottom: tall #585b70;
         border-right: tall #45475a;
-        transition: background 60ms, border 60ms;
+        transition: none;
         overflow: hidden;
     }
     .cct-agentmenu-row:hover, .cct-agentmenu-row-focused {

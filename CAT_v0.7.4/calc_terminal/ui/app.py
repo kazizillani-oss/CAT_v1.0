@@ -910,7 +910,7 @@ LiveActivitiesBlock.collapsed #live-header, .live-activities-block.collapsed #li
     background: #22263a;
     border: none;
     text-style: bold;
-    transition: background 60ms, color 60ms;
+    transition: none;
 }
 #badge-notebook:hover {
     background: #323854;
@@ -1834,7 +1834,8 @@ Button.cct-wshead-close-btn.-active {
 }
 #cct-chat-nav-title { display: none; }
 .cct-chat-nav-spacer { display: none; }
-Button#cct-chat-sidebar-toggle, .cct-chat-nav-btn {
+Button#cct-chat-sidebar-toggle, Button#cct-chat-sidebar-toggle:ansi.-style-default,
+.cct-chat-nav-btn {
     width: auto; min-width: 12; max-width: 16;
     height: 1; min-height: 1; max-height: 1;
     border: none;
@@ -1842,6 +1843,7 @@ Button#cct-chat-sidebar-toggle, .cct-chat-nav-btn {
     color: $accent; background: $surface;
     text-style: bold;
     content-align: center middle;
+    tint: transparent;
     offset: 0 0;
     transition: color 100ms, background 100ms;
 }
@@ -1850,6 +1852,73 @@ Button#cct-chat-sidebar-toggle:hover, .cct-chat-nav-btn:hover {
     background: $accent;
     border: none;
     text-style: bold;
+}
+#cct-chat-nav ChatSessionTabBar {
+    width: 1fr;
+    height: 1; min-height: 1; max-height: 1;
+    background: transparent;
+    padding: 0; margin: 0;
+}
+#cct-chat-nav Button.cct-session-tab,
+#cct-chat-nav Button.cct-session-tab:ansi.-style-default,
+#cct-chat-nav Button.cct-session-tab:ansi.-style-flat,
+#cct-chat-nav Button.cct-session-close-btn,
+#cct-chat-nav Button.cct-session-close-btn:ansi.-style-default,
+#cct-chat-nav Button.cct-session-close-btn:ansi.-style-flat,
+#cct-chat-nav Button.cct-session-new-btn,
+#cct-chat-nav Button.cct-session-new-btn:ansi.-style-default,
+#cct-chat-nav Button.cct-session-new-btn:ansi.-style-flat {
+    height: 1; min-height: 1; max-height: 1;
+    border: none;
+    border-top: none; border-bottom: none;
+    border-left: none; border-right: none;
+    color: $accent;
+    background: $surface;
+    text-style: bold;
+    content-align: center middle;
+    tint: transparent;
+    background-tint: transparent;
+    offset: 0 0;
+    transition: color 100ms, background 100ms;
+}
+#cct-chat-nav Button.cct-session-tab,
+#cct-chat-nav Button.cct-session-tab:ansi.-style-default {
+    width: auto; min-width: 8; max-width: 28;
+    padding: 0 1; margin: 0 0 0 1;
+}
+#cct-chat-nav Button.cct-session-tab-active,
+#cct-chat-nav Button.cct-session-tab-active:ansi.-style-default {
+    text-style: bold underline;
+}
+#cct-chat-nav Button.cct-session-close-btn,
+#cct-chat-nav Button.cct-session-close-btn:ansi.-style-default {
+    width: 3; min-width: 3; max-width: 3;
+    padding: 0; margin: 0;
+}
+#cct-chat-nav Button.cct-session-new-btn,
+#cct-chat-nav Button.cct-session-new-btn:ansi.-style-default {
+    width: auto; min-width: 8; max-width: 18;
+    padding: 0 1; margin: 0 0 0 1;
+}
+#cct-chat-nav Button.cct-session-tab:hover,
+#cct-chat-nav Button.cct-session-tab:focus,
+#cct-chat-nav Button.cct-session-close-btn:hover,
+#cct-chat-nav Button.cct-session-close-btn:focus,
+#cct-chat-nav Button.cct-session-new-btn:hover,
+#cct-chat-nav Button.cct-session-new-btn:focus {
+    color: #ffffff;
+    background: $accent;
+    border: none;
+    text-style: bold;
+    offset: 0 0;
+}
+#cct-chat-nav Button.cct-session-tab.-active,
+#cct-chat-nav Button.cct-session-close-btn.-active,
+#cct-chat-nav Button.cct-session-new-btn.-active {
+    color: #ffffff;
+    background: $accent;
+    border: none;
+    offset: 0 0;
 }
 Button.cct-chat-nav-action {
     width: auto; min-width: 8;
@@ -3030,6 +3099,22 @@ if TEXTUAL_AVAILABLE:
                     self.screen.add_class("cct-touch-mode")
                 except Exception:
                     pass
+            # Warm modal modules lazily after first paint so first button click feels instant
+            try:
+                if not os.environ.get("PYTEST_CURRENT_TEST"):
+                    self.set_timer(0.25, self._warm_modal_modules)
+            except Exception:
+                pass
+
+        def _warm_modal_modules(self):
+            import threading
+            def _bg():
+                for mod_name in ("agent_menu", "statusbar", "extensions_panel", "workflow_studio_screen"):
+                    try:
+                        __import__(f"{__package__}.{mod_name}", fromlist=["*"])
+                    except Exception:
+                        pass
+            threading.Thread(target=_bg, daemon=True).start()
 
         def _finish_startup_loader(self):
             try:
@@ -3100,27 +3185,40 @@ if TEXTUAL_AVAILABLE:
 
                         is_tap, chain, resolved_target = self._touch_tap_recognizer.on_mouse_up(up_widget, event)
                         if is_tap and resolved_target is not None:
-                            # Auto-promote touch mode on first real touch interaction
+                            # Promote touch mode ONLY on actual touch hardware/pointer events (avoid desktop CSS re-cascade)
                             if auto_promote_touch_mode is not None:
-                                try:
-                                    auto_promote_touch_mode()
-                                except Exception:
-                                    pass
+                                caps = getattr(self, "input_capabilities", None)
+                                is_real_touch = (
+                                    getattr(event, "pointer_type", "") == "touch"
+                                    or bool(caps and getattr(caps, "touchscreen_available", False))
+                                )
+                                if is_real_touch:
+                                    try:
+                                        auto_promote_touch_mode()
+                                    except Exception:
+                                        pass
 
                             # If Textual dropped the click (because up_widget != down_before_up or subtle jitter),
                             # activate the target directly!
-                            if down_before_up is not None and up_widget is not down_before_up and Button is not None:
-                                btn = resolved_target if isinstance(resolved_target, Button) else None
-                                if btn is None:
-                                    cur = getattr(resolved_target, "parent", None)
-                                    while cur is not None:
-                                        if isinstance(cur, Button):
-                                            btn = cur
-                                            break
-                                        cur = getattr(cur, "parent", None)
+                            if down_before_up is not None and up_widget is not down_before_up:
+                                btn = None
+                                if Button is not None:
+                                    btn = resolved_target if isinstance(resolved_target, Button) else None
+                                    if btn is None:
+                                        cur = getattr(resolved_target, "parent", None)
+                                        while cur is not None:
+                                            if isinstance(cur, Button):
+                                                btn = cur
+                                                break
+                                            cur = getattr(cur, "parent", None)
                                 if btn is not None and not getattr(btn, "disabled", False):
                                     try:
                                         btn.press()
+                                    except Exception:
+                                        pass
+                                elif callable(getattr(resolved_target, "_on_click", None)):
+                                    try:
+                                        resolved_target._on_click()
                                     except Exception:
                                         pass
 
@@ -3774,9 +3872,51 @@ if TEXTUAL_AVAILABLE:
             elif action == "project":
                 self._chat_create_project(result.get("id"))
 
+        def _open_dev_or_tool_action(self, action: str) -> bool:
+            """Shared dispatcher for UserPanel and NavPanel tool/diagnostic actions."""
+            if action == "command_center":
+                from .command_center_screen import CommandCenterScreen
+                self.push_screen(CommandCenterScreen(workspace_root=self._workspace_root))
+                return True
+            if action == "project_graph":
+                from .project_graph_screen import ProjectGraphScreen
+                self.push_screen(ProjectGraphScreen(workspace_root=self._workspace_root))
+                return True
+            if action in ("workflows", "workflow"):
+                from .workflow_studio_screen import WorkflowStudioScreen
+                self.push_screen(WorkflowStudioScreen(workspace_root=self._workspace_root))
+                return True
+            if action in ("diffs", "diff"):
+                from .diff_panel import DiffViewerPanel
+                self.push_screen(DiffViewerPanel())
+                return True
+            if action == "processes":
+                from .process_manager_screen import ProcessManagerScreen
+                self.push_screen(ProcessManagerScreen())
+                return True
+            if action in ("cost_manager", "cost", "analytics"):
+                from .cost_analytics_screen import AICostAnalyticsScreen
+                self.push_screen(AICostAnalyticsScreen())
+                return True
+            if action == "doctor":
+                from .doctor_screen import DoctorScreen
+                self.push_screen(DoctorScreen())
+                return True
+            if action == "mcp_servers":
+                from .mcp_panel import McpServersPanel
+                self.push_screen(McpServersPanel())
+                return True
+            if action == "backup_providers":
+                from .backup_panel import BackupProvidersPanel
+                self.push_screen(BackupProvidersPanel())
+                return True
+            return False
+
         def _on_user_panel_action(self, result):
             """Handle Users panel dismiss — now the unified Users/Settings surface (spec 22)."""
             if not result:
+                return
+            if self._open_dev_or_tool_action(result):
                 return
             if result == "signout":
                 self._handle_signout()
@@ -4736,14 +4876,7 @@ if TEXTUAL_AVAILABLE:
                 self.push_screen(HelpCenterPanel(), self._on_help_panel_action)
                 return
 
-            if action == "mcp_servers":
-                from .mcp_panel import McpServersPanel
-                self.push_screen(McpServersPanel())
-                return
-
-            if action == "backup_providers":
-                from .backup_panel import BackupProvidersPanel
-                self.push_screen(BackupProvidersPanel())
+            if self._open_dev_or_tool_action(action):
                 return
 
             if action == "customize_ai":
@@ -4773,39 +4906,7 @@ if TEXTUAL_AVAILABLE:
                                  self._on_user_panel_action)
                 return
 
-            if action == "command_center":
-                from .command_center_screen import CommandCenterScreen
-                self.push_screen(CommandCenterScreen(workspace_root=self._workspace_root))
-                return
-
-            if action == "project_graph":
-                from .project_graph_screen import ProjectGraphScreen
-                self.push_screen(ProjectGraphScreen(workspace_root=self._workspace_root))
-                return
-
-            if action in ("workflows", "workflow"):
-                from .workflow_studio_screen import WorkflowStudioScreen
-                self.push_screen(WorkflowStudioScreen(workspace_root=self._workspace_root))
-                return
-
-            if action in ("diffs", "diff"):
-                from .diff_panel import DiffViewerPanel
-                self.push_screen(DiffViewerPanel())
-                return
-
-            if action == "processes":
-                from .process_manager_screen import ProcessManagerScreen
-                self.push_screen(ProcessManagerScreen())
-                return
-
-            if action in ("cost_manager", "cost", "analytics"):
-                from .cost_analytics_screen import AICostAnalyticsScreen
-                self.push_screen(AICostAnalyticsScreen())
-                return
-
-            if action == "doctor":
-                from .doctor_screen import DoctorScreen
-                self.push_screen(DoctorScreen())
+            if self._open_dev_or_tool_action(action):
                 return
 
             if action == "chats":
@@ -9389,6 +9490,9 @@ if TEXTUAL_AVAILABLE:
                 self.action_toggle_permissions()
                 return
 
+            if self._dispatch_dynamic_command(word, arg, raw):
+                return
+
             # Known classic terminal commands can suspend to terminal
             try:
                 from .. import registry as _cmd_reg
@@ -9401,6 +9505,210 @@ if TEXTUAL_AVAILABLE:
                 self._run_in_suspended_terminal(raw)
             else:
                 self._system_note(f"Unknown command '{parts[0]}'. Type /help for a list of available commands.")
+
+        def _dispatch_dynamic_command(self, word: str, arg: str, raw: str) -> bool:
+            """Execute registered custom commands and enabled extensions/skills directly in chat."""
+            import contextlib
+            import io
+            import re as _re
+            import shlex
+
+            clean = word.lstrip("/").strip().lower()
+            if not clean:
+                return False
+
+            # 1. CustomCommandRegistry commands
+            try:
+                from ..commands_registry import get_command_registry
+                creg = get_command_registry()
+                cspec = creg.get(clean)
+            except Exception:
+                creg = None
+                cspec = None
+
+            if cspec is not None:
+                if not cspec.enabled:
+                    self._system_note(
+                        f"⚠ Command `/{clean}` is currently disabled "
+                        f"(provided by `{cspec.extension_id}`). Enable it in Extensions (`/extensions`)."
+                    )
+                    return True
+                if getattr(cspec, "handler", None) and callable(cspec.handler) or (
+                    getattr(cspec, "script_path", None) and os.path.exists(str(cspec.script_path))
+                ):
+                    try:
+                        argv_tail = shlex.split(arg) if arg else []
+                    except Exception:
+                        argv_tail = arg.split() if arg else []
+
+                    if getattr(cspec, "handler", None) and callable(cspec.handler):
+                        buf_out, buf_err = io.StringIO(), io.StringIO()
+                        try:
+                            with contextlib.redirect_stdout(buf_out), contextlib.redirect_stderr(buf_err):
+                                rc = creg.dispatch([clean] + argv_tail)
+                        except Exception as e:
+                            self._system_note(f"✗ Error running `/{clean}`: {e}")
+                            return True
+                        out_txt = (buf_out.getvalue() or buf_err.getvalue()).strip()
+                        if not out_txt:
+                            out_txt = f"✓ Command `/{clean}` finished (exit code {rc})."
+                        self._system_note(out_txt, role="assistant")
+                        return True
+                    else:
+                        script_p = str(cspec.script_path)
+                        import subprocess
+                        import threading
+
+                        def _run_script():
+                            try:
+                                ext_suffix = os.path.splitext(script_p)[1].lower()
+                                cmd_line = [sys.executable, script_p] + argv_tail if ext_suffix == ".py" else [script_p] + argv_tail
+                                proc = subprocess.run(
+                                    cmd_line,
+                                    cwd=self._workspace_root or os.getcwd(),
+                                    capture_output=True,
+                                    text=True,
+                                    timeout=45,
+                                )
+                                txt = (proc.stdout or proc.stderr or "").strip()
+                                if not txt:
+                                    txt = f"Command `/{clean}` exited with code {proc.returncode}."
+                                self.call_from_thread(self._system_note, txt, role="assistant")
+                            except Exception as e:
+                                self.call_from_thread(self._system_note, f"✗ `/{clean}` failed: {e}")
+
+                        threading.Thread(target=_run_script, daemon=True).start()
+                        return True
+
+            # 2. Installed & enabled Extensions / Skills (/gnu8085, /catx8085, custom skills, etc.)
+            alias_map = {
+                "gnu8085": "catx8085",
+                "8085": "catx8085",
+            }
+            target_ext = None
+            all_exts = []
+            try:
+                from .. import extensions as _ext_mgr
+                all_exts = _ext_mgr.list_extensions()
+            except Exception:
+                _ext_mgr = None
+
+            mapped_id = alias_map.get(clean, clean)
+            for ext in all_exts:
+                eid = str(ext.get("id") or "").strip().lower()
+                ename_slug = _re.sub(r"[^a-z0-9_]+", "_", str(ext.get("name") or "").lower()).strip("_")
+                manifest = ext.get("manifest") if isinstance(ext.get("manifest"), dict) else {}
+                m_cmd = str(manifest.get("command_name") or manifest.get("slash_command") or "").lstrip("/").lower()
+                ext_cmds = [str(c.get("name") if isinstance(c, dict) else c).lstrip("/").lower() for c in (ext.get("commands") or [])]
+                if (
+                    mapped_id == eid
+                    or clean == eid
+                    or clean.replace("-", "_") == eid.replace("-", "_")
+                    or (m_cmd and clean == m_cmd)
+                    or clean in ext_cmds
+                    or (ename_slug and clean == ename_slug)
+                ):
+                    target_ext = ext
+                    break
+
+            skill_obj = None
+            skill_instr = ""
+            try:
+                from ..skills.engine import get_skills_engine
+                s_eng = get_skills_engine()
+                sid_lookup = target_ext["id"] if target_ext else mapped_id
+                skill_obj = s_eng.get_skill(sid_lookup) or s_eng.get_skill(clean)
+                if skill_obj is not None:
+                    skill_instr = s_eng.load_skill_instructions(skill_obj.id) or ""
+            except Exception:
+                pass
+
+            if target_ext is None and skill_obj is None:
+                return False
+
+            if target_ext is not None:
+                if not target_ext.get("installed"):
+                    self._system_note(
+                        f"⚠ **{target_ext.get('name', clean)}** (`/{clean}`) is not installed yet.\n"
+                        "Open **Extensions** (`/extensions`) to install and enable it."
+                    )
+                    return True
+                if not target_ext.get("enabled"):
+                    self._system_note(
+                        f"⚠ **{target_ext.get('name', clean)}** (`/{clean}`) is disabled.\n"
+                        "Enable it in **Extensions** (`/extensions`) to run this command."
+                    )
+                    return True
+
+                action_key = str(target_ext.get("action") or "")
+                if clean in ("gestures", "shortcuts") or action_key == "open_gestures":
+                    self.action_open_gestures()
+                    return True
+                if clean == "personalize" or action_key == "open_personalize":
+                    self.action_open_personalize()
+                    return True
+
+            ext_name = (target_ext or {}).get("name") or getattr(skill_obj, "name", clean)
+            ext_icon = (target_ext or {}).get("icon") or "🧩"
+            ext_ver = (target_ext or {}).get("version") or getattr(skill_obj, "version", "1.0.0")
+            ext_pub = (target_ext or {}).get("publisher") or "Custom"
+            ext_desc = (target_ext or {}).get("description") or getattr(skill_obj, "description", "")
+            manifest = (target_ext or {}).get("manifest") if isinstance((target_ext or {}).get("manifest"), dict) else {}
+            instructions = (
+                skill_instr
+                or manifest.get("instructions")
+                or (target_ext or {}).get("instructions")
+                or ext_desc
+            )
+
+            # Fallback read of bundled or custom SKILL.md if not yet loaded into text
+            if (not instructions or instructions == ext_desc) and target_ext is not None and _ext_mgr is not None:
+                try:
+                    eid_exact = target_ext["id"]
+                    cand_dirs = list(_ext_mgr._BUILTIN_PATHS.get(eid_exact, [])) + [
+                        _ext_mgr.CUSTOM_EXTENSIONS_DIR / eid_exact
+                    ]
+                    for d in cand_dirs:
+                        md_p = d / "SKILL.md" if getattr(d, "is_dir", lambda: False)() else None
+                        if md_p and md_p.exists():
+                            instructions = md_p.read_text(encoding="utf-8", errors="replace")
+                            break
+                except Exception:
+                    pass
+
+            if not arg:
+                preview_lines = [line for line in (instructions or "").splitlines() if line.strip() and not line.strip().startswith("---")][:6]
+                preview_txt = "\n".join(preview_lines)[:420]
+                self._system_note(
+                    f"{ext_icon} **{ext_name}** (`/{clean}` · v{ext_ver} · by {ext_pub}) — **Active**\n\n"
+                    f"{ext_desc}\n\n"
+                    f"**Usage:** `/{clean} <your task or prompt>`\n"
+                    + (f"\n> {preview_txt}" if preview_txt else ""),
+                    role="assistant",
+                )
+                return True
+
+            # Execute skill / extension task through active AI pipeline with grounded instructions
+            clipped_instr = (instructions or ext_desc or "")[:4000]
+            augmented_prompt = (
+                f"<extension_skill name=\"{ext_name}\" command=\"/{clean}\">\n"
+                f"{clipped_instr}\n"
+                f"</extension_skill>\n\n"
+                f"Execute the following request using the skill guidance and available tools:\n{arg}"
+            )
+            try:
+                user_turn = self.session.add_user_turn(
+                    raw, [], mode=self._current_ai_mode, workspace=self._current_workspace
+                )
+                self.conversation.add_complete(
+                    user_turn.turn_id, "user", raw, mode_snapshot=user_turn.mode_snapshot
+                )
+                parent_id = user_turn.turn_id
+            except Exception:
+                parent_id = None
+            self._system_note(f"{ext_icon} Activated `{ext_name}` (`/{clean}`) for this task.", role="system")
+            self._begin_assistant_turn(augmented_prompt, [], parent_turn_id=parent_id)
+            return True
 
         def _switch_mode_command(self, target):
             from ..core.mode_registry import mode_registry

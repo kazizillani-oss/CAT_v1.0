@@ -3346,6 +3346,8 @@ def _normalize_action(action):
     if not isinstance(action, dict):
         return None
 
+    from .tool_call_normalizer import resolve_tool_name
+
     # NEW: Check for implicit tool call where a tool name is a key.
     # e.g. {"solve_custom": {"formula": "...", "values": ...}, "thought": "..."}
     tool_keys = [k for k in action.keys() if k in TOOLS]
@@ -3368,23 +3370,43 @@ def _normalize_action(action):
         return action
 
     # {"tool": "calculate", "args": {...}, ...} with no "action" key.
-    if act is None and isinstance(action.get("tool"), str) and action["tool"] in TOOLS:
-        args = action.get("args")
-        if not isinstance(args, dict):
-            args = {k: v for k, v in action.items() if k not in reserved}
-        return {"action": "tool", "tool": action["tool"], "args": args,
-                "thought": action.get("thought")}
+    if act is None and isinstance(action.get("tool"), str):
+        resolved = resolve_tool_name(action["tool"])
+        if resolved in TOOLS:
+            args = action.get("args")
+            if not isinstance(args, dict):
+                args = action.get("arguments") if isinstance(action.get("arguments"), dict) else {k: v for k, v in action.items() if k not in reserved}
+            return {"action": "tool", "tool": resolved, "args": args,
+                    "thought": action.get("thought")}
+
+    # OpenAI / Hermes / Qwen / Ollama native tool-call shape:
+    # {"name": "read_file", "arguments": {"path": "..."}} or {"tool_name": ..., "parameters": ...}
+    fn_name = action.get("name") or action.get("tool_name")
+    if isinstance(fn_name, str):
+        resolved = resolve_tool_name(fn_name)
+        if resolved in TOOLS:
+            args = action.get("arguments") if isinstance(action.get("arguments"), dict) else (
+                action.get("parameters") if isinstance(action.get("parameters"), dict) else (
+                    action.get("args") if isinstance(action.get("args"), dict) else {
+                        k: v for k, v in action.items()
+                        if k not in ("name", "tool_name", "arguments", "parameters", "args", "thought", "id", "type")
+                    }
+                )
+            )
+            return {"action": "tool", "tool": resolved, "args": args, "thought": action.get("thought")}
 
     # {"action": "calculate", "expression": ..., "thought": ...} — the
     # tool name was put straight into "action" and its arguments left
     # at the top level instead of nested under "args". This is exactly
     # the shape shown in the bug report screenshots.
-    if isinstance(act, str) and act in TOOLS:
-        args = action.get("args")
-        if not isinstance(args, dict):
-            args = {k: v for k, v in action.items() if k not in reserved}
-        return {"action": "tool", "tool": act, "args": args,
-                "thought": action.get("thought")}
+    if isinstance(act, str):
+        resolved_act = resolve_tool_name(act)
+        if resolved_act in TOOLS:
+            args = action.get("args")
+            if not isinstance(args, dict):
+                args = {k: v for k, v in action.items() if k not in reserved}
+            return {"action": "tool", "tool": resolved_act, "args": args,
+                    "thought": action.get("thought")}
 
     # A bare {"text": "..."} / {"answer": "..."} reply with no "action".
     for key in ("text", "answer", "response", "message"):
@@ -4112,8 +4134,21 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
         )
         _found_files = []
         if os.path.isdir(_ws_root):
+            _skip_dirs = {
+                "node_modules", "__pycache__", ".venv", "venv", ".pytest_cache",
+                "dist", "build", "appdata", "onedrive", "site-packages",
+                "downloads", "videos", "music", "pictures",
+            }
+            _scan_deadline = time.monotonic() + 0.12
+            _dirs_seen = 0
             for r, d_list, f_list in os.walk(_ws_root):
-                d_list[:] = [d for d in d_list if not d.startswith(".") and d not in ("node_modules", "__pycache__", ".venv", "venv", ".pytest_cache", "dist", "build")]
+                _dirs_seen += 1
+                d_list[:] = [
+                    d for d in d_list
+                    if not d.startswith(".") and d.lower() not in _skip_dirs
+                ]
+                if _dirs_seen >= 60 or time.monotonic() > _scan_deadline:
+                    break
                 for f in f_list:
                     rel_p = os.path.relpath(os.path.join(r, f), _ws_root).replace("\\", "/")
                     _found_files.append(rel_p)
@@ -4672,10 +4707,15 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
         prompt = _build_prompt(convo)
         raw = aicore.query_ai(prompt, system_prompt=system_prompt, config=_agent_cfg, size_class="large", requirements=_task_req)
         if (not raw or not raw.strip()) and not aicore.is_error_response(raw):
-            raw = aicore.query_ai(prompt, system_prompt=system_prompt, config=_agent_cfg, size_class="large", requirements=_task_req)
+            # Local reasoning models occasionally exhaust thinking tokens without closing; retry concisely
+            nudge_prompt = (
+                prompt
+                + '\n\n(Think very briefly and output ONLY valid JSON now: '
+                '{"action": "tool", "tool": "<tool>", "args": {...}} or '
+                '{"action": "final", "text": "<answer>"}.)'
+            )
+            raw = aicore.query_ai(nudge_prompt, system_prompt=system_prompt, config=_agent_cfg, size_class="large", requirements=_task_req)
         if not raw or not raw.strip():
-            # Still blank after retry — if we have tool steps, summarize
-            # them. Otherwise report the failure honestly.
             if steps:
                 return _finish(None)
             return _finish("I wasn't able to get a response from the AI provider. "
@@ -4683,13 +4723,9 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
         _trace("MODEL_RESPONSE", mode=mode, step=i + 1,
                text=(raw or "")[:160].replace("\n", "\\n"))
 
-        # ---- Tool-call detector → parser → normalizer (requirements #1/#2).
-        # The provider-independent normalizer runs FIRST: it recognizes the
-        # JSON protocol AND every XML dialect models actually emit
-        # (<invoke name=...>, <minimax:toolcall>, <tool_call>, bare
-        # <invoke>, function-call syntax). Only when it finds nothing do we
-        # fall back to the strict JSON action protocol below.
-        tool_calls = normalize_tool_calls(raw, list(TOOLS.keys()))
+        # Strip reasoning blocks before scanning for tool calls so internal deliberation is not misparsed
+        raw_for_tools = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip() or raw
+        tool_calls = normalize_tool_calls(raw_for_tools, list(TOOLS.keys()))
         if tool_calls:
             _trace("TOOL_PARSED", count=len(tool_calls),
                    names=",".join(tc.name for tc in tool_calls))
@@ -4851,48 +4887,41 @@ _CODE_HINTS = re.compile(
     r"\b(code|python|script|program|function|write a .*(class|module)|"
     r"generate.*(code|script))\b", re.I)
 
-_PLANNER_PROMPT = """You are the PLANNER on a small AI team working inside CCT (Chemistry Calc
-Terminal). You do not solve anything and you do not call tools. Read the
-user's question and reply with ONLY a JSON object of the form:
-{"plan": ["short step 1", "short step 2", ...]}
-Keep it to 2-5 concrete, concrete steps (e.g. "solve for k using the
-first-order rate formula", "plot the resulting curve"). No prose outside
-the JSON."""
+_PLANNER_PROMPT = """You are the PLANNER on the CAT AI engineering and problem-solving team.
+Do not execute tools yourself. Read the user's request and reply with ONLY a JSON object:
+{"plan": ["short actionable step 1", "short actionable step 2", ...]}
+Keep it to 2-5 concrete, practical steps tailored to the user's actual request (coding, debugging, files, CLI, research, or calculations). Output valid JSON with no extra prose."""
 
-_TESTER_PROMPT = """You are the TESTER on a small AI team working inside CCT (Chemistry Calc
-Terminal). You are handed the ORIGINAL question, the PLAN the team made,
-and the SPECIALIST's final answer. Check the arithmetic and units are
-internally consistent with the given data. Reply with ONLY a JSON object:
-{"ok": true, "note": ""} if it checks out, or
-{"ok": false, "note": "<what looks wrong, one sentence>"} if not.
-Do not redo the whole calculation from scratch — spot-check it."""
+_TESTER_PROMPT = """You are the VERIFIER on the CAT AI team.
+Review the ORIGINAL QUESTION, the PLAN, and the SPECIALIST'S RESULT for accuracy, completeness, syntax, and logic.
+Reply with ONLY a JSON object:
+{"ok": true, "note": ""} if it looks solid, or
+{"ok": false, "note": "<one-sentence issue summary>"} if something is wrong.
+Do not redo the task from scratch."""
 
 
 def _plan_steps(user_text, system_prompt):
-    """Planner pass: ask for a short JSON step list. Falls back to a
-    single-step plan if the model doesn't cooperate, so the pipeline
-    never blocks on this stage."""
+    """Planner pass: ask for a short JSON step list. Falls back cleanly
+    to a direct step plan if the model emits prose or times out."""
     raw = aicore.query_ai(
-        f"User's question:\n{user_text}",
-        system_prompt=_PLANNER_PROMPT + "\n\n" + system_prompt,
-        size_class="large",
+        f"User's request:\n{user_text}",
+        system_prompt=_PLANNER_PROMPT,
+        size_class="normal",
     )
     data = _extract_json(raw) or {}
     plan = data.get("plan")
     if isinstance(plan, list) and plan:
         return [str(s) for s in plan][:6]
-    return ["Work out and answer the question directly."]
+    return ["Inspect context and execute the user's request directly."]
 
 
 def _verify_answer(user_text, plan, final_text, system_prompt):
-    """Tester pass: sanity-check the specialist's answer. Never raises —
-    a failed/garbled check is treated as 'ok' rather than blocking the
-    user from seeing their answer."""
+    """Tester pass: sanity-check the specialist's answer without mixing in conflicting tool schemas."""
     raw = aicore.query_ai(
-        "ORIGINAL QUESTION:\n" + user_text +
+        "ORIGINAL REQUEST:\n" + user_text +
         "\n\nPLAN:\n" + "\n".join(f"- {p}" for p in plan) +
-        "\n\nSPECIALIST'S FINAL ANSWER:\n" + final_text,
-        system_prompt=_TESTER_PROMPT + "\n\n" + system_prompt,
+        "\n\nSPECIALIST'S RESULT:\n" + (final_text or "")[:3000],
+        system_prompt=_TESTER_PROMPT,
         size_class="normal",
     )
     data = _extract_json(raw) or {}

@@ -1358,6 +1358,7 @@ Button#cct-chat-sidebar-toggle, Button#cct-chat-sidebar-toggle:ansi.-style-defau
     color: $accent; background: $surface;
     text-style: bold;
     content-align: center middle;
+    tint: transparent;
     offset: 0 0;
     transition: color 100ms, background 100ms;
 }
@@ -1366,6 +1367,73 @@ Button#cct-chat-sidebar-toggle:hover, .cct-chat-nav-btn:hover {
     background: $accent;
     border: none;
     text-style: bold;
+}
+#cct-chat-nav ChatSessionTabBar {
+    width: 1fr;
+    height: 1; min-height: 1; max-height: 1;
+    background: transparent;
+    padding: 0; margin: 0;
+}
+#cct-chat-nav Button.cct-session-tab,
+#cct-chat-nav Button.cct-session-tab:ansi.-style-default,
+#cct-chat-nav Button.cct-session-tab:ansi.-style-flat,
+#cct-chat-nav Button.cct-session-close-btn,
+#cct-chat-nav Button.cct-session-close-btn:ansi.-style-default,
+#cct-chat-nav Button.cct-session-close-btn:ansi.-style-flat,
+#cct-chat-nav Button.cct-session-new-btn,
+#cct-chat-nav Button.cct-session-new-btn:ansi.-style-default,
+#cct-chat-nav Button.cct-session-new-btn:ansi.-style-flat {
+    height: 1; min-height: 1; max-height: 1;
+    border: none;
+    border-top: none; border-bottom: none;
+    border-left: none; border-right: none;
+    color: $accent;
+    background: $surface;
+    text-style: bold;
+    content-align: center middle;
+    tint: transparent;
+    background-tint: transparent;
+    offset: 0 0;
+    transition: color 100ms, background 100ms;
+}
+#cct-chat-nav Button.cct-session-tab,
+#cct-chat-nav Button.cct-session-tab:ansi.-style-default {
+    width: auto; min-width: 8; max-width: 28;
+    padding: 0 1; margin: 0 0 0 1;
+}
+#cct-chat-nav Button.cct-session-tab-active,
+#cct-chat-nav Button.cct-session-tab-active:ansi.-style-default {
+    text-style: bold underline;
+}
+#cct-chat-nav Button.cct-session-close-btn,
+#cct-chat-nav Button.cct-session-close-btn:ansi.-style-default {
+    width: 3; min-width: 3; max-width: 3;
+    padding: 0; margin: 0;
+}
+#cct-chat-nav Button.cct-session-new-btn,
+#cct-chat-nav Button.cct-session-new-btn:ansi.-style-default {
+    width: auto; min-width: 8; max-width: 18;
+    padding: 0 1; margin: 0 0 0 1;
+}
+#cct-chat-nav Button.cct-session-tab:hover,
+#cct-chat-nav Button.cct-session-tab:focus,
+#cct-chat-nav Button.cct-session-close-btn:hover,
+#cct-chat-nav Button.cct-session-close-btn:focus,
+#cct-chat-nav Button.cct-session-new-btn:hover,
+#cct-chat-nav Button.cct-session-new-btn:focus {
+    color: #ffffff;
+    background: $accent;
+    border: none;
+    text-style: bold;
+    offset: 0 0;
+}
+#cct-chat-nav Button.cct-session-tab.-active,
+#cct-chat-nav Button.cct-session-close-btn.-active,
+#cct-chat-nav Button.cct-session-new-btn.-active {
+    color: #ffffff;
+    background: $accent;
+    border: none;
+    offset: 0 0;
 }
 
 /* v0.7.9.15: DEFAULT 3D chassis for the chat box (StickyComposer).
@@ -2565,6 +2633,111 @@ Button.cct-sidebar-project-del.-active,
 Button.cct-wshead-close-btn.-active {
     color: #ffffff; background: #ff5555;
     border: none;
+}
+
+/* Crisp 4x1 Modal Close Button for height-3 modal titlebars (preserves 3D height-3 #cct-recentws-close) */
+Screen Button#det-close, Screen Button#det-close:ansi.-style-default, Screen Button#det-close:ansi.-style-flat,
+Screen Button#gh-close, Screen Button#gh-close:ansi.-style-default, Screen Button#gh-close:ansi.-style-flat,
+Screen Button#create-close, Screen Button#create-close:ansi.-style-default, Screen Button#create-close:ansi.-style-flat,
+Screen Button#wf-close-top, Screen Button#wf-close-top:ansi.-style-default, Screen Button#wf-close-top:ansi.-style-flat,
+Screen Button#cc-close-top, Screen Button#cc-close-top:ansi.-style-default, Screen Button#cc-close-top:ansi.-style-flat,
+Screen Button#pg-close-top, Screen Button#pg-close-top:ansi.-style-default, Screen Button#pg-close-top:ansi.-style-flat,
+Screen Button#pm-close-top, Screen Button#pm-close-top:ansi.-style-default, Screen Button#pm-close-top:ansi.-style-flat,
+Screen Button#cost-close-top, Screen Button#cost-close-top:ansi.-style-default, Screen Button#cost-close-top:ansi.-style-flat,
+Screen Button#doc-close-top, Screen Button#doc-close-top:ansi.-style-default, Screen Button#doc-close-top:ansi.-style-flat,
+Screen.cust-btn-shape-minimal Button#gh-close:ansi.-style-default,
+Screen.cust-btn-shape-rounded Button#gh-close:ansi.-style-default,
+Screen.cust-btn-shape-pill Button#gh-close:ansi.-style-default,
+Screen.cust-btn-shape-square Button#gh-close:ansi.-style-default,
+Screen.cust-btn-shape-ghost Button#gh-close:ansi.-style-default,
+Screen.cust-btn-shape-outlined Button#gh-close:ansi.-style-default,
+Screen.cust-btn-shape-filled Button#gh-close:ansi.-style-default,
+Screen.cust-btn-shape-compact Button#gh-close:ansi.-style-default,
+Screen.cust-btn-shape-large Button#gh-close:ansi.-style-default,
+Screen.cust-btn-shape-minimal Button#create-close:ansi.-style-default,
+Screen.cust-btn-shape-rounded Button#create-close:ansi.-style-default,
+Screen.cust-btn-shape-pill Button#create-close:ansi.-style-default,
+Screen.cust-btn-shape-square Button#create-close:ansi.-style-default,
+Screen.cust-btn-shape-ghost Button#create-close:ansi.-style-default,
+Screen.cust-btn-shape-outlined Button#create-close:ansi.-style-default,
+Screen.cust-btn-shape-filled Button#create-close:ansi.-style-default,
+Screen.cust-btn-shape-compact Button#create-close:ansi.-style-default,
+Screen.cust-btn-shape-large Button#create-close:ansi.-style-default,
+Screen.cust-btn-shape-minimal Button#det-close:ansi.-style-default,
+Screen.cust-btn-shape-rounded Button#det-close:ansi.-style-default,
+Screen.cust-btn-shape-pill Button#det-close:ansi.-style-default,
+Screen.cust-btn-shape-square Button#det-close:ansi.-style-default,
+Screen.cust-btn-shape-ghost Button#det-close:ansi.-style-default,
+Screen.cust-btn-shape-outlined Button#det-close:ansi.-style-default,
+Screen.cust-btn-shape-filled Button#det-close:ansi.-style-default,
+Screen.cust-btn-shape-compact Button#det-close:ansi.-style-default,
+Screen.cust-btn-shape-large Button#det-close:ansi.-style-default {
+    width: 4;
+    min-width: 4;
+    max-width: 4;
+    height: 1;
+    min-height: 1;
+    max-height: 1;
+    padding: 0;
+    margin: 0;
+    offset: 0 0;
+    border: none;
+    border-top: none;
+    border-bottom: none;
+    border-left: none;
+    border-right: none;
+    background: #3a1c24;
+    color: #ff7b72;
+    text-style: bold;
+    content-align: center middle;
+    text-align: center;
+    transition: none;
+}
+Screen Button#det-close:hover, Screen Button#det-close:ansi.-style-default:hover,
+Screen Button#gh-close:hover, Screen Button#gh-close:ansi.-style-default:hover,
+Screen Button#create-close:hover, Screen Button#create-close:ansi.-style-default:hover,
+Screen Button#wf-close-top:hover, Screen Button#wf-close-top:ansi.-style-default:hover,
+Screen Button#cc-close-top:hover, Screen Button#cc-close-top:ansi.-style-default:hover,
+Screen Button#pg-close-top:hover, Screen Button#pg-close-top:ansi.-style-default:hover,
+Screen Button#pm-close-top:hover, Screen Button#pm-close-top:ansi.-style-default:hover,
+Screen Button#cost-close-top:hover, Screen Button#cost-close-top:ansi.-style-default:hover,
+Screen Button#doc-close-top:hover, Screen Button#doc-close-top:ansi.-style-default:hover {
+    background: #d94c5c;
+    color: #ffffff;
+    border: none;
+    border-top: none;
+    border-bottom: none;
+    border-left: none;
+    border-right: none;
+    padding: 0;
+    offset: 0 0;
+}
+Screen Button#det-close:focus, Screen Button#det-close.-active, Screen Button#det-close:ansi.-style-default:focus,
+Screen Button#gh-close:focus, Screen Button#gh-close.-active, Screen Button#gh-close:ansi.-style-default:focus,
+Screen Button#create-close:focus, Screen Button#create-close.-active, Screen Button#create-close:ansi.-style-default:focus,
+Screen Button#wf-close-top:focus, Screen Button#wf-close-top.-active, Screen Button#wf-close-top:ansi.-style-default:focus {
+    background: #9e2a3b;
+    color: #ffffff;
+    border: none;
+    border-top: none;
+    border-bottom: none;
+    border-left: none;
+    border-right: none;
+    padding: 0;
+    offset: 0 0;
+}
+
+/* Instant zero-lag response on interactive buttons, badges & status tabs */
+Button,
+Button:ansi.-style-default,
+Button:ansi.-style-flat,
+.cct-btn,
+.cct-badge,
+#badge-notebook,
+#badge-model,
+#btn-status-ui,
+#btn-status-tools {
+    transition: none;
 }
 .cct-wshead-row {
     width: 100%; height: 1; layout: horizontal;

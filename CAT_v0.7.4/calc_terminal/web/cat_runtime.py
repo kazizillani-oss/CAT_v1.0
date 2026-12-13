@@ -711,10 +711,18 @@ class CatRuntime:
     def list_extensions(self) -> List[Dict[str, Any]]:
         return cct_ext.list_extensions()
 
-    def toggle_extension(self, ext_id: str, enable: bool) -> bool:
+    def toggle_extension(self, ext_id: str, enable: Optional[bool] = None) -> bool:
+        if enable is None:
+            ok, _ = cct_ext.toggle(ext_id)
+            return bool(ok)
         if enable:
-            return cct_ext.enable(ext_id)
-        return cct_ext.disable(ext_id)
+            if not cct_ext.is_installed(ext_id):
+                ok, _ = cct_ext.install(ext_id)
+                return bool(ok)
+            ok, _ = cct_ext.enable(ext_id)
+            return bool(ok)
+        ok, _ = cct_ext.disable(ext_id)
+        return bool(ok)
 
     def create_extension(self, **kwargs) -> Tuple[bool, Dict[str, Any]]:
         return cct_ext.create_extension(**kwargs)

@@ -32,7 +32,14 @@ import time
 _IGNORE_DIRS = {
     ".git", "node_modules", "__pycache__", ".venv", "venv", ".mypy_cache",
     ".pytest_cache", "dist", "build", ".idea", ".vscode", "tmp", "temp",
-    "bin", "obj", ".next", ".nuxt", "coverage", ".cache", ".cct", ".gradle"
+    "bin", "obj", ".next", ".nuxt", "coverage", ".cache", ".cct", ".gradle",
+    "appdata", "local settings", "application data", "site-packages", "env",
+    "__pypackages__", "target", "out",
+}
+_HOME_SKIP_DIRS = {
+    "onedrive", "downloads", "videos", "music", "pictures", "documents",
+    "desktop", "3d objects", "contacts", "favorites", "links", "saved games",
+    "searches", "library",
 }
 _LANG_BY_EXT = {
     ".py": "Python", ".js": "JavaScript", ".jsx": "JavaScript", ".ts": "TypeScript",
@@ -44,15 +51,17 @@ _LANG_BY_EXT = {
     ".r": "R", ".lua": "Lua", ".dart": "Dart",
 }
 MAX_SCAN_FILES = 3000  # bounded scan so huge workspaces or cloud drives cannot hang the UI thread
+MAX_SCAN_ELAPSED_S = 0.08  # hard UI-thread wall-clock budget (80ms)
 _SCAN_CACHE = {}
-_SCAN_TTL = 5.0  # seconds
+_SCAN_TTL = 30.0  # seconds
 
 
 def scan_workspace(root):
     """One bounded os.walk pass computing size/file-count/language
     histogram/last-modified together, since walking the same tree three
     separate times for three separate stats would be pure waste.
-    Results are cached in memory with a short TTL to prevent UI freezes.
+    Results are cached in memory with a TTL and strict wall-clock budget
+    to prevent UI freezes on large or home directories.
     Returns a dict; every count is `None` if `root` isn't a real,
     readable directory rather than a misleading 0."""
     if not root or not os.path.isdir(root):
@@ -60,20 +69,34 @@ def scan_workspace(root):
                 "last_modified": None, "truncated": False}
 
     norm = os.path.normcase(os.path.abspath(root))
+    home_norm = os.path.normcase(os.path.abspath(os.path.expanduser("~")))
+    is_home_root = (norm == home_norm)
     now = time.time()
     cached = _SCAN_CACHE.get(norm)
     if cached and (now - cached[0] < _SCAN_TTL):
         return dict(cached[1])
 
+    deadline = time.monotonic() + MAX_SCAN_ELAPSED_S
     total_size = 0
     total_files = 0
     languages = {}
     last_modified = 0.0
     truncated = False
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in _IGNORE_DIRS and not d.startswith(".")]
+        dirnames[:] = [
+            d for d in dirnames
+            if d.lower() not in _IGNORE_DIRS
+            and not d.startswith(".")
+            and not (is_home_root and d.lower() in _HOME_SKIP_DIRS)
+        ]
+        if is_home_root and os.path.normcase(os.path.abspath(dirpath)) != norm:
+            # Never recurse deep into home root on UI thread
+            rel_depth = dirpath[len(root):].count(os.sep)
+            if rel_depth >= 2:
+                dirnames[:] = []
+                truncated = True
         for name in filenames:
-            if total_files >= MAX_SCAN_FILES:
+            if total_files >= MAX_SCAN_FILES or time.monotonic() > deadline:
                 truncated = True
                 break
             path = os.path.join(dirpath, name)
@@ -88,14 +111,15 @@ def scan_workspace(root):
             lang = _LANG_BY_EXT.get(ext)
             if lang:
                 languages[lang] = languages.get(lang, 0) + 1
-        if truncated:
+        if truncated or time.monotonic() > deadline:
+            truncated = True
             break
     result = {
         "total_size": total_size, "total_files": total_files,
         "languages": dict(sorted(languages.items(), key=lambda kv: -kv[1])[:5]),
         "last_modified": last_modified or None, "truncated": truncated,
     }
-    _SCAN_CACHE[norm] = (now, result)
+    _SCAN_CACHE[norm] = (time.time(), result)
     return result
 
 

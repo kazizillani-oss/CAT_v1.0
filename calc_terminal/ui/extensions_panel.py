@@ -18,17 +18,19 @@ if __name__ == "__main__":
     import sys
     sys.exit(1)
 
+import os
 import time
 
 TEXTUAL_AVAILABLE = True
 try:
     from textual.screen import Screen
     from textual.containers import Vertical, Horizontal, VerticalScroll
-    from textual.widgets import Static, Button, Input, LoadingIndicator
+    from textual.widgets import Static, Button, Input, LoadingIndicator, Switch
     from textual.binding import Binding
 except Exception:
     TEXTUAL_AVAILABLE = False
     LoadingIndicator = None
+    Switch = None
 
 if TEXTUAL_AVAILABLE:
     try:
@@ -219,9 +221,13 @@ if TEXTUAL_AVAILABLE:
         """Extension details page (VS Code style with rich metadata)."""
         CSS = """
         _DetailsPanel { align: center middle; background: $surface-darken-2 70%; }
-        #det-box { width: 76; max-width: 96%; height: auto; max-height: 48; background: $surface; border: tall $border; padding: 0; layout: vertical; overflow: hidden; }
-        #det-titlebar { height: 3; min-height: 3; max-height: 3; padding: 0 2; border-bottom: solid $border; layout: horizontal; align-vertical: middle; background: $surface-dark; }
+        #det-box { width: 76; max-width: 96%; height: auto; max-height: 90%; background: $surface; border: tall $border; padding: 0; layout: vertical; overflow: hidden; }
+        #det-titlebar { height: 3; min-height: 3; max-height: 3; padding: 0 1; border-bottom: solid $border; layout: horizontal; align-vertical: middle; background: $surface-dark; overflow: hidden; }
         #det-title { width: 1fr; text-style: bold; }
+        Button.cct-modal-close-btn, Button.cct-modal-close-btn:ansi.-style-default, Button.cct-modal-close-btn:ansi.-style-flat {
+            width: 4; min-width: 4; max-width: 4; height: 1; min-height: 1; max-height: 1;
+            padding: 0; margin: 0; border: none; offset: 0 0;
+        }
         #det-body { height: 1fr; overflow-y: auto; padding: 1 2; }
         .det-icon { width: 100%; height: 3; text-align: center; text-style: bold; }
         .det-name { width: 100%; height: 1; text-style: bold; text-align: center; }
@@ -349,17 +355,13 @@ if TEXTUAL_AVAILABLE:
             if bid in ("det-close", "det-close2"):
                 self.dismiss(None)
             elif bid == "det-install":
-                self._busy = "install"
-                self.set_timer(0.4, lambda: self._finish_det("install"))
+                self._finish_det("install")
             elif bid == "det-enable":
-                self._busy = "enable"
-                self.set_timer(0.3, lambda: self._finish_det("enable"))
+                self._finish_det("enable")
             elif bid == "det-disable":
-                self._busy = "disable"
-                self.set_timer(0.3, lambda: self._finish_det("disable"))
+                self._finish_det("disable")
             elif bid == "det-uninstall":
-                self._busy = "uninstall"
-                self.set_timer(0.4, lambda: self._finish_det("uninstall"))
+                self._finish_det("uninstall")
             elif bid == "det-update":
                 if ext_mgr:
                     has_up, cur_v, new_v, det = ext_mgr.check_for_updates(self.ext_id)
@@ -377,13 +379,17 @@ if TEXTUAL_AVAILABLE:
         CSS = """
         _InstallGitHubModal { align: center middle; background: rgba(0, 0, 0, 0.7); }
         #gh-box {
-            width: 76; max-width: 96%; height: auto; max-height: 46;
+            width: 76; max-width: 96%; height: auto; max-height: 90%;
             background: $surface; border: tall $border; padding: 0;
             layout: vertical; overflow: hidden;
         }
-        #gh-titlebar { height: 3; min-height: 3; max-height: 3; padding: 0 2; border-bottom: solid $border; layout: horizontal; align-vertical: middle; background: $surface-dark; }
+        #gh-titlebar { height: 3; min-height: 3; max-height: 3; padding: 0 1; border-bottom: solid $border; layout: horizontal; align-vertical: middle; background: $surface-dark; overflow: hidden; }
         #gh-title { width: 1fr; text-style: bold; color: $text; }
-        #gh-body { height: auto; padding: 1 2; layout: vertical; }
+        Button.cct-modal-close-btn, Button.cct-modal-close-btn:ansi.-style-default, Button.cct-modal-close-btn:ansi.-style-flat {
+            width: 4; min-width: 4; max-width: 4; height: 1; min-height: 1; max-height: 1;
+            padding: 0; margin: 0; border: none; offset: 0 0;
+        }
+        #gh-body { height: 1fr; overflow-y: auto; padding: 1 2; layout: vertical; }
         .gh-label { width: 100%; height: 1; color: $text-muted; margin-top: 1; }
         .gh-label:first-child { margin-top: 0; }
         #input-gh-url { width: 100%; height: 3; border: tall $border; background: $surface; margin-bottom: 1; }
@@ -500,39 +506,86 @@ if TEXTUAL_AVAILABLE:
                 self.dismiss(None)
 
     class _CreateExtensionModal(Screen):
-        """Modal dialog to create and add a custom extension."""
+        """Modal dialog to create or drag-and-drop import a custom extension / skill (.zip / .md)."""
         CSS = """
-        _CreateExtensionModal { align: center middle; background: rgba(0, 0, 0, 0.7); }
+        _CreateExtensionModal { align: center middle; background: rgba(0, 0, 0, 0.72); }
         #create-ext-box {
-            width: 72; max-width: 96%; height: auto; max-height: 44;
-            background: $surface; border: tall $border; padding: 0;
+            width: 78; max-width: 96%; height: 90%; max-height: 34;
+            background: $surface;
+            border: tall $border;
+            padding: 0;
             layout: vertical; overflow: hidden;
         }
-        #create-ext-titlebar { height: 3; min-height: 3; max-height: 3; padding: 0 2; border-bottom: solid $border; layout: horizontal; align-vertical: middle; background: $panel; }
-        #create-ext-title { width: 1fr; text-style: bold; color: $text; }
-        #create-ext-body { height: auto; padding: 1 2; layout: vertical; }
-        .create-field-label { width: 100%; height: 1; color: $text-muted; margin-top: 1; }
-        .create-field-label:first-child { margin-top: 0; }
-        #create-ext-body Input { width: 100%; height: 3; border: tall $border; background: $surface; }
-        #create-ext-body Input:focus { border: tall $accent; }
-        #create-ext-row { height: auto; layout: horizontal; }
-        #create-ext-row > Vertical { width: 1fr; margin-right: 1; }
-        #create-ext-row > Vertical:last-child { margin-right: 0; }
-        #create-ext-error { width: 100%; height: 1; color: $error; display: none; margin-top: 1; }
+        #create-ext-titlebar { height: 3; min-height: 3; max-height: 3; padding: 0 1; border-bottom: solid $border; layout: horizontal; align-vertical: middle; background: $panel; overflow: hidden; }
+        #create-ext-title { width: 1fr; text-style: bold; color: $accent; }
+        Button.cct-modal-close-btn, Button.cct-modal-close-btn:ansi.-style-default, Button.cct-modal-close-btn:ansi.-style-flat {
+            width: 4; min-width: 4; max-width: 4; height: 1; min-height: 1; max-height: 1;
+            padding: 0; margin: 0; border: none; offset: 0 0;
+        }
+        #create-ext-scroll { height: 1fr; max-height: 100%; padding: 0 2; overflow-y: auto; }
+        #create-dropzone {
+            width: 100%; height: auto;
+            background: $panel;
+            border: dashed $accent;
+            padding: 0 1;
+            margin: 1 0 0 0;
+            layout: vertical;
+        }
+        #create-dropzone:hover { background: $boost; border: dashed #ffffff; }
+        #create-dropzone-title { width: 100%; height: 1; color: $accent; text-style: bold; }
+        #create-dropzone-sub { width: 100%; height: 1; color: $text-muted; margin-bottom: 0; }
+        #create-dropzone-row { width: 100%; height: 3; layout: horizontal; align-vertical: middle; margin-top: 0; }
+        #input-ext-drop-path { width: 1fr; height: 3; margin-right: 1; }
+        #btn-ext-inspect-drop, #btn-ext-browse-drop, #btn-ext-clear-drop {
+            width: auto; min-width: 7; height: 3; margin-left: 0; margin-right: 1; padding: 0 1;
+        }
+        #btn-ext-clear-drop { margin-right: 0; }
+        #create-drop-preview {
+            width: 100%; height: auto; padding: 0 1; margin-top: 0;
+            color: $success; background: $surface; border-left: solid $success;
+            display: none;
+        }
+        #create-drop-preview.show { display: block; }
+        .create-field-label { width: 100%; height: 1; color: $text-muted; margin-top: 0; padding: 0; }
+        #create-ext-scroll Input { width: 100%; height: 3; border: tall $border; background: $surface; margin: 0; }
+        #create-ext-scroll Input:focus { border: tall $accent; }
+        .create-ext-row { height: auto; layout: horizontal; margin: 0; }
+        .create-ext-row > Vertical { width: 1fr; height: auto; margin-right: 1; }
+        .create-ext-row > Vertical:last-child { margin-right: 0; }
+        #create-install-row { width: 100%; height: 3; layout: horizontal; align-vertical: middle; margin-top: 0; padding: 0 1; background: $panel; }
+        #create-install-label { width: 1fr; height: 1; color: $text; text-style: bold; }
+        #create-ext-error { width: 100%; height: auto; color: $error; display: none; margin-top: 0; }
         #create-ext-error.show { display: block; }
-        #create-ext-actions { height: 4; min-height: 4; padding: 0 2; border-top: solid $border; background: $surface; layout: horizontal; align: right middle; }
+        #create-ext-actions { height: 4; min-height: 4; max-height: 4; padding: 0 2; border-top: solid $border; background: $surface; layout: horizontal; align: right middle; }
         #create-ext-actions Button { margin-left: 1; min-width: 12; height: 3; }
         """
+
+        _open_file_dialog_fn = None
+
+        def __init__(self):
+            super().__init__()
+            self._imported_pkg = None
+            self._picker_active = False
 
         def compose(self):
             with Vertical(id="create-ext-box"):
                 with Horizontal(id="create-ext-titlebar"):
-                    yield Static("⚡  Create Custom Extension", id="create-ext-title")
+                    yield Static("⚡  Create Custom Extension / Import Skill", id="create-ext-title")
                     yield Button("✕", id="create-close", classes="cct-modal-close-btn")
-                with Vertical(id="create-ext-body"):
-                    yield Static("Extension Name *", classes="create-field-label")
+                with VerticalScroll(id="create-ext-scroll"):
+                    with Vertical(id="create-dropzone"):
+                        yield Static("📦 Drag & Drop Skill / .zip / Markdown (.md)", id="create-dropzone-title")
+                        yield Static("Click anywhere in this box to choose files, or drop/paste path below", id="create-dropzone-sub")
+                        with Horizontal(id="create-dropzone-row"):
+                            yield Input(placeholder="Click box to browse or drop SKILL.md / .zip / folder...", id="input-ext-drop-path")
+                            yield Button("Load", id="btn-ext-inspect-drop", classes="cct-btn-sm")
+                            yield Button("Browse", id="btn-ext-browse-drop", classes="cct-btn-sm")
+                            yield Button("Clear", id="btn-ext-clear-drop", classes="cct-btn-sm")
+                        yield Static("", id="create-drop-preview", markup=False)
+
+                    yield Static("Extension / Skill Name *", classes="create-field-label")
                     yield Input(placeholder="e.g. Code Formatter Pro", id="input-ext-name")
-                    with Horizontal(id="create-ext-row"):
+                    with Horizontal(classes="create-ext-row"):
                         with Vertical():
                             yield Static("Extension ID (slug) *", classes="create-field-label")
                             yield Input(placeholder="e.g. code_formatter", id="input-ext-id")
@@ -540,18 +593,189 @@ if TEXTUAL_AVAILABLE:
                             yield Static("Icon (emoji/symbol)", classes="create-field-label")
                             yield Input(value="⚡", placeholder="⚡", id="input-ext-icon")
                     yield Static("Description", classes="create-field-label")
-                    yield Input(placeholder="e.g. Formats code with custom rules", id="input-ext-desc")
-                    yield Static("Category", classes="create-field-label")
-                    yield Input(value="Productivity", placeholder="Category", id="input-ext-cat")
+                    yield Input(placeholder="e.g. Formats code or teaches Kitties custom workflows", id="input-ext-desc")
+                    with Horizontal(classes="create-ext-row"):
+                        with Vertical():
+                            yield Static("Category", classes="create-field-label")
+                            yield Input(value="Productivity", placeholder="Category", id="input-ext-cat")
+                        with Vertical():
+                            yield Static("Type (extension / skill)", classes="create-field-label")
+                            yield Input(value="extension", placeholder="extension or skill", id="input-ext-type")
+                    with Horizontal(id="create-install-row"):
+                        yield Static("Install & enable in Extensions immediately", id="create-install-label")
+                        if Switch:
+                            yield Switch(value=True, id="sw-create-autoinstall")
                     yield Static("", id="create-ext-error")
                 with Horizontal(id="create-ext-actions"):
                     yield Button("Cancel", id="create-cancel")
                     yield Button("Create & Add", id="create-submit", variant="primary")
 
+        def on_input_changed(self, event):
+            if getattr(event.input, "id", "") == "input-ext-drop-path":
+                raw = (event.value or "").strip()
+                if raw and (raw.endswith((".md", ".markdown", ".zip")) or raw.endswith(('"', "'")) or os.path.exists(raw.strip('"\''))):
+                    self._inspect_dropped_path(raw)
+
+        def on_input_submitted(self, event):
+            if getattr(event.input, "id", "") == "input-ext-drop-path":
+                self._inspect_dropped_path(event.value or "")
+
+        def _clear_drop(self):
+            self._imported_pkg = None
+            try:
+                self.query_one("#input-ext-drop-path", Input).value = ""
+                prev = self.query_one("#create-drop-preview", Static)
+                prev.update("")
+                prev.remove_class("show")
+                err = self.query_one("#create-ext-error", Static)
+                err.update("")
+                err.remove_class("show")
+            except Exception:
+                pass
+
+        def _pick_file_os(self) -> str:
+            """Open native OS file picker (Windows File Explorer / macOS Finder / Linux)."""
+            fn = getattr(self, "_open_file_dialog_fn", None) or getattr(type(self), "_open_file_dialog_fn", None)
+            if callable(fn):
+                return fn() or ""
+            if "PYTEST_CURRENT_TEST" in os.environ:
+                return ""
+            import sys as _sys
+            try:
+                import tkinter as tk
+                from tkinter import filedialog
+                root = tk.Tk()
+                root.withdraw()
+                try:
+                    root.attributes("-topmost", True)
+                except Exception:
+                    pass
+                picked = filedialog.askopenfilename(
+                    title="Select Skill (.md), Extension (.zip), or Manifest",
+                    filetypes=[
+                        ("Skill & Extension Packages", "*.md *.markdown *.zip *.json"),
+                        ("All files", "*.*"),
+                    ],
+                )
+                root.destroy()
+                return picked or ""
+            except Exception:
+                # Cross-platform fallback for macOS Finder / Linux Zenity if tkinter unavailable
+                import subprocess
+                if _sys.platform == "darwin":
+                    proc = subprocess.run(
+                        ["osascript", "-e", 'POSIX path of (choose file with prompt "Select Skill (.md) or Extension (.zip)")'],
+                        capture_output=True, text=True, timeout=60,
+                    )
+                    if proc.returncode == 0:
+                        return proc.stdout.strip()
+                elif _sys.platform.startswith("linux"):
+                    proc = subprocess.run(
+                        ["zenity", "--file-selection", "--title=Select Skill or Extension"],
+                        capture_output=True, text=True, timeout=60,
+                    )
+                    if proc.returncode == 0:
+                        return proc.stdout.strip()
+                raise
+
+        def _apply_picked_file(self, picked: str):
+            self._picker_active = False
+            if picked:
+                try:
+                    self.query_one("#input-ext-drop-path", Input).value = picked
+                    self._inspect_dropped_path(picked)
+                except Exception:
+                    pass
+
+        def _on_picker_error(self, msg: str):
+            self._picker_active = False
+            try:
+                err = self.query_one("#create-ext-error", Static)
+                err.update(f"File picker unavailable ({msg}) — paste or drag file path directly into the box.")
+                err.add_class("show")
+            except Exception:
+                pass
+
+        def _browse_local_file(self):
+            if self._picker_active:
+                return
+            fn = getattr(self, "_open_file_dialog_fn", None) or getattr(type(self), "_open_file_dialog_fn", None)
+            if callable(fn):
+                try:
+                    picked = fn() or ""
+                    self._apply_picked_file(picked)
+                except Exception as e:
+                    self._on_picker_error(str(e))
+                return
+            if "PYTEST_CURRENT_TEST" in os.environ:
+                return
+            self._picker_active = True
+            import threading
+            def _worker():
+                try:
+                    picked = self._pick_file_os()
+                    self.app.call_from_thread(self._apply_picked_file, picked)
+                except Exception as e:
+                    self.app.call_from_thread(self._on_picker_error, str(e))
+            threading.Thread(target=_worker, daemon=True).start()
+
+        def on_click(self, event):
+            widget = getattr(event, "widget", None)
+            if widget is None:
+                return
+            wid = getattr(widget, "id", "") or ""
+            # Ignore dedicated action buttons and explicit Clear/Load inside the dropzone
+            if wid in ("btn-ext-inspect-drop", "btn-ext-clear-drop", "create-close", "create-cancel", "create-submit"):
+                return
+            # Clicking anywhere inside the Drag & Drop section opens Finder/File Explorer;
+            # clicking the text Input opens it when empty (or focuses if already populated so path edits work)
+            if wid in ("create-dropzone", "create-dropzone-title", "create-dropzone-sub", "create-dropzone-row", "create-drop-preview", "btn-ext-browse-drop"):
+                self._browse_local_file()
+            elif wid == "input-ext-drop-path":
+                if not (getattr(widget, "value", "") or "").strip():
+                    self._browse_local_file()
+
+        def _inspect_dropped_path(self, raw_path: str):
+            err = self.query_one("#create-ext-error", Static)
+            prev = self.query_one("#create-drop-preview", Static)
+            err.remove_class("show")
+            if not ext_mgr or not hasattr(ext_mgr, "inspect_local_skill_package"):
+                return
+            info = ext_mgr.inspect_local_skill_package(source_path=raw_path)
+            if not info.get("valid"):
+                self._imported_pkg = None
+                prev.remove_class("show")
+                err.update(info.get("error", "Unsupported skill package."))
+                err.add_class("show")
+                return
+            self._imported_pkg = info
+            self.query_one("#input-ext-name", Input).value = info.get("name", "")
+            self.query_one("#input-ext-id", Input).value = info.get("id", "")
+            self.query_one("#input-ext-icon", Input).value = info.get("icon", "🧠")
+            self.query_one("#input-ext-desc", Input).value = info.get("description", "")
+            self.query_one("#input-ext-cat", Input).value = info.get("category", "Imported Skills")
+            self.query_one("#input-ext-type", Input).value = info.get("type", "skill")
+            fmt = str(info.get("format", "package")).upper()
+            prev.update(
+                f"✓ Ready [{fmt}] {info.get('type', 'skill').upper()}: {info.get('name')} "
+                f"({info.get('file_count', 1)} file(s))"
+            )
+            prev.add_class("show")
+
         def on_button_pressed(self, event):
             bid = event.button.id or ""
             if bid in ("create-close", "create-cancel"):
                 self.dismiss(None)
+                return
+            if bid == "btn-ext-inspect-drop":
+                raw = self.query_one("#input-ext-drop-path", Input).value
+                self._inspect_dropped_path(raw)
+                return
+            if bid == "btn-ext-browse-drop":
+                self._browse_local_file()
+                return
+            if bid == "btn-ext-clear-drop":
+                self._clear_drop()
                 return
             if bid == "create-submit":
                 name = self.query_one("#input-ext-name", Input).value.strip()
@@ -559,32 +783,62 @@ if TEXTUAL_AVAILABLE:
                 desc = self.query_one("#input-ext-desc", Input).value.strip()
                 icon = self.query_one("#input-ext-icon", Input).value.strip() or "⚡"
                 cat = self.query_one("#input-ext-cat", Input).value.strip() or "Productivity"
+                ctype = (self.query_one("#input-ext-type", Input).value.strip().lower() or "extension")
+                drop_path = self.query_one("#input-ext-drop-path", Input).value.strip()
+                auto_inst = True
+                try:
+                    if Switch:
+                        auto_inst = bool(self.query_one("#sw-create-autoinstall", Switch).value)
+                except Exception:
+                    pass
                 err = self.query_one("#create-ext-error", Static)
 
-                if not name:
-                    err.update("Please enter an extension name.")
+                if not name and not drop_path:
+                    err.update("Please drop a skill/zip/markdown file or enter an extension name.")
                     err.add_class("show")
                     return
                 import re
                 ext_id = raw_id.lower().replace("-", "_").replace(" ", "_") if raw_id else name.lower().replace("-", "_").replace(" ", "_")
                 ext_id = re.sub(r"[^a-z0-9_]", "", ext_id)
-                if not ext_id:
+                if not ext_id and not self._imported_pkg:
                     err.update("Please enter a valid extension ID.")
                     err.add_class("show")
                     return
 
                 if ext_mgr:
-                    ok, res = ext_mgr.create_extension(
-                        extension_id=ext_id,
-                        name=name,
-                        description=desc,
-                        icon=icon,
-                        publisher="You (Custom)",
-                        category=cat,
-                        version="1.0.0"
-                    )
+                    if self._imported_pkg and drop_path:
+                        ok, res, _ = ext_mgr.import_custom_extension_package(
+                            source_path=drop_path,
+                            auto_install=auto_inst,
+                            auto_enable=auto_inst,
+                            override_meta={
+                                "id": ext_id or self._imported_pkg["id"],
+                                "name": name or self._imported_pkg["name"],
+                                "description": desc,
+                                "icon": icon,
+                                "category": cat,
+                                "type": ctype or "skill",
+                            },
+                        )
+                        final_id = ext_id or self._imported_pkg["id"]
+                        final_name = name or self._imported_pkg["name"]
+                    else:
+                        ok, res = ext_mgr.create_extension(
+                            extension_id=ext_id,
+                            name=name,
+                            description=desc,
+                            icon=icon,
+                            publisher="You (Custom)",
+                            category=cat,
+                            version="1.0.0",
+                            component_type=ctype,
+                            auto_install=auto_inst,
+                            auto_enable=auto_inst,
+                        )
+                        final_id = ext_id
+                        final_name = name
                     if ok:
-                        self.dismiss(("created", ext_id, name))
+                        self.dismiss(("created", final_id, final_name))
                     else:
                         err_msg = res if isinstance(res, str) else (res or {}).get("message", "Failed to create extension.")
                         err.update(err_msg)
@@ -1135,6 +1389,7 @@ if TEXTUAL_AVAILABLE:
                 lst.remove_children()
                 for ext in self._filtered():
                     lst.mount(_ExtCard(ext))
+                self._update_tab_counts()
             except Exception:
                 pass
             if msg:
