@@ -100,9 +100,13 @@ class MultiWorkspaceManager:
             except Exception:
                 pass
 
-        # If current directory is not registered, register it as default
-        cwd = os.path.abspath(os.getcwd())
-        if not any(w.path == cwd for w in self.workspaces.values()):
+        # Register the active workspace (or valid cwd) as default
+        try:
+            from . import workspace as _ws
+            cwd = _ws.active_project() or _ws.detect_workspace(os.getcwd()) or os.path.abspath(os.getcwd())
+        except Exception:
+            cwd = os.path.abspath(os.getcwd())
+        if cwd and os.path.isdir(cwd) and not any(w.path == cwd for w in self.workspaces.values()):
             ws_id = os.path.basename(cwd).lower().replace(" ", "_")
             prof = self._inspect_directory(cwd, ws_id, os.path.basename(cwd))
             self.workspaces[ws_id] = prof

@@ -699,9 +699,10 @@ def _tool_search_workspace(args):
     if not query:
         return "No search query given."
     try:
-        base = workspace.resolve_writable_path(path) if path != "." else os.getcwd()
+        base = (workspace.resolve_writable_path(path) if path != "."
+                else (workspace.root_dir() or os.getcwd()))
     except ValueError:
-        base = os.getcwd()
+        base = workspace.root_dir() or os.getcwd()
     results = []
     try:
         for root, dirs, files in os.walk(base):

@@ -87,7 +87,7 @@ namespace CatInstaller
             Console.ForegroundColor = ConsoleColor.White;
             Console.WriteLine("     C A T  --  CODING AGENT TERMINAL (Native Windows Installer) ");
             Console.ForegroundColor = ConsoleColor.Magenta;
-            Console.WriteLine("     Autonomous AI Terminal  |  Tokyo Night Edition  |  v0.8.0b1  ");
+            Console.WriteLine("     Autonomous AI Terminal  |  Tokyo Night Edition  |  v1.0.0    ");
             Console.ForegroundColor = ConsoleColor.Cyan;
             Console.WriteLine("  ================================================================\n");
             Console.ResetColor();
@@ -450,7 +450,7 @@ namespace CatInstaller
                         pipProc.WaitForExit(30000);
                         if (pipProc.ExitCode != 0)
                         {
-                            ProcessStartInfo gitPsi = new ProcessStartInfo(pyExe, "-m pip install --upgrade git+https://github.com/kazizillani-oss/CAT_v0.7.9.git")
+                            ProcessStartInfo gitPsi = new ProcessStartInfo(pyExe, "-m pip install --upgrade git+https://github.com/kazizillani-oss/CAT_v1.0.git")
                             {
                                 RedirectStandardOutput = true,
                                 RedirectStandardError = true,

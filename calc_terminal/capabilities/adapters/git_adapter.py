@@ -35,6 +35,16 @@ def _check_git_health() -> Tuple[AvailabilityStatus, str]:
         return AvailabilityStatus.UNAVAILABLE, str(e)
 
 
+def _default_cwd(args: Dict[str, Any]) -> str:
+    if args.get("cwd"):
+        return str(args["cwd"])
+    try:
+        from ... import workspace as _ws
+        return _ws.root_dir(ensure=False) or os.getcwd()
+    except Exception:
+        return os.getcwd()
+
+
 def _run_git(args_list: list[str], cwd: str) -> Tuple[bool, str, str, int]:
     try:
         proc = subprocess.run(
@@ -51,7 +61,7 @@ def _run_git(args_list: list[str], cwd: str) -> Tuple[bool, str, str, int]:
 
 
 def _status_handler(args: Dict[str, Any], context: Optional[Dict[str, Any]] = None) -> ExecutionResult:
-    cwd = args.get("cwd", os.getcwd())
+    cwd = _default_cwd(args)
     ok, out, err, code = _run_git(["status", "--porcelain", "-b"], cwd)
     if not ok:
         return ExecutionResult(success=False, error=err or "Not a git repository", metadata={"exit_code": code})
@@ -66,7 +76,7 @@ def _status_handler(args: Dict[str, Any], context: Optional[Dict[str, Any]] = No
 
 
 def _diff_handler(args: Dict[str, Any], context: Optional[Dict[str, Any]] = None) -> ExecutionResult:
-    cwd = args.get("cwd", os.getcwd())
+    cwd = _default_cwd(args)
     cached = ["--cached"] if args.get("staged") else []
     file_path = [args["path"]] if args.get("path") else []
     ok, out, err, code = _run_git(["diff"] + cached + file_path, cwd)
@@ -76,7 +86,7 @@ def _diff_handler(args: Dict[str, Any], context: Optional[Dict[str, Any]] = None
 
 
 def _commit_handler(args: Dict[str, Any], context: Optional[Dict[str, Any]] = None) -> ExecutionResult:
-    cwd = args.get("cwd", os.getcwd())
+    cwd = _default_cwd(args)
     raw_message = args.get("message", "").strip()
 
     from ...git_sync import stage_intended_files, validate_commit_message
@@ -102,7 +112,7 @@ def _commit_handler(args: Dict[str, Any], context: Optional[Dict[str, Any]] = No
 
 
 def _push_handler(args: Dict[str, Any], context: Optional[Dict[str, Any]] = None) -> ExecutionResult:
-    cwd = args.get("cwd", os.getcwd())
+    cwd = _default_cwd(args)
     remote = args.get("remote", "origin")
     branch = args.get("branch")
 
@@ -114,7 +124,7 @@ def _push_handler(args: Dict[str, Any], context: Optional[Dict[str, Any]] = None
 
 
 def _publish_handler(args: Dict[str, Any], context: Optional[Dict[str, Any]] = None) -> ExecutionResult:
-    cwd = args.get("cwd", os.getcwd())
+    cwd = _default_cwd(args)
     message = args.get("message")
     remote = args.get("remote", "origin")
 
@@ -129,7 +139,7 @@ def _publish_handler(args: Dict[str, Any], context: Optional[Dict[str, Any]] = N
 
 
 def _branch_handler(args: Dict[str, Any], context: Optional[Dict[str, Any]] = None) -> ExecutionResult:
-    cwd = args.get("cwd", os.getcwd())
+    cwd = _default_cwd(args)
     action = args.get("action", "list")
     if action == "list":
         ok, out, err, code = _run_git(["branch", "-a"], cwd)
@@ -150,7 +160,7 @@ def _branch_handler(args: Dict[str, Any], context: Optional[Dict[str, Any]] = No
 
 
 def _rollback_handler(args: Dict[str, Any], context: Optional[Dict[str, Any]] = None) -> ExecutionResult:
-    cwd = args.get("cwd", os.getcwd())
+    cwd = _default_cwd(args)
     target = args.get("target", "HEAD")
     # Rollback unstaged changes or revert to commit
     if args.get("hard", False):

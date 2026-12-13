@@ -4,7 +4,7 @@ CAT×8085 AI Agent, Skill Installer & MCP Bridge (`sim8085_mcp_agent.py` v2.0)
 =============================================================================
 Zero-dependency Model Context Protocol (MCP) JSON-RPC 2.0 server, HTTP REST API,
 and universal Skill Installer for integrating CAT×8085 with:
-  • CAT CLI (`cct-cli` / https://github.com/kazizillani-oss/CAT_v0.7.9/)
+  • CAT CLI (`cct-cli` / https://github.com/kazizillani-oss/CAT_v1.0/)
   • Claude Code (`claude mcp add sim8085 -- python sim8085_mcp_agent.py --mcp`)
   • Antigravity (`.agent/skills/cat-sim8085/SKILL.md` + MCP config)
   • Cursor / Windsurf / VS Code MCP
@@ -693,7 +693,7 @@ def _gemini_command_toml(script_path: str) -> str:
 
 def install_skill(project_dir: str, include_global: bool = False) -> Dict[str, Any]:
     """Deeply integrate `/gnu8085` (skills, slash commands, workflows, and MCP server configs)
-    for CAT CLI (CAT_v0.7.9), Claude Code, Gemini CLI, Antigravity, and Cursor."""
+    for CAT CLI (CAT_v1.0), Claude Code, Gemini CLI, Antigravity, and Cursor."""
     here = Path(__file__).resolve().parent
     candidates = [here / "SKILL.md", here.parent / "SKILL.md", Path(project_dir).resolve() / "SKILL.md"]
     src = next((c for c in candidates if c.exists()), None)
@@ -708,7 +708,7 @@ def install_skill(project_dir: str, include_global: bool = False) -> Dict[str, A
 
     # 1. Markdown skills, slash commands, workflows, and rules
     md_targets = [
-        # CAT CLI (https://github.com/kazizillani-oss/CAT_v0.7.9)
+        # CAT CLI (https://github.com/kazizillani-oss/CAT_v1.0)
         root / ".cat" / "skills" / "gnu8085" / "SKILL.md",
         root / ".cat" / "commands" / "gnu8085.md",
         # Claude Code
@@ -788,7 +788,7 @@ def print_agent_configs() -> None:
     py = sys.executable
     out = {
         "cat_cli": {
-            "repo": "https://github.com/kazizillani-oss/CAT_v0.7.9",
+            "repo": "https://github.com/kazizillani-oss/CAT_v1.0",
             "install_cmd": f'"{py}" "{script}" --install-all . --global',
             "mcp_config": {"mcpServers": {"gnu8085": {"command": py, "args": [script, "--mcp"]}}},
             "slash_command": "/gnu8085",

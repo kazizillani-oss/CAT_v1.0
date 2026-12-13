@@ -5,10 +5,10 @@ build-backend = "setuptools.build_meta"
 [project]
 # PyPI distribution name is `cct-cli` (CLI command stays `cat`):
 #
-#     python -m pip install cct-cli==0.8.0b1
+#     python -m pip install cct-cli
 #     cat
 #
-# Published on PyPI: https://pypi.org/project/cct-cli/0.8.0b1/
+# Published on PyPI: https://pypi.org/project/cct-cli/
 # Bare `cat` is TAKEN (unrelated project).
 # NEVER publish under `cot-ai-ide` (typo) — branding is CAT.
 name = "cct-cli"

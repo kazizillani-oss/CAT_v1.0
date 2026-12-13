@@ -7,7 +7,7 @@
     compatibility recommendations (Ollama & Hugging Face GGUF).
     Compatible with:
       - Direct execution: powershell -ExecutionPolicy Bypass -File install.ps1 -Install
-      - Web one-liner: irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v0.7.9/main/install.ps1 | iex
+      - Web one-liner: irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 | iex
       - Curl: curl.exe -fsSL https://.../install.ps1 -o "$env:TEMP\cat_install.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\cat_install.ps1" -Install
 .PARAMETER Install
     Perform full installation.
@@ -72,7 +72,7 @@ function Write-CatHeader {
     Write-Host ''
     Write-Host '  ================================================================' -ForegroundColor Cyan
     Write-Host '     C A T  --  CODING AGENT TERMINAL (Windows Installer)         ' -ForegroundColor White
-    Write-Host '     Autonomous AI Terminal  |  Tokyo Night Edition  |  v0.8.0b1  ' -ForegroundColor Magenta
+    Write-Host '     Autonomous AI Terminal  |  Tokyo Night Edition  |  v1.0.0    ' -ForegroundColor Magenta
     Write-Host '  ================================================================' -ForegroundColor Cyan
     Write-Host ''
 }
@@ -371,7 +371,7 @@ function Install-Cat {
         if (-not $pipSuccess) {
             try {
                 Write-Host '      PyPI install failed; trying GitHub repository fallback...' -ForegroundColor DarkYellow
-                & $py.Executable -m pip install --upgrade git+https://github.com/kazizillani-oss/CAT_v0.7.9.git 2>&1 | Out-Null
+                & $py.Executable -m pip install --upgrade git+https://github.com/kazizillani-oss/CAT_v1.0.git 2>&1 | Out-Null
                 if ($LASTEXITCODE -eq 0) {
                     $pipSuccess = $true
                     Write-Host '      Installed latest CAT build from GitHub successfully.' -ForegroundColor Green

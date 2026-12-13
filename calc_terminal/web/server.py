@@ -402,7 +402,7 @@ pre {
                 f.write("""function runDemo() {
   const out = document.getElementById('output');
   const now = new Date().toLocaleTimeString();
-  out.textContent = `[${now}] ✓ Fatty CAT IDE Live Preview active!\nCAT CLI v0.8.0b1 integrated & running.`;
+  out.textContent = `[${now}] ✓ Fatty CAT IDE Live Preview active!\nCAT CLI integrated & running.`;
 }
 """)
             with open(os.path.join(ws_dir, "main.py"), "w", encoding="utf-8") as f:
@@ -445,9 +445,9 @@ class ServerStateManager:
                 self.workspace_roots["current"] = ws_dir
                 ws_paths.set_active_project(ws_dir)
                 return ws_dir
-            candidate = os.path.abspath(os.path.expanduser(r"c:\Users\ADMIN\Downloads\compressed"))
-            if os.path.isdir(candidate):
-                return candidate
+            detected = ws_paths.detect_workspace(os.getcwd())
+            if detected and os.path.isdir(detected):
+                return detected
             try:
                 recent = projects.recent()
                 if recent and os.path.isdir(recent[0]):
@@ -469,15 +469,11 @@ state_manager = ServerStateManager()
 async def lifespan(app: FastAPI):
     # Startup
     print("Starting FATTY CAT server...")
-    candidate = os.path.abspath(os.path.expanduser(r"c:\Users\ADMIN\Downloads\compressed"))
-    if os.path.isdir(candidate):
+    candidate = ws_paths.active_project() or ws_paths.detect_workspace(os.getcwd())
+    if candidate and os.path.isdir(candidate):
         state_manager.set_workspace_root("default", candidate)
         state_manager.set_workspace_root("current", candidate)
         ws_paths.set_active_project(candidate)
-        try:
-            projects.record_opened(candidate)
-        except Exception:
-            pass
     yield
     # Shutdown
     print("Shutting down FATTY CAT server...")

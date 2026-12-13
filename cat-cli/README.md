@@ -38,7 +38,7 @@
 
 **CAT (Coding Agent Terminal)** brings an autonomous, multi-agent AI pair programmer directly into your editor without Webview bloat, external window switching, or opaque background execution.
 
-* **Dedicated Editor Tab in Editor Group 2**: CAT opens side-by-side with your code files in a dedicated native terminal editor tab (`CAT CLI v0.8.9.01`), filling the available editor space rather than cramming into a small bottom panel.
+* **Dedicated Editor Tab in Editor Group 2**: CAT opens side-by-side with your code files in a dedicated native terminal editor tab (`CAT CLI v1.0.0`), filling the available editor space rather than cramming into a small bottom panel.
 * **Terminal-First Workflow**: Full terminal transparency. You see every shell command, file change, diagnostic trace, and test run in real time.
 * **Multi-Agent Coordination**: Autonomous task decomposition with specialized agents for Planning, Architecture, Implementation, Research, and Diagnostics.
 * **Model Context Protocol (MCP)**: Native integration with MCP servers, external developer tools, and database APIs.
@@ -144,7 +144,7 @@ cat --version
 
 1. Open your project folder in Visual Studio Code.
 2. Click the **CAT Open** button in the editor title bar or press <kbd>Ctrl+Alt+C</kbd> (<kbd>Ctrl+Cmd+C</kbd> on macOS).
-3. **Editor Group 2** will open side-by-side with your code files, presenting your active `CAT CLI v0.8.9.01` terminal tab.
+3. **Editor Group 2** will open side-by-side with your code files, presenting your active `CAT CLI v1.0.0` terminal tab.
 4. Type your prompt, select an agent mode, or run `/help` to view all available commands.
 
 ---
@@ -156,7 +156,7 @@ Unlike conventional extensions that force terminal interactions into the lower p
 * **Side-by-Side Pair Programming**: Edit your source code in Editor Group 1 while CAT executes and monitors commands in Editor Group 2.
 * **Full Height & Width**: Maximize terminal readability, complex diff inspections, and multi-column tables.
 * **Lifecycle Awareness**:
-  - **First Click**: Creates and focuses `CAT CLI v0.8.9.01` in Editor Group 2.
+  - **First Click**: Creates and focuses `CAT CLI v1.0.0` in Editor Group 2.
   - **Repeat Clicks**: Seamlessly reveals and focuses the existing session without creating duplicate tabs.
   - **Tab Closure**: Cleanly cleans up background bindings and prepares for a fresh session on the next invocation.
 

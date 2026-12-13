@@ -28,7 +28,14 @@ def _execute_handler(args: Dict[str, Any], context: Optional[Dict[str, Any]] = N
     if not command:
         return ExecutionResult(success=False, error="command argument is required")
 
-    cwd = args.get("cwd", os.getcwd())
+    if args.get("cwd"):
+        cwd = str(args["cwd"])
+    else:
+        try:
+            from ... import workspace as _ws
+            cwd = _ws.root_dir(ensure=False) or os.getcwd()
+        except Exception:
+            cwd = os.getcwd()
     timeout = float(args.get("timeout", 60.0))
     env_overrides = args.get("env", {})
 

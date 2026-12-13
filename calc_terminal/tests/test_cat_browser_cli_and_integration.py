@@ -45,12 +45,12 @@ def test_cat_browser_url_dispatch():
     """Verify passing a URL directly opens it in CAT Browser."""
     with patch("calc_terminal.host.launcher.launch_cat_host") as mock_launch:
         mock_launch.return_value = 0
-        with patch("sys.argv", ["cat", "https://github.com/kazizillani-oss/CAT_v0.7.9"]):
+        with patch("sys.argv", ["cat", "https://github.com/kazizillani-oss/CAT_v1.0"]):
             rc = main()
             assert rc == 0
             assert mock_launch.called
             called_url = mock_launch.call_args[1].get("start_browser_url")
-            assert called_url == "https://github.com/kazizillani-oss/CAT_v0.7.9"
+            assert called_url == "https://github.com/kazizillani-oss/CAT_v1.0"
 
 
 def test_cat_terminal_cli_command():

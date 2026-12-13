@@ -5,20 +5,20 @@ The PyPI distribution name is **`cct-cli`** and the terminal command is **`cat`*
 (plus aliases `catx` and `cct`).
 
 ```text
-PyPI package: cct-cli   (Published: https://pypi.org/project/cct-cli/0.8.0b1/)
+PyPI package: cct-cli   (Published: https://pypi.org/project/cct-cli/)
 CLI command:  cat      (plus aliases catx and cct)
 ```
 
 **Live PyPI Release:**  
-`cct-cli` v0.8.0b1 is officially published and available at:  
-👉 **<https://pypi.org/project/cct-cli/0.8.0b1/>**
+`cct-cli` is officially published and available at:  
+👉 **<https://pypi.org/project/cct-cli/>**
 
 ```powershell
-# Verify available PyPI releases (include --pre for beta):
+# Verify available PyPI releases:
 python -m pip index versions --pre cct-cli
 
 # Install published release:
-pip install cct-cli==0.8.0b1
+pip install cct-cli
 ```
 
 ## Prerequisites
@@ -26,11 +26,11 @@ pip install cct-cli==0.8.0b1
 - Python 3.10+ (builds tested on 3.12; 3.10–3.13 supported per
   `pyproject.toml`). Python 3.14 is NOT claimed — see compatibility notes below.
 - A PyPI account with 2FA, and a TestPyPI account for the dry run.
-- Maintainer: Kazi Zillani. Repository: <https://github.com/kazizillani-oss/CAT_v0.7.9>
+- Maintainer: Kazi Zillani. Repository: <https://github.com/kazizillani-oss/CAT_v1.0>
 
 ## 1. Build
 
-From the repository root (`CAT_v0.7.9/`, where the canonical `pyproject.toml`
+From the repository root (`CAT_v1.0/`, where the canonical `pyproject.toml`
 lives — it points at the real sources under `CAT_v0.7.4/` via
 `package-dir = {"" = "CAT_v0.7.4"}`):
 
@@ -43,8 +43,8 @@ Expected output:
 
 ```text
 dist/
-    cct_cli-0.7.9.0-py3-none-any.whl
-    cct_cli-0.7.9.0.tar.gz
+    cct_cli-1.0.0-py3-none-any.whl
+    cct_cli-1.0.0.tar.gz
 ```
 
 Validate before uploading:
@@ -77,7 +77,7 @@ Never publish without installing the built wheel in a fresh venv first:
 python -m venv .venv-pypitest
 .venv-pypitest\Scripts\activate
 python -m pip install --upgrade pip
-python -m pip install dist\cct_cli-0.7.9.0-py3-none-any.whl
+python -m pip install dist\cct_cli-1.0.0-py3-none-any.whl
 cat.exe --version     # NOTE: bare `cat` is a PowerShell alias for Get-Content; use cat.exe/catx
 catx --version
 python -c "import calc_terminal, calc_terminal.cli, calc_terminal.app; print('imports OK', calc_terminal.__version__)"
@@ -89,7 +89,7 @@ deactivate
 
 What to verify:
 
-- `cat.exe --version` prints `CAT v0.7.9.0`, `--help` shows usage.
+- `cat.exe --version` prints `CAT v1.0.0`, `--help` shows usage.
 - Imports work with no source-repository path on `sys.path`.
 - `cat.ico`, `models/model_metadata.json`, `providers/providers.json`,
   `web/static/*` exist inside `site-packages/calc_terminal/`.
@@ -160,7 +160,7 @@ event) via PyPI **trusted publishing** (OIDC `id-token: write`), so no API
 token is stored in secrets. One-time setup on PyPI:
 
 1. PyPI → `cct-cli` → Settings → Publishing → Add a new pending publisher:
-   owner `kazizillani-oss`, repository `CAT_v0.7.9`, workflow
+   owner `kazizillani-oss`, repository `CAT_v1.0`, workflow
    `python-publish.yml`, environment `pypi`.
 2. Create a GitHub Release → the workflow builds (`python -m build`),
    uploads the artifact, and publishes with

@@ -278,7 +278,7 @@
             </div>
           </section>
           <!-- Top Right Folder Tag -->
-          <div class="cct-opened-folder-tag" id="cct-opened-folder-tag">Opened folder: C:\Users\ADMIN</div>
+          <div class="cct-opened-folder-tag" id="cct-opened-folder-tag">Active workspace</div>
 
           <!-- FATTY CAT Workspace Landing (Exact match to screenshot) -->
           <div id="cct-welcome-view" class="cct-workspace-start">
@@ -286,8 +286,8 @@
             <div class="cct-ws-start-header">
               <div class="cct-ws-start-info">
                 <div class="cct-ws-start-eyebrow">CAT WORKSPACE</div>
-                <h1 class="cct-ws-start-title" id="cct-start-folder-name">compressed</h1>
-                <div class="cct-ws-start-path" id="cct-start-folder-path">C:\Users\ADMIN\Downloads\compressed</div>
+                <h1 class="cct-ws-start-title" id="cct-start-folder-name">Current workspace</h1>
+                <div class="cct-ws-start-path" id="cct-start-folder-path">Detecting active directory...</div>
               </div>
               <button type="button" class="cct-ws-start-open-btn" onclick="FATTY.openFolderDialog()">Open project ↗</button>
             </div>
@@ -380,7 +380,7 @@
         <!-- Integrated CAT CLI & Shell Terminal Drawer inside Fatty CAT IDE -->
         <div class="cct-ide-terminal-drawer" id="cct-ide-terminal-drawer" style="display: none;">
           <div class="cct-ide-term-header">
-            <span>&gt;_ CAT CLI Integrated Terminal · v0.8.0b1</span>
+            <span>&gt;_ CAT CLI Integrated Terminal · v1.0.0</span>
             <div class="cct-ide-term-chips">
               <button type="button" onclick="FATTY.runIdeCliCommand('cat --version')">--version</button>
               <button type="button" onclick="FATTY.runIdeCliCommand('cat --debug')">--debug</button>
@@ -394,7 +394,7 @@
               <button type="button" onclick="FATTY.toggleIdeTerminal()">✕</button>
             </div>
           </div>
-          <pre class="cct-ide-term-output" id="cct-ide-term-output">CAT CLI v0.8.0b1 Integrated Terminal Ready. Type any `cat ...` command or shell command below.</pre>
+          <pre class="cct-ide-term-output" id="cct-ide-term-output">CAT CLI v1.0.0 Integrated Terminal Ready. Type any `cat ...` command or shell command below.</pre>
           <div class="cct-ide-term-input-row">
             <span class="cct-ide-term-prompt">cat $</span>
             <input type="text" id="cct-ide-term-input" class="cct-form-input" placeholder="e.g. cat agent list, cat lab, cat benchmark list, python3 main.py..." onkeydown="if(event.key==='Enter'){event.preventDefault();FATTY.submitIdeTerminalInput();}">

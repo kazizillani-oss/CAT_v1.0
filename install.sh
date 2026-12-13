@@ -25,7 +25,7 @@ echo -e "${MAGENTA}                  ${CYAN} \\____/_/   \\_\\_|  ${NC}"
 echo ""
 echo -e "${CYAN}  ================================================================${NC}"
 echo -e "${WHITE}     C A T  --  CODING AGENT TERMINAL (POSIX Installer)           ${NC}"
-echo -e "${MAGENTA}     Autonomous AI Terminal  |  Tokyo Night Edition  |  v0.8.0b1  ${NC}"
+echo -e "${MAGENTA}     Autonomous AI Terminal  |  Tokyo Night Edition  |  v1.0.0    ${NC}"
 echo -e "${CYAN}  ================================================================${NC}"
 echo ""
 
@@ -243,7 +243,7 @@ if [ "$IS_ROOT" -eq 1 ]; then
         "$PYTHON_BIN" -m pip install $PIP_FLAGS $PIP_TRUSTED "$SCRIPT_DIR"
     else
         echo -e "${YELLOW}Installing cct-cli via pip...${NC}"
-        "$PYTHON_BIN" -m pip install $PIP_FLAGS --pre $PIP_TRUSTED cct-cli || "$PYTHON_BIN" -m pip install $PIP_FLAGS $PIP_TRUSTED git+https://github.com/kazizillani-oss/CAT_v0.7.9.git
+        "$PYTHON_BIN" -m pip install $PIP_FLAGS --pre $PIP_TRUSTED cct-cli || "$PYTHON_BIN" -m pip install $PIP_FLAGS $PIP_TRUSTED git+https://github.com/kazizillani-oss/CAT_v1.0.git
     fi
     
     for alias_cmd in catx cct cat-curl cat-brew cat-sudo; do
@@ -262,7 +262,7 @@ else
         "$PYTHON_BIN" -m pip install --user --upgrade $PIP_TRUSTED "$SCRIPT_DIR"
     else
         echo -e "${YELLOW}Installing cct-cli via pip...${NC}"
-        "$PYTHON_BIN" -m pip install --user --upgrade --pre $PIP_TRUSTED cct-cli || "$PYTHON_BIN" -m pip install --user --upgrade $PIP_TRUSTED git+https://github.com/kazizillani-oss/CAT_v0.7.9.git
+        "$PYTHON_BIN" -m pip install --user --upgrade --pre $PIP_TRUSTED cct-cli || "$PYTHON_BIN" -m pip install --user --upgrade $PIP_TRUSTED git+https://github.com/kazizillani-oss/CAT_v1.0.git
     fi
     
     USER_BASE=$("$PYTHON_BIN" -m site --user-base 2>/dev/null || echo "$HOME/.local")

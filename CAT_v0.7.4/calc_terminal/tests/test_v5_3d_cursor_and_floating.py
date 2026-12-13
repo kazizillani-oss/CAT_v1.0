@@ -93,7 +93,7 @@ class TestV53DCursorAndFloating(unittest.TestCase):
     def test_dashboard_floating_mode_removes_2_cards(self):
         """Verify dashboard on_resize hides recent projects and workspace in floating window."""
         from calc_terminal.ui.dashboard import WelcomeDashboard
-        dash = WelcomeDashboard(["CAT"], "v0.8.9.01", "nvidia", 0)
+        dash = WelcomeDashboard(["CAT"], "v1.0.0", "nvidia", 0)
         dash._art_markup = MagicMock(return_value="ART")
 
         # Mock elements

@@ -12,10 +12,10 @@
 <img alt="CAT — Coding Agent Terminal" src="badge.svg" width="850">
 </picture>
 
-[![CLI](https://github.com/kazizillani-oss/CAT_v0.7.9/actions/workflows/ci.yml/badge.svg)](https://github.com/kazizillani-oss/CAT_v0.7.9/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/cct-cli.svg?color=blue&label=PyPI%20cct-cli)](https://pypi.org/project/cct-cli/0.8.0b1/)
-[![Version](https://img.shields.io/badge/version-0.8.0b1-blue.svg)](https://github.com/kazizillani-oss/CAT_v0.7.9)
-[![VS Code Extension](https://img.shields.io/badge/VS%20Code%20Extension-v0.8.6-blue.svg)](https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli)
+[![CLI](https://github.com/kazizillani-oss/CAT_v1.0/actions/workflows/ci.yml/badge.svg)](https://github.com/kazizillani-oss/CAT_v1.0/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/cct-cli.svg?color=blue&label=PyPI%20cct-cli)](https://pypi.org/project/cct-cli/)
+[![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)](https://github.com/kazizillani-oss/CAT_v1.0)
+[![VS Code Extension](https://img.shields.io/badge/VS%20Code%20Extension-v1.0.0-blue.svg)](https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)]()
 
@@ -34,23 +34,23 @@ CAT is distributed across multiple channels. Choose the method that best fits yo
 ### Option 1: Install from PyPI (Recommended for most users)
 
 > **Status: Published & Live on PyPI!** 🚀  
-> CAT CLI is officially published on PyPI: [**https://pypi.org/project/cct-cli/0.8.0b1/**](https://pypi.org/project/cct-cli/0.8.0b1/)
+> CAT CLI is officially published on PyPI: [**https://pypi.org/project/cct-cli/**](https://pypi.org/project/cct-cli/)
 
-CAT CLI is distributed as [`cct-cli`](https://pypi.org/project/cct-cli/0.8.0b1/) on PyPI. The PyPI distribution name and the
+CAT CLI is distributed as [`cct-cli`](https://pypi.org/project/cct-cli/) on PyPI. The PyPI distribution name and the
 terminal command are intentionally different:
 
 ```text
-PyPI package: cct-cli  →  https://pypi.org/project/cct-cli/0.8.0b1/
+PyPI package: cct-cli  →  https://pypi.org/project/cct-cli/
 CLI command:  cat      (plus aliases catx and cct)
 ```
 
 **Install from PyPI:**
 
 ```powershell
-# Install the official 0.8.0b1 release from PyPI:
-pip install cct-cli==0.8.0b1
+# Install the latest release from PyPI:
+pip install cct-cli
 
-# Or install with pre-release flag enabled:
+# Or include pre-releases if needed:
 pip install --pre cct-cli
 ```
 
@@ -79,18 +79,18 @@ Notes:
 ### Option 2: Windows Installer (Native Windows experience)
 
 Download and run the native installer:
-- **`CAT-Setup.exe`** or **`catsetup.exe`** from [Latest Releases](https://github.com/kazizillani-oss/CAT_v0.7.9/releases/latest) or repository root.
+- **`CAT-Setup.exe`** or **`catsetup.exe`** from [Latest Releases](https://github.com/kazizillani-oss/CAT_v1.0/releases/latest) or repository root.
 - Standalone self-contained Windows executable — installs to `%LOCALAPPDATA%\Programs\CAT` (no administrator privileges required).
 - Automatically adds `cat`, `catx`, `cct`, `cat-curl`, `cat-brew`, and `cat-sudo` to your `PATH` and configures PowerShell aliases cleanly.
 
 **Universal One-Line Install (Run from ANY directory in PowerShell)**:
 ```powershell
-irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v0.7.9/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 | iex
 ```
 
 **From the Cloned Repository (Navigate into the repository first)**:
 ```powershell
-cd CAT_v0.7.9
+cd CAT_v1.0
 powershell -ExecutionPolicy Bypass -File installer/windows/scripts/install.ps1 -Install
 # Or run the compiled installer:
 .\catsetup.exe
@@ -102,8 +102,8 @@ To install directly from source on any PC:
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/kazizillani-oss/CAT_v0.7.9.git
-cd CAT_v0.7.9
+git clone https://github.com/kazizillani-oss/CAT_v1.0.git
+cd CAT_v1.0
 
 # 2. Install CAT CLI into your current Python environment
 python -m pip install .
@@ -136,7 +136,7 @@ python -m build
 python -m twine check dist/*
 ```
 
-### Option 4: VS Code Extension (v0.8.6)
+### Option 4: VS Code Extension (v1.0.0)
 
 Install the official **CAT — Coding Agent Terminal** extension for VS Code:
 - Search `CAT CLI` or `CAT — Coding Agent Terminal` in VS Code Extensions (`Ctrl+Shift+X`).
@@ -152,16 +152,16 @@ Install CAT CLI with a single command without manually cloning or configuring di
 
 ```bash
 # Linux and macOS (POSIX curl installer):
-curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v0.7.9/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.sh | bash
 
 # Windows PowerShell (Universal One-Liner - Works in all PowerShell versions, memory-safe):
-irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v0.7.9/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 | iex
 
 # Windows PowerShell with curl.exe (downloads to %TEMP% to avoid file-lock / write error 23):
-curl.exe -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v0.7.9/main/install.ps1 -o "$env:TEMP\cat_install.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\cat_install.ps1" -Install
+curl.exe -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 -o "$env:TEMP\cat_install.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\cat_install.ps1" -Install
 
 # Windows Command Prompt (cmd.exe):
-curl.exe -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v0.7.9/main/install.ps1 -o "%TEMP%\cat_install.ps1" && powershell -ExecutionPolicy Bypass -File "%TEMP%\cat_install.ps1" -Install
+curl.exe -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 -o "%TEMP%\cat_install.ps1" && powershell -ExecutionPolicy Bypass -File "%TEMP%\cat_install.ps1" -Install
 ```
 
 What the curl installer does automatically:
@@ -197,7 +197,7 @@ For system administrators and multi-user Linux / Unix servers requiring global s
 
 ```bash
 # 1. System-wide installation with administrative privileges (sudo):
-curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v0.7.9/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.sh | sudo bash
 
 # Or system-wide via pip with sudo (handling PEP 668 managed environments):
 sudo python3 -m pip install cct-cli --break-system-packages
@@ -390,7 +390,7 @@ Before deploying CAT or its associated Fomoji identity services to production, e
  ╚██████╗██║  ██║   ██║   
   ╚═════╝╚═╝  ╚═╝   ╚═╝   
 
-CODING AGENT TERMINAL · v0.8.0b1 [beta]
+CODING AGENT TERMINAL · v1.0.0
 ```
 MIT © [Kazi Zillani](https://github.com/kazizillani-oss)
 

@@ -268,8 +268,13 @@ def resolve_writable_path(path):
                 raise ValueError(f"Refusing to touch a protected system path: {resolved}")
 
     home = os.path.expanduser("~")
-    in_workspace = resolved == base or resolved.startswith(base + os.sep)
-    in_home = resolved == home or resolved.startswith(home + os.sep)
+    base_ci = _norm_ci(base).rstrip("\\/")
+    home_ci = _norm_ci(home).rstrip("\\/")
+    res_ci = _norm_ci(resolved).rstrip("\\/")
+    base_prefix = (base_ci + os.sep) if base_ci else os.sep
+    home_prefix = (home_ci + os.sep) if home_ci else os.sep
+    in_workspace = (res_ci == base_ci) or res_ci.startswith(base_prefix)
+    in_home = (res_ci == home_ci) or res_ci.startswith(home_prefix)
     if not (in_workspace or in_home):
         raise ValueError(
             f"'{resolved}' is outside both the workspace ({base}) and your home "
@@ -349,18 +354,24 @@ def path_is_app_tree(path):
 
 
 def _is_launcher_dir(path):
-    """True when `path` looks like the directory the `cat` launcher
-    itself lives in (the pip 'Scripts'/bin console-script dir or a
-    copied program dir). Launching the CLI from such a directory says
-    nothing about the user's project, so detection must never adopt it
-    (the v0.7.9.15 wrong-workspace-on-launch bug). Never raises."""
+    """True when `path` is CAT's own installed launcher/binary directory
+    (e.g. a Python Scripts/bin directory holding `cat.exe` or an installed
+    `Programs/CAT` tree), NOT a user project or cloned source repository
+    that happens to have `cat.py` or a `cat/` subfolder. Never raises."""
     try:
         p = os.path.abspath(os.path.expanduser(str(path)))
         if path_is_app_tree(p):
             return True
-        for name in ("cat.exe", "cat.bat", "cat.cmd", "cat.py", "cat"):
-            if os.path.exists(os.path.join(p, name)):
-                return True
+        # A cloned/local git or Python/JS project root is a real project, not
+        # a bare launcher directory.
+        for marker in (".git", "pyproject.toml", "setup.py", "package.json"):
+            if os.path.exists(os.path.join(p, marker)):
+                return False
+        base = os.path.basename(p.rstrip("\\/")).lower()
+        if base in ("scripts", "bin"):
+            for name in ("cat.exe", "cat.bat", "cat.cmd", "cat"):
+                if os.path.isfile(os.path.join(p, name)):
+                    return True
         return False
     except Exception:
         return False
@@ -617,14 +628,16 @@ def detect_workspace(cwd=None):
                 return False
             if _protected(path) or _is_launcher_dir(path) or path_is_app_tree(path):
                 return False
-            base = os.path.basename(str(path).rstrip("\\/")).lower()
-            if base in ("calc_terminal", "cct") and path_is_app_tree(path):
-                return False
             return True
 
-        # 1 — When launched from ANY directory (e.g. Downloads, Documents, project repo, or user profile),
-        # that present terminal working directory ALWAYS takes top priority!
+        # 1 — When launched from ANY valid directory (including cloned CAT repos,
+        # nested project folders, or user paths with spaces/special characters),
+        # preserve that exact working directory as the active workspace instead
+        # of jumping to a parent repository or blocking on folder selection.
         if _acceptable(cwd):
+            if _norm_ci(cwd) != _norm_ci(home):
+                return os.path.abspath(cwd)
+
             vsc = _vscode_workspace(cwd)
             if _acceptable(vsc) and _norm_ci(vsc) != _norm_ci(home):
                 return os.path.abspath(vsc)

@@ -71,17 +71,17 @@ CAT CLI is distributed as [`cct-cli`](https://pypi.org/project/cct-cli/) on PyPI
 terminal command are intentionally different:
 
 ```text
-PyPI package: cct-cli  →  https://pypi.org/project/cct-cli/0.8.0b1/
+PyPI package: cct-cli  →  https://pypi.org/project/cct-cli/
 CLI command:  cat      (plus aliases catx and cct)
 ```
 
 **Install from PyPI:**
 
 ```powershell
-# Install the official 0.8.0b1 release from PyPI:
-pip install cct-cli==0.8.0b1
+# Install the latest release from PyPI:
+pip install cct-cli
 
-# Or install with pre-release flag enabled:
+# Or include pre-releases if needed:
 pip install --pre cct-cli
 ```
 
@@ -218,7 +218,7 @@ python -m build
 python -m twine check dist/*
 ```
 
-### Option 4: VS Code Extension (v0.8.6)
+### Option 4: VS Code Extension (v1.0.0)
 
 Install the official **CAT — Coding Agent Terminal** extension for VS Code:
 - Search `CAT CLI` or `CAT — Coding Agent Terminal` in VS Code Extensions (`Ctrl+Shift+X`).
@@ -295,8 +295,7 @@ For system administrators and multi-user Linux / Unix servers requiring global s
 curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.sh | sudo bash
 
 # Or system-wide via pip with sudo (handling PEP 668 managed environments):
-# (--pre is required while the latest release is a beta, e.g. 0.8.0b1)
-sudo python3 -m pip install --pre cct-cli --break-system-packages
+sudo python3 -m pip install cct-cli --break-system-packages
 
 # 2. Verify global system availability for all users:
 cat --version
@@ -507,7 +506,7 @@ Not sure where to start? Browse the [open issues](https://github.com/kazizillani
  ╚██████╗██║  ██║   ██║   
   ╚═════╝╚═╝  ╚═╝   ╚═╝   
 
-CODING AGENT TERMINAL · v0.8.0b1 [beta]
+CODING AGENT TERMINAL · v1.0.0
 ```
 MIT © [Kazi Zillani](https://github.com/kazizillani-oss)
 

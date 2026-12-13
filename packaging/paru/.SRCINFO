@@ -1,8 +1,8 @@
 pkgbase = cat-cli
 	pkgdesc = CAT CLI — Coding Agent Terminal. Autonomous AI Coding Assistant, MCP Client & Terminal TUI
-	pkgver = 0.9.000
+	pkgver = 1.0.0
 	pkgrel = 1
-	url = https://github.com/kazizillani-oss/CAT_v0.7.9
+	url = https://github.com/kazizillani-oss/CAT_v1.0
 	arch = any
 	license = MIT
 	makedepends = python-build
@@ -23,7 +23,7 @@ pkgbase = cat-cli
 	provides = cat
 	provides = cat-cli
 	conflicts = cat-cli-git
-	source = cat-cli-0.9.000.tar.gz::https://github.com/kazizillani-oss/CAT_v0.7.9/archive/refs/tags/v0.9.000.tar.gz
+	source = cat-cli-1.0.0.tar.gz::https://github.com/kazizillani-oss/CAT_v1.0/archive/refs/tags/v1.0.0.tar.gz
 	sha256sums = SKIP
 
 pkgname = cat-cli

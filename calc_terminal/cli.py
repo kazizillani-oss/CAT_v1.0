@@ -227,7 +227,7 @@ def _usage(prog: str = None) -> str:
     return (
         f"usage: {prog} [path] [options]\n"
         "\n"
-        "CAT CLI v0.8.9.01 [beta] \u2014 Coding Agent Terminal / terminal AI coding agent.\n"
+        f"CAT CLI v{_version()} \u2014 Coding Agent Terminal / terminal AI coding agent.\n"
         "Protected by Fomoji authentication — no valid Fomoji identity = no access.\n"
         "\n"
         "positional arguments:\n"
@@ -341,7 +341,7 @@ def _version():
         from .app import VERSION
         return VERSION
     except Exception:
-        return "0.8.9.01"
+        return "1.0.0"
 
 
 def _format_context(ctx: int) -> str:
@@ -1721,7 +1721,10 @@ def main(argv=None):
             webbrowser.open(path)
             return 0
 
-        expanded = os.path.abspath(os.path.expanduser(path))
+        raw_path = path.strip()
+        if len(raw_path) >= 2 and raw_path[0] == raw_path[-1] and raw_path[0] in ('"', "'"):
+            raw_path = raw_path[1:-1]
+        expanded = os.path.abspath(os.path.expanduser(raw_path))
         # 2. Local file on disk (image, PDF, document, code, text, HTML, etc.) -> open in CAT Browser!
         if os.path.isfile(expanded):
             file_uri = pathlib.Path(expanded).resolve().as_uri()
@@ -1764,7 +1767,9 @@ def main(argv=None):
             from . import projects as _projects_mod
             if (os.path.isdir(expanded)
                     and not _ws_paths.path_is_protected(expanded)
-                    and not _ws_paths.path_is_app_tree(expanded)):
+                    and not _ws_paths.path_is_app_tree(expanded)
+                    and not _ws_paths._is_launcher_dir(expanded)):
+                _ws_paths.set_active_project(expanded)
                 _projects_mod.record_opened(expanded)
         except Exception:
             pass
@@ -1773,11 +1778,11 @@ def main(argv=None):
         # directory where the terminal is opened (os.getcwd()) is the active workspace.
         try:
             from . import workspace as _ws_paths
-            from . import projects as _projects_mod
             cwd = os.path.abspath(os.getcwd())
             if (os.path.isdir(cwd)
                     and not _ws_paths.path_is_protected(cwd)
-                    and not _ws_paths.path_is_app_tree(cwd)):
+                    and not _ws_paths.path_is_app_tree(cwd)
+                    and not _ws_paths._is_launcher_dir(cwd)):
                 _ws_paths.set_active_project(cwd)
         except Exception:
             pass

@@ -2829,7 +2829,14 @@ if TEXTUAL_AVAILABLE:
             try:
                 from .. import chat_store
                 from .. import projects as _projects_mod
-                detected_ws = ws_paths.detect_workspace()
+                existing_ws = ws_paths.active_project()
+                if (existing_ws and os.path.isdir(existing_ws)
+                        and not ws_paths.path_is_protected(existing_ws)
+                        and not ws_paths.path_is_app_tree(existing_ws)
+                        and not ws_paths._is_launcher_dir(existing_ws)):
+                    detected_ws = existing_ws
+                else:
+                    detected_ws = ws_paths.detect_workspace()
                 if not detected_ws or not os.path.isdir(detected_ws):
                     detected_ws = os.path.expanduser("~")
                 if detected_ws and os.path.isdir(detected_ws):
@@ -3027,18 +3034,15 @@ if TEXTUAL_AVAILABLE:
             # writes recent history (only a real Open Folder / explicit
             # `cat <folder>` records), so junk launches can't return as
             # the "recent workspace".
+            # Auto-detect/confirm active workspace only if not already set from CLI launch cwd
             try:
-                ws_paths.auto_load_workspace()
+                if not ws_paths.active_project():
+                    ws_paths.auto_load_workspace()
             except Exception:
                 pass
-            # Spec v0.7.4 "load it automatically on startup": the most-
-            # recently-opened project (projects.recent(), already
-            # tracked by every prior Open Folder) is the closest thing
-            # this app has to "the" workspace — reopen it without the
-            # user having to go through the menu again, same as any
-            # modern IDE restoring its last folder. Silently skipped if
-            # that path no longer exists on disk (moved/deleted since
-            # last run) or there's no recent history yet.
+            # Load the active workspace (preserving the shell's launch directory
+            # or user's last valid workspace when launched from a protected dir)
+            # into WorkspaceShell + Explorer without forcing folder selection.
             self._autoload_last_workspace()
             # v0.7.9.0 Welcome experience: the animated Welcome Screen
             # (pulsing CAT block art + staged boot bar) plays on EVERY
@@ -3428,9 +3432,9 @@ if TEXTUAL_AVAILABLE:
                 return v
             try:
                 from .. import app as _backend
-                return getattr(_backend, "VERSION", "0.8.9.01")
+                return getattr(_backend, "VERSION", "1.0.0")
             except Exception:
-                return "0.8.9.01"
+                return "1.0.0"
 
         def _tick_idle_animation(self):
             """Cheap idle-heartbeat: paints the status bar once per cycle
@@ -7644,13 +7648,14 @@ if TEXTUAL_AVAILABLE:
                 # in the bug report came from the interpreter location).
                 ws_short = "No workspace — Open Folder to attach a project"
                 if raw_ws:
-                    low = raw_ws.lower()
-                    is_system_ws = (
-                        "python" in low and ("localcache" in low or "windowsapps" in low or "program files" in low)
-                    ) or low.endswith("\\scripts") or low.endswith("/scripts")
+                    is_system_ws = False
                     try:
                         from .. import workspace as _ws
-                        if _ws.path_is_protected(raw_ws):
+                        if (
+                            _ws.path_is_protected(raw_ws)
+                            or _ws.path_is_app_tree(raw_ws)
+                            or _ws._is_launcher_dir(raw_ws)
+                        ):
                             is_system_ws = True
                     except Exception:
                         pass

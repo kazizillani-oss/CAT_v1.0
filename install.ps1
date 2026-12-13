@@ -72,7 +72,7 @@ function Write-CatHeader {
     Write-Host ''
     Write-Host '  ================================================================' -ForegroundColor Cyan
     Write-Host '     C A T  --  CODING AGENT TERMINAL (Windows Installer)         ' -ForegroundColor White
-    Write-Host '     Autonomous AI Terminal  |  Tokyo Night Edition  |  v0.8.0b1  ' -ForegroundColor Magenta
+    Write-Host '     Autonomous AI Terminal  |  Tokyo Night Edition  |  v1.0.0    ' -ForegroundColor Magenta
     Write-Host '  ================================================================' -ForegroundColor Cyan
     Write-Host ''
 }

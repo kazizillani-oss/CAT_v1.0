@@ -22,7 +22,7 @@ const {
 	resolveCatLauncher,
 } = require('./catLauncher');
 
-const DOC_URL = 'https://github.com/kazizillani-oss/CAT_v0.7.9';
+const DOC_URL = 'https://github.com/kazizillani-oss/CAT_v1.0';
 const SAME_ERROR_COOLDOWN_MS = 60000;
 
 class CatTerminalManager {
@@ -59,7 +59,7 @@ class CatTerminalManager {
 			autoDetectPython: cfg.get('autoDetectPython', true),
 			reuseTerminal: cfg.get('reuseTerminal', true),
 			autoStart: cfg.get('autoStart', false),
-			terminalName: 'CAT CLI v0.8.9.01',
+			terminalName: 'CAT CLI v1.0.0',
 		};
 	}
 
@@ -313,12 +313,12 @@ class CatTerminalManager {
 			const isWin = process.platform === 'win32';
 			const runCmd = isWin ? 'cat.exe' : 'cat';
 			this.log('User initiated CAT installation from official GitHub repository:');
-			this.log('  1. git clone https://github.com/kazizillani-oss/CAT_v0.7.9.git');
-			this.log('  2. cd CAT_v0.7.9');
+			this.log('  1. git clone https://github.com/kazizillani-oss/CAT_v1.0.git');
+			this.log('  2. cd CAT_v1.0');
 			this.log('  3. python -m pip install -e .');
 			this.log(`  4. ${runCmd}`);
-			terminal.sendText('git clone https://github.com/kazizillani-oss/CAT_v0.7.9.git');
-			terminal.sendText('cd CAT_v0.7.9');
+			terminal.sendText('git clone https://github.com/kazizillani-oss/CAT_v1.0.git');
+			terminal.sendText('cd CAT_v1.0');
 			terminal.sendText('python -m pip install -e .');
 			terminal.sendText(runCmd);
 			this.output.appendLine('user chose Install CAT: typed GitHub clone and install flow into visible terminal');

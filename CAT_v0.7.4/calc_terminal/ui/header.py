@@ -1189,7 +1189,14 @@ if TEXTUAL_AVAILABLE:
                     new_text = getattr(self.app, "_workspace_root", None) or _ws.active_project() or "No workspace open"
                 except Exception:
                     new_text = getattr(self.app, "_workspace_root", None) or "No workspace open"
-            if not new_text or os.path.basename(str(new_text).rstrip("\\/")).lower() in ("calc_terminal", "cct"):
+            if new_text and new_text != "No workspace open":
+                try:
+                    from .. import workspace as _ws
+                    if _ws.path_is_protected(new_text) or _ws.path_is_app_tree(new_text) or _ws._is_launcher_dir(new_text):
+                        new_text = "No workspace open"
+                except Exception:
+                    pass
+            if not new_text:
                 new_text = "No workspace open"
             if new_text == self._workspace_path:
                 return

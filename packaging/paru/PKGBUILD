@@ -1,11 +1,11 @@
 # Maintainer: Kazi Zillani <kazi@cat-cli.dev>
 # Contributor: CAT Ecosystem Team
 pkgname=cat-cli
-pkgver=0.9.000
+pkgver=1.0.0
 pkgrel=1
 pkgdesc="CAT CLI — Coding Agent Terminal. Autonomous AI Coding Assistant, MCP Client & Terminal TUI"
 arch=('any')
-url="https://github.com/kazizillani-oss/CAT_v0.7.9"
+url="https://github.com/kazizillani-oss/CAT_v1.0"
 license=('MIT')
 depends=(
     'python>=3.11'
@@ -30,16 +30,16 @@ optdepends=(
 )
 provides=('cat' 'cat-cli')
 conflicts=('cat-cli-git')
-source=("${pkgname}-${pkgver}.tar.gz::https://github.com/kazizillani-oss/CAT_v0.7.9/archive/refs/tags/v${pkgver}.tar.gz")
+source=("${pkgname}-${pkgver}.tar.gz::https://github.com/kazizillani-oss/CAT_v1.0/archive/refs/tags/v${pkgver}.tar.gz")
 sha256sums=('SKIP')
 
 build() {
-    cd "$srcdir/CAT_v0.7.9-${pkgver}" 2>/dev/null || cd "$srcdir/${pkgname}-${pkgver}" 2>/dev/null || cd "$srcdir"
+    cd "$srcdir/CAT_v1.0-${pkgver}" 2>/dev/null || cd "$srcdir/${pkgname}-${pkgver}" 2>/dev/null || cd "$srcdir"
     python -m build --wheel --no-isolation
 }
 
 package() {
-    cd "$srcdir/CAT_v0.7.9-${pkgver}" 2>/dev/null || cd "$srcdir/${pkgname}-${pkgver}" 2>/dev/null || cd "$srcdir"
+    cd "$srcdir/CAT_v1.0-${pkgver}" 2>/dev/null || cd "$srcdir/${pkgname}-${pkgver}" 2>/dev/null || cd "$srcdir"
     python -m installer --destdir="$pkgdir" dist/*.whl
 
     # Symlink canonical binary names
