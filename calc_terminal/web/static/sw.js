@@ -3,10 +3,10 @@
  * Provides offline support and caching for the PWA
  */
 
-const CACHE_NAME = 'fatty-cat-v0.7.9';
-const STATIC_CACHE = 'fatty-cat-static-v0.7.9';
-const DYNAMIC_CACHE = 'fatty-cat-dynamic-v0.7.9';
-const PREVIEW_CACHE = 'fatty-cat-preview-v0.7.9';
+const CACHE_NAME = 'fatty-cat-v1.0';
+const STATIC_CACHE = 'fatty-cat-static-v1.0';
+const DYNAMIC_CACHE = 'fatty-cat-dynamic-v1.0';
+const PREVIEW_CACHE = 'fatty-cat-preview-v1.0';
 
 // Files to cache immediately on install
 const STATIC_ASSETS = [

@@ -514,22 +514,24 @@ class AgentModeMenu(Screen):
         rows = list(self.query(_AgentMenuRow))
         for i, row in enumerate(rows):
             if i == self._selected:
-                row.add_class("cct-agentmenu-row-focused")
+                if not row.has_class("cct-agentmenu-row-focused"):
+                    row.add_class("cct-agentmenu-row-focused")
                 try:
                     row.scroll_visible(top=False, animate=False)
                 except Exception:
                     pass
-            else:
+            elif row.has_class("cct-agentmenu-row-focused"):
                 row.remove_class("cct-agentmenu-row-focused")
         manage_rows = list(self.query(_ManageAgentsRow))
         if manage_rows:
             if self._selected == len(self._modes):
-                manage_rows[0].add_class("cct-agentmenu-manage-focused")
+                if not manage_rows[0].has_class("cct-agentmenu-manage-focused"):
+                    manage_rows[0].add_class("cct-agentmenu-manage-focused")
                 try:
                     manage_rows[0].scroll_visible(top=False, animate=False)
                 except Exception:
                     pass
-            else:
+            elif manage_rows[0].has_class("cct-agentmenu-manage-focused"):
                 manage_rows[0].remove_class("cct-agentmenu-manage-focused")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
@@ -561,7 +563,8 @@ class AgentModeMenu(Screen):
             screen_w = getattr(self.app.size, "width", 80)
             screen_h = getattr(self.app.size, "height", 25)
             is_portrait = (screen_w < 55) or (screen_w < 75 and screen_w <= screen_h * 1.05)
-            self.set_class(is_portrait, "is-portrait")
+            if is_portrait != self.has_class("is-portrait"):
+                self.set_class(is_portrait, "is-portrait")
 
             box_w = min(box.size.width or 74, screen_w - 2)
             box_h = min(box.size.height or 24, screen_h - 2)

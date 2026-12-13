@@ -541,28 +541,46 @@ if TEXTUAL_AVAILABLE:
                     self.size.width, self.size.height)
                 legacy_bp = design_system.breakpoint_for(
                     self.size.width, self.size.height)
-                for _tier in (design_system.BP_LARGE, design_system.BP_NORMAL,
-                             design_system.BP_MEDIUM, design_system.BP_SMALL,
-                             design_system.BP_VERY_SMALL):
-                    self.set_class(five_bp == _tier or legacy_bp == _tier, f"cat-bp-{_tier}")
-                # Keep backward compat for any legacy .cat-bp-tiny selectors
-                self.set_class(legacy_bp in (design_system.BP_TINY, "tiny") or five_bp == design_system.BP_VERY_SMALL, "cat-bp-tiny")
                 try:
                     short = (self.size.height or 24) <= 20
                 except Exception:
                     short = False
-                self.set_class(short, "cat-short")
                 tiny = (legacy_bp in (design_system.BP_TINY, "tiny") or five_bp == design_system.BP_VERY_SMALL)
+                bp_key = (five_bp, legacy_bp, tiny, short)
+                if bp_key != getattr(self, "_last_bp_key", None):
+                    self._last_bp_key = bp_key
+                    bp_changed = False
+                    for _tier in (design_system.BP_LARGE, design_system.BP_NORMAL,
+                                 design_system.BP_MEDIUM, design_system.BP_SMALL,
+                                 design_system.BP_VERY_SMALL):
+                        want_tier = (five_bp == _tier or legacy_bp == _tier)
+                        cls_name = f"cat-bp-{_tier}"
+                        if want_tier != self.has_class(cls_name):
+                            self.set_class(want_tier, cls_name, update=False)
+                            bp_changed = True
+                    if tiny != self.has_class("cat-bp-tiny"):
+                        self.set_class(tiny, "cat-bp-tiny", update=False)
+                        bp_changed = True
+                    if short != self.has_class("cat-short"):
+                        self.set_class(short, "cat-short", update=False)
+                        bp_changed = True
+                    if bp_changed:
+                        self.update_node_styles()
             except Exception:
                 pass
 
+            def _set_disp(w, val):
+                if w is not None and w.display != val:
+                    w.display = val
+
             if is_port and has_files and not editor_disabled:
                 if self._showing == "chat":
-                    switcher.display = False
-                    right.display = False
-                    chat_col.display = True
-                    chat_col.styles.width = "1fr"
-                    main.display = True
+                    _set_disp(switcher, False)
+                    _set_disp(right, False)
+                    _set_disp(chat_col, True)
+                    if chat_col.styles.width != "1fr":
+                        chat_col.styles.width = "1fr"
+                    _set_disp(main, True)
                     self.sync_right_resizer()
                     self._sync_switcher()
                     self._sync_sidebar_toggle()
@@ -570,13 +588,13 @@ if TEXTUAL_AVAILABLE:
                     return
                 else:
                     # Dedicated full-screen code editor in portrait
-                    switcher.display = False
-                    chat_col.display = False
-                    right.display = True
+                    _set_disp(switcher, False)
+                    _set_disp(chat_col, False)
+                    _set_disp(right, True)
                     right.styles.width = "100%"
                     right.styles.max_width = "100%"
                     right.styles.min_width = "100%"
-                    main.display = True
+                    _set_disp(main, True)
                     self.sync_right_resizer()
                     self._sync_switcher()
                     self._sync_sidebar_toggle()
@@ -585,12 +603,13 @@ if TEXTUAL_AVAILABLE:
 
             if (not has_files and not has_preview) or editor_disabled:
                 # Nothing to show on the right or editor disabled: chat alone, full width.
-                right.display = False
+                _set_disp(right, False)
                 self.sync_right_resizer()
-                switcher.display = False
-                chat_col.display = True
-                chat_col.styles.width = "1fr"
-                main.display = True
+                _set_disp(switcher, False)
+                _set_disp(chat_col, True)
+                if chat_col.styles.width != "1fr":
+                    chat_col.styles.width = "1fr"
+                _set_disp(main, True)
                 self._sync_switcher()
                 self._sync_sidebar_toggle()
                 self._notify_dashboard_relayout()
@@ -600,11 +619,12 @@ if TEXTUAL_AVAILABLE:
                 # Extremely small terminal: clean chat-first fallback.
                 # No switcher, no right pane, no overflow — the chat
                 # column (min-width 24, overflow hidden) always fits.
-                switcher.display = False
-                chat_col.display = True
-                right.display = False
-                chat_col.styles.width = "1fr"
-                main.display = True
+                _set_disp(switcher, False)
+                _set_disp(chat_col, True)
+                _set_disp(right, False)
+                if chat_col.styles.width != "1fr":
+                    chat_col.styles.width = "1fr"
+                _set_disp(main, True)
                 self.sync_right_resizer()
                 self._sync_switcher()
                 self._sync_sidebar_toggle()
@@ -613,18 +633,20 @@ if TEXTUAL_AVAILABLE:
 
             if split_possible:
                 # Both columns visible, side by side.
-                switcher.display = False
-                chat_col.display = True
-                right.display = True
-                chat_col.styles.width = "1fr"
-                main.display = True
+                _set_disp(switcher, False)
+                _set_disp(chat_col, True)
+                _set_disp(right, True)
+                if chat_col.styles.width != "1fr":
+                    chat_col.styles.width = "1fr"
+                _set_disp(main, True)
             else:
                 # Stacked: switcher on top, exactly one section below.
-                switcher.display = True
-                chat_col.styles.width = "1fr"
-                chat_col.display = self._showing == "chat"
-                right.display = self._showing == "files"
-                main.display = True
+                _set_disp(switcher, True)
+                if chat_col.styles.width != "1fr":
+                    chat_col.styles.width = "1fr"
+                _set_disp(chat_col, self._showing == "chat")
+                _set_disp(right, self._showing == "files")
+                _set_disp(main, True)
             self.sync_right_resizer()
             self._sync_switcher()
             self._sync_sidebar_toggle()
@@ -641,10 +663,14 @@ if TEXTUAL_AVAILABLE:
             """Highlights whichever of Chat/Files is currently shown in
             stacked mode (CSS decides the exact look)."""
             try:
-                self.query_one("#cct-switch-chat", Button).set_class(
-                    self._showing == "chat", "-active")
-                self.query_one("#cct-switch-files", Button).set_class(
-                    self._showing == "files", "-active")
+                b_chat = self.query_one("#cct-switch-chat", Button)
+                b_files = self.query_one("#cct-switch-files", Button)
+                want_chat = self._showing == "chat"
+                want_files = self._showing == "files"
+                if b_chat.has_class("-active") != want_chat:
+                    b_chat.set_class(want_chat, "-active")
+                if b_files.has_class("-active") != want_files:
+                    b_files.set_class(want_files, "-active")
             except Exception:
                 pass
 
@@ -692,12 +718,16 @@ if TEXTUAL_AVAILABLE:
                     self._explorer_manually_opened = True
                     self.explorer.display = True
                     if is_port:
-                        self.explorer.add_class("is-portrait")
+                        if not self.explorer.has_class("is-portrait"):
+                            self.explorer.add_class("is-portrait")
                         self.explorer.styles.width = "100%"
                         self.explorer.width = self.size.width or 80
                         main.display = False
+                        if hasattr(self.explorer, "_ensure_tree_mounted"):
+                            self.explorer._ensure_tree_mounted()
                     else:
-                        self.explorer.remove_class("is-portrait")
+                        if self.explorer.has_class("is-portrait"):
+                            self.explorer.remove_class("is-portrait")
                         main.display = True
                         w = self.size.width or 80
                         target_w = min(30, max(20, int(w * 0.30)))
@@ -707,7 +737,8 @@ if TEXTUAL_AVAILABLE:
                     self._explorer_manually_opened = False
                     self.explorer.display = False
                     self.explorer.width = 0
-                    self.explorer.remove_class("is-portrait")
+                    if self.explorer.has_class("is-portrait"):
+                        self.explorer.remove_class("is-portrait")
                     main.display = True
                 self.sync_resizer()
                 self._relayout()

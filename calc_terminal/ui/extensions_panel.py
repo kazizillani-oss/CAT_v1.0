@@ -117,18 +117,23 @@ if TEXTUAL_AVAILABLE:
 
             # Center info
             with Vertical(classes="ext-card-info"):
-                # Title row: Name + Badge + Verified/Trusted
-                with Horizontal(classes="ext-title-row"):
-                    yield Static(name, classes="ext-name")
-                    yield Static(f"[{ctype}]", classes="ext-type-badge")
-                    if ext.get("kind") == "builtin":
-                        yield Static("✓ Official Skill", classes="ext-verified")
-                    elif verified and trusted:
-                        yield Static("✓ Verified Trusted", classes="ext-verified")
-                    elif verified:
-                        yield Static("✓ Verified", classes="ext-verified")
-                    elif trusted:
-                        yield Static("Trusted", classes="ext-trusted")
+                if ext.get("kind") == "builtin":
+                    badge_txt = "  [#5af78e b]✓ Official Skill[/]"
+                elif verified and trusted:
+                    badge_txt = "  [#5af78e b]✓ Verified Trusted[/]"
+                elif verified:
+                    badge_txt = "  [#5af78e b]✓ Verified[/]"
+                elif trusted:
+                    badge_txt = "  [#5af78e b]Trusted[/]"
+                else:
+                    badge_txt = ""
+                safe_name = str(name or "").replace("[", "\\[")
+                safe_type = str(ctype or "").replace("[", "\\[")
+                yield Static(
+                    f"[b]{safe_name}[/]  [{_hex('accent')} b]\\[{safe_type}][/]{badge_txt}",
+                    classes="ext-title-row",
+                    markup=True,
+                )
 
                 # Description
                 yield Static(desc, classes="ext-desc")
@@ -1040,11 +1045,7 @@ if TEXTUAL_AVAILABLE:
 
         /* Card Info */
         .ext-card-info { width: 1fr; height: auto; min-width: 20; }
-        .ext-title-row { height: 1; layout: horizontal; align-vertical: middle; }
-        .ext-name { width: auto; height: 1; text-style: bold; margin-right: 1; color: $text; }
-        .ext-type-badge { width: auto; height: 1; color: $accent; text-style: bold; margin-right: 1; }
-        .ext-verified { width: auto; height: 1; color: #5af78e; text-style: bold; }
-        .ext-trusted { width: auto; height: 1; color: #5af78e; text-style: bold; margin-left: 1; }
+        .ext-title-row { width: 100%; height: 1; color: $text; }
         .ext-desc { width: 100%; height: auto; color: $text-muted; max-height: 2; overflow: hidden; margin-top: 0; }
         .ext-meta { width: 100%; height: 1; color: $text-faint; margin-top: 0; }
 
@@ -1274,9 +1275,9 @@ if TEXTUAL_AVAILABLE:
 
                 yield Static("", id="ext-error")
 
-                # List of cards
+                # List of cards (single pass avoids calling list_extensions twice)
                 with VerticalScroll(id="ext-list"):
-                    for ext in self._filtered():
+                    for ext in self._filtered(base_list=all_list):
                         yield _ExtCard(ext)
 
                 # Bottom actions
@@ -1303,18 +1304,25 @@ if TEXTUAL_AVAILABLE:
                 h = getattr(self.app.size, "height", 25)
                 is_portrait = (w < 86) or (w < h * 1.30)
                 is_floating = (h < 26) or (w < 76)
-                self.set_class(is_portrait, "is-portrait")
-                self.set_class(is_floating, "is-floating")
+                changed = False
+                if is_portrait != self.has_class("is-portrait"):
+                    self.set_class(is_portrait, "is-portrait", update=False)
+                    changed = True
+                if is_floating != self.has_class("is-floating"):
+                    self.set_class(is_floating, "is-floating", update=False)
+                    changed = True
+                if changed:
+                    self.update_node_styles()
 
                 # Responsive button labels to prevent overflow in narrow or portrait windows
                 gh_btn = self.query_one("#ext-gh-install-btn", Button)
                 create_btn = self.query_one("#ext-create-btn", Button)
-                if w < 76:
-                    gh_btn.label = "↓ GitHub"
-                    create_btn.label = "＋ Create"
-                else:
-                    gh_btn.label = "↓ GitHub Install"
-                    create_btn.label = "＋ Create Extension"
+                want_gh = "↓ GitHub" if w < 76 else "↓ GitHub Install"
+                want_cr = "＋ Create" if w < 76 else "＋ Create Extension"
+                if str(gh_btn.label) != want_gh:
+                    gh_btn.label = want_gh
+                if str(create_btn.label) != want_cr:
+                    create_btn.label = want_cr
             except Exception:
                 pass
 
@@ -1326,9 +1334,9 @@ if TEXTUAL_AVAILABLE:
                     pass
                 self._spin_timer = None
 
-        def _filtered(self):
+        def _filtered(self, base_list=None):
             try:
-                all_exts = ext_mgr.list_extensions(component_type=None) if ext_mgr else []
+                all_exts = list(base_list) if base_list is not None else (ext_mgr.list_extensions(component_type=None) if ext_mgr else [])
 
                 # Tab filtering
                 if self._active_tab == "builtin":
@@ -1385,11 +1393,13 @@ if TEXTUAL_AVAILABLE:
 
         def _refresh(self, msg=None):
             try:
+                all_list = ext_mgr.list_extensions(component_type=None) if ext_mgr else []
                 lst = self.query_one("#ext-list", VerticalScroll)
                 lst.remove_children()
-                for ext in self._filtered():
-                    lst.mount(_ExtCard(ext))
-                self._update_tab_counts()
+                cards = [_ExtCard(ext) for ext in self._filtered(base_list=all_list)]
+                if cards:
+                    lst.mount_all(cards)
+                self._update_tab_counts(all_list=all_list)
             except Exception:
                 pass
             if msg:
@@ -1420,9 +1430,10 @@ if TEXTUAL_AVAILABLE:
                 return
             self._spinner_index = (self._spinner_index + 1) % 4
 
-        def _update_tab_counts(self):
+        def _update_tab_counts(self, all_list=None):
             try:
-                all_list = ext_mgr.list_extensions() if ext_mgr else []
+                if all_list is None:
+                    all_list = ext_mgr.list_extensions() if ext_mgr else []
                 installed_cnt = len([e for e in all_list if e.get("installed")])
                 mcp_cnt = len([e for e in all_list if e.get("kind") == "mcp" or "mcp" in str(e.get("category", "")).lower()])
                 builtin_cnt = len([
@@ -1548,12 +1559,17 @@ if TEXTUAL_AVAILABLE:
                 self._active_tab = tab_name
                 self._active_subfilter = "all"
                 for btn in self.query(".ext-tab"):
-                    btn.remove_class("active")
-                event.button.add_class("active")
+                    if btn is not event.button and btn.has_class("active"):
+                        btn.remove_class("active")
+                if not event.button.has_class("active"):
+                    event.button.add_class("active")
                 for sub in self.query(".ext-subfilter"):
-                    sub.remove_class("active")
+                    if sub.id != "sub-all" and sub.has_class("active"):
+                        sub.remove_class("active")
                 try:
-                    self.query_one("#sub-all", Button).add_class("active")
+                    sub_all = self.query_one("#sub-all", Button)
+                    if not sub_all.has_class("active"):
+                        sub_all.add_class("active")
                 except Exception:
                     pass
                 self._refresh()
@@ -1564,8 +1580,10 @@ if TEXTUAL_AVAILABLE:
                 sub_name = bid.replace("sub-", "")
                 self._active_subfilter = sub_name
                 for btn in self.query(".ext-subfilter"):
-                    btn.remove_class("active")
-                event.button.add_class("active")
+                    if btn is not event.button and btn.has_class("active"):
+                        btn.remove_class("active")
+                if not event.button.has_class("active"):
+                    event.button.add_class("active")
                 self._refresh()
                 return
 

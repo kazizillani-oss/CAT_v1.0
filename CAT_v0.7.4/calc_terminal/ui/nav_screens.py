@@ -72,10 +72,14 @@ if TEXTUAL_AVAILABLE:
         .cct-navpanel-box.open { opacity: 1; offset-y: 0; }
         .cct-navpanel-title { text-style: bold; padding-bottom: 1; }
         .cct-navpanel-body {
-            height: 1fr; overflow-y: auto;
+            height: 1fr; width: 100%; overflow-y: auto;
             scrollbar-gutter: stable;
             scrollbar-size: 1 1;
-            scrollbar-color: $border $surface;
+            scrollbar-color: $surface-highlight $surface;
+            scrollbar-color-hover: $accent $surface;
+            scrollbar-color-active: $accent $surface;
+            scrollbar-background: $surface;
+            padding-right: 1;
         }
         .cct-navpanel-row { height: 1; color: $text-muted; }
         .cct-navpanel-row:hover { color: $accent; }
@@ -466,15 +470,18 @@ if TEXTUAL_AVAILABLE:
         CSS = _CenteredPanel.CSS + """
         UserPanel { align: center middle; background: $app-background 60%; width: 100%; height: 100%; }
         .cct-navpanel-box {
-            width: 92%; max-width: 68; max-height: 34; overflow: hidden hidden;
+            width: 92%; max-width: 72; height: auto; max-height: 88%; overflow: hidden hidden;
+            padding: 1 2;
             border-top: tall $surface-highlight;
             border-left: tall $surface-highlight;
             border-bottom: tall $border;
             border-right: tall $border;
         }
+        .cct-user-titlebar { width: 100%; height: 1; margin-bottom: 1; }
+        .cct-user-titlebar .cct-navpanel-title { width: 1fr; height: 1; padding-bottom: 0; }
         UserPanel.is-portrait .cct-navpanel-box,
         .is-portrait .cct-navpanel-box {
-            width: 94%; max-width: 52; max-height: 88%; padding: 1 1;
+            width: 94%; max-width: 56; max-height: 88%; padding: 1 1;
             border-top: tall $surface-highlight;
             border-left: tall $surface-highlight;
             border-bottom: tall $border;
@@ -491,7 +498,7 @@ if TEXTUAL_AVAILABLE:
         UserPanel.is-portrait .user-detail { text-overflow: ellipsis; overflow-x: hidden; }
         .user-section { color: $text-faint; height: auto; padding-top: 1;
                         border-top: solid $border; margin-top: 1; }
-        .user-detail { height: 1; color: $text-muted; padding: 0 1; }
+        .user-detail { height: 1; width: 100%; color: $text-muted; padding: 0 1; }
         .user-toggle-row { height: 3; align-vertical: middle; padding: 0 1; margin-top: 1; }
         .user-toggle-label { width: 1fr; height: 1; color: $text; text-style: bold; }
         #user-wordwrap-switch {
@@ -502,9 +509,10 @@ if TEXTUAL_AVAILABLE:
             background: $surface-alt;
         }
         #user-wordwrap-switch.-on { border: tall #86efac $success; }
-        .user-quick { height: auto; padding-top: 1; border-top: solid $border; }
+        .user-quick { width: 100%; height: auto; padding-top: 1; border-top: solid $border; }
         .user-quick Button {
-            margin-right: 1; margin-top: 0; height: 3;
+            width: 1fr; min-width: 14;
+            margin: 0 1 0 0; height: 3;
             border-top: tall $surface-highlight;
             border-left: tall $surface-highlight;
             border-bottom: tall $surface-shadow;
@@ -513,6 +521,7 @@ if TEXTUAL_AVAILABLE:
             color: $text;
             text-style: bold;
         }
+        .user-quick Button:last-of-type { margin: 0; }
         .user-quick Button:hover {
             border-top: tall $accent-light;
             border-left: tall $accent-light;
@@ -521,9 +530,10 @@ if TEXTUAL_AVAILABLE:
             background: $surface-alt;
             color: #ffffff;
         }
-        .user-actions { height: auto; padding-top: 1; border-top: solid $border; }
+        .user-actions { width: 100%; height: auto; padding-top: 1; margin-top: 1; border-top: solid $border; }
         .user-actions Button {
-            margin-right: 1; margin-top: 0; height: 3;
+            width: 1fr; min-width: 14;
+            margin: 0 1 0 0; height: 3;
             border-top: tall $surface-highlight;
             border-left: tall $surface-highlight;
             border-bottom: tall $surface-shadow;
@@ -532,6 +542,7 @@ if TEXTUAL_AVAILABLE:
             color: $text;
             text-style: bold;
         }
+        .user-actions Button:last-of-type { margin: 0; }
         .user-actions Button:hover {
             border-top: tall $accent-light;
             border-left: tall $accent-light;
@@ -540,9 +551,10 @@ if TEXTUAL_AVAILABLE:
             background: $surface-alt;
             color: #ffffff;
         }
-        .user-prefs { height: auto; padding-top: 1; }
+        .user-prefs { width: 100%; height: auto; padding-top: 1; }
         .user-prefs Button {
-            margin-right: 1; margin-top: 1; height: 3;
+            width: 1fr; min-width: 14;
+            margin: 0 1 0 0; height: 3;
             border-top: tall $surface-highlight;
             border-left: tall $surface-highlight;
             border-bottom: tall $surface-shadow;
@@ -551,6 +563,7 @@ if TEXTUAL_AVAILABLE:
             color: $text;
             text-style: bold;
         }
+        .user-prefs Button:last-of-type { margin: 0; }
         .user-prefs Button:hover {
             border-top: tall $accent-light;
             border-left: tall $accent-light;
@@ -568,7 +581,9 @@ if TEXTUAL_AVAILABLE:
 
         def compose(self):
             with Vertical(classes="cct-navpanel-box", id="cct-navpanel-box"):
-                yield Static("\u263a  Users", classes="cct-navpanel-title")
+                with Horizontal(classes="cct-user-titlebar"):
+                    yield Static("\u263a  Users", classes="cct-navpanel-title")
+                    yield Button("\u2715", id="user-close-btn", tooltip="Close (Esc)")
                 with ScrollableContainer(classes="cct-navpanel-body"):
                     yield Static("Account / Profile", classes="user-section")
                     yield Static("", id="user-name", classes="user-detail")
@@ -593,6 +608,7 @@ if TEXTUAL_AVAILABLE:
                     with Horizontal(classes="user-prefs"):
                         yield Button("  Workspace  ", id="user-workspace", classes="cct-btn cct-btn-sm")
                         yield Button("  Themes  ", id="user-themes", classes="cct-btn cct-btn-sm")
+                    with Horizontal(classes="user-prefs"):
                         yield Button("  Gestures  ", id="user-gestures", classes="cct-btn cct-btn-sm")
                     yield Static("Editor Preferences", classes="user-section")
                     with Horizontal(classes="user-toggle-row"):
@@ -602,12 +618,13 @@ if TEXTUAL_AVAILABLE:
                     with Horizontal(classes="user-prefs"):
                         yield Button(" \U0001f3db Command Center ", id="user-command-center", classes="cct-btn cct-btn-sm")
                         yield Button(" \U0001f578 Project Graph ", id="user-project-graph", classes="cct-btn cct-btn-sm")
+                    with Horizontal(classes="user-prefs"):
                         yield Button(" \U0001f500 Workflows ", id="user-workflows", classes="cct-btn cct-btn-sm")
-                    with Horizontal(classes="user-prefs"):
                         yield Button(" \U0001f4dd Session Diffs ", id="user-diffs", classes="cct-btn cct-btn-sm")
-                        yield Button(" \u2699 Processes ", id="user-processes", classes="cct-btn cct-btn-sm")
                     with Horizontal(classes="user-prefs"):
+                        yield Button(" \u2699 Processes ", id="user-processes", classes="cct-btn cct-btn-sm")
                         yield Button(" \U0001f4b0 Cost & Analytics ", id="user-cost-manager", classes="cct-btn cct-btn-sm")
+                    with Horizontal(classes="user-prefs"):
                         yield Button(" \U0001fa7a Doctor Diagnostics ", id="user-doctor", classes="cct-btn cct-btn-sm")
                     yield Static("Automation & Shortcuts", classes="user-section")
                     with Horizontal(classes="user-prefs"):
@@ -622,15 +639,22 @@ if TEXTUAL_AVAILABLE:
                     yield Button("  Sign Out  ", id="user-signout", variant="error", classes="cct-btn")
                 yield Static("Esc to close", classes="cct-navpanel-hint")
 
-        def on_mount(self):
+        def _sync_portrait_class(self):
             try:
                 screen_size = getattr(self.app, "size", None)
-                if screen_size and (screen_size.width < 85 or (screen_size.width / max(1, screen_size.height)) < 2.0):
-                    self.add_class("is-portrait")
+                is_port = bool(screen_size and (screen_size.width < 85 or (screen_size.width / max(1, screen_size.height)) < 2.0))
+                if is_port != self.has_class("is-portrait"):
+                    self.set_class(is_port, "is-portrait")
             except Exception:
                 pass
+
+        def on_mount(self):
+            self._sync_portrait_class()
             super().on_mount()
             self.call_after_refresh(self._refresh)
+
+        def on_resize(self, event=None):
+            self._sync_portrait_class()
 
         def _refresh(self):
             try:
@@ -660,23 +684,24 @@ if TEXTUAL_AVAILABLE:
                     pass
 
             _set("#user-name", f"  Name:  [b]{name}[/b]")
+            _set("#user-email", f"  Email:  {email_display}")
             status_text = "[b]✓ Signed In[/b]" if authenticated else "[dim]Signed Out[/dim]"
             _set("#user-status", f"  Status:  {status_text}")
             _set("#user-model", f"  Active:  [b]{model}[/b]")
             _set("#user-provider", f"  Provider:  {provider}")
-            # Mode colors preview: show current mode's accent + small palette
+            # Mode colors preview: show active Kitty badge + palette dots cleanly (no raw hex text)
             try:
                 from .. import ai_modes as _am
                 cur = _am.current_mode()
                 hexc = _am.accent_hex(cur)
-                g0, g1 = _am.gradient(cur)
-                # show current mode color + 3 other mode dots
+                meta = _am.meta(cur) if hasattr(_am, "meta") else {}
+                k_label = meta.get("label") or cur.title()
                 parts = []
                 for k in _am.MODE_ORDER[:4]:
                     hk = _am.accent_hex(k)
                     parts.append(f"[{hk}]●[/]")
                 dots = " ".join(parts)
-                _set("#user-modecolors-preview", f"  Current: [{hexc}]{cur} {hexc}[/]  [dim]{g0}→{g1}[/]   {dots}")
+                _set("#user-modecolors-preview", f"  Active Kitty: [{hexc} b]{k_label}[/]   {dots}")
             except Exception:
                 _set("#user-modecolors-preview", "  Customize each AI mode's color")
             _set("#user-memory", f"  Conversation memory:  {memory}")
@@ -713,6 +738,9 @@ if TEXTUAL_AVAILABLE:
                     pass
 
         def on_button_pressed(self, event):
+            if event.button.id == "user-close-btn":
+                self.dismiss(None)
+                return
             if event.button.id == "user-signout":
                 self.dismiss("signout")
             elif event.button.id == "user-wordwrap":

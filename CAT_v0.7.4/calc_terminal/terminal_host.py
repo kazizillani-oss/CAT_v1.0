@@ -224,6 +224,25 @@ TERMINAL_RESET_SEQUENCES = (
 _terminal_guard_installed = False
 
 
+def prepare_terminal_for_tui() -> None:
+    """Disable Windows Console QuickEdit pause mode before boot animation / TUI
+    starts so accidental mouse clicks never lock stdout ('Not Responding')."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        std_in = kernel32.GetStdHandle(-10)  # STD_INPUT_HANDLE
+        if std_in != -1 and std_in != 0:
+            in_mode = ctypes.c_ulong()
+            if kernel32.GetConsoleMode(std_in, ctypes.byref(in_mode)):
+                # Clear ENABLE_QUICK_EDIT_MODE (0x0040), keep ENABLE_EXTENDED_FLAGS (0x0080)
+                tui_mode = (in_mode.value & ~0x0040) | 0x0080
+                kernel32.SetConsoleMode(std_in, tui_mode)
+    except Exception:
+        pass
+
+
 def sanitize_terminal() -> None:
     """Immediately and unconditionally reset the terminal to a clean state:
     - Turns off all mouse tracking modes (1000, 1002, 1003, 1006, 1015)

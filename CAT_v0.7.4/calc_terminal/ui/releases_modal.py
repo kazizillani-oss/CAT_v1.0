@@ -1,7 +1,7 @@
 """
 CAT UI — releases_modal.py: GitHub Releases & Updates Viewer.
 
-Fetches and displays live GitHub releases from `kazizillani-oss/CAT_v0.7.9`,
+Fetches and displays live GitHub releases from `kazizillani-oss/CAT_v1.0`,
 providing rich changelogs, release notes, version comparison, and direct links.
 """
 
@@ -20,9 +20,9 @@ except Exception:
     TEXTUAL_AVAILABLE = False
 
 
-CAT_GITHUB_REPO = "kazizillani-oss/CAT_v0.7.9"
+CAT_GITHUB_REPO = "kazizillani-oss/CAT_v1.0"
 CAT_RELEASES_API_URL = f"https://api.github.com/repos/{CAT_GITHUB_REPO}/releases/latest"
-CAT_CURRENT_VERSION = "0.9.000"
+CAT_CURRENT_VERSION = "1.0.0"
 
 
 def fetch_latest_release(timeout: float = 3.5) -> Dict[str, Any]:
@@ -51,11 +51,11 @@ def fetch_latest_release(timeout: float = 3.5) -> Dict[str, Any]:
     return {
         "online": False,
         "tag_name": f"v{CAT_CURRENT_VERSION}",
-        "name": f"CAT CLI v{CAT_CURRENT_VERSION} — Ecosystem Expansion & Agent Skills",
-        "published_at": "2026-11-14",
+        "name": f"CAT CLI v{CAT_CURRENT_VERSION} — Stable 1.0 Release",
+        "published_at": "2026-12-13",
         "html_url": f"https://github.com/{CAT_GITHUB_REPO}/releases",
         "body": (
-            "### 🌟 CAT CLI v0.9.000 Official Release Highlights\n\n"
+            "### 🌟 CAT CLI v1.0.0 Official Release Highlights\n\n"
             "1. **Complete Built-in Skills Ecosystem**: 30+ curated production agent skills bundled offline "
             "(REA, Archify, Remotion, SkillOpt, Page Mascot, Frontend Design, Cloudflare Security, Impeccable, Superpowers, and CAT-Native diagnostics).\n"
             "2. **VS Code-Style Extensions Manager**: 4 categories (Built-in, Installed, MCP Servers, Discover) with smooth scrolling, subfilters, and instant zero-lag debouncing.\n"

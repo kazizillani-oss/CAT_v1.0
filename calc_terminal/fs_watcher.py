@@ -82,16 +82,64 @@ IGNORED_DIRS = {
 }
 
 
+_IGNORED_LOWER = {
+    ".git",
+    "node_modules",
+    ".venv",
+    ".venv-cat-test",
+    ".venv-package-test",
+    ".venv-test",
+    ".venv-test314",
+    "__pycache__",
+    ".pytest_cache",
+    ".vscode",
+    ".vscode-test",
+    ".tmp-workspace",
+    "dist",
+    "build",
+    ".agents",
+    ".gemini",
+    ".idea",
+    ".mypy_cache",
+    ".ruff_cache",
+    "appdata",
+    "onedrivetemp",
+    ".cache",
+}
+
+
 def is_ignored_path(path: str) -> bool:
     """Returns True if the path lies within an ignored dependency or cache directory."""
     if not path:
         return True
     parts = os.path.normpath(path).split(os.sep)
     for part in parts:
-        if part in IGNORED_DIRS:
+        low = part.lower()
+        if part in IGNORED_DIRS or low in _IGNORED_LOWER:
             return True
         if part.startswith(".") and part not in (".", "..", ".env", ".env.local", ".env.example"):
             return True
+    return False
+
+
+def _is_broad_root(root: str) -> bool:
+    """True when root is $HOME, OS Temp, or filesystem root (avoid deep recursive OS watches)."""
+    import tempfile
+    norm = os.path.normcase(os.path.abspath(root))
+    if os.path.dirname(norm) == norm:
+        return True
+    try:
+        home = os.path.normcase(os.path.abspath(os.path.expanduser("~")))
+        if norm == home:
+            return True
+    except Exception:
+        pass
+    try:
+        tmp = os.path.normcase(os.path.abspath(tempfile.gettempdir()))
+        if norm == tmp or norm.startswith(tmp + os.sep):
+            return True
+    except Exception:
+        pass
     return False
 
 
@@ -142,10 +190,9 @@ class WorkspaceWatcher:
             observer = Observer(timeout=0.5)
             observer.daemon = True
             handler = _Handler(self)
-            # watch() on the root itself; recursive covers subfolders.
-            # Windows/ReadDirectoryChangesW delivers create/delete/
-            # rename/modify for everything below root.
-            observer.schedule(handler, root, recursive=True)
+            # Watch recursively in real projects; non-recursive on $HOME / Temp / drive roots
+            # so background OS/browser/OneDrive file churn never stalls the TUI.
+            observer.schedule(handler, root, recursive=not _is_broad_root(root))
             observer.start()
             self._observer = observer
             return True
@@ -180,14 +227,14 @@ class WorkspaceWatcher:
         if observer is not None:
             try:
                 observer.stop()
-                observer.join(timeout=2.0)
+                observer.join(timeout=0.2)
             except Exception:
                 pass
         self._poll_stop.set()
         thread = self._poll_thread
         self._poll_thread = None
         if thread is not None and thread.is_alive():
-            thread.join(timeout=2.0)
+            thread.join(timeout=0.2)
         with self._lock:
             self._pending.clear()
         self._snapshot = {}

@@ -53,7 +53,7 @@ npx @cat/cli
 
 ## Inbuilt MCP Skills Included
 
-CAT CLI v0.9.000 includes 6 high-performance built-in skills with full attribution:
+CAT CLI v1.0.0 includes 6 high-performance built-in skills with full attribution:
 - **REA skill**: Autonomous code execution and recursive task completion (Creator: Morluto, `@morluto`)
 - **Archify**: Automated architectural pattern analysis and codebase mapping (Creator: tt-a1i, `@tt-a1i`)
 - **Remotion**: Programmatic video creation in React and animated visual pipelines (Creator: Jonny Burger & Remotion Dev, `@remotion-dev`)

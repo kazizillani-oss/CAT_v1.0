@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/kazizillani-oss/CAT_v0.7.9/main/cat-cli/media/cat-extension-icon.png" width="160" height="160" alt="CAT — Coding Agent Terminal" style="border-radius: 28px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);" />
+<img src="https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/cat-cli/media/cat-extension-icon.png" width="160" height="160" alt="CAT — Coding Agent Terminal" style="border-radius: 28px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);" />
 
 # CAT — Coding Agent Terminal
 
 **An AI-powered terminal-first coding environment that brings intelligent development, coding assistance, debugging, research, and planning directly into your development workflow.**
 
 [![Author](https://img.shields.io/badge/Author-Kazi%20Zillani-blueviolet.svg?style=flat-square)](https://github.com/kazizillani-oss)
-[![Repository](https://img.shields.io/badge/GitHub-kazizillani--oss%2FCAT__v0.7.9-181717?style=flat-square&logo=github)](https://github.com/kazizillani-oss/CAT_v0.7.9)
+[![Repository](https://img.shields.io/badge/GitHub-kazizillani--oss%2FCAT__v1.0-181717?style=flat-square&logo=github)](https://github.com/kazizillani-oss/CAT_v1.0)
 
 <!-- Row 1: Marketplace & Versioning -->
 [![VS Code Marketplace Version](https://img.shields.io/visual-studio-marketplace/v/KaziZillani.cat-cli?style=flat-square&label=Marketplace&logo=visualstudiocode&logoColor=blue)](https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli)
@@ -15,15 +15,15 @@
 [![Marketplace Rating](https://img.shields.io/visual-studio-marketplace/r/KaziZillani.cat-cli?style=flat-square)](https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli)
 [![VS Code Compatibility](https://img.shields.io/badge/VS%20Code-%5E1.100.0-007ACC?style=flat-square&logo=visualstudiocode&logoColor=white)](https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli)
 [![PyPI Package](https://img.shields.io/pypi/v/cct-cli.svg?style=flat-square&color=blue&label=PyPI%20cct--cli&logo=pypi&logoColor=white)](https://pypi.org/project/cct-cli/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](https://github.com/kazizillani-oss/CAT_v0.7.9/blob/main/LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](https://github.com/kazizillani-oss/CAT_v1.0/blob/main/LICENSE)
 
 <!-- Row 2: Project Health, Runtime & Platforms -->
-[![CI Status](https://img.shields.io/github/actions/workflow/status/kazizillani-oss/CAT_v0.7.9/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/kazizillani-oss/CAT_v0.7.9/actions/workflows/ci.yml)
-[![GitHub Stars](https://img.shields.io/github/stars/kazizillani-oss/CAT_v0.7.9?style=flat-square&logo=github&color=gold)](https://github.com/kazizillani-oss/CAT_v0.7.9/stargazers)
-[![GitHub Forks](https://img.shields.io/github/forks/kazizillani-oss/CAT_v0.7.9?style=flat-square&logo=github)](https://github.com/kazizillani-oss/CAT_v0.7.9/network/members)
-[![Open Issues](https://img.shields.io/github/issues/kazizillani-oss/CAT_v0.7.9?style=flat-square&logo=github)](https://github.com/kazizillani-oss/CAT_v0.7.9/issues)
+[![CI Status](https://img.shields.io/github/actions/workflow/status/kazizillani-oss/CAT_v1.0/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/kazizillani-oss/CAT_v1.0/actions/workflows/ci.yml)
+[![GitHub Stars](https://img.shields.io/github/stars/kazizillani-oss/CAT_v1.0?style=flat-square&logo=github&color=gold)](https://github.com/kazizillani-oss/CAT_v1.0/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/kazizillani-oss/CAT_v1.0?style=flat-square&logo=github)](https://github.com/kazizillani-oss/CAT_v1.0/network/members)
+[![Open Issues](https://img.shields.io/github/issues/kazizillani-oss/CAT_v1.0?style=flat-square&logo=github)](https://github.com/kazizillani-oss/CAT_v1.0/issues)
 [![Python Version](https://img.shields.io/badge/Python-3.10%E2%80%933.13-3776AB.svg?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
-[![Platform Support](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg?style=flat-square)](https://github.com/kazizillani-oss/CAT_v0.7.9)
+[![Platform Support](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg?style=flat-square)](https://github.com/kazizillani-oss/CAT_v1.0)
 
 <br/>
 
@@ -124,10 +124,10 @@ The extension acts as a native launcher bridge for the real Python-based CAT CLI
 
 ```bash
 # 1. Clone CAT
-git clone https://github.com/kazizillani-oss/CAT_v0.7.9.git
+git clone https://github.com/kazizillani-oss/CAT_v1.0.git
 
 # 2. Enter the CAT directory
-cd CAT_v0.7.9
+cd CAT_v1.0
 
 # 3. Install CAT locally in editable mode
 python -m pip install -e .
@@ -270,7 +270,7 @@ When <code>cat.reuseTerminal</code> is enabled (default), clicking <b>CAT: Open<
 
 Contributions, bug reports, and suggestions are welcome!
 
-1. Fork the repository: [https://github.com/kazizillani-oss/CAT_v0.7.9](https://github.com/kazizillani-oss/CAT_v0.7.9)
+1. Fork the repository: [https://github.com/kazizillani-oss/CAT_v1.0](https://github.com/kazizillani-oss/CAT_v1.0)
 2. Create your feature branch (`git checkout -b feature/amazing-feature`).
 3. Commit your changes (`git commit -m 'Add amazing feature'`).
 4. Push to the branch (`git push origin feature/amazing-feature`).
@@ -280,6 +280,6 @@ Contributions, bug reports, and suggestions are welcome!
 
 ## 📄 License & Attribution
 
-Distributed under the **MIT License**. See [`LICENSE`](https://github.com/kazizillani-oss/CAT_v0.7.9/blob/main/LICENSE) for more information.
+Distributed under the **MIT License**. See [`LICENSE`](https://github.com/kazizillani-oss/CAT_v1.0/blob/main/LICENSE) for more information.
 
 Designed and developed with ❤️ by **[Kazi Zillani](https://github.com/kazizillani-oss)** and the open-source community.

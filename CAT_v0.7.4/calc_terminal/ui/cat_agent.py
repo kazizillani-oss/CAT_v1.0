@@ -100,7 +100,7 @@ EYE_FRAMES = STATE_EYE_FRAMES["thinking"]      # backward-compatible default
 
 DEFAULT_EYES = "o.o"
 
-FRAME_INTERVAL = 0.2  # seconds per frame (smooth band: 150-300 ms)
+FRAME_INTERVAL = 0.25  # seconds per frame (smooth band: 150-300 ms)
 
 ANIMATION_ENABLED = os.environ.get("CAT_AGENT_ANIMATION", "1") not in ("0", "false", "no")
 

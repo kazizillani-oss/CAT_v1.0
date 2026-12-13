@@ -506,7 +506,7 @@ _is_serverless = bool(
 app = FastAPI(
     title="FATTY CAT",
     description="Mobile PWA for CAT - Coding Agent Terminal",
-    version="0.7.9.0",
+    version="1.0.0",
     lifespan=None if _is_serverless else lifespan,
     docs_url=None if _is_prod else "/docs",
     redoc_url=None if _is_prod else "/redoc",
@@ -829,7 +829,7 @@ async def preview_office_upload(file: UploadFile = File(...)):
 
 @app.get("/health")
 async def health_check():
-    return {"status": "ok", "service": "FATTY CAT", "version": "0.7.9.0"}
+    return {"status": "ok", "service": "FATTY CAT", "version": "1.0.0"}
 
 
 # --- Platform Info ---
@@ -1503,7 +1503,7 @@ async def get_startup_status():
     raw = [h for h in getattr(welcome_modal, "_HIGHLIGHTS", ()) if h]
     if not raw:
         raw = [
-            ("🚀", "v0.7.9 Speed Engine", "Sub-second startup, instant local intelligence, zero lag"),
+            ("🚀", "v1.0 Speed Engine", "Sub-second startup, instant local intelligence, zero lag"),
             ("⚡", "Provider Model Center", "150+ AI models, live latency testing, auto failover"),
             ("🎨", "3D Dynamic Styling", "Theme-adaptive skeuomorphic UI with tactile depth"),
             ("📁", "Workspace Intelligence", "Full filesystem explorer, code editor, and live preview"),
@@ -3057,7 +3057,7 @@ async def server_status():
         has_key = bool(config.get("api_key"))
         return {
             "status": "ok",
-            "version": "0.7.9.0",
+            "version": "1.0.0",
             "provider": provider,
             "model": model,
             "has_api_key": has_key,

@@ -72,9 +72,9 @@ class _HarnessComposerApp(App):
 class TestV090VoiceAndComposerLayout(unittest.IsolatedAsyncioTestCase):
 
     def test_version_constants(self):
-        """Verify version v0.9.000 across core constants."""
-        self.assertEqual(identity.APP_VERSION, "0.9.000")
-        self.assertEqual(__version__, "0.9.000")
+        """Verify version 1.0.0 across core constants."""
+        self.assertEqual(identity.APP_VERSION, "1.0.0")
+        self.assertEqual(__version__, "1.0.0")
 
     async def test_composer_responsive_containment_and_4_sided_border(self):
         """Verify composer is strictly contained within terminal dimensions

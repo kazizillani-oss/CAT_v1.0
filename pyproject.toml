@@ -12,8 +12,8 @@ build-backend = "setuptools.build_meta"
 # Bare `cat` is TAKEN (unrelated project).
 # NEVER publish under `cot-ai-ide` (typo) — branding is CAT.
 name = "cct-cli"
-version = "0.9.000"
-description = "CAT CLI v0.9.000 - Coding Agent Terminal / terminal AI coding agent"
+version = "1.0.0"
+description = "CAT CLI v1.0.0 - Coding Agent Terminal / terminal AI coding agent"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -97,10 +97,10 @@ all = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/kazizillani-oss/CAT_v0.7.9"
-Repository = "https://github.com/kazizillani-oss/CAT_v0.7.9"
-Issues = "https://github.com/kazizillani-oss/CAT_v0.7.9/issues"
-Changelog = "https://github.com/kazizillani-oss/CAT_v0.7.9/blob/main/CAT_v0.7.4/CHANGELOG_v0.7.9.md"
+Homepage = "https://github.com/kazizillani-oss/CAT_v1.0"
+Repository = "https://github.com/kazizillani-oss/CAT_v1.0"
+Issues = "https://github.com/kazizillani-oss/CAT_v1.0/issues"
+Changelog = "https://github.com/kazizillani-oss/CAT_v1.0/blob/main/README.md"
 
 [project.scripts]
 # Canonical command is `cat`. `cct` is the historic alias (kept so existing

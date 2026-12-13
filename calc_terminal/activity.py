@@ -291,6 +291,7 @@ class ResourceMonitor:
         self._last_gpu_query_ts = 0.0
         self._cached_gpu_info = (None, None, None)
         self._gpu_available = None
+        self._gpu_probing = False
 
     def sample_now(self) -> ResourceSample:
         sys_used_gb = 0.0
@@ -340,21 +341,25 @@ class ResourceMonitor:
             except Exception:
                 pass
 
-        # Try real GPU query via nvidia-smi if available (never fake!)
-        # Throttled to 15s cache, fully window-hidden on Windows to eliminate popup console windows
+        # Try real GPU query via nvidia-smi off-thread so sample_now() never stalls UI
         now_ts = time.time()
         if self._gpu_available is not False:
-            if now_ts - self._last_gpu_query_ts >= 15.0:
+            if (now_ts - self._last_gpu_query_ts >= 15.0) and not self._gpu_probing:
                 self._last_gpu_query_ts = now_ts
-                try:
-                    smi_bin = shutil.which("nvidia-smi")
-                    if smi_bin:
+                self._gpu_probing = True
+
+                def _probe_gpu():
+                    try:
+                        smi_bin = shutil.which("nvidia-smi")
+                        if not smi_bin:
+                            self._gpu_available = False
+                            return
                         popen_kwargs = {"timeout": 1.5, "text": True}
                         if platform.system() == "Windows":
                             popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
                             si = subprocess.STARTUPINFO()
                             si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-                            si.wShowWindow = 0  # SW_HIDE
+                            si.wShowWindow = 0
                             popen_kwargs["startupinfo"] = si
                         out = subprocess.check_output(
                             [smi_bin, "--query-gpu=name,memory.used,memory.total", "--format=csv,noheader,nounits"],
@@ -370,10 +375,15 @@ class ResourceMonitor:
                                     round(float(parts[2]) / 1024.0, 2),
                                 )
                                 self._gpu_available = True
-                    else:
+                    except Exception:
                         self._gpu_available = False
-                except Exception:
-                    self._gpu_available = False
+                    finally:
+                        self._gpu_probing = False
+
+                if threading.current_thread() is threading.main_thread():
+                    threading.Thread(target=_probe_gpu, name="cat-gpu-probe", daemon=True).start()
+                else:
+                    _probe_gpu()
 
             gpu_name, gpu_used_gb, gpu_total_gb = self._cached_gpu_info
 

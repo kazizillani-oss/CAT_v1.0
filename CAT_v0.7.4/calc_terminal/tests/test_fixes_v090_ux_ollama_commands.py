@@ -181,10 +181,24 @@ async def test_user_workflows_modal_close_buttons_dropzone_click_and_chat_cmd():
     async with app.run_test(size=(110, 34)) as pilot:
         await pilot.pause(0.1)
 
-        # 1. Workflows button inside UserPanel opens WorkflowStudioScreen cleanly
-        app._handle_command("/users")
-        await pilot.pause(0.08)
+        # 1. Workflows button inside UserPanel is cleanly visible (unclipped), no raw hex leakage, and Provider is not unknown
+        with patch.object(app, "_model_label", return_value="OLLAMA deepseek-r1:latest"), \
+             patch.object(app, "_chat_provider_model", return_value=("ollama", "deepseek-r1:latest")):
+            app._handle_command("/users")
+            await pilot.pause(0.08)
+        u_close = app.screen.query_one("#user-close-btn")
+        assert u_close.region.width <= 4 and u_close.region.height == 1
+        u_prov = str(app.screen.query_one("#user-provider").render())
+        assert "unknown" not in u_prov.lower() and "OLLAMA" in u_prov
+        u_kitty = str(app.screen.query_one("#user-modecolors-preview").render())
+        assert "#" not in u_kitty and "Active Kitty:" in u_kitty
         wf_btn = app.screen.query_one("#user-workflows")
+        cc_btn = app.screen.query_one("#user-command-center")
+        pg_btn = app.screen.query_one("#user-project-graph")
+        wf_box = wf_btn.parent.parent
+        assert wf_btn.region.width >= 14, f"Workflows button too narrow: {wf_btn.region}"
+        assert wf_btn.region.right <= wf_box.region.right, f"Workflows clipped: {wf_btn.region} vs {wf_box.region}"
+        assert cc_btn.region.y == pg_btn.region.y and wf_btn.region.y > cc_btn.region.y
         wf_btn.scroll_visible(animate=False)
         await pilot.pause(0.05)
         await pilot.click("#user-workflows")
@@ -200,6 +214,36 @@ async def test_user_workflows_modal_close_buttons_dropzone_click_and_chat_cmd():
         while len(app.screen_stack) > 1:
             await pilot.press("escape")
             await pilot.pause(0.05)
+
+        # 1a. Version 1.0.0 & repo CAT_v1.0 check + in-place ProviderScreen navigation (no row rebuild)
+        from calc_terminal import identity, __version__, cli
+        from calc_terminal.model import ProviderScreen
+        assert identity.APP_VERSION == "1.0.0"
+        assert __version__ == "1.0.0"
+        assert cli.CAT_GITHUB_REPO == "kazizillani-oss/CAT_v1.0"
+        app.push_screen(ProviderScreen(embedded=True))
+        await pilot.pause(0.08)
+        first_row = app.screen._row_widgets[0]
+        await pilot.press("down")
+        await pilot.pause(0.03)
+        assert app.screen._selected_index == 1
+        assert app.screen._row_widgets[0] is first_row  # updated in-place, not recreated
+        await pilot.press("escape")
+        await pilot.pause(0.05)
+
+        # 1b. Collapsed Explorer defers DirectoryTree mount until expanded, then mounts _CATDirectoryTree
+        from calc_terminal.ui.sidebar import _CATDirectoryTree
+        exp = app._workspace_shell.explorer
+        exp.set_width(0)
+        with tempfile.TemporaryDirectory() as ws_tmp:
+            exp.open_folder(ws_tmp)
+            await pilot.pause(0.05)
+            assert not exp._tree_mounted
+            assert exp._pending_tree_path == os.path.abspath(ws_tmp)
+            exp.set_width(26)
+            await pilot.pause(0.05)
+            assert exp._tree_mounted
+            assert len(exp.query(_CATDirectoryTree)) == 1
 
         # 2. Close button bounds across GitHub, Details, and Create Extension modals
         for cls, cid, bid in [

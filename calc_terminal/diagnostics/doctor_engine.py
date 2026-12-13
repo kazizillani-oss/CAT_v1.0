@@ -495,7 +495,7 @@ class DoctorEngine:
             from ..identity import APP_VERSION
             ver = APP_VERSION
         except Exception:
-            ver = "0.9.000"
+            ver = "1.0.0"
         return DimensionHealth(
             name="Version & Updates",
             dimension_id="update_status",

@@ -109,7 +109,7 @@ class TestV0900StabilityAndOverhaul(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(os.path.exists(crash_log), "crash.log must exist after exception")
         with open(crash_log, "r", encoding="utf-8") as f:
             content = f.read()
-        self.assertIn("VERSION: 0.9.000", content)
+        self.assertIn("VERSION: 1.0.0", content)
         self.assertIn("Diagnostic stability verification error", content)
 
     def test_p1_voice_mode_multilingual_thirty_languages(self):

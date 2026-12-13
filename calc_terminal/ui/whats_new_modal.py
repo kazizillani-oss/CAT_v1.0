@@ -1,8 +1,8 @@
 """
-CAT UI — whats_new_modal.py: What's New in 0.9.000 Modal.
+CAT UI — whats_new_modal.py: What's New in 1.0.0 Modal.
 
 Features:
-  - Header: "What's new in 0.9.000" with [esc] badge
+  - Header: "What's new in 1.0.0" with [esc] badge
   - GitHub Copilot Auto
   - Side Panel Tab Shortcuts (Ctrl+W, Ctrl+Alt+W, Ctrl+Shift+T, Close tabs to the right)
   - Mark Sessions Read or Unread (Tab dot indicator, read/unread states)
@@ -20,7 +20,7 @@ except Exception:
 
 
 class WhatsNewModal(Screen if TEXTUAL_AVAILABLE else object):
-    """What's New in 0.9.000 release highlight modal."""
+    """What's New in 1.0.0 release highlight modal."""
 
     BINDINGS = [
         Binding("escape", "dismiss_modal", "Close", show=False),
@@ -133,7 +133,7 @@ class WhatsNewModal(Screen if TEXTUAL_AVAILABLE else object):
             return
         with Vertical(id="cct-wn-box"):
             with Horizontal(id="cct-wn-header"):
-                yield Static("What's new in 0.9.000", id="cct-wn-title")
+                yield Static("What's new in 1.0.0", id="cct-wn-title")
                 yield Static("[#6c7086]esc[/]", id="cct-wn-esc")
             with VerticalScroll(id="cct-wn-scroll"):
                 with Vertical(classes="cct-wn-card"):

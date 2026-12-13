@@ -54,7 +54,7 @@ def _version():
             return v
     except Exception:
         pass
-    return "0.7.9.0"
+    return "1.0.0"
 
 
 _VERSION = _version()

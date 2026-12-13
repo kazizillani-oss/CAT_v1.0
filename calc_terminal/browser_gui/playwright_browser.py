@@ -366,7 +366,7 @@ def launch_playwright_browser(start_url: str = "about:home") -> int:
                 headless=False,
                 args=args,
                 no_viewport=True,
-                user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 CATBrowser/0.9.0 (PlaywrightEngine; FomojiAuthorized)",
+                user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 CATBrowser/1.0.0 (PlaywrightEngine; FomojiAuthorized)",
                 extra_http_headers={
                     "X-CAT-Browser": "1",
                     "X-CAT-Vault-Token": vault_token,

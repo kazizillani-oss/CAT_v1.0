@@ -1074,6 +1074,74 @@ if TEXTUAL_AVAILABLE:
             except Exception:
                 pass
 
+    class _CATDirectoryTree(DirectoryTree):
+        """Fast DirectoryTree using os.scandir dir-entry metadata to avoid
+        synchronous per-file stat() syscalls on the UI thread, while skipping
+        heavy/noisy cache directories and capping massive root folders."""
+
+        _SKIP_NAMES = frozenset({
+            ".git", "node_modules", "__pycache__", ".venv", ".venv-test",
+            "venv", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox",
+            ".nox", "$recycle.bin", "system volume information", "onedrivetemp",
+            "desktop.ini", "thumbs.db", ".ds_store",
+        })
+        _MAX_DIR_ENTRIES = 400
+
+        def __init__(self, path, *args, **kwargs):
+            self._dir_cache: dict[str, bool] = {}
+            self._home_norm = os.path.normcase(os.path.abspath(os.path.expanduser("~")))
+            super().__init__(path, *args, **kwargs)
+
+        def _safe_is_dir(self, path) -> bool:
+            key = str(path)
+            cached = self._dir_cache.get(key)
+            if cached is not None:
+                return cached
+            try:
+                res = path.is_dir()
+            except OSError:
+                res = False
+            if len(self._dir_cache) < 8192:
+                self._dir_cache[key] = res
+            return res
+
+        def _directory_content(self, location, worker):
+            from pathlib import Path
+            loc_str = str(location)
+            is_home = os.path.normcase(os.path.abspath(loc_str)) == self._home_norm
+            dirs = []
+            files = []
+            try:
+                with os.scandir(loc_str) as it:
+                    for entry in it:
+                        if worker.is_cancelled:
+                            break
+                        name_lower = entry.name.lower()
+                        if name_lower in self._SKIP_NAMES:
+                            continue
+                        if is_home and (name_lower == "appdata" or name_lower.startswith("ntuser.")):
+                            continue
+                        try:
+                            is_d = entry.is_dir(follow_symlinks=not is_home)
+                        except OSError:
+                            is_d = False
+                        p = Path(entry.path)
+                        if len(self._dir_cache) < 8192:
+                            self._dir_cache[str(p)] = is_d
+                        if is_d:
+                            dirs.append(p)
+                        else:
+                            files.append(p)
+            except OSError:
+                return
+            dirs.sort(key=lambda p: p.name.lower())
+            files.sort(key=lambda p: p.name.lower())
+            for p in dirs[:self._MAX_DIR_ENTRIES]:
+                yield p
+            rem = max(0, self._MAX_DIR_ENTRIES - min(len(dirs), self._MAX_DIR_ENTRIES))
+            for p in files[:rem]:
+                yield p
+
     class Explorer(Vertical):
         """The Explorer sidebar (spec v0.7 Sidebar section). Sections,
         top to bottom: Open Folder button, the open folder's file tree
@@ -1093,6 +1161,7 @@ if TEXTUAL_AVAILABLE:
             self._projects_container = None
             self._header = None
             self._tree_mounted = False
+            self._pending_tree_path = None
             # Gesture tracking for file triple-click / long-press
             self._last_file_click_time = 0
             self._last_file_click_path = None
@@ -1154,6 +1223,9 @@ if TEXTUAL_AVAILABLE:
             the sidebar to its default empty state with recent projects."""
             self._workspace_root = None
             self._tree_mounted = False
+            self._pending_tree_path = None
+            if self.has_class("has-tree"):
+                self.remove_class("has-tree")
             old = self._header
             self._header = None
             if old is not None:
@@ -1203,9 +1275,12 @@ if TEXTUAL_AVAILABLE:
                 self.post_message(FileOpenRequested("__open_folder_prompt__"))
             elif event.button.id in ("cct-sidebar-back-btn", "cct-sidebar-collapse-btn"):
                 event.stop()
-                self.display = False
-                self.width = 0
-                self.remove_class("is-portrait")
+                if self.display:
+                    self.display = False
+                if self.width != 0:
+                    self.width = 0
+                if self.has_class("is-portrait"):
+                    self.remove_class("is-portrait")
                 try:
                     p = getattr(self, "parent", None)
                     if p is not None and hasattr(p, "query_one"):
@@ -1237,19 +1312,52 @@ if TEXTUAL_AVAILABLE:
                     pass
 
         # ---------------------------------------------------- workspace --
+        def _ensure_tree_mounted(self):
+            """Mount the deferred _CATDirectoryTree once Explorer becomes visible."""
+            path = self._pending_tree_path or self._workspace_root
+            if not path or self._tree_mounted:
+                return False
+            if not self.display or self.width <= 0:
+                return False
+            if projects.is_collapsed(path):
+                return False
+            try:
+                body = self.query_one("#cct-sidebar-body")
+            except Exception:
+                return False
+            self._pending_tree_path = None
+            try:
+                if body.query(DirectoryTree):
+                    self._tree_mounted = True
+                    return True
+            except Exception:
+                pass
+            for child in list(body.children):
+                child.remove()
+            self._mount_header(path, body)
+            body.mount(_CATDirectoryTree(path, classes="cct-filetree"))
+            self._tree_mounted = True
+            if not self.has_class("has-tree"):
+                self.add_class("has-tree")
+            self._render_projects(body)
+            return True
+
         def open_folder(self, path):
-            """Mounts a real DirectoryTree rooted at `path`, replacing
+            """Mounts a fast _CATDirectoryTree rooted at `path`, replacing
             whatever the sidebar body currently shows. Also mounts the
             v0.7.7 Project Header (spec section 9) above the tree, and
             honors the workspace's remembered collapse state (spec
-            section 4) — a collapsed workspace shows a single expand
-            row instead of the tree."""
+            section 4) — a collapsed workspace or collapsed Explorer defers
+            tree scanning until expanded."""
             path = os.path.abspath(os.path.expanduser(path))
             if not os.path.isdir(path):
                 return False
-            if path == self._workspace_root and self._tree_mounted:
+            if path == self._workspace_root and (self._tree_mounted or self._pending_tree_path == path):
+                if self.display and self.width > 0 and self._pending_tree_path:
+                    self._ensure_tree_mounted()
                 return True
             self._workspace_root = path
+            self._pending_tree_path = None
             projects.record_opened(path)
             try:
                 body = self.query_one("#cct-sidebar-body")
@@ -1261,11 +1369,18 @@ if TEXTUAL_AVAILABLE:
             if projects.is_collapsed(path):
                 body.mount(_CollapsedTreeRow(path, self._expand_collapsed))
                 self._tree_mounted = False
-                self.set_class(False, "has-tree")
+                if self.has_class("has-tree"):
+                    self.remove_class("has-tree")
+            elif not self.display or self.width <= 0:
+                self._pending_tree_path = path
+                self._tree_mounted = False
+                if self.has_class("has-tree"):
+                    self.remove_class("has-tree")
             else:
-                body.mount(DirectoryTree(path, classes="cct-filetree"))
+                body.mount(_CATDirectoryTree(path, classes="cct-filetree"))
                 self._tree_mounted = True
-                self.set_class(True, "has-tree")
+                if not self.has_class("has-tree"):
+                    self.add_class("has-tree")
             self._render_projects(body)
             return True
 
@@ -1379,7 +1494,9 @@ if TEXTUAL_AVAILABLE:
             self._workspace_root = None
             self._header = None
             self._tree_mounted = False
-            self.set_class(False, "has-tree")
+            self._pending_tree_path = None
+            if self.has_class("has-tree"):
+                self.remove_class("has-tree")
             try:
                 body = self.query_one("#cct-sidebar-body")
                 for child in list(body.children):
@@ -1629,15 +1746,23 @@ if TEXTUAL_AVAILABLE:
         def set_width(self, value):
             previous = self.width
             new_width = max(COLLAPSED_WIDTH, value)
-            self.width = new_width
-            self.styles.width = new_width
+            if self.width != new_width:
+                self.width = new_width
+            if self.styles.width != new_width:
+                self.styles.width = new_width
             # At 0 width the panel fully disappears without leaving any border or residue
             if new_width == 0:
-                self.display = False
-                self.set_class(True, "cct-sidebar-collapsed")
+                if self.display:
+                    self.display = False
+                if not self.has_class("cct-sidebar-collapsed"):
+                    self.add_class("cct-sidebar-collapsed")
             else:
-                self.display = True
-                self.set_class(False, "cct-sidebar-collapsed")
+                if not self.display:
+                    self.display = True
+                if self.has_class("cct-sidebar-collapsed"):
+                    self.remove_class("cct-sidebar-collapsed")
+                if self._pending_tree_path:
+                    self._ensure_tree_mounted()
             # Keep the title-bar chevron honest: ◀ when open (click
             # collapses), ▶ when collapsed (click expands again).
             if self.is_mounted:
@@ -1673,6 +1798,7 @@ if TEXTUAL_AVAILABLE:
             static pane. No-op when no folder is open."""
             if self._workspace_root is None:
                 return
+            self._ensure_tree_mounted()
             try:
                 body = self.query_one("#cct-sidebar-body")
                 trees = body.query(DirectoryTree)

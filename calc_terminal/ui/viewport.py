@@ -80,12 +80,17 @@ if TEXTUAL_OK:
         def _update_size_class(self, width: Optional[int] = None) -> None:
             w = width if width is not None else (self.size.width or 80)
             new_cls = get_terminal_size_class(w)
-            if new_cls != self.size_class:
+            target_css = f"viewport-{new_cls.replace('_', '-')}"
+            if new_cls != self.size_class or not self.has_class(target_css):
                 self.size_class = new_cls
-                # Update CSS classes for styling hooks (.viewport-large, etc.)
+                changed = False
                 for cls_name in ("viewport-large", "viewport-medium", "viewport-small", "viewport-very-small"):
-                    self.remove_class(cls_name)
-                self.add_class(f"viewport-{new_cls.replace('_', '-')}")
+                    want = (cls_name == target_css)
+                    if want != self.has_class(cls_name):
+                        self.set_class(want, cls_name, update=False)
+                        changed = True
+                if changed:
+                    self.update_node_styles()
                 if self._on_size_change:
                     try:
                         self._on_size_change(new_cls)

@@ -21,7 +21,7 @@ from typing import Dict, List, Any, Optional, Tuple
 
 from .core.recovery_engine import recovery_engine
 
-CURRENT_VERSION = "0.7.9"
+CURRENT_VERSION = "1.0.0"
 
 
 @dataclass
@@ -38,9 +38,9 @@ class ReleaseInfo:
 # Simulated release registry (can be configured to check GitHub releases or internal repo)
 AVAILABLE_RELEASES = [
     ReleaseInfo(
-        version="0.7.9",
+        version="1.0.0",
         channel="stable",
-        release_date="2026-11-01",
+        release_date="2026-12-13",
         changelog=[
             "Fixed portrait mode blank-screen layout",
             "Enhanced 3D keycaps and modal skeuomorphism",
@@ -141,7 +141,7 @@ class UpdateManager:
         }
 
     def check_github_release(self) -> Dict[str, Any]:
-        """Check live GitHub releases from kazizillani-oss/CAT_v0.7.9."""
+        """Check live GitHub releases from kazizillani-oss/CAT_v1.0."""
         try:
             from .ui.releases_modal import fetch_latest_release
             return fetch_latest_release()

@@ -29,7 +29,7 @@ def test_builtin_manifest_exists_and_valid():
         data = json.load(f)
     assert "skills" in data
     assert len(data["skills"]) >= 35, f"Expected >= 35 skills, got {len(data['skills'])}"
-    assert data.get("version") == "0.9.000"
+    assert data.get("version") == "1.0.0"
 
 
 def test_all_15_core_development_skills_exist():

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # CAT -- Coding Agent Terminal Quick Installer (POSIX: macOS & Linux)
 # Supports:
-#   curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v0.7.9/main/install.sh | bash
-#   curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v0.7.9/main/install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.sh | sudo bash
 set -e
 
 # ANSI Styling (Tokyo Night Theme)

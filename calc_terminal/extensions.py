@@ -358,18 +358,22 @@ _lock = threading.RLock()
 
 # In-memory cache of registry state
 _cached_state: Optional[Dict[str, Dict[str, Any]]] = None
-_cached_mtime: float = 0
+_cached_mtime: float = -1.0
+_cached_reg_path: str = ""
 
 
 def _load_registry() -> Dict[str, Dict[str, Any]]:
-    global _cached_state, _cached_mtime
+    global _cached_state, _cached_mtime, _cached_reg_path
     with _lock:
+        reg_str = str(REGISTRY_FILE)
         try:
-            mtime = REGISTRY_FILE.stat().st_mtime if REGISTRY_FILE.exists() else 0
-            if _cached_state is not None and mtime == _cached_mtime:
+            exists = REGISTRY_FILE.exists()
+            mtime = REGISTRY_FILE.stat().st_mtime if exists else 0.0
+            if _cached_state is not None and _cached_reg_path == reg_str and mtime == _cached_mtime:
                 return dict(_cached_state)
         except Exception:
-            pass
+            exists = False
+            mtime = 0.0
 
         data: Dict[str, Dict[str, Any]] = {}
         if REGISTRY_FILE.exists():
@@ -454,15 +458,16 @@ def _load_registry() -> Dict[str, Dict[str, Any]]:
                 pass
 
         _cached_state = dict(data)
+        _cached_reg_path = reg_str
         try:
-            _cached_mtime = REGISTRY_FILE.stat().st_mtime if REGISTRY_FILE.exists() else time.time()
+            _cached_mtime = REGISTRY_FILE.stat().st_mtime if REGISTRY_FILE.exists() else 0.0
         except Exception:
-            _cached_mtime = time.time()
+            _cached_mtime = 0.0
         return dict(data)
 
 
 def _save_registry(data: Dict[str, Dict[str, Any]]):
-    global _cached_state, _cached_mtime
+    global _cached_state, _cached_mtime, _cached_reg_path
     with _lock:
         try:
             REGISTRY_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -474,10 +479,11 @@ def _save_registry(data: Dict[str, Dict[str, Any]]):
             with open(REGISTRY_FILE, "w", encoding="utf-8") as f:
                 json.dump(payload, f, indent=2)
             _cached_state = dict(data)
+            _cached_reg_path = str(REGISTRY_FILE)
             try:
                 _cached_mtime = REGISTRY_FILE.stat().st_mtime
             except Exception:
-                _cached_mtime = time.time()
+                _cached_mtime = 0.0
             # Sync to config.extensions for backward compat
             try:
                 from . import config as _cfg
@@ -562,22 +568,32 @@ def get_state(extension_id: str) -> str:
         return "INSTALLED_ENABLED"
     return "INSTALLED_DISABLED"
 
-def get_metadata(extension_id: str) -> Optional[Dict[str, Any]]:
+def _reg_flags(data: Dict[str, Dict[str, Any]], extension_id: str) -> tuple[bool, bool, str]:
+    rec = _get_registry_record(data, extension_id)
+    if rec is None:
+        return False, False, "NOT_INSTALLED"
+    inst = bool(rec.get("installed", False))
+    enab = bool(rec.get("enabled", False)) if inst else False
+    state = "INSTALLED_ENABLED" if enab else ("INSTALLED_DISABLED" if inst else "NOT_INSTALLED")
+    return inst, enab, state
+
+
+def get_metadata(extension_id: str, _registry_data: Optional[Dict[str, Dict[str, Any]]] = None, _skills_eng=None) -> Optional[Dict[str, Any]]:
     """Return full rich metadata for extension, including live size, installed/enabled."""
     cid = _CANONICAL_SKILL_ALIASES.get(extension_id, extension_id)
     base = BUILTIN_EXTENSIONS.get(extension_id) or BUILTIN_EXTENSIONS.get(_REVERSE_SKILL_ALIASES.get(cid, ""))
-    data = _load_registry()
-    rec = data.get(cid) or data.get(extension_id) or {}
+    data = _registry_data if _registry_data is not None else _load_registry()
+    rec = _get_registry_record(data, cid) or _get_registry_record(data, extension_id) or {}
 
     if not base or cid != extension_id or cid in _REVERSE_SKILL_ALIASES:
         # Check SkillsEngine first for canonical manifest/personal skill metadata
         try:
-            from .skills.engine import get_skills_engine
-            sk_eng = get_skills_engine().get_skill(cid)
+            if _skills_eng is None:
+                from .skills.engine import get_skills_engine
+                _skills_eng = get_skills_engine()
+            sk_eng = _skills_eng.get_skill(cid)
             if sk_eng:
-                inst = is_installed(cid)
-                enab = is_enabled(cid)
-                state = get_state(cid)
+                inst, enab, state = _reg_flags(data, cid)
                 custom_manifest = {}
                 custom_dir = CUSTOM_EXTENSIONS_DIR / cid
                 custom_mf = custom_dir / "extension.json"
@@ -673,7 +689,7 @@ def get_metadata(extension_id: str) -> Optional[Dict[str, Any]]:
                 "platform_compatibility": manifest.get("platforms", ["windows", "linux", "darwin"]),
                 "install_error": rec.get("install_error"),
                 "runtime_error": rec.get("runtime_error"),
-                "state": get_state(extension_id),
+                "state": _reg_flags(data, extension_id)[2],
                 "kind": "custom",
                 "action": manifest.get("action", f"ext_{extension_id}"),
             }
@@ -681,8 +697,7 @@ def get_metadata(extension_id: str) -> Optional[Dict[str, Any]]:
             from .skills.registry import get_skill_registry
             sk_reg = get_skill_registry().get(cid)
             if sk_reg is not None and (getattr(sk_reg, "builtin", False) or cid in data or (CUSTOM_EXTENSIONS_DIR / cid).exists()):
-                inst = is_installed(cid)
-                enab = is_enabled(cid)
+                inst, enab, sk_state = _reg_flags(data, cid)
                 return {
                     "id": cid,
                     "name": sk_reg.name,
@@ -711,7 +726,7 @@ def get_metadata(extension_id: str) -> Optional[Dict[str, Any]]:
                     "platform_compatibility": ["windows", "linux", "darwin"],
                     "install_error": rec.get("install_error") if rec else None,
                     "runtime_error": rec.get("runtime_error") if rec else None,
-                    "state": get_state(cid),
+                    "state": sk_state,
                     "kind": "builtin" if getattr(sk_reg, "builtin", False) else "custom",
                     "action": f"skill_{cid}",
                 }
@@ -720,8 +735,7 @@ def get_metadata(extension_id: str) -> Optional[Dict[str, Any]]:
         return None
 
     # Built-in extension
-    installed = is_installed(extension_id)
-    enabled = is_enabled(extension_id)
+    installed, enabled, ext_state = _reg_flags(data, extension_id)
     nbytes = rec.get("size_bytes") if rec else None
     if not nbytes:
         nbytes = _get_size_for(extension_id)
@@ -732,7 +746,7 @@ def get_metadata(extension_id: str) -> Optional[Dict[str, Any]]:
         "size_display": _format_size(nbytes),
         "installed": installed,
         "enabled": enabled,
-        "state": get_state(extension_id),
+        "state": ext_state,
         "install_time": rec.get("install_time", 0) if rec else 0,
         "updated_at": rec.get("updated_at", 0) if rec else 0,
         "install_source": "builtin",
@@ -752,12 +766,18 @@ def list_extensions(category: Optional[str] = None, component_type: Optional[str
     """
     out = []
     seen = set()
+    data = _load_registry()
+    try:
+        from .skills.engine import get_skills_engine
+        _sk_eng = get_skills_engine()
+    except Exception:
+        _sk_eng = None
     # Built-ins first (deduplicate aliased skill entries onto canonical manifest IDs)
     for kid in BUILTIN_EXTENSIONS:
         cid = _CANONICAL_SKILL_ALIASES.get(kid, kid)
         if cid in seen:
             continue
-        meta = get_metadata(cid) or get_metadata(kid)
+        meta = get_metadata(cid, _registry_data=data, _skills_eng=_sk_eng) or get_metadata(kid, _registry_data=data, _skills_eng=_sk_eng)
         if meta:
             out.append(meta)
             seen.add(cid)
@@ -769,34 +789,32 @@ def list_extensions(category: Optional[str] = None, component_type: Optional[str
                 if sub.is_dir():
                     cid = _CANONICAL_SKILL_ALIASES.get(sub.name, sub.name)
                     if cid not in seen:
-                        meta = get_metadata(cid)
+                        meta = get_metadata(cid, _registry_data=data, _skills_eng=_sk_eng)
                         if meta:
                             out.append(meta)
                             seen.add(cid)
         except Exception:
             pass
     # Add any custom installed extensions in registry not in directories
-    data = _load_registry()
     for kid in data:
         cid = _CANONICAL_SKILL_ALIASES.get(kid, kid)
         if cid not in seen:
-            meta = get_metadata(cid)
+            meta = get_metadata(cid, _registry_data=data, _skills_eng=_sk_eng)
             if meta:
                 out.append(meta)
                 seen.add(cid)
 
     # Discover progressive-disclosure & personal skills directly from SkillsEngine
     try:
-        from .skills.engine import get_skills_engine
-        eng = get_skills_engine()
-        eng.load_personal_skills()
-        for sk in eng.list_skills():
-            sid = _CANONICAL_SKILL_ALIASES.get(sk.skill_id, sk.skill_id)
-            if sid not in seen:
-                meta = get_metadata(sid)
-                if meta:
-                    out.append(meta)
-                    seen.add(sid)
+        if _sk_eng is not None:
+            _sk_eng.load_personal_skills()
+            for sk in _sk_eng.list_skills():
+                sid = _CANONICAL_SKILL_ALIASES.get(sk.skill_id, sk.skill_id)
+                if sid not in seen:
+                    meta = get_metadata(sid, _registry_data=data, _skills_eng=_sk_eng)
+                    if meta:
+                        out.append(meta)
+                        seen.add(sid)
     except Exception:
         pass
 
@@ -806,9 +824,7 @@ def list_extensions(category: Optional[str] = None, component_type: Optional[str
         for sk in get_skill_registry().list_skills():
             sk_id = _CANONICAL_SKILL_ALIASES.get(sk.id, sk.id)
             if sk_id not in seen:
-                inst = is_installed(sk_id)
-                enab = is_enabled(sk_id)
-                state = get_state(sk_id)
+                inst, enab, state = _reg_flags(data, sk_id)
                 sk_meta = {
                     "id": sk_id,
                     "name": sk.name,

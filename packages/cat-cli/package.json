@@ -1,6 +1,6 @@
 {
   "name": "@cat/cli",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "description": "CAT CLI — Coding Agent Terminal. Autonomous AI Coding Assistant, MCP Server Client, and Terminal TUI.",
   "keywords": [
     "cat",
@@ -16,13 +16,13 @@
     "autonomous-agent",
     "developer-tools"
   ],
-  "homepage": "https://github.com/kazizillani-oss/CAT_v0.7.9",
+  "homepage": "https://github.com/kazizillani-oss/CAT_v1.0",
   "bugs": {
-    "url": "https://github.com/kazizillani-oss/CAT_v0.7.9/issues"
+    "url": "https://github.com/kazizillani-oss/CAT_v1.0/issues"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/kazizillani-oss/CAT_v0.7.9.git"
+    "url": "https://github.com/kazizillani-oss/CAT_v1.0.git"
   },
   "license": "MIT",
   "author": "Kazi Zillani",

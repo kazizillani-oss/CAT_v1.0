@@ -150,8 +150,8 @@ class TestCLISafetyContract(unittest.TestCase):
     def test_update_check_success_zero_filesystem_mutation(self):
         """D1: update --check queries metadata, prints update status, and performs zero file mutations."""
         mock_payload = json.dumps({
-            "tag_name": "v0.9.0.0",
-            "html_url": "https://github.com/kazizillani-oss/CAT_v0.7.9/releases/tag/v0.9.0.0",
+            "tag_name": "v1.0.1",
+            "html_url": "https://github.com/kazizillani-oss/CAT_v1.0/releases/tag/v1.0.1",
         }).encode("utf-8")
 
         mock_resp = MagicMock()
@@ -185,7 +185,7 @@ class TestCLISafetyContract(unittest.TestCase):
     def test_update_check_http_error_handling(self):
         """D2: update --check handles HTTP errors with clean exit code 1 and stderr message."""
         mock_err = urllib.error.HTTPError(
-            url="https://api.github.com/repos/kazizillani-oss/CAT_v0.7.9/releases/latest",
+            url="https://api.github.com/repos/kazizillani-oss/CAT_v1.0/releases/latest",
             code=404,
             msg="Not Found",
             hdrs={},

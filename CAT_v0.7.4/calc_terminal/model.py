@@ -1288,10 +1288,7 @@ if TEXTUAL_OK:
             if self._selected_index == index:
                 self._confirm_selection()
             else:
-                self._selected_index = index
-                self._rebuild_list()
-                self._update_info()
-                self._scroll_to_selected()
+                self._select_index(index)
 
         def _get_failover_provider_ids(self) -> set:
             try:
@@ -1332,6 +1329,33 @@ if TEXTUAL_OK:
             except Exception:
                 pass
 
+        def _select_index(self, new_index: int) -> None:
+            rows = getattr(self, "_row_widgets", None)
+            if not rows or not self._filtered:
+                return
+            new_index = max(0, min(new_index, len(self._filtered) - 1))
+            old_index = self._selected_index
+            if old_index == new_index:
+                return
+            self._selected_index = new_index
+            if 0 <= old_index < len(rows):
+                old_row = rows[old_index]
+                old_row._selected = False
+                if old_row.has_class("selected"):
+                    old_row.remove_class("selected")
+                old_row.refresh()
+            if 0 <= new_index < len(rows):
+                new_row = rows[new_index]
+                new_row._selected = True
+                if not new_row.has_class("selected"):
+                    new_row.add_class("selected")
+                new_row.refresh()
+                try:
+                    new_row.scroll_visible(animate=False)
+                except Exception:
+                    pass
+            self._update_info()
+
         def _rebuild_list(self):
             try:
                 container = self.query_one("#provider-list", ScrollableContainer)
@@ -1340,15 +1364,16 @@ if TEXTUAL_OK:
             container.remove_children()
             query = self._search
             current_letter = ""
-            idx = 0
             failover_ids = self._get_failover_provider_ids()
+            to_mount = []
+            row_widgets = []
 
-            for p in self._filtered:
+            for idx, p in enumerate(self._filtered):
                 name = p["name"]
                 first = name[0].upper() if name else ""
                 if first != current_letter and not query:
                     current_letter = first
-                    container.mount(AlphabetHeader(current_letter))
+                    to_mount.append(AlphabetHeader(current_letter))
                 in_failover = p.get("id") in failover_ids
                 row = ProviderRow(
                     p, index=idx, selected=(idx == self._selected_index),
@@ -1356,8 +1381,11 @@ if TEXTUAL_OK:
                 )
                 if idx == self._selected_index:
                     row.add_class("selected")
-                container.mount(row)
-                idx += 1
+                to_mount.append(row)
+                row_widgets.append(row)
+            self._row_widgets = row_widgets
+            if to_mount:
+                container.mount_all(to_mount)
             self._update_count()
             self._update_info()
 
@@ -1384,7 +1412,13 @@ if TEXTUAL_OK:
         def on_input_changed(self, event):
             if event.input.id == "search-input":
                 self._search = event.input.value
-                self._apply_filters()
+                t = getattr(self, "_search_timer", None)
+                if t is not None:
+                    try:
+                        t.stop()
+                    except Exception:
+                        pass
+                self._search_timer = self.set_timer(0.08, self._apply_filters)
 
         def _apply_filters(self):
             filtered = list(self._all)
@@ -1425,30 +1459,18 @@ if TEXTUAL_OK:
         def on_key(self, event):
             if event.key == "down":
                 if self._selected_index < len(self._filtered) - 1:
-                    self._selected_index += 1
-                    self._rebuild_list()
-                    self._scroll_to_selected()
+                    self._select_index(self._selected_index + 1)
             elif event.key == "up":
                 if self._selected_index > 0:
-                    self._selected_index -= 1
-                    self._rebuild_list()
-                    self._scroll_to_selected()
+                    self._select_index(self._selected_index - 1)
             elif event.key == "pagedown":
-                self._selected_index = min(self._selected_index + 10, len(self._filtered) - 1)
-                self._rebuild_list()
-                self._scroll_to_selected()
+                self._select_index(min(self._selected_index + 10, len(self._filtered) - 1))
             elif event.key == "pageup":
-                self._selected_index = max(self._selected_index - 10, 0)
-                self._rebuild_list()
-                self._scroll_to_selected()
+                self._select_index(max(self._selected_index - 10, 0))
             elif event.key == "home":
-                self._selected_index = 0
-                self._rebuild_list()
-                self._scroll_to_selected()
+                self._select_index(0)
             elif event.key == "end":
-                self._selected_index = len(self._filtered) - 1
-                self._rebuild_list()
-                self._scroll_to_selected()
+                self._select_index(len(self._filtered) - 1)
             elif event.key == "enter":
                 self._confirm_selection()
             elif event.key == "f":
@@ -1680,6 +1702,32 @@ if TEXTUAL_OK:
             except Exception:
                 pass
 
+        def _select_model_index(self, new_index: int) -> None:
+            rows = getattr(self, "_row_widgets", None)
+            if not rows or not self._filtered:
+                return
+            new_index = max(0, min(new_index, len(self._filtered) - 1))
+            old_index = self._selected_index
+            if old_index == new_index:
+                return
+            self._selected_index = new_index
+            if 0 <= old_index < len(rows):
+                old_row = rows[old_index]
+                old_row._is_selected = False
+                if old_row.has_class("selected"):
+                    old_row.remove_class("selected")
+                old_row.refresh()
+            if 0 <= new_index < len(rows):
+                new_row = rows[new_index]
+                new_row._is_selected = True
+                if not new_row.has_class("selected"):
+                    new_row.add_class("selected")
+                new_row.refresh()
+                try:
+                    new_row.scroll_visible(animate=False)
+                except Exception:
+                    pass
+
         def _rebuild_list(self):
             try:
                 container = self.query_one("#model-list", ScrollableContainer)
@@ -1697,20 +1745,19 @@ if TEXTUAL_OK:
                 pass
 
             failover_model = self._get_current_failover_model()
-
-            for i, m in enumerate(filtered):
-                sel = (i == self._selected_index)
-                in_fo = (m == failover_model)
-                row = ModelRow(m, i, sel, self, in_failover=in_fo)
-                container.mount(row)
+            row_widgets = [
+                ModelRow(m, i, (i == self._selected_index), self, in_failover=(m == failover_model))
+                for i, m in enumerate(filtered)
+            ]
+            self._row_widgets = row_widgets
+            if row_widgets:
+                container.mount_all(row_widgets)
 
         def _scroll_to_selected(self):
             try:
-                rows = self.query_one("#model-list", ScrollableContainer).query(ModelRow)
-                for i, row in enumerate(rows):
-                    if i == self._selected_index:
-                        row.scroll_visible()
-                        break
+                rows = getattr(self, "_row_widgets", None) or list(self.query_one("#model-list", ScrollableContainer).query(ModelRow))
+                if 0 <= self._selected_index < len(rows):
+                    rows[self._selected_index].scroll_visible(animate=False)
             except Exception:
                 pass
 
@@ -1718,7 +1765,13 @@ if TEXTUAL_OK:
             if event.input.id == "model-search":
                 self._search = event.input.value
                 self._selected_index = 0
-                self._rebuild_list()
+                t = getattr(self, "_search_timer", None)
+                if t is not None:
+                    try:
+                        t.stop()
+                    except Exception:
+                        pass
+                self._search_timer = self.set_timer(0.08, self._rebuild_list)
 
         def on_input_submitted(self, event: Input.Submitted) -> None:
             """Pressing Enter in search box immediately selects the active model."""
@@ -1731,29 +1784,19 @@ if TEXTUAL_OK:
                 # Double-tap or second click confirms and selects model
                 self.action_select_model()
             else:
-                self._selected_index = index
-                self._rebuild_list()
-                self._scroll_to_selected()
+                self._select_model_index(index)
 
         def on_key(self, event):
             if event.key == "down":
                 if self._selected_index < len(self._filtered) - 1:
-                    self._selected_index += 1
-                    self._rebuild_list()
-                    self._scroll_to_selected()
+                    self._select_model_index(self._selected_index + 1)
             elif event.key == "up":
                 if self._selected_index > 0:
-                    self._selected_index -= 1
-                    self._rebuild_list()
-                    self._scroll_to_selected()
+                    self._select_model_index(self._selected_index - 1)
             elif event.key == "pagedown":
-                self._selected_index = min(self._selected_index + 10, len(self._filtered) - 1)
-                self._rebuild_list()
-                self._scroll_to_selected()
+                self._select_model_index(min(self._selected_index + 10, len(self._filtered) - 1))
             elif event.key == "pageup":
-                self._selected_index = max(self._selected_index - 10, 0)
-                self._rebuild_list()
-                self._scroll_to_selected()
+                self._select_model_index(max(self._selected_index - 10, 0))
             elif event.key == "enter":
                 self.action_select_model()
             elif event.key == "f":

@@ -2588,15 +2588,13 @@ Button#amf-close:hover {
 
 /* Preserve Action & Dashboard Buttons from flat customization overrides */
 Button.cct-dash-action, Button.cct-dash-action.-style-default,
-Screen Button.cct-dash-action, Screen.cust-btn-shape-rounded Button.cct-dash-action,
-Screen.cust-btn-shape-pill Button.cct-dash-action, Screen.cust-btn-shape-square Button.cct-dash-action,
-Screen.cust-btn-shape-ghost Button.cct-dash-action, Screen.cust-btn-shape-outlined Button.cct-dash-action,
-Screen.cust-btn-shape-filled Button.cct-dash-action, Screen.cust-btn-shape-minimal Button.cct-dash-action,
-Button#cct-open-folder-btn, Screen Button#cct-open-folder-btn {
+#cct-dash-actions Button.cct-dash-action,
+#cct-dash-actions Button.cct-dash-action:ansi.-style-default,
+Button#cct-open-folder-btn, Button#cct-open-folder-btn:ansi.-style-default {
     height: 3; min-height: 3; max-height: 3;
     content-align: center middle;
 }
-Button#cct-open-folder-btn, Screen Button#cct-open-folder-btn {
+Button#cct-open-folder-btn, Button#cct-open-folder-btn:ansi.-style-default {
     border: tall;
     border-top: tall $surface-highlight;
     border-left: tall $surface-highlight;
@@ -2636,42 +2634,16 @@ Button.cct-wshead-close-btn.-active {
 }
 
 /* Crisp 4x1 Modal Close Button for height-3 modal titlebars (preserves 3D height-3 #cct-recentws-close) */
-Screen Button#det-close, Screen Button#det-close:ansi.-style-default, Screen Button#det-close:ansi.-style-flat,
-Screen Button#gh-close, Screen Button#gh-close:ansi.-style-default, Screen Button#gh-close:ansi.-style-flat,
-Screen Button#create-close, Screen Button#create-close:ansi.-style-default, Screen Button#create-close:ansi.-style-flat,
-Screen Button#wf-close-top, Screen Button#wf-close-top:ansi.-style-default, Screen Button#wf-close-top:ansi.-style-flat,
-Screen Button#cc-close-top, Screen Button#cc-close-top:ansi.-style-default, Screen Button#cc-close-top:ansi.-style-flat,
-Screen Button#pg-close-top, Screen Button#pg-close-top:ansi.-style-default, Screen Button#pg-close-top:ansi.-style-flat,
-Screen Button#pm-close-top, Screen Button#pm-close-top:ansi.-style-default, Screen Button#pm-close-top:ansi.-style-flat,
-Screen Button#cost-close-top, Screen Button#cost-close-top:ansi.-style-default, Screen Button#cost-close-top:ansi.-style-flat,
-Screen Button#doc-close-top, Screen Button#doc-close-top:ansi.-style-default, Screen Button#doc-close-top:ansi.-style-flat,
-Screen.cust-btn-shape-minimal Button#gh-close:ansi.-style-default,
-Screen.cust-btn-shape-rounded Button#gh-close:ansi.-style-default,
-Screen.cust-btn-shape-pill Button#gh-close:ansi.-style-default,
-Screen.cust-btn-shape-square Button#gh-close:ansi.-style-default,
-Screen.cust-btn-shape-ghost Button#gh-close:ansi.-style-default,
-Screen.cust-btn-shape-outlined Button#gh-close:ansi.-style-default,
-Screen.cust-btn-shape-filled Button#gh-close:ansi.-style-default,
-Screen.cust-btn-shape-compact Button#gh-close:ansi.-style-default,
-Screen.cust-btn-shape-large Button#gh-close:ansi.-style-default,
-Screen.cust-btn-shape-minimal Button#create-close:ansi.-style-default,
-Screen.cust-btn-shape-rounded Button#create-close:ansi.-style-default,
-Screen.cust-btn-shape-pill Button#create-close:ansi.-style-default,
-Screen.cust-btn-shape-square Button#create-close:ansi.-style-default,
-Screen.cust-btn-shape-ghost Button#create-close:ansi.-style-default,
-Screen.cust-btn-shape-outlined Button#create-close:ansi.-style-default,
-Screen.cust-btn-shape-filled Button#create-close:ansi.-style-default,
-Screen.cust-btn-shape-compact Button#create-close:ansi.-style-default,
-Screen.cust-btn-shape-large Button#create-close:ansi.-style-default,
-Screen.cust-btn-shape-minimal Button#det-close:ansi.-style-default,
-Screen.cust-btn-shape-rounded Button#det-close:ansi.-style-default,
-Screen.cust-btn-shape-pill Button#det-close:ansi.-style-default,
-Screen.cust-btn-shape-square Button#det-close:ansi.-style-default,
-Screen.cust-btn-shape-ghost Button#det-close:ansi.-style-default,
-Screen.cust-btn-shape-outlined Button#det-close:ansi.-style-default,
-Screen.cust-btn-shape-filled Button#det-close:ansi.-style-default,
-Screen.cust-btn-shape-compact Button#det-close:ansi.-style-default,
-Screen.cust-btn-shape-large Button#det-close:ansi.-style-default {
+Button#det-close, Button#det-close:ansi.-style-default, Button#det-close:ansi.-style-flat,
+Button#gh-close, Button#gh-close:ansi.-style-default, Button#gh-close:ansi.-style-flat,
+Button#create-close, Button#create-close:ansi.-style-default, Button#create-close:ansi.-style-flat,
+Button#wf-close-top, Button#wf-close-top:ansi.-style-default, Button#wf-close-top:ansi.-style-flat,
+Button#cc-close-top, Button#cc-close-top:ansi.-style-default, Button#cc-close-top:ansi.-style-flat,
+Button#pg-close-top, Button#pg-close-top:ansi.-style-default, Button#pg-close-top:ansi.-style-flat,
+Button#pm-close-top, Button#pm-close-top:ansi.-style-default, Button#pm-close-top:ansi.-style-flat,
+Button#cost-close-top, Button#cost-close-top:ansi.-style-default, Button#cost-close-top:ansi.-style-flat,
+Button#doc-close-top, Button#doc-close-top:ansi.-style-default, Button#doc-close-top:ansi.-style-flat,
+Button#user-close-btn, Button#user-close-btn:ansi.-style-default, Button#user-close-btn:ansi.-style-flat {
     width: 4;
     min-width: 4;
     max-width: 4;
@@ -2693,15 +2665,16 @@ Screen.cust-btn-shape-large Button#det-close:ansi.-style-default {
     text-align: center;
     transition: none;
 }
-Screen Button#det-close:hover, Screen Button#det-close:ansi.-style-default:hover,
-Screen Button#gh-close:hover, Screen Button#gh-close:ansi.-style-default:hover,
-Screen Button#create-close:hover, Screen Button#create-close:ansi.-style-default:hover,
-Screen Button#wf-close-top:hover, Screen Button#wf-close-top:ansi.-style-default:hover,
-Screen Button#cc-close-top:hover, Screen Button#cc-close-top:ansi.-style-default:hover,
-Screen Button#pg-close-top:hover, Screen Button#pg-close-top:ansi.-style-default:hover,
-Screen Button#pm-close-top:hover, Screen Button#pm-close-top:ansi.-style-default:hover,
-Screen Button#cost-close-top:hover, Screen Button#cost-close-top:ansi.-style-default:hover,
-Screen Button#doc-close-top:hover, Screen Button#doc-close-top:ansi.-style-default:hover {
+Button#det-close:hover, Button#det-close:ansi.-style-default:hover,
+Button#gh-close:hover, Button#gh-close:ansi.-style-default:hover,
+Button#create-close:hover, Button#create-close:ansi.-style-default:hover,
+Button#wf-close-top:hover, Button#wf-close-top:ansi.-style-default:hover,
+Button#cc-close-top:hover, Button#cc-close-top:ansi.-style-default:hover,
+Button#pg-close-top:hover, Button#pg-close-top:ansi.-style-default:hover,
+Button#pm-close-top:hover, Button#pm-close-top:ansi.-style-default:hover,
+Button#cost-close-top:hover, Button#cost-close-top:ansi.-style-default:hover,
+Button#doc-close-top:hover, Button#doc-close-top:ansi.-style-default:hover,
+Button#user-close-btn:hover, Button#user-close-btn:ansi.-style-default:hover {
     background: #d94c5c;
     color: #ffffff;
     border: none;
@@ -2712,10 +2685,11 @@ Screen Button#doc-close-top:hover, Screen Button#doc-close-top:ansi.-style-defau
     padding: 0;
     offset: 0 0;
 }
-Screen Button#det-close:focus, Screen Button#det-close.-active, Screen Button#det-close:ansi.-style-default:focus,
-Screen Button#gh-close:focus, Screen Button#gh-close.-active, Screen Button#gh-close:ansi.-style-default:focus,
-Screen Button#create-close:focus, Screen Button#create-close.-active, Screen Button#create-close:ansi.-style-default:focus,
-Screen Button#wf-close-top:focus, Screen Button#wf-close-top.-active, Screen Button#wf-close-top:ansi.-style-default:focus {
+Button#det-close:focus, Button#det-close.-active, Button#det-close:ansi.-style-default:focus,
+Button#gh-close:focus, Button#gh-close.-active, Button#gh-close:ansi.-style-default:focus,
+Button#create-close:focus, Button#create-close.-active, Button#create-close:ansi.-style-default:focus,
+Button#wf-close-top:focus, Button#wf-close-top.-active, Button#wf-close-top:ansi.-style-default:focus,
+Button#user-close-btn:focus, Button#user-close-btn.-active, Button#user-close-btn:ansi.-style-default:focus {
     background: #9e2a3b;
     color: #ffffff;
     border: none;

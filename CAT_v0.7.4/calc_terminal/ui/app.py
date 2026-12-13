@@ -2771,7 +2771,7 @@ if TEXTUAL_AVAILABLE:
                 with open(crash_log, "a", encoding="utf-8") as f:
                     f.write(f"\n{'='*70}\n")
                     f.write(f"TIMESTAMP: {datetime.now().isoformat()}\n")
-                    f.write(f"VERSION: 0.9.000\n")
+                    f.write(f"VERSION: {identity.APP_VERSION}\n")
                     f.write(f"EXCEPTION: {type(error).__name__}: {error}\n")
                     f.write("TRACEBACK:\n")
                     traceback.print_exc(file=f)
@@ -3518,9 +3518,13 @@ if TEXTUAL_AVAILABLE:
                 # there's no visible flash of the expanded panel.
                 try:
                     from .resizers import EXPLORER_DEFAULT_WIDTH
-                    self._workspace_shell.explorer.display = True
-                    if not self._workspace_shell.explorer.width or self._workspace_shell.explorer.width < 20:
-                        self._workspace_shell.explorer.set_width(EXPLORER_DEFAULT_WIDTH)
+                    if self._workspace_shell.is_portrait():
+                        self._workspace_shell.explorer.set_width(0)
+                    else:
+                        if not self._workspace_shell.explorer.display:
+                            self._workspace_shell.explorer.display = True
+                        if not self._workspace_shell.explorer.width or self._workspace_shell.explorer.width < 20:
+                            self._workspace_shell.explorer.set_width(EXPLORER_DEFAULT_WIDTH)
                     self._workspace_shell.sync_resizer()
                     self._workspace_shell._sync_sidebar_toggle()
                 except Exception:
@@ -3831,10 +3835,22 @@ if TEXTUAL_AVAILABLE:
             except Exception:
                 summaries = []
             memory_turns = len(self._history) if hasattr(self, "_history") else 0
+            prov_raw, model_raw = ("", "")
+            try:
+                prov_raw, model_raw = self._chat_provider_model()
+            except Exception:
+                pass
+            model_lbl = self._model_label() or model_raw or "not configured"
+            prov_lbl = (prov_raw or "").strip().upper()
+            if not prov_lbl and model_lbl not in ("", "none", "not configured"):
+                if ":" in model_lbl and "/" not in model_lbl:
+                    prov_lbl = "OLLAMA"
+                elif "/" in model_lbl:
+                    prov_lbl = model_lbl.split("/", 1)[0].upper()
             return {
                 "user": user,
-                "model": self._model_label() or "not configured",
-                "provider": getattr(self, "_provider_label", lambda: "unknown")() or "unknown",
+                "model": model_lbl,
+                "provider": prov_lbl or "not configured",
                 "memory": f"{memory_turns} turns",
                 "chat_sessions": f"{len(summaries)} saved",
                 "authenticated": bool(user),
@@ -4409,12 +4425,29 @@ if TEXTUAL_AVAILABLE:
             from textual.worker import get_current_worker
             worker = get_current_worker()
             collected = []
+            _chunk_buf = []
+            _last_flush_t = time.monotonic()
+
+            def _flush_sum():
+                nonlocal _last_flush_t
+                if not _chunk_buf:
+                    return
+                combined = "".join(_chunk_buf)
+                _chunk_buf.clear()
+                _last_flush_t = time.monotonic()
+                try:
+                    self.call_from_thread(self.post_message, MessageChunk(turn_id, combined))
+                except Exception:
+                    pass
 
             def _chunk(text):
                 if worker.is_cancelled:
                     return
                 collected.append(text)
-                self.call_from_thread(self.post_message, MessageChunk(turn_id, text))
+                _chunk_buf.append(text)
+                now = time.monotonic()
+                if "\n" in text or (now - _last_flush_t >= 0.05):
+                    _flush_sum()
 
             try:
                 success = False
@@ -4425,7 +4458,9 @@ if TEXTUAL_AVAILABLE:
                         if part:
                             _chunk(part)
                             success = True
+                    _flush_sum()
                 except Exception:
+                    _flush_sum()
                     success = False
 
                 if not success or not collected:
@@ -6595,20 +6630,27 @@ if TEXTUAL_AVAILABLE:
                         screens_to_update.add(self.screen)
                     for sc in getattr(self, "screen_stack", []):
                         screens_to_update.add(sc)
+                    desired = set()
+                    if active:
+                        btn_style = mgr.get_styles().get("buttons", {})
+                        shape = btn_style.get("shape", "rounded")
+                        size = btn_style.get("size", "medium")
+                        if shape and shape != "default":
+                            desired.add(f"cust-btn-shape-{shape}")
+                        if size and size != "default":
+                            desired.add(f"cust-btn-size-{size}")
                     for sc in screens_to_update:
                         if sc.__class__.__name__ in ("CustomizationPanel", "ExtensionsPanel", "_ConfirmScreen"):
                             continue
-                        for cls in list(sc.classes):
-                            if cls.startswith("cust-btn-"):
-                                sc.remove_class(cls)
-                        if active:
-                            btn_style = mgr.get_styles().get("buttons", {})
-                            shape = btn_style.get("shape", "rounded")
-                            size = btn_style.get("size", "medium")
-                            if shape and shape != "default":
-                                sc.add_class(f"cust-btn-shape-{shape}")
-                            if size and size != "default":
-                                sc.add_class(f"cust-btn-size-{size}")
+                        current_cust = {c for c in sc.classes if c.startswith("cust-btn-")}
+                        if current_cust == desired:
+                            continue
+                        to_remove = current_cust - desired
+                        to_add = desired - current_cust
+                        if to_remove:
+                            sc.remove_class(*to_remove, update=not to_add)
+                        if to_add:
+                            sc.add_class(*to_add, update=True)
                 except Exception:
                     pass
             except Exception:
@@ -8655,12 +8697,12 @@ if TEXTUAL_AVAILABLE:
                     from .releases_modal import GitHubReleasesModal, fetch_latest_release
                     rel_data = fetch_latest_release()
                     self.push_screen(GitHubReleasesModal(rel_data))
-                    tag = rel_data.get("tag_name", "v0.9.000")
-                    url = rel_data.get("html_url", "https://github.com/kazizillani-oss/CAT_v0.7.9/releases")
-                    date_str = rel_data.get("published_at", "2026-11-14")
+                    tag = rel_data.get("tag_name", f"v{identity.APP_VERSION}")
+                    url = rel_data.get("html_url", "https://github.com/kazizillani-oss/CAT_v1.0/releases")
+                    date_str = rel_data.get("published_at", "2026-12-13")
                     self._system_note(
                         f"🚀 **GitHub Release Information**\n\n"
-                        f"- **Installed Version**: v0.9.000\n"
+                        f"- **Installed Version**: v{identity.APP_VERSION}\n"
                         f"- **Latest Release**: {tag} ({date_str})\n"
                         f"- **Repository & Changelog**: [{url}]({url})\n\n"
                         f"{rel_data.get('body', '')}"
@@ -8673,7 +8715,7 @@ if TEXTUAL_AVAILABLE:
                     from .whats_new_modal import WhatsNewModal
                     self.push_screen(WhatsNewModal())
                 except Exception as e:
-                    self._system_note(f"What's New in 0.9.000: {e}")
+                    self._system_note(f"What's New in {identity.APP_VERSION}: {e}")
                 return
             if word == "/version":
                 try:

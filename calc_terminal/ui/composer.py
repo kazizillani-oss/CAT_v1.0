@@ -1115,34 +1115,37 @@ if TEXTUAL_AVAILABLE:
                 self._chunk_seen = False
                 self._spin_tick = 0
                 self._update_streaming_text()
-                if row is not None:
+                if row is not None and not row.has_class("active"):
                     row.add_class("active")
-                bar.add_class("active")
-                # 100ms tick for live elapsed + spinner. A second
-                # set_streaming(True) before False must NOT orphan the
-                # previous interval (rapid regenerate/switch otherwise
-                # stacks one 10Hz ticker per call, forever).
+                if not bar.has_class("active"):
+                    bar.add_class("active")
+                # 200ms tick for live elapsed + spinner (smooth 5Hz, low UI overhead).
                 if self._stream_timer is not None:
                     try:
                         self._stream_timer.stop()
                     except Exception:
                         pass
                     self._stream_timer = None
-                self._stream_timer = self.set_interval(0.1, self._update_streaming_text)
+                self._stream_timer = self.set_interval(0.2, self._update_streaming_text)
             else:
                 if self._stream_timer is not None:
                     self._stream_timer.stop()
                     self._stream_timer = None
                 if row is not None:
-                    row.remove_class("active")
+                    if row.has_class("active"):
+                        row.remove_class("active")
                     try:
-                        row.display = False
+                        if row.display:
+                            row.display = False
                     except Exception:
                         pass
-                bar.remove_class("active")
+                if bar.has_class("active"):
+                    bar.remove_class("active")
                 try:
+                    self._last_stream_markup = None
                     bar.update("")
-                    bar.display = False
+                    if bar.display:
+                        bar.display = False
                 except Exception:
                     pass
                 try:
@@ -1252,10 +1255,13 @@ if TEXTUAL_AVAILABLE:
                             status_suf = " (waiting for response)"
                         elif target.status == _act.FAILED and target.error:
                             status_suf = f" — {target.error[:40]}"
-                        bar.update(
+                        markup = (
                             f"[{color}]{spin}[/] [{color}]{title}{step_txt}[/]{status_suf}  ·  "
                             f"[dim]{mp}[/dim]  ·  [{color}]{timer_text}[/]{prog_txt}"
                         )
+                        if markup != getattr(self, "_last_stream_markup", None):
+                            self._last_stream_markup = markup
+                            bar.update(markup)
                         return
             except Exception:
                 pass
@@ -1266,9 +1272,12 @@ if TEXTUAL_AVAILABLE:
                 if self._timer_paused:
                     timer_text = f"⏸ {timer_text} (paused)"
                 spin = self._real_spinner[self._spin_tick % len(self._real_spinner)] if not self._timer_paused else "⏸"
-                bar.update(f"[{_th.stage_info('thinking')[1]}]{spin}[/] Working…  ·  [dim]{self._model_label}[/dim]  ·  {timer_text}")
+                markup = f"[{_th.stage_info('thinking')[1]}]{spin}[/] Working…  ·  [dim]{self._model_label}[/dim]  ·  {timer_text}"
             except Exception:
-                bar.update(f"Working…  ·  {self._model_label}  ·  {elapsed:.1f}s")
+                markup = f"Working…  ·  {self._model_label}  ·  {elapsed:.1f}s"
+            if markup != getattr(self, "_last_stream_markup", None):
+                self._last_stream_markup = markup
+                bar.update(markup)
 
 
         # ----------------------------------------------------- rewrite --
@@ -1700,10 +1709,17 @@ if TEXTUAL_AVAILABLE:
 
         def on_text_area_changed(self, event):
             try:
-                editor = self.query_one("#cct-input", ComposerInput)
-                stack = self.query_one("#cct-editor-stack", Container)
-                # Auto-resize editor and stack from 2 up to 8 lines based on line count
-                line_count = max(1, min(6, editor.text.count("\n") + 1))
+                editor = getattr(self, "_cached_editor", None)
+                if editor is None or not getattr(editor, "is_attached", False):
+                    editor = self.query_one("#cct-input", ComposerInput)
+                    self._cached_editor = editor
+                stack = getattr(self, "_cached_stack", None)
+                if stack is None or not getattr(stack, "is_attached", False):
+                    stack = self.query_one("#cct-editor-stack", Container)
+                    self._cached_stack = stack
+                # Auto-resize editor and stack from 1 up to 6 lines based on line count
+                text = editor.text
+                line_count = max(1, min(6, text.count("\n") + 1))
                 if not getattr(self, "_explicit_height", None):
                     if editor.styles.height != line_count:
                         editor.styles.height = line_count
@@ -1715,39 +1731,39 @@ if TEXTUAL_AVAILABLE:
                         stack.styles.height = "1fr"
 
                 self._update_palette(editor)
-                self._update_latex_preview(editor.text)
+                self._update_latex_preview(text)
                 if self._history_index is not None:
                     expected = (
                         "" if self._history_index == len(self._sent_history)
                         else self._sent_history[self._history_index]
                     )
-                    if editor.text != expected:
+                    if text != expected:
                         self._history_index = None
             except Exception:
                 import traceback
                 self.log.error("on_text_area_changed failed:\n" + traceback.format_exc())
 
         def _update_latex_preview(self, text):
-            """Live preview (v0.7.2 roadmap's Full LaTeX Engine section)
-            — whole-message scope, not per-equation: detecting exactly
-            which span the cursor is currently inside would need real
-            cursor-position math this editor doesn't track today, so
-            this renders the WHOLE composer text through
-            mathtext.render_math() and shows it in a strip under the
-            editor whenever the text actually contains something
-            LaTeX-shaped. Cheap enough to run on every keystroke —
-            render_math() no-ops instantly on plain prose with no
-            markup (see its own docstring)."""
+            """Live preview — updates DOM/styles only when LaTeX preview state changes."""
+            preview = getattr(self, "_cached_latex_preview", None)
+            if preview is None or not getattr(preview, "is_attached", False):
+                preview = self.query_one("#cct-latex-preview", Static)
+                self._cached_latex_preview = preview
             if not _LATEX_HINT_RE.search(text):
-                self.query_one("#cct-latex-preview", Static).remove_class("active")
+                if preview.has_class("active"):
+                    preview.remove_class("active")
+                    self._last_latex_rendered = None
                 return
             rendered = mathtext.render_math(text).replace("```", "").strip()
-            preview = self.query_one("#cct-latex-preview", Static)
             if rendered and rendered != text.strip():
-                preview.update(f"\U0001f441 {rendered}")
-                preview.add_class("active")
-            else:
+                if rendered != getattr(self, "_last_latex_rendered", None):
+                    self._last_latex_rendered = rendered
+                    preview.update(f"\U0001f441 {rendered}")
+                if not preview.has_class("active"):
+                    preview.add_class("active")
+            elif preview.has_class("active"):
                 preview.remove_class("active")
+                self._last_latex_rendered = None
 
 else:
     PromptIndicator = None

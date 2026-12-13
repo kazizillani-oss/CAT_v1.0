@@ -2743,7 +2743,7 @@ def web_search_detailed(query: str, max_results: int = 5) -> dict:
     status = "zero_results"
 
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 CAT-CLI/0.7.9",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 CAT-CLI/1.0.0",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.9",
     }
@@ -2833,7 +2833,7 @@ def web_search_detailed(query: str, max_results: int = 5) -> dict:
     if not results:
         try:
             w_headers = dict(headers)
-            w_headers["User-Agent"] = "CAT-Browser/0.7.9 (Educational AI Project; https://github.com/kazizillani-oss/CAT_v0.7.9; contact: dev@cat.local)"
+            w_headers["User-Agent"] = "CAT-Browser/1.0.0 (Educational AI Project; https://github.com/kazizillani-oss/CAT_v1.0; contact: dev@cat.local)"
             w_url = f"https://en.wikipedia.org/w/api.php?action=opensearch&search={encoded_q}&limit={max_results}&namespace=0&format=json"
             resp = requests.get(w_url, headers=w_headers, timeout=8)
             if resp.status_code == 200:
@@ -2946,7 +2946,7 @@ def fetch_web_page(url, max_chars=8000):
         return f"Error: Cannot fetch documentation placeholder domain '{url}'. This is not an active service or content source."
 
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 CAT-CLI/0.7.9",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 CAT-CLI/1.0.0",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.9",
     }

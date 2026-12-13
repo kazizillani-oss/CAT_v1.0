@@ -93,7 +93,7 @@ if TEXTUAL_AVAILABLE:
                 self._act_mod = _act_mod
             except Exception:
                 self._act_mod = None
-            self._timer = self.set_interval(0.18, self._refresh)
+            self._timer = self.set_interval(0.28, self._refresh)
 
         def on_unmount(self):
             # Mirror ActivityStreamPanel: the refresh ticker is

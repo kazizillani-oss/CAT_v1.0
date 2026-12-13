@@ -78,7 +78,7 @@ else:
     app = FastAPI(
         title="FATTY CAT Cloud IDE",
         description="Mobile PWA & Cloud IDE for CAT",
-        version="0.9.000",
+        version="1.0.0",
     )
 
     @app.get("/", response_class=HTMLResponse)
@@ -90,7 +90,7 @@ else:
         return JSONResponse({
             "status": "degraded" if _backend_import_error else "healthy",
             "service": "FATTY CAT Cloud IDE",
-            "version": "0.9.000",
+            "version": "1.0.0",
             "platform": "vercel-serverless",
             "backend_loaded": False,
         })
@@ -99,7 +99,7 @@ else:
     async def api_status():
         return {
             "status": "online",
-            "version": "0.9.000",
+            "version": "1.0.0",
             "authenticated": True,
             "cloud_mode": True,
             "backend_loaded": False,
@@ -115,7 +115,7 @@ def _register_diag_routes(target_app: FastAPI) -> None:
             return {
                 "status": "healthy" if _backend_import_error is None else "degraded",
                 "service": "FATTY CAT Cloud IDE",
-                "version": "0.9.000",
+                "version": "1.0.0",
                 "python": sys.version,
                 "platform": platform.platform(),
                 "serverless": True,

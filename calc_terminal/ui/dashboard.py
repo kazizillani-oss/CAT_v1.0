@@ -534,10 +534,27 @@ if TEXTUAL_AVAILABLE:
             event.stop()
 
         def fit_to_viewport(self):
-            """Immediately re-evaluates live viewport height/width and adapts layout,
+            """Re-evaluates live viewport height/width when dimensions changed,
             ensuring zero overflow, zero card clipping, and smooth logo scaling."""
-            self._last_resize_w = None  # Clear cache to force fresh re-evaluation
+            w, h = self._get_viewport_size()
+            if (w, h) == getattr(self, "_last_resize_w", None):
+                return
             self.on_resize(event=None)
+
+        def _set_display_if(self, widget, val: bool):
+            if widget.display != val:
+                widget.display = val
+
+        def _sync_mode_classes(self, widget, target_classes: tuple[str, ...], all_classes: tuple[str, ...]):
+            target_set = set(target_classes)
+            changed = False
+            for cls in all_classes:
+                want = cls in target_set
+                if want != widget.has_class(cls):
+                    widget.set_class(want, cls, update=False)
+                    changed = True
+            if changed:
+                widget.update_node_styles()
 
         def on_resize(self, event=None):
             """Terminal / pane resized: re-pick art + make actions and cards responsive
@@ -548,7 +565,7 @@ if TEXTUAL_AVAILABLE:
 
             w, h = self._get_viewport_size()
             key = (w, h)
-            if key == getattr(self, "_last_resize_w", None) and event is not None:
+            if key == getattr(self, "_last_resize_w", None):
                 return
             self._last_resize_w = key
 
@@ -562,31 +579,34 @@ if TEXTUAL_AVAILABLE:
 
             is_portrait = (w < 55) or (w < 85 and (w / max(1, h)) < 1.15)
             is_compact_floating = (h < 16) or (w < 46)
-            self.set_class(is_portrait, "is-portrait")
+            if is_portrait != self.has_class("is-portrait"):
+                self.set_class(is_portrait, "is-portrait")
 
             # 2. Adjust vertical breathing room based on available height and mode
             try:
+                v_w = self.query_one("#cct-empty-version", Static)
+                t_w = self.query_one("#cct-empty-tagline", Static)
+                r_w = self.query_one("#cct-empty-ready", Static)
+                s_w = self.query_one("#cct-empty-suggest", Static)
+                ai_w = self.query_one("#cct-dash-ai-status", Static)
                 if is_portrait:
-                    # Part 3: Minimal portrait welcome area - remove the verbose lines
-                    self.query_one("#cct-empty-version", Static).display = False
-                    self.query_one("#cct-empty-tagline", Static).display = False
-                    self.query_one("#cct-empty-ready", Static).display = False
-                    self.query_one("#cct-empty-suggest", Static).display = False
-                    self.query_one("#cct-dash-ai-status", Static).display = (h >= 32)
+                    self._set_display_if(v_w, False)
+                    self._set_display_if(t_w, False)
+                    self._set_display_if(r_w, False)
+                    self._set_display_if(s_w, False)
+                    self._set_display_if(ai_w, h >= 32)
                 elif is_compact_floating:
-                    # Floating window / compact mode: remove verbose status header per user spec
-                    self.query_one("#cct-empty-version", Static).display = False
-                    self.query_one("#cct-empty-tagline", Static).display = False
-                    self.query_one("#cct-empty-ready", Static).display = False
-                    self.query_one("#cct-empty-suggest", Static).display = False
-                    self.query_one("#cct-dash-ai-status", Static).display = (h >= 24)
+                    self._set_display_if(v_w, False)
+                    self._set_display_if(t_w, False)
+                    self._set_display_if(r_w, False)
+                    self._set_display_if(s_w, False)
+                    self._set_display_if(ai_w, h >= 24)
                 else:
-                    # In spacious landscape mode: strictly preserve all status lines
-                    self.query_one("#cct-empty-version", Static).display = True
-                    self.query_one("#cct-empty-tagline", Static).display = True
-                    self.query_one("#cct-empty-ready", Static).display = True
-                    self.query_one("#cct-empty-suggest", Static).display = (h >= 28)
-                    self.query_one("#cct-dash-ai-status", Static).display = (h >= 20)
+                    self._set_display_if(v_w, True)
+                    self._set_display_if(t_w, True)
+                    self._set_display_if(r_w, True)
+                    self._set_display_if(s_w, h >= 28)
+                    self._set_display_if(ai_w, h >= 20)
             except Exception:
                 pass
             # 3. Responsive Button System (4-col -> 2x2 grid -> 1-col stack)
@@ -597,29 +617,21 @@ if TEXTUAL_AVAILABLE:
                 btn_settings = self.query_one("#dash-settings", Button)
                 btn_docs = self.query_one("#dash-docs", Button)
 
+                _action_cls = ("mode-4col", "mode-2x2", "mode-1col", "stacked")
                 if w >= 74:
-                    actions.set_class(True, "mode-4col")
-                    actions.set_class(False, "mode-2x2")
-                    actions.set_class(False, "mode-1col")
-                    actions.set_class(False, "stacked")
+                    self._sync_mode_classes(actions, ("mode-4col",), _action_cls)
                     btn_open.label = "📁 Open"
                     btn_chat.label = "📝 New Chat"
                     btn_settings.label = "🕘 Settings"
                     btn_docs.label = "📖 Docs"
                 elif w >= 44:
-                    actions.set_class(False, "mode-4col")
-                    actions.set_class(True, "mode-2x2")
-                    actions.set_class(False, "mode-1col")
-                    actions.set_class(False, "stacked")
+                    self._sync_mode_classes(actions, ("mode-2x2",), _action_cls)
                     btn_open.label = "📁 Open"
                     btn_chat.label = "📝 Chat"
                     btn_settings.label = "🕘 Settings"
                     btn_docs.label = "📖 Docs"
                 else:  # narrow w < 44
-                    actions.set_class(False, "mode-4col")
-                    actions.set_class(False, "mode-2x2")
-                    actions.set_class(True, "mode-1col")
-                    actions.set_class(True, "stacked")
+                    self._sync_mode_classes(actions, ("mode-1col", "stacked"), _action_cls)
                     btn_open.label = "Open"
                     btn_chat.label = "Chat"
                     btn_settings.label = "Settings"
@@ -635,12 +647,9 @@ if TEXTUAL_AVAILABLE:
                 col_notebooks = self.query_one("#cct-dash-col-notebooks")
 
                 # All 3 sections remain accessible in all viewports — never show only the cat greeting alone
-                col_projects.display = True
-                col_workspace.display = True
-                col_notebooks.display = True
-
-                columns.set_class(False, "mode-portrait-single")
-                columns.set_class(False, "mode-floating-single")
+                self._set_display_if(col_projects, True)
+                self._set_display_if(col_workspace, True)
+                self._set_display_if(col_notebooks, True)
 
                 if w >= 70 and h >= 16:
                     col_mode = "3col"
@@ -649,10 +658,9 @@ if TEXTUAL_AVAILABLE:
                 else:
                     col_mode = "1col"
 
-                columns.set_class(col_mode == "3col", "mode-3col")
-                columns.set_class(col_mode == "2col", "mode-2col")
-                columns.set_class(col_mode == "1col", "mode-1col")
-                columns.set_class(col_mode == "1col", "stacked")
+                _col_cls = ("mode-portrait-single", "mode-floating-single", "mode-3col", "mode-2col", "mode-1col", "stacked")
+                want_col_cls = (f"mode-{col_mode}", "stacked") if col_mode == "1col" else (f"mode-{col_mode}",)
+                self._sync_mode_classes(columns, want_col_cls, _col_cls)
 
                 self._col_mode = col_mode
 

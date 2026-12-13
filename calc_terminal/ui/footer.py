@@ -261,31 +261,30 @@ if TEXTUAL_AVAILABLE:
             """Responsive footer collapse at narrow viewports: ensures all
             clusters and buttons remain visible and never clip."""
             w = (event.size.width if event else None) or (self.size.width if self.size else 80)
+            if w == getattr(self, "_last_footer_w", None) and event is not None:
+                return
+            self._last_footer_w = w
             try:
                 center = self.query_one("#cct-center-status", Static)
-                center.display = (w >= 50)
-                if w >= 50:
+                want_center = (w >= 50)
+                if center.display != want_center:
+                    center.display = want_center
+                if want_center:
                     center.update(self._status_text(w))
             except Exception:
                 pass
             try:
                 model_badge = self.query_one("#badge-model", _Badge)
-                model_badge.display = (w >= 34)
-                model_badge.update(self._model_badge_label(w))
+                want_mb = (w >= 34)
+                if model_badge.display != want_mb:
+                    model_badge.display = want_mb
             except Exception:
                 pass
             try:
-                attach_btn = self.query_one("#btn-attach", Button)
-                mic_btn = self.query_one("#btn-mic", Button)
-                send_btn = self.query_one("#btn-send", Button)
-                attach_btn.display = True
-                mic_btn.display = True
-                send_btn.display = True
-            except Exception:
-                pass
-            try:
-                nb_badge = self.query_one("#badge-notebook", _Badge)
-                nb_badge.display = True
+                for bid in ("#btn-attach", "#btn-mic", "#btn-send", "#badge-notebook"):
+                    w_btn = self.query_one(bid)
+                    if not w_btn.display:
+                        w_btn.display = True
             except Exception:
                 pass
             self._render_model_badge()

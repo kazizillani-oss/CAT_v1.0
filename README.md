@@ -13,13 +13,13 @@
 </picture>
 
 <!-- Tier 1 · Project health -->
-[![PyPI](https://img.shields.io/pypi/v/cct-cli.svg?style=flat-square&color=blue&label=PyPI%20cct-cli)](https://pypi.org/project/cct-cli/0.8.0b1/)
-[![Version](https://img.shields.io/badge/version-0.9.000-blue.svg?style=flat-square)](https://github.com/kazizillani-oss/CAT_v0.7.9)
-[![VS Code Extension](https://img.shields.io/badge/VS%20Code%20Extension-v0.8.6-blue.svg?style=flat-square)](https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli)
-[![CI](https://img.shields.io/github/actions/workflow/status/kazizillani-oss/CAT_v0.7.9/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/kazizillani-oss/CAT_v0.7.9/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/cct-cli.svg?style=flat-square&color=blue&label=PyPI%20cct-cli)](https://pypi.org/project/cct-cli/)
+[![Version](https://img.shields.io/badge/version-1.0.0-blue.svg?style=flat-square)](https://github.com/kazizillani-oss/CAT_v1.0)
+[![VS Code Extension](https://img.shields.io/badge/VS%20Code%20Extension-v1.0.0-blue.svg?style=flat-square)](https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli)
+[![CI](https://img.shields.io/github/actions/workflow/status/kazizillani-oss/CAT_v1.0/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/kazizillani-oss/CAT_v1.0/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
-[![Stars](https://img.shields.io/github/stars/kazizillani-oss/CAT_v0.7.9?style=flat-square&logo=github&color=gold)](https://github.com/kazizillani-oss/CAT_v0.7.9/stargazers)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](https://github.com/kazizillani-oss/CAT_v0.7.9/pulls)
+[![Stars](https://img.shields.io/github/stars/kazizillani-oss/CAT_v1.0?style=flat-square&logo=github&color=gold)](https://github.com/kazizillani-oss/CAT_v1.0/stargazers)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](https://github.com/kazizillani-oss/CAT_v1.0/pulls)
 
 <!-- Tier 2 · Runtime & compatibility -->
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg?style=flat-square)
@@ -161,18 +161,18 @@ The CAT one-line installers (`install.sh` / `install.ps1`) run this same repair 
 ![Install with irm](https://img.shields.io/badge/install-irm%20one--liner-5391FE.svg?style=flat-square&logo=powershell&logoColor=white)
 
 Download and run the native installer:
-- **`CAT-Setup.exe`** or **`catsetup.exe`** from [Latest Releases](https://github.com/kazizillani-oss/CAT_v0.7.9/releases/latest) or repository root.
+- **`CAT-Setup.exe`** or **`catsetup.exe`** from [Latest Releases](https://github.com/kazizillani-oss/CAT_v1.0/releases/latest) or repository root.
 - Standalone self-contained Windows executable — installs to `%LOCALAPPDATA%\Programs\CAT` (no administrator privileges required).
 - Automatically adds `cat`, `catx`, `cct`, `cat-curl`, `cat-brew`, and `cat-sudo` to your `PATH` and configures PowerShell aliases cleanly.
 
 **Universal One-Line Install (Run from ANY directory in PowerShell)**:
 ```powershell
-irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v0.7.9/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 | iex
 ```
 
 **From the Cloned Repository (Navigate into the repository first)**:
 ```powershell
-cd CAT_v0.7.9
+cd CAT_v1.0
 powershell -ExecutionPolicy Bypass -File installer/windows/scripts/install.ps1 -Install
 # Or run the compiled installer:
 .\catsetup.exe
@@ -184,8 +184,8 @@ To install directly from source on any PC:
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/kazizillani-oss/CAT_v0.7.9.git
-cd CAT_v0.7.9
+git clone https://github.com/kazizillani-oss/CAT_v1.0.git
+cd CAT_v1.0
 
 # 2. Install CAT CLI into your current Python environment
 python -m pip install .
@@ -239,16 +239,16 @@ Install CAT CLI with a single command without manually cloning or configuring di
 
 ```bash
 # Linux and macOS (POSIX curl installer):
-curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v0.7.9/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.sh | bash
 
 # Windows PowerShell (Universal One-Liner - Works in all PowerShell versions, memory-safe):
-irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v0.7.9/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 | iex
 
 # Windows PowerShell with curl.exe (downloads to %TEMP% to avoid file-lock / write error 23):
-curl.exe -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v0.7.9/main/install.ps1 -o "$env:TEMP\cat_install.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\cat_install.ps1" -Install
+curl.exe -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 -o "$env:TEMP\cat_install.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\cat_install.ps1" -Install
 
 # Windows Command Prompt (cmd.exe):
-curl.exe -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v0.7.9/main/install.ps1 -o "%TEMP%\cat_install.ps1" && powershell -ExecutionPolicy Bypass -File "%TEMP%\cat_install.ps1" -Install
+curl.exe -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 -o "%TEMP%\cat_install.ps1" && powershell -ExecutionPolicy Bypass -File "%TEMP%\cat_install.ps1" -Install
 ```
 
 What the curl installer does automatically:
@@ -292,7 +292,7 @@ For system administrators and multi-user Linux / Unix servers requiring global s
 
 ```bash
 # 1. System-wide installation with administrative privileges (sudo):
-curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v0.7.9/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.sh | sudo bash
 
 # Or system-wide via pip with sudo (handling PEP 668 managed environments):
 # (--pre is required while the latest release is a beta, e.g. 0.8.0b1)
@@ -479,8 +479,8 @@ Before deploying CAT or its associated Fomoji identity services to production, e
 
 ## 👥 Contributing
 
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](https://github.com/kazizillani-oss/CAT_v0.7.9/pulls)
-[![Stars](https://img.shields.io/github/stars/kazizillani-oss/CAT_v0.7.9?style=flat-square&logo=github&color=gold)](https://github.com/kazizillani-oss/CAT_v0.7.9/stargazers)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](https://github.com/kazizillani-oss/CAT_v1.0/pulls)
+[![Stars](https://img.shields.io/github/stars/kazizillani-oss/CAT_v1.0?style=flat-square&logo=github&color=gold)](https://github.com/kazizillani-oss/CAT_v1.0/stargazers)
 [![Open Source](https://img.shields.io/badge/Open%20Source-%E2%9D%A4-brightgreen.svg?style=flat-square&logo=opensourceinitiative&logoColor=white)](LICENSE)
 
 CAT is open source and contributions of every size are welcome — bug reports, feature requests, docs fixes, and pull requests.
@@ -490,7 +490,7 @@ CAT is open source and contributions of every size are welcome — bug reports, 
 3. **Test** your change: `python -m pytest`.
 4. **Open a pull request** against `main` with a clear description of the problem and the fix.
 
-Not sure where to start? Browse the [open issues](https://github.com/kazizillani-oss/CAT_v0.7.9/issues) or open a discussion — we're happy to help.
+Not sure where to start? Browse the [open issues](https://github.com/kazizillani-oss/CAT_v1.0/issues) or open a discussion — we're happy to help.
 
 ---
 

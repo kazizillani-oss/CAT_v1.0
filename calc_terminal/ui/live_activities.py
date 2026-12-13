@@ -781,7 +781,7 @@ if TEXTUAL_AVAILABLE:
         def _start_anim_timer_if_needed(self):
             if getattr(self, "_anim_timer", None) is None:
                 try:
-                    self._anim_timer = self.set_interval(0.16, self._tick_animations)
+                    self._anim_timer = self.set_interval(0.28, self._tick_animations)
                 except Exception:
                     self._anim_timer = None
 
@@ -805,6 +805,8 @@ if TEXTUAL_AVAILABLE:
 
         def _tick_animations(self):
             """Tick rotating spinners and live duration on running items, plus RAM resource monitor."""
+            if not self.is_attached or not self.display:
+                return
             try:
                 has_running = False
                 for row in list(self._rows.values()):

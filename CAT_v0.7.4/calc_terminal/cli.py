@@ -38,7 +38,7 @@ SAFETY_READ_ONLY = "read-only"
 SAFETY_STATE_CHANGING = "state-changing"
 SAFETY_INTERACTIVE = "interactive"
 
-CAT_GITHUB_REPO = "kazizillani-oss/CAT_v0.7.9"
+CAT_GITHUB_REPO = "kazizillani-oss/CAT_v1.0"
 CAT_RELEASES_API_URL = f"https://api.github.com/repos/{CAT_GITHUB_REPO}/releases/latest"
 
 
@@ -1829,8 +1829,9 @@ def main(argv=None):
 def _launch_cat_terminal():
     """Launch the CAT Textual TUI (CCTApp). This is the main CAT experience:
     model.py setup wizard, /ai chat, /agent notebook, etc."""
-    from .terminal_host import sanitize_terminal, install_terminal_guard
+    from .terminal_host import sanitize_terminal, install_terminal_guard, prepare_terminal_for_tui
     install_terminal_guard()
+    prepare_terminal_for_tui()
     boot_stop = None
     boot_thread = None
     try:

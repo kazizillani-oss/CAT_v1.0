@@ -86,9 +86,9 @@ class StatusFields:
         if not version:
             try:
                 from .. import identity
-                version = getattr(identity, "APP_VERSION", "0.9.000")
+                version = getattr(identity, "APP_VERSION", "1.0.0")
             except Exception:
-                version = "0.9.000"
+                version = "1.0.0"
         self._version = version
         self._ollama_ok = None
         self._ollama_last_check = 0.0
@@ -188,7 +188,19 @@ if TEXTUAL_AVAILABLE:
 
         def on_mount(self):
             self._update_metrics()
-            self._timer = self.set_interval(0.8, self._update_metrics)
+            self._timer = self.set_interval(1.2, self._update_metrics)
+
+        def _stop_timer(self):
+            timer = getattr(self, "_timer", None)
+            if timer is not None:
+                try:
+                    timer.stop()
+                except Exception:
+                    pass
+                self._timer = None
+
+        def on_unmount(self):
+            self._stop_timer()
 
         def _update_metrics(self):
             try:
@@ -238,11 +250,7 @@ if TEXTUAL_AVAILABLE:
                 pass
 
         def action_dismiss_modal(self):
-            if self._timer:
-                try:
-                    self._timer.stop()
-                except Exception:
-                    pass
+            self._stop_timer()
             self.dismiss()
 
         def on_click(self, event):
@@ -452,7 +460,7 @@ if TEXTUAL_AVAILABLE:
         def _write_debug_snapshot(self):
             import json
             snapshot = {
-                "version": getattr(self.app, "version", "0.9.000"),
+                "version": getattr(self.app, "version", "1.0.0"),
                 "timestamp": time.time(),
                 "iso_time": time.strftime("%Y-%m-%dT%H:%M:%S"),
                 "platform": platform.platform(),

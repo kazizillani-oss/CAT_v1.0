@@ -563,16 +563,20 @@ if TEXTUAL_AVAILABLE:
                 h = getattr(self.app.size, "height", 24) if hasattr(self, "app") and self.app else (self.size.height if self.size.height else 24)
                 is_portrait = (w < 86) or (w < h * 1.30)
                 is_floating = (h < 26) or (w < 76)
-                self.set_class(is_portrait, "is-portrait")
-                self.set_class(is_floating, "is-floating")
+                if is_portrait != self.has_class("is-portrait"):
+                    self.set_class(is_portrait, "is-portrait")
+                if is_floating != self.has_class("is-floating"):
+                    self.set_class(is_floating, "is-floating")
 
                 box = self.query_one("#chats-box")
                 if w < 48:
-                    box.styles.max_width = max(36, w - 2)
+                    target_mw = max(36, w - 2)
                 elif w < 72:
-                    box.styles.max_width = w - 4
+                    target_mw = w - 4
                 else:
-                    box.styles.max_width = min(94, w - 4)
+                    target_mw = min(94, w - 4)
+                if box.styles.max_width != target_mw:
+                    box.styles.max_width = target_mw
             except Exception:
                 pass
 
@@ -694,10 +698,12 @@ if TEXTUAL_AVAILABLE:
                 scroll.mount(Static(msg, id="chats-empty"))
                 return
 
+            to_mount = []
+            chat_row_map = {}
             for kind, rid, data in self._flat_rows:
                 if kind == "section":
                     title = "⭐ PINNED" if rid == "pinned" else "⏱ CONVERSATIONS"
-                    scroll.mount(Static(title, classes="chats-section-title"))
+                    to_mount.append(Static(title, classes="chats-section-title"))
                 elif kind == "ws":
                     name = data.get("workspace_name", "Workspace")
                     path = data.get("workspace_root") or "Legacy / Unassigned"
@@ -712,7 +718,7 @@ if TEXTUAL_AVAILABLE:
                     )
                     row._row_kind = "ws"
                     row._row_id = rid
-                    scroll.mount(row)
+                    to_mount.append(row)
                 elif kind == "ws_collapsed":
                     name = data.get("workspace_name", "Workspace")
                     path = data.get("workspace_root") or "Legacy / Unassigned"
@@ -723,10 +729,10 @@ if TEXTUAL_AVAILABLE:
                     )
                     row._row_kind = "ws_collapsed"
                     row._row_id = rid
-                    scroll.mount(row)
+                    to_mount.append(row)
                 elif kind == "date":
                     label = str(data.get("label", ""))
-                    scroll.mount(Static(f"── {label} ──", classes="chats-date-label"))
+                    to_mount.append(Static(f"── {label} ──", classes="chats-date-label"))
                 elif kind == "chat":
                     chat = data
                     cid = chat.get("id", "")
@@ -751,7 +757,12 @@ if TEXTUAL_AVAILABLE:
                     row._row_kind = "chat"
                     row._row_id = cid
                     row._chat_data = chat
-                    scroll.mount(row)
+                    row._chat_render_args = (pin, name, ws_short, t_str, ts, hex_text, hex_faint)
+                    to_mount.append(row)
+                    chat_row_map[cid] = row
+            self._chat_row_map = chat_row_map
+            if to_mount:
+                scroll.mount_all(to_mount)
 
         def _sel_chat(self) -> Optional[Dict]:
             if not self._selected or self._selected[0] != "chat":
@@ -806,6 +817,44 @@ if TEXTUAL_AVAILABLE:
             except Exception:
                 self.dismiss({"action": "delete", "id": cid, "name": name})
 
+        def _select_chat_in_place(self, new_cid: str):
+            old_cid = self._selected[1] if (self._selected and self._selected[0] == "chat") else None
+            if old_cid == new_cid:
+                return
+            self._selected = ("chat", new_cid)
+            row_map = getattr(self, "_chat_row_map", None) or {}
+            if not row_map:
+                self._refresh()
+                return
+            for cid, selected in ((old_cid, False), (new_cid, True)):
+                if not cid:
+                    continue
+                row = row_map.get(cid)
+                if row is None:
+                    continue
+                args = getattr(row, "_chat_render_args", None)
+                if args:
+                    pin, name, ws_short, t_str, ts, hex_text, hex_faint = args
+                    marker = "▶ " if selected else "  "
+                    row.update(
+                        f"{marker}[{hex_text}]{pin}{name}[/{hex_text}]\n"
+                        f"    [{hex_faint}]{ws_short} · {t_str} · {ts}[/{hex_faint}]"
+                    )
+                if selected:
+                    if row.has_class("chats-row"):
+                        row.remove_class("chats-row", update=False)
+                    if not row.has_class("chats-row-sel"):
+                        row.add_class("chats-row-sel")
+                    try:
+                        row.scroll_visible(animate=False)
+                    except Exception:
+                        pass
+                else:
+                    if row.has_class("chats-row-sel"):
+                        row.remove_class("chats-row-sel", update=False)
+                    if not row.has_class("chats-row"):
+                        row.add_class("chats-row")
+
         def _move_sel(self, delta: int):
             chat_indices = [i for i, (k, _, _) in enumerate(self._flat_rows) if k == "chat"]
             if not chat_indices:
@@ -818,13 +867,18 @@ if TEXTUAL_AVAILABLE:
                         break
             nxt = (cur + delta) % len(chat_indices)
             idx = chat_indices[nxt]
-            self._selected = ("chat", self._flat_rows[idx][1])
-            self._refresh()
+            self._select_chat_in_place(self._flat_rows[idx][1])
 
         def on_input_changed(self, event):
             if event.input.id == "chats-search":
                 self._search = event.value
-                self._refresh()
+                t = getattr(self, "_search_timer", None)
+                if t is not None:
+                    try:
+                        t.stop()
+                    except Exception:
+                        pass
+                self._search_timer = self.set_timer(0.1, self._refresh)
 
         def on_key(self, event):
             if event.key == "escape":
@@ -878,8 +932,7 @@ if TEXTUAL_AVAILABLE:
                 if self._selected == ("chat", rid):
                     self.dismiss({"action": "open", "id": rid})
                     return
-                self._selected = ("chat", rid)
-                self._refresh()
+                self._select_chat_in_place(rid)
                 return
             if kind == "ws" and rid:
                 self._collapsed_ws.add(rid)

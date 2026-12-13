@@ -20,7 +20,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_DIST = REPO_ROOT / "dist"
 DEFAULT_OUTPUT = REPO_ROOT / "release" / "manifest" / "releases.json"
-DEFAULT_REPO = "kazizillani-oss/CAT_v0.7.9"
+DEFAULT_REPO = "kazizillani-oss/CAT_v1.0"
 
 
 def compute_sha256(path: Path) -> str:
