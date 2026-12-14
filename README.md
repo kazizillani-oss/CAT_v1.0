@@ -1,49 +1,58 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="badge-mini.svg">
-  <source media="(prefers-color-scheme: light)" srcset="badge-mini.svg">
-  <img alt="CAT — Coding Agent Terminal" src="badge-mini.svg" width="820">
-</picture>
-<hr>
-<picture>
-   <source media="(prefers-color-scheme: dark)" srcset="badge.svg">
-  <source media="(prefers-color-scheme: light)" srcset="badge.svg">
-<img alt="CAT — Coding Agent Terminal" src="badge.svg" width="850">
-</picture>
+<img alt="CAT — Coding Agent Terminal" src="assets/readme/hero.svg" width="100%">
+
+<br>
+
+<img alt="CAT v1.0.0 home screen in a floating 3D macOS window" src="assets/readme/screenshot-3d.webp" width="100%">
+
+<br>
+
+<a href="#install"><img alt="Install" src="assets/readme/buttons/install.svg" width="170"></a>
+<a href="#commands"><img alt="Commands" src="assets/readme/buttons/commands.svg" width="170"></a>
+<a href="#features"><img alt="Features" src="assets/readme/buttons/features.svg" width="170"></a>
+<a href="#contributing"><img alt="Contribute" src="assets/readme/buttons/contribute.svg" width="170"></a>
+
+<br><br>
 
 <!-- Tier 1 · Project health -->
-[![PyPI](https://img.shields.io/pypi/v/cct-cli.svg?style=flat-square&color=blue&label=PyPI%20cct-cli)](https://pypi.org/project/cct-cli/)
-[![Version](https://img.shields.io/badge/version-1.0.0-blue.svg?style=flat-square)](https://github.com/kazizillani-oss/CAT_v1.0)
-[![VS Code Extension](https://img.shields.io/badge/VS%20Code%20Extension-v1.0.0-blue.svg?style=flat-square)](https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli)
-[![CI](https://img.shields.io/github/actions/workflow/status/kazizillani-oss/CAT_v1.0/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/kazizillani-oss/CAT_v1.0/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
-[![Stars](https://img.shields.io/github/stars/kazizillani-oss/CAT_v1.0?style=flat-square&logo=github&color=gold)](https://github.com/kazizillani-oss/CAT_v1.0/stargazers)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](https://github.com/kazizillani-oss/CAT_v1.0/pulls)
+[![PyPI](assets/readme/badges/pypi.svg)](https://pypi.org/project/cct-cli/)
+[![Version](assets/readme/badges/version.svg)](https://github.com/kazizillani-oss/CAT_v1.0)
+[![VS Code Extension](assets/readme/badges/vscode.svg)](https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli)
+[![CI](assets/readme/badges/ci.svg)](https://github.com/kazizillani-oss/CAT_v1.0/actions/workflows/ci.yml)
+[![License: MIT](assets/readme/badges/license.svg)](LICENSE)
+[![Stars](assets/readme/badges/stars.svg)](https://github.com/kazizillani-oss/CAT_v1.0/stargazers)
+[![PRs Welcome](assets/readme/badges/prs.svg)](https://github.com/kazizillani-oss/CAT_v1.0/pulls)
 
 <!-- Tier 2 · Runtime & compatibility -->
-![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg?style=flat-square)
-![Python](https://img.shields.io/badge/Python-3.10%E2%80%933.13-3776AB.svg?style=flat-square&logo=python&logoColor=white)
-![AI](https://img.shields.io/badge/AI-Agentic%20Runtime-8A2BE2.svg?style=flat-square)
-![LLMs](https://img.shields.io/badge/LLMs-OpenAI%20%7C%20Claude%20%7C%20Gemini%20%7C%20Ollama-F59E0B.svg?style=flat-square)
-![Terminal](https://img.shields.io/badge/CLI-Terminal%20UI-000000.svg?style=flat-square&logo=gnubash&logoColor=white)
+![Platforms](assets/readme/badges/platforms.svg)
+![Python](assets/readme/badges/python.svg)
+![AI](assets/readme/badges/ai.svg)
+![LLMs](assets/readme/badges/llms.svg)
+![Terminal](assets/readme/badges/terminal.svg)
 
 **Install your way:**
 
 <!-- Tier 3 · Installation methods & open source -->
-[![Install with curl](https://img.shields.io/badge/Install-curl-073551.svg?style=flat-square&logo=curl&logoColor=white)](#option-5-quick-install-via-curl-method-5-linux-macos-windows)
-[![Install with Homebrew](https://img.shields.io/badge/Install-brew-FBB040.svg?style=flat-square&logo=homebrew&logoColor=black)](#option-6-install-via-brew-for-macos--linux-method-6-homebrew)
-[![Install with irm](https://img.shields.io/badge/Install-irm%20%28PowerShell%29-5391FE.svg?style=flat-square&logo=powershell&logoColor=white)](#option-2-windows-installer-native-windows-experience)
-[![Install with sudo](https://img.shields.io/badge/Install-sudo-CC292B.svg?style=flat-square&logo=linux&logoColor=white)](#option-7-system-wide-linux-installation-via-sudo-method-7-linux-admin)
-[![Open Source](https://img.shields.io/badge/Open%20Source-%E2%9D%A4-brightgreen.svg?style=flat-square&logo=opensourceinitiative&logoColor=white)](LICENSE)
+[![Install with curl](assets/readme/badges/install-curl.svg)](#option-5-quick-install-via-curl-method-5-linux-macos-windows)
+[![Install with Homebrew](assets/readme/badges/install-brew.svg)](#option-6-install-via-brew-for-macos--linux-method-6-homebrew)
+[![Install with irm](assets/readme/badges/install-irm.svg)](#option-2-windows-installer-native-windows-experience)
+[![Install with sudo](assets/readme/badges/install-sudo.svg)](#option-7-system-wide-linux-installation-via-sudo-method-7-linux-admin)
+[![Open Source](assets/readme/badges/opensource.svg)](LICENSE)
 
 *An autonomous AI developer terminal and chemical computation environment styled like OpenCode, Claude Code, and Warp in the Tokyo Night theme.*
 
+<img alt="Works with OpenAI, Anthropic, Gemini, Groq, OpenRouter and Ollama" src="assets/readme/providers.svg" width="100%">
+
 </div>
 
----
+<img alt="" src="assets/readme/divider.svg" width="100%">
+
+<a id="install"></a>
 
 ## ⚡ Quick Install
+
+<img alt="Terminal demo: pip install cct-cli, cat --version, cat brew doctor, cat sudo --status, cat" src="assets/readme/terminal.svg" width="100%">
 
 CAT is free and open source (MIT) and is distributed across multiple channels. Choose the method that best fits your workflow — `curl`, `brew`, `irm`, `sudo`, PyPI, the Windows installer, or the VS Code extension:
 
@@ -158,7 +167,7 @@ The CAT one-line installers (`install.sh` / `install.ps1`) run this same repair 
 
 ### Option 2: Windows Installer (Native Windows experience)
 
-![Install with irm](https://img.shields.io/badge/install-irm%20one--liner-5391FE.svg?style=flat-square&logo=powershell&logoColor=white)
+![Install with irm](assets/readme/badges/irm-oneliner.svg)
 
 Download and run the native installer:
 - **`CAT-Setup.exe`** or **`catsetup.exe`** from [Latest Releases](https://github.com/kazizillani-oss/CAT_v1.0/releases/latest) or repository root.
@@ -230,10 +239,10 @@ code --install-extension cat-cli/cat-cli-0.8.6.vsix
 
 ### Option 5: Quick Install via `curl` (Method 5: Linux, macOS, Windows)
 
-![Install with curl](https://img.shields.io/badge/install-curl-073551.svg?style=flat-square&logo=curl&logoColor=white)
-![Linux](https://img.shields.io/badge/platform-Linux-FCC624.svg?style=flat-square&logo=linux&logoColor=black)
-![macOS](https://img.shields.io/badge/platform-macOS-000000.svg?style=flat-square&logo=apple&logoColor=white)
-![Windows](https://img.shields.io/badge/platform-Windows-0078D6.svg?style=flat-square&logo=windows&logoColor=white)
+![Install with curl](assets/readme/badges/install-curl.svg)
+![Linux](assets/readme/badges/linux.svg)
+![macOS](assets/readme/badges/macos.svg)
+![Windows](assets/readme/badges/windows.svg)
 
 Install CAT CLI with a single command without manually cloning or configuring directories:
 
@@ -258,9 +267,9 @@ What the curl installer does automatically:
 
 ### Option 6: Install via `brew` for macOS & Linux (Method 6: Homebrew)
 
-![Install with Homebrew](https://img.shields.io/badge/install-brew-FBB040.svg?style=flat-square&logo=homebrew&logoColor=white)
-![macOS](https://img.shields.io/badge/platform-macOS-000000.svg?style=flat-square&logo=apple&logoColor=white)
-![Linux](https://img.shields.io/badge/platform-Linux-FCC624.svg?style=flat-square&logo=linux&logoColor=black)
+![Install with Homebrew](assets/readme/badges/install-brew.svg)
+![macOS](assets/readme/badges/macos.svg)
+![Linux](assets/readme/badges/linux.svg)
 
 For macOS and Linux developers using the Homebrew package manager:
 
@@ -284,9 +293,9 @@ cat brew doctor
 
 ### Option 7: System-wide Linux Installation via `sudo` (Method 7: Linux Admin)
 
-![Install with sudo](https://img.shields.io/badge/install-sudo-2E8B57.svg?style=flat-square&logo=linux&logoColor=white)
-![System-wide](https://img.shields.io/badge/scope-system--wide-blue.svg?style=flat-square)
-![Admin](https://img.shields.io/badge/privileges-root-red.svg?style=flat-square)
+![Install with sudo](assets/readme/badges/install-sudo.svg)
+![System-wide](assets/readme/badges/system-wide.svg)
+![Admin](assets/readme/badges/root.svg)
 
 For system administrators and multi-user Linux / Unix servers requiring global system-wide installation:
 
@@ -308,7 +317,9 @@ What the sudo installer does:
 - Automatically creates collision-safe aliases (`cat`, `catx`, `cct`, `cat-curl`, `cat-brew`, `cat-sudo`) accessible to every user on the system.
 - Pairs seamlessly with CAT's built-in `cat sudo` tool for privilege elevation.
 
----
+<img alt="" src="assets/readme/divider.svg" width="100%">
+
+<a id="commands"></a>
 
 ## 🚀 CLI Commands & Subcommands
 
@@ -329,7 +340,7 @@ What the sudo installer does:
 > **Automation Safety Contract**:
 > Read-only commands (`--version`, `--debug`, `update --check`, `cat curl <url>`, `cat brew doctor`, `cat sudo --status`) guarantee zero filesystem, configuration, or state mutations and are safe for CI/CD and automation scripts. State-changing commands (`update`, `rollback`, `repair`, `cat brew install`, `cat sudo <cmd>`) require explicit control and will never execute silently or unattended.
 
----
+<img alt="" src="assets/readme/divider.svg" width="100%">
 
 ### ⚡ Built-in Developer Tools: `curl`, `brew`, and `sudo`
 
@@ -408,9 +419,13 @@ cat-sudo whoami
 
 Inside the interactive CAT Terminal, you can run `/curl`, `/brew`, and `/sudo` directly from the composer prompt.
 
----
+<img alt="" src="assets/readme/divider.svg" width="100%">
+
+<a id="features"></a>
 
 ## 🛠️ Key Features
+
+<img alt="Key features at a glance" src="assets/readme/features.svg" width="100%">
 
 - **Built-in Developer Utilities**: Full native implementations of `curl`, `brew`, and `sudo` out of the box — zero external dependencies needed.
 - **Tokyo Night Terminal UI**: Rich ASCII styling, 24-bit ANSI colors, split-pane Textual layout, animated spinners, and sound effects.
@@ -420,7 +435,7 @@ Inside the interactive CAT Terminal, you can run `/curl`, `/brew`, and `/sudo` d
 - **Extensible Architecture**: `.cat` chats store and `.catxt` extension registry for custom modules and extensions.
 - **Fomoji Server Integration**: Optional bundled local web services with automated lifecycle management.
 
----
+<img alt="" src="assets/readme/divider.svg" width="100%">
 
 ## 📦 Universal Distribution Architecture
 
@@ -433,7 +448,7 @@ For detailed documentation:
 - [Distribution Architecture](docs/DISTRIBUTION.md)
 - [Maintainer Releasing Guide](docs/RELEASING.md)
 
----
+<img alt="" src="assets/readme/divider.svg" width="100%">
 
 ## 🧪 Testing & Verification
 
@@ -450,7 +465,7 @@ python scripts/test_distribution.py
 python scripts/build_runtime.py --dry-run
 ```
 
----
+<img alt="" src="assets/readme/divider.svg" width="100%">
 
 ## 🔒 Security, Secret Management & Pre-Deployment Checklist
 
@@ -474,13 +489,15 @@ Before deploying CAT or its associated Fomoji identity services to production, e
 > If any API key, OAuth secret, or session secret (such as previous development session secrets) was ever hardcoded or committed in earlier git history checkpoints or commits, **that secret is still recorded in git history**.
 > You must **rotate and invalidate any previously exposed credentials immediately** in your respective provider dashboards (Google, GitHub, Apple, OpenAI, Stripe, AWS, SendGrid, Twilio) before deploying to production.
 
----
+<img alt="" src="assets/readme/divider.svg" width="100%">
+
+<a id="contributing"></a>
 
 ## 👥 Contributing
 
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](https://github.com/kazizillani-oss/CAT_v1.0/pulls)
-[![Stars](https://img.shields.io/github/stars/kazizillani-oss/CAT_v1.0?style=flat-square&logo=github&color=gold)](https://github.com/kazizillani-oss/CAT_v1.0/stargazers)
-[![Open Source](https://img.shields.io/badge/Open%20Source-%E2%9D%A4-brightgreen.svg?style=flat-square&logo=opensourceinitiative&logoColor=white)](LICENSE)
+[![PRs Welcome](assets/readme/badges/prs.svg)](https://github.com/kazizillani-oss/CAT_v1.0/pulls)
+[![Stars](assets/readme/badges/stars.svg)](https://github.com/kazizillani-oss/CAT_v1.0/stargazers)
+[![Open Source](assets/readme/badges/opensource.svg)](LICENSE)
 
 CAT is open source and contributions of every size are welcome — bug reports, feature requests, docs fixes, and pull requests.
 
@@ -491,23 +508,15 @@ CAT is open source and contributions of every size are welcome — bug reports, 
 
 Not sure where to start? Browse the [open issues](https://github.com/kazizillani-oss/CAT_v1.0/issues) or open a discussion — we're happy to help.
 
----
+<img alt="" src="assets/readme/divider.svg" width="100%">
 
 ## 📄 License
 
-[![Open Source](https://img.shields.io/badge/Open%20Source-%E2%9D%A4-brightgreen.svg?style=flat-square&logo=opensourceinitiative&logoColor=white)](LICENSE)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
+[![Open Source](assets/readme/badges/opensource.svg)](LICENSE)
+[![License: MIT](assets/readme/badges/license.svg)](LICENSE)
 
-```
-  ██████╗ █████╗ ████████╗
- ██╔════╝██╔══██╗╚══██╔══╝
- ██║     ███████║   ██║   
- ██║     ██╔══██║   ██║   
- ╚██████╗██║  ██║   ██║   
-  ╚═════╝╚═╝  ╚═╝   ╚═╝   
+<img alt="PAWS — CAT Coding Agent Terminal v1.0.0" src="assets/readme/footer.svg" width="100%">
 
-CODING AGENT TERMINAL · v1.0.0
-```
 MIT © [Kazi Zillani](https://github.com/kazizillani-oss)
 
 
