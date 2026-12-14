@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Command board, package card, code-block headers, arcade cards and the box game.
+"""Command board, package card, arcade cards and the box game.
 
     python assets/readme/build_extra.py
 """
@@ -93,29 +93,6 @@ def package():
     save("package.svg", W, H, css, "".join(b), "PyPI package cct-cli installs the commands cat, catx and cct")
 
 
-# ---------------------------------------------------------------- 3D header for each code block
-STRIPS = ["SSL quick fix", "install from PyPI", "launch CAT", "SSL fix: all platforms", "SSL fix: macOS",
-          "SSL fix: Linux", "SSL fix: corporate firewall", "SSL fix: last resort", "one-line install",
-          "from the cloned repository", "install from source", "contributor setup", "VS Code extension",
-          "curl installer", "Homebrew", "system-wide with sudo", "cat curl", "cat brew", "cat sudo",
-          "run the test suite"]
-
-
-def strips():
-    for i, title in enumerate(STRIPS):
-        W, H = 1000, 46
-        css = (".s{animation:s 5s ease-in-out infinite}@keyframes s{0%,50%{transform:translateX(-200px)}100%{transform:translateX(1100px)}}"
-               ".d{animation:d 1.8s ease-in-out infinite}@keyframes d{0%,100%{transform:translateY(0)}30%{transform:translateY(-4px)}}"
-               ".c{animation:c 1s steps(1) infinite}@keyframes c{50%{opacity:0}}")
-        b = [slab(1, 1, W - 10, H - 10, 7, PANEL)]
-        for k, col in enumerate(["#ff5f57", "#febc2e", "#28c840"]):
-            b.append(f'<circle class="d" style="animation-delay:{k * .18}s" cx="{26 + k * 24}" cy="19" r="7" fill="{col}"/>')
-        b.append(text(104, 25, f"❯ {title}", 17, GOLD))
-        b.append(rect(104 + tw(f"❯ {title}", 17) + 8, 11, 9, 17, GOLD, 'class="c"'))
-        b.append(f'<svg x="3" y="3" width="{W - 14}" height="{H - 14}"><g class="s"><path d="M30 0h60l-30 40h-60z" fill="#fff" opacity=".12"/></g></svg>')
-        save(f"code/{i:02d}.svg", W, H, css, "".join(b), title)
-
-
 # ---------------------------------------------------------------- arcade cards
 def card(name, title, hint, scene, extra_css=""):
     W, H = 380, 300
@@ -192,5 +169,5 @@ def boxes():
 
 
 if __name__ == "__main__":
-    commands(); package(); strips(); cards(); boxes()
+    commands(); package(); cards(); boxes()
     print("extra artwork built")

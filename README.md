@@ -11,6 +11,7 @@
 <a href="#install"><img alt="Install" src="assets/readme/buttons/install.svg" width="170"></a>
 <a href="#commands"><img alt="Commands" src="assets/readme/buttons/commands.svg" width="170"></a>
 <a href="#features"><img alt="Features" src="assets/readme/buttons/features.svg" width="170"></a>
+<a href="#arcade"><img alt="Arcade" src="assets/readme/buttons/arcade.svg" width="170"></a>
 <a href="#contributing"><img alt="Contribute" src="assets/readme/buttons/contribute.svg" width="170"></a>
 
 <br><br>
@@ -60,9 +61,15 @@ CAT is free and open source (MIT) and is distributed across multiple channels. C
 > That error is a **local machine or network certificate issue** (missing CA bundle on fresh macOS/Linux Pythons, or a corporate/school firewall re-signing HTTPS) — never a problem with the CAT package itself.
 > One-line universal fix, then retry the install:
 >
+> <img alt="SSL quick fix" src="assets/readme/code/00.svg" width="100%">
+>
+> <details><summary>📋 Copy</summary>
+>
 > ```bash
 > python -m pip install --upgrade pip --trusted-host pypi.org --trusted-host files.pythonhosted.org
 > ```
+>
+> </details>
 >
 > Per-OS permanent fixes: **[🩺 SSL fix &amp; troubleshooting](#ssl-fix)** below.
 > The CAT one-line installers (`install.sh` / `install.ps1`) detect and auto-repair this automatically.
@@ -79,12 +86,22 @@ CAT is free and open source (MIT) and is distributed across multiple channels. C
 CAT CLI is distributed as [`cct-cli`](https://pypi.org/project/cct-cli/) on PyPI. The PyPI distribution name and the
 terminal command are intentionally different:
 
+<img alt="PyPI package cct-cli installs the commands cat, catx and cct" src="assets/readme/package.svg" width="100%">
+
+<details><summary>Copy as text</summary>
+
 ```text
 PyPI package: cct-cli  →  https://pypi.org/project/cct-cli/
 CLI command:  cat      (plus aliases catx and cct)
 ```
 
+</details>
+
 **Install from PyPI:**
+
+<img alt="install from PyPI" src="assets/readme/code/01.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
 
 ```powershell
 # Install the latest release from PyPI:
@@ -94,12 +111,20 @@ pip install cct-cli
 pip install --pre cct-cli
 ```
 
+</details>
+
 CLI launch (after installation):
+
+<img alt="launch CAT" src="assets/readme/code/02.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
 
 ```powershell
 cat --version
 cat
 ```
+
+</details>
 
 Notes:
 
@@ -130,18 +155,34 @@ corporate/school firewall re-signing HTTPS (Zscaler, Netskope, Kaspersky, Sophos
 **Universal quick fix (all platforms)** — refresh pip over explicitly trusted hosts once:
 newer pip (≥ 25.1) validates through your OS trust store and fixes most cases:
 
+<img alt="SSL fix: all platforms" src="assets/readme/code/03.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
+
 ```bash
 python -m pip install --upgrade pip --trusted-host pypi.org --trusted-host files.pythonhosted.org
 ```
 
+</details>
+
 **macOS** — Python installed from python.org ships without CA certificates; run the
 official helper once (replace `3.12` with your installed version):
+
+<img alt="SSL fix: macOS" src="assets/readme/code/04.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
 
 ```bash
 "/Applications/Python 3.12/Install Certificates.command"
 ```
 
+</details>
+
 **Linux** — install or refresh the system CA store:
+
+<img alt="SSL fix: Linux" src="assets/readme/code/05.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
 
 ```bash
 # Debian / Ubuntu
@@ -150,18 +191,32 @@ sudo apt-get install -y ca-certificates && sudo update-ca-certificates
 sudo dnf install -y ca-certificates || sudo zypper install ca-certificates || sudo pacman -S ca-certificates || sudo apk add ca-certificates
 ```
 
+</details>
+
 **Windows behind a corporate firewall / antivirus** — the firewall re-signs HTTPS with its
 own root CA. Export that root certificate (ask your IT department) and point pip at it:
+
+<img alt="SSL fix: corporate firewall" src="assets/readme/code/06.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
 
 ```powershell
 pip config set global.cert C:\certs\company-root.pem
 ```
 
+</details>
+
 **Last resort** (skips TLS verification for the PyPI index hosts only; prefer the fixes above):
+
+<img alt="SSL fix: last resort" src="assets/readme/code/07.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
 
 ```bash
 pip install --pre cct-cli --trusted-host pypi.org --trusted-host files.pythonhosted.org
 ```
+
+</details>
 
 The CAT one-line installers (`install.sh` / `install.ps1`) run this same repair automatically.
 
@@ -175,11 +230,21 @@ Download and run the native installer:
 - Automatically adds `cat`, `catx`, `cct`, `cat-curl`, `cat-brew`, and `cat-sudo` to your `PATH` and configures PowerShell aliases cleanly.
 
 **Universal One-Line Install (Run from ANY directory in PowerShell)**:
+<img alt="one-line install" src="assets/readme/code/08.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
+
 ```powershell
 irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 | iex
 ```
 
+</details>
+
 **From the Cloned Repository (Navigate into the repository first)**:
+<img alt="from the cloned repository" src="assets/readme/code/09.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
+
 ```powershell
 cd CAT_v1.0
 powershell -ExecutionPolicy Bypass -File installer/windows/scripts/install.ps1 -Install
@@ -187,9 +252,15 @@ powershell -ExecutionPolicy Bypass -File installer/windows/scripts/install.ps1 -
 .\catsetup.exe
 ```
 
+</details>
+
 ### Option 3: Install from Source / Git Clone (Clean & Privacy-Safe)
 
 To install directly from source on any PC:
+
+<img alt="install from source" src="assets/readme/code/10.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
 
 ```bash
 # 1. Clone the repository
@@ -207,6 +278,8 @@ cat --version
 cat
 ```
 
+</details>
+
 > **🔒 Zero Data Leakage & Clean Device Isolation Guarantee**:
 > When you clone CAT CLI onto another computer, **no private developer data, cached models, local sqlite databases, chat logs, or session tokens are downloaded or shared**.
 >
@@ -220,6 +293,10 @@ cat
 
 For contributors installing with test/build tooling:
 
+<img alt="contributor setup" src="assets/readme/code/11.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
+
 ```bash
 pip install -e ".[web,science]"
 pip install build twine pytest
@@ -227,15 +304,23 @@ python -m build
 python -m twine check dist/*
 ```
 
+</details>
+
 ### Option 4: VS Code Extension (v1.0.0)
 
 Install the official **CAT — Coding Agent Terminal** extension for VS Code:
 - Search `CAT CLI` or `CAT — Coding Agent Terminal` in VS Code Extensions (`Ctrl+Shift+X`).
 - Marketplace: [CAT — Coding Agent Terminal](https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli)
 - Or install the pre-packaged `.vsix`:
+<img alt="VS Code extension" src="assets/readme/code/12.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
+
 ```bash
 code --install-extension cat-cli/cat-cli-0.8.6.vsix
 ```
+
+</details>
 
 ### Option 5: Quick Install via `curl` (Method 5: Linux, macOS, Windows)
 
@@ -245,6 +330,10 @@ code --install-extension cat-cli/cat-cli-0.8.6.vsix
 ![Windows](assets/readme/badges/windows.svg)
 
 Install CAT CLI with a single command without manually cloning or configuring directories:
+
+<img alt="curl installer" src="assets/readme/code/13.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
 
 ```bash
 # Linux and macOS (POSIX curl installer):
@@ -260,6 +349,8 @@ curl.exe -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/i
 curl.exe -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 -o "%TEMP%\cat_install.ps1" && powershell -ExecutionPolicy Bypass -File "%TEMP%\cat_install.ps1" -Install
 ```
 
+</details>
+
 What the curl installer does automatically:
 - Detects Python 3.10+ runtime and system architecture.
 - Installs CAT CLI into standard user space (`~/.local/bin` on POSIX or `%LOCALAPPDATA%\Programs\CAT\bin` on Windows).
@@ -272,6 +363,10 @@ What the curl installer does automatically:
 ![Linux](assets/readme/badges/linux.svg)
 
 For macOS and Linux developers using the Homebrew package manager:
+
+<img alt="Homebrew" src="assets/readme/code/14.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
 
 ```bash
 # 1. Tap the official CAT repository
@@ -288,6 +383,8 @@ cat --version
 cat brew doctor
 ```
 
+</details>
+
 > **Universal Package Bridge**:
 > CAT CLI includes its own built-in `cat brew` command that works across macOS, Linux, and Windows, allowing you to search, inspect, and bridge Homebrew formulae and system package managers directly from inside your terminal.
 
@@ -298,6 +395,10 @@ cat brew doctor
 ![Admin](assets/readme/badges/root.svg)
 
 For system administrators and multi-user Linux / Unix servers requiring global system-wide installation:
+
+<img alt="system-wide with sudo" src="assets/readme/code/15.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
 
 ```bash
 # 1. System-wide installation with administrative privileges (sudo):
@@ -312,6 +413,8 @@ catx --version
 sudo cat --version
 ```
 
+</details>
+
 What the sudo installer does:
 - Installs CAT CLI globally into `/usr/local/bin` and system Python paths.
 - Automatically creates collision-safe aliases (`cat`, `catx`, `cct`, `cat-curl`, `cat-brew`, `cat-sudo`) accessible to every user on the system.
@@ -322,6 +425,10 @@ What the sudo installer does:
 <a id="commands"></a>
 
 ## 🚀 CLI Commands & Subcommands
+
+<img alt="CAT CLI commands, their purpose and automation safety" src="assets/readme/commands-3d.svg" width="100%">
+
+<details><summary><b>Full command table</b> (searchable and copyable)</summary>
 
 | Command | Purpose | Automation Safety |
 | :--- | :--- | :--- |
@@ -336,6 +443,8 @@ What the sudo installer does:
 | `cat rollback` / `cct rollback` | State-changing rollback to previous snapshot (disabled in public builds to prevent accidental loss). | **State-Changing** (Not for unattended scripts) |
 | `cat repair` / `cct repair` | State-changing self-heal operation (disabled in public builds; prompts to use `cat --doctor`). | **State-Changing** (Not for unattended scripts) |
 | `cat --doctor` / `cct --doctor` | Run diagnostic health checks across Python, terminal capabilities, and AI providers. | Interactive / Diagnostic |
+
+</details>
 
 > **Automation Safety Contract**:
 > Read-only commands (`--version`, `--debug`, `update --check`, `cat curl <url>`, `cat brew doctor`, `cat sudo --status`) guarantee zero filesystem, configuration, or state mutations and are safe for CI/CD and automation scripts. State-changing commands (`update`, `rollback`, `repair`, `cat brew install`, `cat sudo <cmd>`) require explicit control and will never execute silently or unattended.
@@ -353,6 +462,10 @@ A high-performance HTTP/HTTPS client featuring ANSI colorized JSON responses and
 - **File Downloads**: Direct to file (`-o <file>`) or remote file naming (`-O`).
 - **Inspection & Debugging**: Response headers (`-i`, `-I`), verbose trace (`-v`), SSL bypass (`-k`), and format metrics (`-w`).
 
+<img alt="cat curl" src="assets/readme/code/16.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
+
 ```bash
 # Quick API query with formatted JSON highlighting
 cat curl https://api.github.com/zen
@@ -367,11 +480,17 @@ cat curl -O https://example.com/archive.zip
 cat-curl https://httpbin.org/get
 ```
 
+</details>
+
 #### 2. `cat brew` (Homebrew & Universal Package Bridge)
 A unified formula manager that makes Homebrew syntax work everywhere:
 - **macOS & Linux**: Delegates seamlessly to native `brew` when installed.
 - **Windows**: Translates Homebrew formulas (`node`, `python`, `git`, `ffmpeg`, `ripgrep`, `neovim`, `rust`, `docker`, `jq`, `cmake`, etc.) directly into native Windows package managers (`winget`, `choco`, `scoop`, `pip`, `npm`), tracking everything in the local CAT Cellar (`~/.cat/brew/cellar.json`).
 - **Audit & Diagnostics**: `cat brew doctor` inspects package managers, PATH, compilers, and toolchains in one unified report.
+
+<img alt="cat brew" src="assets/readme/code/17.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
 
 ```bash
 # Audit package managers, compilers, and PATH health
@@ -393,11 +512,17 @@ cat brew list
 cat-brew doctor
 ```
 
+</details>
+
 #### 3. `cat sudo` (Cross-Platform Administrative Elevation)
 Run commands with elevated administrative privileges across Windows, Linux, and macOS:
 - **Windows**: Seamlessly bridges to Windows 11 `sudo.exe` (System32) or native PowerShell UAC elevation (`Start-Process -Verb RunAs`) with automatic output capture.
 - **Linux & macOS**: Elevates privileges via system `sudo` (preserving environment with `-E`), `doas`, or `pkexec`.
 - **Safety**: Supports non-interactive mode (`-n`) to prevent hanging in headless CI/CD, credential validation (`-v`), privilege status check (`--status`), and elevated interactive shell (`-s`).
+
+<img alt="cat sudo" src="assets/readme/code/18.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
 
 ```bash
 # Check current elevation status (returns exit code 0 if admin, 1 if standard)
@@ -416,6 +541,8 @@ cat sudo -s
 # Or standalone console script:
 cat-sudo whoami
 ```
+
+</details>
 
 Inside the interactive CAT Terminal, you can run `/curl`, `/brew`, and `/sudo` directly from the composer prompt.
 
@@ -454,6 +581,10 @@ For detailed documentation:
 
 Run the test suite locally:
 
+<img alt="run the test suite" src="assets/readme/code/19.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
+
 ```bash
 # Verify release isolation, security, and version sync
 python scripts/verify_release.py
@@ -464,6 +595,8 @@ python scripts/test_distribution.py
 # Test runtime builder in dry-run mode
 python scripts/build_runtime.py --dry-run
 ```
+
+</details>
 
 <img alt="" src="assets/readme/divider.svg" width="100%">
 
@@ -491,6 +624,50 @@ Before deploying CAT or its associated Fomoji identity services to production, e
 
 <img alt="" src="assets/readme/divider.svg" width="100%">
 
+<a id="arcade"></a>
+
+## 🎮 CAT Arcade
+
+<div align="center">
+
+<a href="https://kazizillani-oss.github.io/CAT_v1.0/arcade/#runner"><img alt="Play Paw Runner 3D" src="assets/readme/games/runner.svg" width="32%"></a>
+<a href="https://kazizillani-oss.github.io/CAT_v1.0/arcade/#stack"><img alt="Play Box Stack 3D" src="assets/readme/games/stack.svg" width="32%"></a>
+<a href="https://kazizillani-oss.github.io/CAT_v1.0/arcade/#match"><img alt="Play Command Match" src="assets/readme/games/match.svg" width="32%"></a>
+
+**[▶ Open the arcade](https://kazizillani-oss.github.io/CAT_v1.0/arcade/)** · keyboard, mouse and touch
+
+</div>
+
+### 📦 Quick game: which box is the cat in?
+
+<table>
+<tr>
+<td align="center" width="33%">
+<img alt="Box 1" src="assets/readme/games/box-1.svg" width="180">
+<details><summary>Open box 1</summary>
+<img alt="Just yarn. Try again!" src="assets/readme/games/yarn.svg" width="180">
+<br><b>Just yarn. Try again!</b>
+</details>
+</td>
+<td align="center" width="33%">
+<img alt="Box 2" src="assets/readme/games/box-2.svg" width="180">
+<details><summary>Open box 2</summary>
+<img alt="A bug! Run cat --doctor." src="assets/readme/games/bug.svg" width="180">
+<br><b>A bug! Run cat --doctor.</b>
+</details>
+</td>
+<td align="center" width="33%">
+<img alt="Box 3" src="assets/readme/games/box-3.svg" width="180">
+<details><summary>Open box 3</summary>
+<img alt="Meow! You found the cat." src="assets/readme/games/found.svg" width="180">
+<br><b>Meow! You found the cat.</b>
+</details>
+</td>
+</tr>
+</table>
+
+<img alt="" src="assets/readme/divider.svg" width="100%">
+
 <a id="contributing"></a>
 
 ## 👥 Contributing
@@ -511,6 +688,10 @@ Not sure where to start? Browse the [open issues](https://github.com/kazizillani
 <img alt="" src="assets/readme/divider.svg" width="100%">
 
 ## 📄 License
+
+<div align="center">
+<a href="LICENSE"><img alt="MIT License: free and open source" src="assets/readme/mit-3d.webp" width="100%"></a>
+</div>
 
 [![Open Source](assets/readme/badges/opensource.svg)](LICENSE)
 [![License: MIT](assets/readme/badges/license.svg)](LICENSE)

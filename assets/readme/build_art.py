@@ -24,7 +24,7 @@ def save(name, w, h, css, body, label):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
-        f'role="img" aria-label="{escape(label)}"><title>{escape(label)}</title>'
+        f'role="img" aria-label="{escape(label, {chr(34): '&quot;'})}"><title>{escape(label)}</title>'
         f"<style>{css}{STILL}</style>{body}</svg>\n",
         encoding="utf-8",
     )
@@ -269,48 +269,6 @@ def divider():
     save("divider.svg", W, H, css, "".join(b), "A pixel cat walking across the page")
 
 
-# ---------------------------------------------------------------- typing terminal
-def terminal():
-    W, H, fs = 1000, 410, 17
-    lines = [
-        ("$ ", "pip install cct-cli", TEXT),
-        ("# ", "or the one-liner on Linux and macOS", DIM),
-        ("$ ", "curl -fsSL .../CAT_v1.0/main/install.sh | bash", TEXT),
-        ("$ ", "cat --version", TEXT),
-        ("  ", "CAT v1.0.0", GOLD),
-        ("$ ", "cat brew doctor", TEXT),
-        ("$ ", "cat sudo --status", TEXT),
-        ("$ ", "cat", GREEN),
-    ]
-    total, step = 14.0, 1.3
-    css, b = [".cur{animation:cur 1s steps(1) infinite}@keyframes cur{50%{opacity:0}}"], []
-    b.append(rect(0, 0, W, H, BG, 'rx="14"') + rect(0, 0, W, 44, PANEL, 'rx="14"') + rect(0, 30, W, 14, PANEL))
-    for i, c in enumerate(["#ff5f57", "#febc2e", "#28c840"]):
-        b.append(f'<circle cx="{26 + i * 24}" cy="22" r="7" fill="{c}"/>')
-    b.append(text(W / 2, 27, "kazi — cat — zsh", 14, DIM, anchor="middle"))
-    for i, (p, s, col) in enumerate(lines):
-        y = 82 + i * 40
-        x = 34
-        full = p + s
-        w = tw(full, fs)
-        a = (0.3 + i * step) / total * 100
-        z = a + min(len(s) * .03, 1.0) / total * 100
-        n = max(len(s), 2)
-        b.append(text(x, y, full, fs, col, length=w) if p != "$ " else
-                 text(x, y, "$", fs, GOLD) + text(x + tw("$ ", fs), y, s, fs, col, length=tw(s, fs)))
-        # a background-coloured cover slides right, revealing the line one character at a time
-        css.append(f".k{i}{{animation:k{i} {total}s linear infinite}}"
-                   f"@keyframes k{i}{{0%,{a:.2f}%{{transform:translateX(0);animation-timing-function:steps({n})}}"
-                   f"{z:.2f}%,96%{{transform:translateX({w + 8:.0f}px)}}100%{{transform:translateX(0)}}}}")
-        b.append(f'<svg x="{x - 2}" y="{y - 18}" width="{w + 8:.0f}" height="26">'
-                 f'<rect class="k{i}" style="transform:translateX({w + 8:.0f}px)" width="{w + 8:.0f}" height="26" fill="{BG}"/></svg>')
-    b.append(rect(34 + tw("$ cat ", fs), 347, 10, 20, GOLD, 'class="cur end"'))
-    css.append(f".cur.end{{animation:cur 1s steps(1) infinite,end {total}s steps(1) infinite}}"
-               "@keyframes end{0%{visibility:hidden}69%{visibility:visible}96%{visibility:hidden}}")
-    b.append(rect(.75, .75, W - 1.5, H - 1.5, "none", f'rx="14" stroke="{LINE}" stroke-width="1.5"'))
-    save("terminal.svg", W, H, "".join(css), "".join(b), "Terminal: pip install cct-cli, cat --version, cat brew doctor, cat sudo --status, cat")
-
-
 # ---------------------------------------------------------------- feature panels
 def features():
     W, H = 1200, 440
@@ -401,5 +359,5 @@ if __name__ == "__main__":
     for i, (n, icon, label) in enumerate([("install", "down", "Install"), ("commands", "prompt", "Commands"),
                                           ("features", "star", "Features"), ("arcade", "box", "Arcade"), ("contribute", "merge", "Contribute")]):
         button(n, icon, label, i)
-    hero(); divider(); terminal(); features(); providers(); footer()
+    hero(); divider(); features(); providers(); footer()
     print("built", len(list(OUT.rglob("*.svg"))), "SVG files")
