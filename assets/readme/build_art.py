@@ -399,7 +399,7 @@ if __name__ == "__main__":
     for i, (n, icon, label, value, accent, ink) in enumerate(BADGES):
         badge(n, icon, label, value, accent, ink, i)
     for i, (n, icon, label) in enumerate([("install", "down", "Install"), ("commands", "prompt", "Commands"),
-                                          ("features", "star", "Features"), ("contribute", "merge", "Contribute")]):
+                                          ("features", "star", "Features"), ("arcade", "box", "Arcade"), ("contribute", "merge", "Contribute")]):
         button(n, icon, label, i)
     hero(); divider(); terminal(); features(); providers(); footer()
     print("built", len(list(OUT.rglob("*.svg"))), "SVG files")
