@@ -63,8 +63,11 @@ CAT is free and open source (MIT) and is distributed across multiple channels. C
 >
 > <img alt="SSL quick fix" src="assets/readme/code/00.svg" width="100%">
 >
+<<<<<<< HEAD
 > <details><summary>📋 Copy</summary>
 >
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 > ```bash
 > python -m pip install --upgrade pip --trusted-host pypi.org --trusted-host files.pythonhosted.org
 > ```
@@ -101,8 +104,11 @@ CLI command:  cat      (plus aliases catx and cct)
 
 <img alt="install from PyPI" src="assets/readme/code/01.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```powershell
 # Install the latest release from PyPI:
 pip install cct-cli
@@ -117,8 +123,11 @@ CLI launch (after installation):
 
 <img alt="launch CAT" src="assets/readme/code/02.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```powershell
 cat --version
 cat
@@ -157,8 +166,11 @@ newer pip (≥ 25.1) validates through your OS trust store and fixes most cases:
 
 <img alt="SSL fix: all platforms" src="assets/readme/code/03.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```bash
 python -m pip install --upgrade pip --trusted-host pypi.org --trusted-host files.pythonhosted.org
 ```
@@ -170,8 +182,11 @@ official helper once (replace `3.12` with your installed version):
 
 <img alt="SSL fix: macOS" src="assets/readme/code/04.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```bash
 "/Applications/Python 3.12/Install Certificates.command"
 ```
@@ -182,8 +197,11 @@ official helper once (replace `3.12` with your installed version):
 
 <img alt="SSL fix: Linux" src="assets/readme/code/05.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```bash
 # Debian / Ubuntu
 sudo apt-get install -y ca-certificates && sudo update-ca-certificates
@@ -198,8 +216,11 @@ own root CA. Export that root certificate (ask your IT department) and point pip
 
 <img alt="SSL fix: corporate firewall" src="assets/readme/code/06.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```powershell
 pip config set global.cert C:\certs\company-root.pem
 ```
@@ -210,8 +231,11 @@ pip config set global.cert C:\certs\company-root.pem
 
 <img alt="SSL fix: last resort" src="assets/readme/code/07.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```bash
 pip install --pre cct-cli --trusted-host pypi.org --trusted-host files.pythonhosted.org
 ```
@@ -232,8 +256,11 @@ Download and run the native installer:
 **Universal One-Line Install (Run from ANY directory in PowerShell)**:
 <img alt="one-line install" src="assets/readme/code/08.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```powershell
 irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 | iex
 ```
@@ -243,8 +270,11 @@ irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 
 **From the Cloned Repository (Navigate into the repository first)**:
 <img alt="from the cloned repository" src="assets/readme/code/09.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```powershell
 cd CAT_v1.0
 powershell -ExecutionPolicy Bypass -File installer/windows/scripts/install.ps1 -Install
@@ -260,8 +290,11 @@ To install directly from source on any PC:
 
 <img alt="install from source" src="assets/readme/code/10.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```bash
 # 1. Clone the repository
 git clone https://github.com/kazizillani-oss/CAT_v1.0.git
@@ -295,8 +328,11 @@ For contributors installing with test/build tooling:
 
 <img alt="contributor setup" src="assets/readme/code/11.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```bash
 pip install -e ".[web,science]"
 pip install build twine pytest
@@ -314,8 +350,11 @@ Install the official **CAT — Coding Agent Terminal** extension for VS Code:
 - Or install the pre-packaged `.vsix`:
 <img alt="VS Code extension" src="assets/readme/code/12.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```bash
 code --install-extension cat-cli/cat-cli-0.8.6.vsix
 ```
@@ -333,8 +372,11 @@ Install CAT CLI with a single command without manually cloning or configuring di
 
 <img alt="curl installer" src="assets/readme/code/13.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```bash
 # Linux and macOS (POSIX curl installer):
 curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.sh | bash
@@ -366,8 +408,11 @@ For macOS and Linux developers using the Homebrew package manager:
 
 <img alt="Homebrew" src="assets/readme/code/14.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```bash
 # 1. Tap the official CAT repository
 brew tap kazizillani-oss/cat
@@ -398,8 +443,11 @@ For system administrators and multi-user Linux / Unix servers requiring global s
 
 <img alt="system-wide with sudo" src="assets/readme/code/15.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```bash
 # 1. System-wide installation with administrative privileges (sudo):
 curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.sh | sudo bash
@@ -464,8 +512,11 @@ A high-performance HTTP/HTTPS client featuring ANSI colorized JSON responses and
 
 <img alt="cat curl" src="assets/readme/code/16.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```bash
 # Quick API query with formatted JSON highlighting
 cat curl https://api.github.com/zen
@@ -490,8 +541,11 @@ A unified formula manager that makes Homebrew syntax work everywhere:
 
 <img alt="cat brew" src="assets/readme/code/17.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```bash
 # Audit package managers, compilers, and PATH health
 cat brew doctor
@@ -522,8 +576,11 @@ Run commands with elevated administrative privileges across Windows, Linux, and 
 
 <img alt="cat sudo" src="assets/readme/code/18.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```bash
 # Check current elevation status (returns exit code 0 if admin, 1 if standard)
 cat sudo --status
@@ -583,8 +640,11 @@ Run the test suite locally:
 
 <img alt="run the test suite" src="assets/readme/code/19.svg" width="100%">
 
+<<<<<<< HEAD
 <details><summary>📋 Copy</summary>
 
+=======
+>>>>>>> b9c58a44dc2b444efdecac9bea7ee467480b4ba3
 ```bash
 # Verify release isolation, security, and version sync
 python scripts/verify_release.py
