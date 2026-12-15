@@ -3,13 +3,27 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 30,
-      "excludeFiles": "{public/**,calc_terminal/*.png,calc_terminal/*.ico,calc_terminal/web/static/{icons,mascots}/**}"
+      "excludeFiles": "{public/**,calc_terminal/*.png,calc_terminal/*.ico,calc_terminal/web/static/{icons,mascots,cursors}/**}"
     }
   },
   "rewrites": [
     { "source": "/viewer", "destination": "/viewer.html" },
     { "source": "/arcade", "destination": "/arcade/index.html" },
     { "source": "/arcade/", "destination": "/arcade/index.html" },
+    { "source": "/intro", "destination": "/site.html" },
+    { "source": "/intro.html", "destination": "/site.html" },
+    { "source": "/starter", "destination": "/site.html" },
+    { "source": "/starter.html", "destination": "/site.html" },
+    { "source": "/documentation", "destination": "/site.html" },
+    { "source": "/docs.html", "destination": "/site.html" },
+    { "source": "/installation", "destination": "/site.html" },
+    { "source": "/installation.html", "destination": "/site.html" },
+    { "source": "/articles", "destination": "/site.html" },
+    { "source": "/articles.html", "destination": "/site.html" },
+    { "source": "/about", "destination": "/site.html" },
+    { "source": "/about.html", "destination": "/site.html" },
+    { "source": "/acknowledgements", "destination": "/site.html" },
+    { "source": "/acknowledgements.html", "destination": "/site.html" },
     { "source": "/static/(.*)", "destination": "/$1" }
   ]
 }

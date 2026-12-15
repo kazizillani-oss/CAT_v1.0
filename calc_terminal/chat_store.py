@@ -51,6 +51,17 @@ def _legacy_chat_path(chat_id: str) -> str:
     return os.path.join(_CHATS_DIR, f"{safe}.json")
 
 
+import ntpath
+
+_WIN_DRIVE_RE = re.compile(r"^[A-Za-z]:(?:[/\\]|$)")
+
+
+def _path_fold(norm_path: str) -> str:
+    if _WIN_DRIVE_RE.match(norm_path):
+        return norm_path.lower()
+    return os.path.normcase(norm_path)
+
+
 def normalize_workspace_path(path: Optional[str]) -> str:
     """Canonical absolute path for workspace comparison (platform-aware)."""
     if not path or not str(path).strip():
@@ -59,6 +70,11 @@ def normalize_workspace_path(path: Optional[str]) -> str:
         raw = str(path).strip()
         if "\x00" in raw:
             return ""
+        if _WIN_DRIVE_RE.match(raw):
+            normalized = ntpath.normpath(raw.replace("/", "\\"))
+            if len(normalized) > 3:
+                normalized = normalized.rstrip("\\")
+            return normalized
         expanded = os.path.expanduser(raw)
         resolved = os.path.abspath(expanded)
         normalized = os.path.normpath(resolved)
@@ -77,7 +93,7 @@ def paths_equal(a: Optional[str], b: Optional[str]) -> bool:
     nb = normalize_workspace_path(b)
     if not na or not nb:
         return False
-    return os.path.normcase(na) == os.path.normcase(nb)
+    return _path_fold(na) == _path_fold(nb)
 
 
 def workspace_key(path: Optional[str]) -> str:
@@ -85,7 +101,7 @@ def workspace_key(path: Optional[str]) -> str:
     norm = normalize_workspace_path(path)
     if not norm:
         return _LEGACY_WORKSPACE
-    return os.path.normcase(norm)
+    return _path_fold(norm)
 
 
 def workspace_display_name(path: Optional[str]) -> str:

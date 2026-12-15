@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-cat-vibe="liquid-glass" class="cat-paw-cursor">
 
 <head>
   <meta charset="UTF-8">
@@ -10,11 +10,19 @@
   <link rel="stylesheet" href="./css/app.css?v=cat-settings-glass-20261010c">
   <link rel="stylesheet" href="./css/mascot.css?v=fatty-brand-20261010d">
   <link rel="stylesheet" href="./css/retro-cli.css?v=cat-retro-cli-20261215">
+  <link rel="stylesheet" href="./css/cat-os.css?v=cat-os-20261215">
   <link rel="icon" type="image/svg+xml"
     href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐱</text></svg>">
 </head>
 
 <body>
+  <!-- Vibrant Floating Liquid Mesh Background for Apple Liquid Glass Refraction -->
+  <div id="cat-liquid-mesh" aria-hidden="true">
+    <span class="cat-blob cat-blob-1"></span>
+    <span class="cat-blob cat-blob-2"></span>
+    <span class="cat-blob cat-blob-3"></span>
+    <span class="cat-blob cat-blob-4"></span>
+  </div>
   <div id="app">
     <!-- Retro 3-Section Terminal Header Bar -->
     <header id="cct-header" aria-label="CAT CLI workspace bar">
@@ -44,9 +52,13 @@
           <span aria-hidden="true">📁</span>
           <span id="cct-header-ws-name">Workspace</span>
         </button>
-        <button type="button" class="cct-retro-btn accent-green" onclick="FATTY.openIdeWithTerminal()" title="Open Retro Code Editor &amp; CAT CLI Terminal">&gt;_ IDE</button>
-        <a class="cct-retro-btn" href="/arcade" target="_blank" rel="noopener" title="Open CAT Retro Arcade">🕹 Arcade</a>
-        <button type="button" class="cct-retro-btn" id="cct-header-theme-btn" onclick="FATTY.toggleLightDarkRetro()" title="Toggle retro dark / paper theme">◐</button>
+        <button type="button" class="cct-retro-btn" onclick="CAT_OS.openWindow('cat-win-portal', 'intro')" title="Open CAT Web Portal: Intro, Docs, Install, Articles, About &amp; Credits (Alt+P)">🌐 Docs</button>
+        <button type="button" class="cct-retro-btn accent-green" onclick="CAT_OS.toggleWindow('cat-win-terminal')" title="Open Draggable OS Shell Window &amp; Mini-Games (Alt+T)">💻 catsh</button>
+        <button type="button" class="cct-retro-btn" onclick="CAT_OS.cycleVibe()" title="Switch Vibe: Liquid Glass / Retro CRT / Brutalist / 90s / 80s / 70s / 2000s (Alt+L)">🎨 <span id="cat-vibe-label">Liquid Glass</span></button>
+        <button type="button" class="cct-retro-btn" id="cat-paw-toggle-btn" onclick="CAT_OS.togglePawCursor()" title="Toggle custom Fluffy Paw Cursors">🐾 Paws</button>
+        <button type="button" class="cct-retro-btn" onclick="CAT_OS.openBios()" title="Open Retro CMOS BIOS Setup (Alt+B)">BIOS</button>
+        <button type="button" class="cct-retro-btn" onclick="FATTY.openIdeWithTerminal()" title="Open Retro Code Editor &amp; CAT CLI Terminal">&gt;_ IDE</button>
+        <button type="button" class="cct-retro-btn" onclick="CAT_OS.toggleWindow('cat-win-shortcuts')" title="Keyboard Shortcuts &amp; Gestures (Ctrl+/)">⌨</button>
       </div>
     </header>
 
@@ -1646,6 +1658,231 @@
       });
     })();
   </script>
+
+  <!-- FATTY CAT OS FLOATING WINDOWS (DRAGGABLE + 8-WAY RESIZEABLE + TRAFFIC LIGHTS) -->
+  <div id="cat-os-windows">
+    <!-- Window 1: OS Terminal Shell + Easter Egg Games -->
+    <section id="cat-win-terminal" class="cat-os-window cat-liquid-glass" style="left: 72px; top: 68px; width: 640px; height: 470px;" aria-label="CAT OS Terminal">
+      <div class="cat-rz cat-rz-n" data-dir="n"></div><div class="cat-rz cat-rz-s" data-dir="s"></div>
+      <div class="cat-rz cat-rz-e" data-dir="e"></div><div class="cat-rz cat-rz-w" data-dir="w"></div>
+      <div class="cat-rz cat-rz-nw" data-dir="nw"></div><div class="cat-rz cat-rz-ne" data-dir="ne"></div>
+      <div class="cat-rz cat-rz-sw" data-dir="sw"></div><div class="cat-rz cat-rz-se" data-dir="se"></div>
+      <header class="cat-os-titlebar">
+        <div class="cat-traffic-lights">
+          <button type="button" class="cat-tl-btn tl-close" onclick="CAT_OS.closeWindow('cat-win-terminal')" title="Close">✕</button>
+          <button type="button" class="cat-tl-btn tl-min" onclick="CAT_OS.minimizeWindow('cat-win-terminal')" title="Minimize to Dock">–</button>
+          <button type="button" class="cat-tl-btn tl-max" onclick="CAT_OS.maximizeWindow('cat-win-terminal')" title="Maximize / Restore">+</button>
+        </div>
+        <div class="cat-win-title">catsh — Fatty CAT OS Terminal v1.0.0</div>
+        <div class="cat-win-actions">
+          <button type="button" class="cat-win-chip" onclick="CAT_OS.startMiniGame('snake')">🐍 Snake</button>
+          <button type="button" class="cat-win-chip" onclick="CAT_OS.startMiniGame('breakout')">🧱 Bricks</button>
+          <button type="button" class="cat-win-chip" onclick="CAT_OS.startMiniGame('matrix')">🟩 Matrix</button>
+        </div>
+      </header>
+      <div class="catsh-toolbar">
+        <button type="button" class="cat-win-chip" onclick="CAT_OS.submitTerm('help')">help</button>
+        <button type="button" class="cat-win-chip" onclick="CAT_OS.submitTerm('neofetch')">neofetch</button>
+        <button type="button" class="cat-win-chip" onclick="CAT_OS.submitTerm('cat --version')">cat --version</button>
+        <button type="button" class="cat-win-chip" onclick="CAT_OS.submitTerm('cat agent list')">cat agents</button>
+        <button type="button" class="cat-win-chip" onclick="CAT_OS.submitTerm('sudo meow')">sudo meow</button>
+        <button type="button" class="cat-win-chip" onclick="CAT_OS.submitTerm('bios')">bios</button>
+        <button type="button" class="cat-win-chip" onclick="CAT_OS.submitTerm('clear')">clear</button>
+      </div>
+      <div class="catsh-game-stage" id="catsh-game-stage">
+        <div class="catsh-game-hud">
+          <span id="catsh-game-score">CAT SNAKE</span>
+          <div style="display:flex; gap:4px;">
+            <button type="button" class="cat-win-chip" onclick="CAT_OS.snakeTurn?.(0,-1)">↑</button>
+            <button type="button" class="cat-win-chip" onclick="CAT_OS.snakeTurn?.(-1,0)">←</button>
+            <button type="button" class="cat-win-chip" onclick="CAT_OS.snakeTurn?.(0,1)">↓</button>
+            <button type="button" class="cat-win-chip" onclick="CAT_OS.snakeTurn?.(1,0)">→</button>
+            <button type="button" class="cat-win-chip" onclick="CAT_OS.stopGame()">✕ Stop Game</button>
+          </div>
+        </div>
+        <canvas id="catsh-game-canvas" width="360" height="220"></canvas>
+      </div>
+      <pre class="catsh-screen" id="catsh-output">CAT OS Shell [Version 1.0.0]
+Type `help`, `play snake`, `play breakout`, `play matrix`, `neofetch`, `theme editorial-brutal`, or any `cat ...` command.</pre>
+      <div class="catsh-input-bar">
+        <span class="catsh-prompt-label">cat@os:~$</span>
+        <input type="text" id="catsh-input" placeholder="Try: play snake, neofetch, theme 90s, cat --version..." onkeydown="CAT_OS.handleTermKey(event)">
+        <button type="button" class="cat-win-chip" onclick="CAT_OS.submitTerm()">Run</button>
+      </div>
+    </section>
+
+    <!-- Window 2: CAT Website Portal (Intro, Starter, Docs, Install, Articles, About, Credits) -->
+    <section id="cat-win-portal" class="cat-os-window cat-liquid-glass" style="left: 110px; top: 56px; width: 880px; height: 560px;" aria-label="CAT CLI Website & Docs Portal">
+      <div class="cat-rz cat-rz-n" data-dir="n"></div><div class="cat-rz cat-rz-s" data-dir="s"></div>
+      <div class="cat-rz cat-rz-e" data-dir="e"></div><div class="cat-rz cat-rz-w" data-dir="w"></div>
+      <div class="cat-rz cat-rz-nw" data-dir="nw"></div><div class="cat-rz cat-rz-ne" data-dir="ne"></div>
+      <div class="cat-rz cat-rz-sw" data-dir="sw"></div><div class="cat-rz cat-rz-se" data-dir="se"></div>
+      <header class="cat-os-titlebar">
+        <div class="cat-traffic-lights">
+          <button type="button" class="cat-tl-btn tl-close" onclick="CAT_OS.closeWindow('cat-win-portal')" title="Close">✕</button>
+          <button type="button" class="cat-tl-btn tl-min" onclick="CAT_OS.minimizeWindow('cat-win-portal')" title="Minimize to Dock">–</button>
+          <button type="button" class="cat-tl-btn tl-max" onclick="CAT_OS.maximizeWindow('cat-win-portal')" title="Maximize / Restore">+</button>
+        </div>
+        <div class="cat-win-title">catcli.dev — Documentation, Install, Articles &amp; Showcase</div>
+        <div class="cat-win-actions">
+          <a class="cat-win-chip" href="/site.html" target="_blank" rel="noopener">Full Page ↗</a>
+        </div>
+      </header>
+      <div class="cat-portal-embed-nav">
+        <button type="button" class="cat-win-chip" data-portal-sec="intro" onclick="CAT_OS.navigatePortal('intro')">Intro</button>
+        <button type="button" class="cat-win-chip" data-portal-sec="starter" onclick="CAT_OS.navigatePortal('starter')">Starter</button>
+        <button type="button" class="cat-win-chip" data-portal-sec="documentation" onclick="CAT_OS.navigatePortal('documentation')">Documentations</button>
+        <button type="button" class="cat-win-chip" data-portal-sec="installation" onclick="CAT_OS.navigatePortal('installation')">Installation</button>
+        <button type="button" class="cat-win-chip" data-portal-sec="articles" onclick="CAT_OS.navigatePortal('articles')">Articles</button>
+        <button type="button" class="cat-win-chip" data-portal-sec="about" onclick="CAT_OS.navigatePortal('about')">About</button>
+        <button type="button" class="cat-win-chip" data-portal-sec="acknowledgements" onclick="CAT_OS.navigatePortal('acknowledgements')">Acknowledgements</button>
+      </div>
+      <iframe id="cat-portal-iframe" class="cat-portal-frame" title="CAT CLI Portal"></iframe>
+    </section>
+
+    <!-- Window 3: Retro CAT Arcade Window -->
+    <section id="cat-win-arcade" class="cat-os-window cat-liquid-glass" style="left: 150px; top: 72px; width: 780px; height: 530px;" aria-label="CAT Retro Arcade">
+      <div class="cat-rz cat-rz-n" data-dir="n"></div><div class="cat-rz cat-rz-s" data-dir="s"></div>
+      <div class="cat-rz cat-rz-e" data-dir="e"></div><div class="cat-rz cat-rz-w" data-dir="w"></div>
+      <div class="cat-rz cat-rz-nw" data-dir="nw"></div><div class="cat-rz cat-rz-ne" data-dir="ne"></div>
+      <div class="cat-rz cat-rz-sw" data-dir="sw"></div><div class="cat-rz cat-rz-se" data-dir="se"></div>
+      <header class="cat-os-titlebar">
+        <div class="cat-traffic-lights">
+          <button type="button" class="cat-tl-btn tl-close" onclick="CAT_OS.closeWindow('cat-win-arcade')" title="Close">✕</button>
+          <button type="button" class="cat-tl-btn tl-min" onclick="CAT_OS.minimizeWindow('cat-win-arcade')" title="Minimize to Dock">–</button>
+          <button type="button" class="cat-tl-btn tl-max" onclick="CAT_OS.maximizeWindow('cat-win-arcade')" title="Maximize / Restore">+</button>
+        </div>
+        <div class="cat-win-title">CAT Arcade — Retro CRT Mini-Games Deck</div>
+        <div class="cat-win-actions">
+          <a class="cat-win-chip" href="/arcade" target="_blank" rel="noopener">New Tab ↗</a>
+        </div>
+      </header>
+      <iframe id="cat-arcade-iframe" class="cat-portal-frame" title="CAT Retro Arcade"></iframe>
+    </section>
+
+    <!-- Window 4: Keyboard Shortcuts & Gestures HUD -->
+    <section id="cat-win-shortcuts" class="cat-os-window cat-liquid-glass" style="left: 200px; top: 96px; width: 640px; height: 420px;" aria-label="Shortcuts and Gestures">
+      <div class="cat-rz cat-rz-n" data-dir="n"></div><div class="cat-rz cat-rz-s" data-dir="s"></div>
+      <div class="cat-rz cat-rz-e" data-dir="e"></div><div class="cat-rz cat-rz-w" data-dir="w"></div>
+      <div class="cat-rz cat-rz-nw" data-dir="nw"></div><div class="cat-rz cat-rz-ne" data-dir="ne"></div>
+      <div class="cat-rz cat-rz-sw" data-dir="sw"></div><div class="cat-rz cat-rz-se" data-dir="se"></div>
+      <header class="cat-os-titlebar">
+        <div class="cat-traffic-lights">
+          <button type="button" class="cat-tl-btn tl-close" onclick="CAT_OS.closeWindow('cat-win-shortcuts')" title="Close">✕</button>
+          <button type="button" class="cat-tl-btn tl-min" onclick="CAT_OS.minimizeWindow('cat-win-shortcuts')" title="Minimize">–</button>
+          <button type="button" class="cat-tl-btn tl-max" onclick="CAT_OS.maximizeWindow('cat-win-shortcuts')" title="Maximize">+</button>
+        </div>
+        <div class="cat-win-title">OS Keyboard Shortcuts &amp; Touch Gestures</div>
+        <div class="cat-win-actions"></div>
+      </header>
+      <div class="cat-shortcut-list">
+        <div class="cat-shortcut-card"><span>Toggle catsh OS Terminal</span><kbd class="cat-kbd">Alt + T</kbd></div>
+        <div class="cat-shortcut-card"><span>Open Web Portal &amp; Docs</span><kbd class="cat-kbd">Alt + P</kbd></div>
+        <div class="cat-shortcut-card"><span>Launch Retro Arcade</span><kbd class="cat-kbd">Alt + G</kbd></div>
+        <div class="cat-shortcut-card"><span>Enter Fake Retro BIOS</span><kbd class="cat-kbd">Alt + B</kbd></div>
+        <div class="cat-shortcut-card"><span>Cycle 7 Visual Era Vibes</span><kbd class="cat-kbd">Alt + L</kbd></div>
+        <div class="cat-shortcut-card"><span>Open Shortcuts HUD</span><kbd class="cat-kbd">Ctrl + /</kbd></div>
+        <div class="cat-shortcut-card"><span>Zoom / Maximize Window</span><kbd class="cat-kbd">Dbl-Click Bar</kbd></div>
+        <div class="cat-shortcut-card"><span>Resize Any Edge / Corner</span><kbd class="cat-kbd">8-Edge Drag</kbd></div>
+        <div class="cat-shortcut-card"><span>Mobile Bottom Swipe Up</span><kbd class="cat-kbd">Open catsh</kbd></div>
+        <div class="cat-shortcut-card"><span>Terminal Snake Easter Egg</span><kbd class="cat-kbd">play snake</kbd></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ADAPTIVE NAVIGATION 1: Desktop Floating Liquid Glass Dock -->
+  <nav id="cat-os-dock" class="cat-liquid-glass" aria-label="Fatty CAT OS Dock">
+    <button type="button" class="cct-dock-item" onclick="CAT_OS.closeWindow('cat-win-terminal');CAT_OS.closeWindow('cat-win-portal');CAT_OS.closeWindow('cat-win-arcade');" title="Focus Cloud AI IDE">
+      <span class="dock-ico">🐱</span><span>IDE</span>
+    </button>
+    <button type="button" class="cct-dock-item" data-win-target="cat-win-terminal" onclick="CAT_OS.toggleWindow('cat-win-terminal')" title="catsh OS Shell &amp; Mini-Games (Alt+T)">
+      <span class="dock-ico">💻</span><span>Shell</span>
+    </button>
+    <button type="button" class="cct-dock-item" data-win-target="cat-win-portal" onclick="CAT_OS.openWindow('cat-win-portal','intro')" title="Intro &amp; Starter">
+      <span class="dock-ico">🌐</span><span>Intro</span>
+    </button>
+    <button type="button" class="cct-dock-item" onclick="CAT_OS.openWindow('cat-win-portal','documentation')" title="Documentations">
+      <span class="dock-ico">📘</span><span>Docs</span>
+    </button>
+    <button type="button" class="cct-dock-item" onclick="CAT_OS.openWindow('cat-win-portal','installation')" title="Installation">
+      <span class="dock-ico">📦</span><span>Install</span>
+    </button>
+    <button type="button" class="cct-dock-item" onclick="CAT_OS.openWindow('cat-win-portal','articles')" title="Editorial Articles">
+      <span class="dock-ico">📰</span><span>Articles</span>
+    </button>
+    <button type="button" class="cct-dock-item" onclick="CAT_OS.openWindow('cat-win-portal','about')" title="About &amp; Acknowledgements">
+      <span class="dock-ico">★</span><span>About</span>
+    </button>
+    <span class="cat-dock-sep" aria-hidden="true"></span>
+    <button type="button" class="cct-dock-item" data-win-target="cat-win-arcade" onclick="CAT_OS.toggleWindow('cat-win-arcade')" title="CAT Arcade Games (Alt+G)">
+      <span class="dock-ico">🕹</span><span>Arcade</span>
+    </button>
+    <button type="button" class="cct-dock-item" onclick="CAT_OS.cycleVibe()" title="Cycle Themes (Alt+L)">
+      <span class="dock-ico">🎨</span><span>Theme</span>
+    </button>
+    <button type="button" class="cct-dock-item" onclick="CAT_OS.openBios()" title="Retro CMOS BIOS Setup (Alt+B)">
+      <span class="dock-ico">⚙</span><span>BIOS</span>
+    </button>
+  </nav>
+
+  <!-- ADAPTIVE NAVIGATION 2: Tablet Dual Side Liquid Glass Rails (761px - 1180px) -->
+  <aside id="cat-tablet-rail-left" class="cat-liquid-glass" aria-label="Tablet left rail">
+    <button type="button" class="cat-rail-btn" onclick="CAT_OS.openWindow('cat-win-portal','intro')"><span>✦</span><span>Intro</span></button>
+    <button type="button" class="cat-rail-btn" onclick="CAT_OS.openWindow('cat-win-portal','documentation')"><span>📘</span><span>Docs</span></button>
+    <button type="button" class="cat-rail-btn" onclick="CAT_OS.openWindow('cat-win-portal','installation')"><span>📦</span><span>Inst</span></button>
+    <button type="button" class="cat-rail-btn" onclick="CAT_OS.openWindow('cat-win-portal','articles')"><span>📰</span><span>Read</span></button>
+  </aside>
+  <aside id="cat-tablet-rail-right" class="cat-liquid-glass" aria-label="Tablet right rail">
+    <button type="button" class="cat-rail-btn" onclick="CAT_OS.toggleWindow('cat-win-terminal')"><span>💻</span><span>catsh</span></button>
+    <button type="button" class="cat-rail-btn" onclick="CAT_OS.toggleWindow('cat-win-arcade')"><span>🕹</span><span>Play</span></button>
+    <button type="button" class="cat-rail-btn" onclick="CAT_OS.cycleVibe()"><span>🎨</span><span>Vibe</span></button>
+    <button type="button" class="cat-rail-btn" onclick="CAT_OS.openBios()"><span>⚙</span><span>BIOS</span></button>
+  </aside>
+
+  <!-- ADAPTIVE NAVIGATION 3: Mobile & Folding Phone Floating Liquid Glass Bottom Tab Bar (<= 760px) -->
+  <nav id="cat-mobile-tabbar" class="cat-liquid-glass" aria-label="Mobile &amp; folding tab bar">
+    <button type="button" class="cat-tab-btn active" onclick="CAT_OS.closeWindow('cat-win-terminal');CAT_OS.closeWindow('cat-win-portal');CAT_OS.closeWindow('cat-win-arcade');"><span class="tab-ico">🐱</span><span>IDE</span></button>
+    <button type="button" class="cat-tab-btn" onclick="CAT_OS.openWindow('cat-win-portal','documentation')"><span class="tab-ico">📘</span><span>Docs</span></button>
+    <button type="button" class="cat-tab-btn" onclick="CAT_OS.toggleWindow('cat-win-terminal')"><span class="tab-ico">💻</span><span>catsh</span></button>
+    <button type="button" class="cat-tab-btn" onclick="CAT_OS.toggleWindow('cat-win-arcade')"><span class="tab-ico">🕹</span><span>Games</span></button>
+    <button type="button" class="cat-tab-btn" onclick="CAT_OS.cycleVibe()"><span class="tab-ico">🎨</span><span>Theme</span></button>
+  </nav>
+
+  <!-- INTERACTIVE FAKE RETRO BIOS UTILITY -->
+  <div id="cat-bios-overlay" role="dialog" aria-modal="true" aria-label="CAT BIOS CMOS Setup Utility">
+    <div class="cat-bios-frame">
+      <div class="cat-bios-bar">
+        <span>CAT-BIOS v1.00PG — CMOS Setup Utility (Copyright 1984–2026 CAT Systems)</span>
+        <button type="button" class="cat-win-chip" onclick="CAT_OS.closeBios()" style="background:#aa0000;color:#fff;border-color:#fff;">[ESC] Exit BIOS</button>
+      </div>
+      <div class="cat-bios-grid">
+        <div class="cat-bios-col">
+          <strong style="color:#ffffff;">&gt; Visual &amp; Hardware Setup</strong>
+          <button type="button" class="cat-bios-opt" onclick="CAT_OS.cycleVibe()"><span>OS Visual Vibe Preset</span><span id="bios-val-vibe">[liquid-glass]</span></button>
+          <button type="button" class="cat-bios-opt" onclick="CAT_OS.togglePawCursor()"><span>Custom Paw Cursors (26x)</span><span id="bios-val-paw">[26 Paw Sprites]</span></button>
+          <button type="button" class="cat-bios-opt" onclick="CAT_OS.applyScanlines(!CAT_OS.scanlines)"><span>CRT Phosphor Scanlines</span><span id="bios-val-scan">[ON]</span></button>
+          <button type="button" class="cat-bios-opt" onclick="CAT_OS.applyMesh(!CAT_OS.meshEnabled)"><span>Liquid Refraction Blobs</span><span id="bios-val-mesh">[Animated]</span></button>
+          <button type="button" class="cat-bios-opt" onclick="CAT_OS.toggleSfx()"><span>8-Bit Synth Chime SFX</span><span id="bios-val-sfx">[Muted]</span></button>
+        </div>
+        <div class="cat-bios-col">
+          <strong style="color:#ffffff;">&gt; Quick Boot Targets</strong>
+          <button type="button" class="cat-bios-opt" onclick="CAT_OS.closeBios()"><span>Boot 0: Fatty CAT Cloud IDE</span><span>[ENTER]</span></button>
+          <button type="button" class="cat-bios-opt" onclick="CAT_OS.closeBios();CAT_OS.openWindow('cat-win-portal','intro')"><span>Boot 1: CAT Docs &amp; Portal Website</span><span>[ENTER]</span></button>
+          <button type="button" class="cat-bios-opt" onclick="CAT_OS.closeBios();CAT_OS.openWindow('cat-win-terminal');CAT_OS.startMiniGame('snake')"><span>Boot 2: catsh + Retro Snake Easter Egg</span><span>[ENTER]</span></button>
+          <button type="button" class="cat-bios-opt" onclick="CAT_OS.closeBios();CAT_OS.openWindow('cat-win-arcade')"><span>Boot 3: CAT Retro Arcade Deck</span><span>[ENTER]</span></button>
+          <div style="margin-top:8px; font-size:11px; color:#cbd5e1; line-height:1.45;">
+            CPU: CAT Neural Core v1.0 · MEM: 640K Base + Serverless Cloud · GPU: Liquid Refraction + CRT 60Hz
+          </div>
+        </div>
+      </div>
+      <div class="cat-bios-footer">
+        <span>Click any BIOS row to toggle · Alt+B anytime to re-enter Setup</span>
+        <span>Press ESC to save CMOS &amp; resume OS</span>
+      </div>
+    </div>
+  </div>
+
+  <script src="./js/cat-os.js?v=cat-os-20261215"></script>
 </body>
 
 </html>

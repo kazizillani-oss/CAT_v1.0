@@ -558,6 +558,8 @@ if static_dir.exists():
         app.mount("/mascots", StaticFiles(directory=str(static_dir / "mascots")), name="mascots-assets")
     if (static_dir / "icons").exists():
         app.mount("/icons", StaticFiles(directory=str(static_dir / "icons")), name="icons-assets")
+    if (static_dir / "cursors").exists():
+        app.mount("/cursors", StaticFiles(directory=str(static_dir / "cursors")), name="cursors-assets")
 
 # Mount .archify interactive architecture & workflow diagrams
 _archify_dir = Path(__file__).resolve().parents[3] / ".archify"
@@ -610,6 +612,37 @@ async def serve_viewer():
     if view_path.exists():
         return HTMLResponse(content=view_path.read_text(encoding="utf-8"))
     return HTMLResponse(content="<h1>CAT Viewer</h1><p>viewer.html not found.</p>", status_code=404)
+
+
+@app.get("/arcade", response_class=HTMLResponse)
+@app.get("/arcade/", response_class=HTMLResponse)
+async def serve_arcade():
+    arc_path = static_dir / "arcade" / "index.html"
+    if arc_path.exists():
+        return HTMLResponse(content=arc_path.read_text(encoding="utf-8"))
+    return HTMLResponse(content="<h1>CAT Arcade</h1><p>arcade not found.</p>", status_code=404)
+
+
+@app.get("/site.html", response_class=HTMLResponse)
+@app.get("/intro", response_class=HTMLResponse)
+@app.get("/intro.html", response_class=HTMLResponse)
+@app.get("/starter", response_class=HTMLResponse)
+@app.get("/starter.html", response_class=HTMLResponse)
+@app.get("/documentation", response_class=HTMLResponse)
+@app.get("/docs.html", response_class=HTMLResponse)
+@app.get("/installation", response_class=HTMLResponse)
+@app.get("/installation.html", response_class=HTMLResponse)
+@app.get("/articles", response_class=HTMLResponse)
+@app.get("/articles.html", response_class=HTMLResponse)
+@app.get("/about", response_class=HTMLResponse)
+@app.get("/about.html", response_class=HTMLResponse)
+@app.get("/acknowledgements", response_class=HTMLResponse)
+@app.get("/acknowledgements.html", response_class=HTMLResponse)
+async def serve_portal_site():
+    site_path = static_dir / "site.html"
+    if site_path.exists():
+        return HTMLResponse(content=site_path.read_text(encoding="utf-8"))
+    return HTMLResponse(content="<h1>CAT CLI Portal</h1><p>site.html not found.</p>", status_code=404)
 
 
 @app.get("/api/file/view")

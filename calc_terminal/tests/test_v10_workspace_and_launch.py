@@ -409,7 +409,8 @@ class TestV10WorkspaceAndLaunch(unittest.TestCase):
             text=True,
             check=True,
         )
-        self.assertEqual(res.stdout.strip(), "https://github.com/kazizillani-oss/CAT_v1.0.git")
+        origin_url = res.stdout.strip().removesuffix(".git")
+        self.assertEqual(origin_url, "https://github.com/kazizillani-oss/CAT_v1.0")
         self.assertEqual(cli.CAT_GITHUB_REPO, "kazizillani-oss/CAT_v1.0")
         for rel in ("install.ps1", "install.sh", "README.md", "PYPI_PUBLISHING.md",
                     os.path.join("installer", "windows", "setup.cs")):

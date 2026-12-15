@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en" data-cat-vibe="liquid-glass" class="cat-paw-cursor">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>CAT CLI v1.0 — Docs, Installation, Articles &amp; Showcase</title>
+  <meta name="description" content="CAT CLI (Coding Agent Terminal) v1.0 — AI coding agent for your terminal, IDE, and browser. Intro, Starter, Documentation, Installation, Articles, About & Acknowledgements.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐱</text></svg>">
+  <link rel="stylesheet" href="/css/cat-os.css?v=cat-os-20261215">
+  <style>
+    :root {
+      --p-bg: #0c0e14;
+      --p-ink: #edf1ff;
+      --p-muted: #98a3c7;
+      --p-accent: #ff6b4a;
+      --p-cyan: #7dcfff;
+      --p-green: #9ece6a;
+      --p-amber: #e0af68;
+      --p-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+      --p-serif: 'Newsreader', 'Georgia', serif;
+      --p-sans: 'Inter', 'Segoe UI', system-ui, sans-serif;
+    }
+
+    html[data-cat-vibe="editorial-brutal"],
+    html[data-cat-vibe="retro-2000s"],
+    html[data-cat-vibe="retro-90s"] {
+      --p-bg: #f5f2eb;
+      --p-ink: #121212;
+      --p-muted: #4b505d;
+      --p-accent: #d9481f;
+      --p-cyan: #0b6696;
+      --p-green: #1d6f42;
+      --p-amber: #9c5712;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      color: var(--p-ink);
+      font-family: var(--p-sans);
+      background: var(--p-bg);
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    /* Hide extra chrome when embedded inside OS Window */
+    body.is-embedded .site-topbar,
+    body.is-embedded #cat-tablet-rail-left,
+    body.is-embedded #cat-tablet-rail-right,
+    body.is-embedded #cat-mobile-tabbar {
+      display: none !important;
+    }
+
+    .site-topbar {
+      position: sticky;
+      top: 10px;
+      z-index: 60;
+      width: min(1140px, calc(100% - 24px));
+      margin: 12px auto 0;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .site-brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      text-decoration: none;
+      color: inherit;
+      font-family: var(--p-mono);
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.05em;
+    }
+
+    .site-nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .site-nav a, .site-btn {
+      padding: 6px 10px;
+      border-radius: 10px;
+      text-decoration: none;
+      color: inherit;
+      font-family: var(--p-mono);
+      font-size: 11.5px;
+      border: 1px solid transparent;
+      background: transparent;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+    }
+
+    .site-nav a:hover, .site-nav a.active, .site-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.28);
+      transform: translateY(-1px);
+    }
+
+    .site-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .site-cta {
+      padding: 7px 12px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #ff6b4a, #e0af68);
+      color: #101218 !important;
+      font-family: var(--p-mono);
+      font-size: 11.5px;
+      font-weight: 800;
+      text-decoration: none;
+      border: 1px solid rgba(255,255,255,0.45);
+    }
+
+    main.portal-wrap {
+      position: relative;
+      z-index: 4;
+      width: min(1080px, calc(100% - 28px));
+      margin: 22px auto 96px;
+      display: flex;
+      flex-direction: column;
+      gap: 54px;
+    }
+
+    /* Parallax Hero */
+    .hero-sec {
+      position: relative;
+      padding: clamp(28px, 5vw, 56px);
+      overflow: hidden;
+    }
+
+    .hero-parallax-orb {
+      position: absolute;
+      width: 240px;
+      height: 240px;
+      border-radius: 50%;
+      right: -40px;
+      top: -40px;
+      background: radial-gradient(circle, rgba(125, 207, 255, 0.35), rgba(255, 107, 74, 0.18), transparent 72%);
+      pointer-events: none;
+      will-change: transform;
+    }
+
+    .hero-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--p-mono);
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--p-amber);
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      margin-bottom: 16px;
+    }
+
+    .hero-title {
+      margin: 0 0 14px;
+      font-family: var(--p-serif);
+      font-size: clamp(32px, 5.4vw, 60px);
+      line-height: 1.03;
+      letter-spacing: -0.025em;
+    }
+
+    html[data-cat-vibe="editorial-brutal"] .hero-title {
+      font-family: var(--p-sans);
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: -0.04em;
+    }
+
+    .hero-lead {
+      font-size: clamp(15px, 2vw, 18.5px);
+      line-height: 1.6;
+      color: var(--p-muted);
+      max-width: 720px;
+      margin: 0 0 24px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 22px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 820px) {
+      .hero-grid { grid-template-columns: 1fr; }
+      .site-nav { display: none; }
+    }
+
+    .term-showcase {
+      background: rgba(8, 10, 16, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.4);
+      font-family: var(--p-mono);
+    }
+
+    .term-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 11px;
+      color: #cbd5e1;
+    }
+
+    .dots { display: flex; gap: 6px; }
+    .dots i { width: 10px; height: 10px; border-radius: 50%; display: block; }
+
+    .term-body {
+      padding: 14px 16px;
+      font-size: 12.5px;
+      line-height: 1.62;
+      color: #dce2fa;
+      margin: 0;
+      white-space: pre-wrap;
+    }
+
+    .sec-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .sec-head h2 {
+      margin: 0;
+      font-family: var(--p-serif);
+      font-size: clamp(24px, 3.2vw, 34px);
+    }
+
+    .sec-num {
+      font-family: var(--p-mono);
+      font-size: 11.5px;
+      color: var(--p-cyan);
+      letter-spacing: 0.08em;
+    }
+
+    .cards-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .cards-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    @media (max-width: 820px) {
+      .cards-3, .cards-2 { grid-template-columns: 1fr; }
+    }
+
+    .p-card {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      transition: transform 0.16s ease;
+    }
+
+    .p-card:hover { transform: translateY(-3px); }
+    .p-card h3 { margin: 0; font-size: 16px; font-family: var(--p-mono); color: var(--p-amber); }
+    .p-card p { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--p-muted); }
+
+    .code-copy-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(8, 10, 16, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      font-family: var(--p-mono);
+      font-size: 12.5px;
+      color: #9ece6a;
+      overflow-x: auto;
+    }
+
+    .copy-pill {
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font-family: var(--p-mono);
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    .doc-search {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      color: inherit;
+      font-family: var(--p-mono);
+      font-size: 13px;
+      margin-bottom: 14px;
+    }
+
+    .tab-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .tab-pill {
+      padding: 7px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.07);
+      color: inherit;
+      font-family: var(--p-mono);
+      font-size: 11.5px;
+    }
+
+    .tab-pill.active {
+      background: rgba(224, 175, 104, 0.24);
+      border-color: var(--p-amber);
+      color: var(--p-amber);
+      font-weight: 700;
+    }
+
+    article.essay-card {
+      padding: 20px;
+      cursor: pointer;
+    }
+
+    article.essay-card details summary {
+      list-style: none;
+      font-family: var(--p-mono);
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--p-cyan);
+    }
+
+    article.essay-card p, article.essay-card li {
+      font-size: 14px;
+      line-height: 1.65;
+      color: var(--p-muted);
+    }
+  </style>
+</head>
+<body>
+  <div id="cat-liquid-mesh" aria-hidden="true">
+    <span class="cat-blob cat-blob-1"></span>
+    <span class="cat-blob cat-blob-2"></span>
+    <span class="cat-blob cat-blob-3"></span>
+    <span class="cat-blob cat-blob-4"></span>
+  </div>
+
+  <!-- Top Editorial Liquid Glass Nav -->
+  <header class="site-topbar cat-liquid-glass">
+    <a class="site-brand" href="/">
+      <span>🐱</span>
+      <span>CAT CLI v1.0</span>
+    </a>
+    <nav class="site-nav" aria-label="CAT documentation sections">
+      <a href="#intro" class="active">Intro</a>
+      <a href="#starter">Starter</a>
+      <a href="#documentation">Docs</a>
+      <a href="#installation">Install</a>
+      <a href="#articles">Articles</a>
+      <a href="#about">About</a>
+      <a href="#acknowledgements">Credits</a>
+    </nav>
+    <div class="site-actions">
+      <button type="button" class="site-btn" onclick="cyclePortalVibe()" title="Switch Retro / Liquid Glass / Brutalist / 90s / 80s / 70s / 2000s Vibe">◐ Vibe: <span id="portal-vibe-name">Liquid Glass</span></button>
+      <a class="site-cta" href="/" target="_top">Launch CAT OS ↗</a>
+    </div>
+  </header>
+
+  <!-- Adaptive Tablet Edge Rails -->
+  <aside id="cat-tablet-rail-left" class="cat-liquid-glass" aria-label="Section rail">
+    <a class="cat-rail-btn" href="#intro"><span>✦</span><span>Intro</span></a>
+    <a class="cat-rail-btn" href="#starter"><span>⚡</span><span>Start</span></a>
+    <a class="cat-rail-btn" href="#documentation"><span>📘</span><span>Docs</span></a>
+    <a class="cat-rail-btn" href="#installation"><span>📦</span><span>Inst</span></a>
+  </aside>
+  <aside id="cat-tablet-rail-right" class="cat-liquid-glass" aria-label="Program rail">
+    <a class="cat-rail-btn" href="#articles"><span>📰</span><span>Read</span></a>
+    <a class="cat-rail-btn" href="#about"><span>ℹ</span><span>About</span></a>
+    <a class="cat-rail-btn" href="#acknowledgements"><span>★</span><span>Creds</span></a>
+    <a class="cat-rail-btn" href="/arcade" target="_blank"><span>🕹</span><span>Play</span></a>
+  </aside>
+
+  <!-- Mobile / Folding Bottom Glass Tab Bar -->
+  <nav id="cat-mobile-tabbar" class="cat-liquid-glass" aria-label="Mobile navigation">
+    <a class="cat-tab-btn active" href="#intro"><span class="tab-ico">✦</span><span>Intro</span></a>
+    <a class="cat-tab-btn" href="#documentation"><span class="tab-ico">📘</span><span>Docs</span></a>
+    <a class="cat-tab-btn" href="#installation"><span class="tab-ico">📦</span><span>Install</span></a>
+    <a class="cat-tab-btn" href="#articles"><span class="tab-ico">📰</span><span>Articles</span></a>
+    <a class="cat-tab-btn" href="/"><span class="tab-ico">💻</span><span>IDE</span></a>
+  </nav>
+
+  <main class="portal-wrap">
+    <!-- 1. INTRODUCTION -->
+    <section id="intro" class="hero-sec cat-liquid-glass" data-parallax="0.06">
+      <div class="hero-parallax-orb" data-parallax="0.16"></div>
+      <div class="hero-kicker">CODING AGENT TERMINAL · OPEN SOURCE · LOCAL &amp; CLOUD</div>
+      <h1 class="hero-title">The AI coding agent that lives where you actually work.</h1>
+      <p class="hero-lead">
+        CAT CLI v1.0 merges fast terminal autonomy, 200+ AI providers (including offline Ollama),
+        a live Cloud IDE &amp; Web OS, 103 slash commands, and workspace-isolated intelligence—without ever hijacking your directory.
+      </p>
+      <div class="hero-grid">
+        <div class="term-showcase">
+          <div class="term-bar">
+            <span class="dots"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span>
+            <span>zsh · ~/projects/rocket-api</span>
+            <button type="button" class="copy-pill" onclick="copyText('pip install cct-cli && cat', this)" data-cursor="copy">Copy</button>
+          </div>
+          <pre class="term-body" id="hero-term-demo">$ cd ~/projects/rocket-api
+$ cat
+
+  /\_/\   ██████╗  █████╗ ████████╗
+ ( o.o ) ██╔════╝ ██╔══██╗╚══██╔══╝
+  &gt; ^ &lt;  ██║      ███████║   ██║
+         ╚██████╗ ██║  ██║   ╚═╝     v1.0.0
+
+✓ Workspace bound strictly to ~/projects/rocket-api
+✓ Mode: Build · Permission: Ask · Model: local/cloud ready
+&gt; Audit routes/auth.py and write unit tests for token expiry...</pre>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <div class="p-card cat-liquid-glass" data-parallax="-0.04">
+            <h3>01 · True CLI Behavior</h3>
+            <p>Run <code>cat</code> from PowerShell, CMD, bash, or zsh in any folder. CAT keeps your exact CWD—never forcing unrelated folders or overwrites.</p>
+          </div>
+          <div class="p-card cat-liquid-glass" data-parallax="-0.06">
+            <h3>02 · Six Specialized Kitties</h3>
+            <p>Switch cleanly between <b>Build</b>, <b>Agent</b>, <b>Plan</b>, <b>Research</b>, <b>Debugger</b>, and <b>Notebook</b> with distinct tool permissions and personas.</p>
+          </div>
+          <div class="p-card cat-liquid-glass">
+            <h3>03 · Open Anywhere</h3>
+            <p>Textual TUI, FastAPI Cloud Web OS with floating draggable windows, VS Code extension, and 8085 micro-architecture simulator.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. STARTER -->
+    <section id="starter">
+      <div class="sec-head">
+        <h2>Starter Guide — Up &amp; Shipping in 60 Seconds</h2>
+        <span class="sec-num">SECTION 02 // STARTER</span>
+      </div>
+      <div class="cards-3">
+        <div class="p-card cat-liquid-glass">
+          <h3>Step 1 · Open Project</h3>
+          <p><code>cd your-project</code> and type <code>cat</code>. Fresh Git clones or existing repos launch straight into interactive chat.</p>
+        </div>
+        <div class="p-card cat-liquid-glass">
+          <h3>Step 2 · Connect Provider</h3>
+          <p>Run <code>/models</code> or <code>cat providers list</code> to bind OpenAI, Anthropic, Gemini, Groq, Nvidia, OpenRouter, or local Ollama.</p>
+        </div>
+        <div class="p-card cat-liquid-glass">
+          <h3>Step 3 · Build &amp; Verify</h3>
+          <p>Use <b>Plan Mode</b> for architecture diffs, <b>Agent Mode</b> for scoped edits &amp; tests, or <code>cat --web</code> for Browser IDE.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. DOCUMENTATIONS -->
+    <section id="documentation">
+      <div class="sec-head">
+        <h2>Documentations &amp; Command Reference</h2>
+        <span class="sec-num">SECTION 03 // DOCS</span>
+      </div>
+      <input type="search" class="doc-search" id="doc-filter" placeholder="Search commands, flags, shortcuts, modes (e.g. --doctor, 8085, Alt+T)..." oninput="filterDocs(this.value)">
+      <div class="cards-2" id="docs-grid">
+        <div class="p-card cat-liquid-glass doc-item">
+          <h3>cat / cat &lt;dir&gt;</h3>
+          <p>Launch interactive CAT TUI in the current directory or target path while preserving spaces &amp; special characters.</p>
+        </div>
+        <div class="p-card cat-liquid-glass doc-item">
+          <h3>cat --web / --port 8765</h3>
+          <p>Start the local FastAPI Fatty CAT OS &amp; Cloud IDE with multi-tab code editor, live HTML preview, and integrated terminal.</p>
+        </div>
+        <div class="p-card cat-liquid-glass doc-item">
+          <h3>cat agent · mission · lab</h3>
+          <p>Inspect and launch multi-agent workflows, checkpointed missions, hardware profiling, benchmarks, and ML experiments.</p>
+        </div>
+        <div class="p-card cat-liquid-glass doc-item">
+          <h3>cat --debug · --doctor</h3>
+          <p>Run deterministic read-only environment diagnostics (safe for CI automation) inspecting Python, remotes, providers, and CWD.</p>
+        </div>
+        <div class="p-card cat-liquid-glass doc-item">
+          <h3>103 Slash Commands</h3>
+          <p><code>/help</code>, <code>/mode</code>, <code>/models</code>, <code>/perm</code>, <code>/tree</code>, <code>/search</code>, <code>/git</code>, <code>/memory</code>, <code>/theme</code>, <code>/gnu8085</code>.</p>
+        </div>
+        <div class="p-card cat-liquid-glass doc-item">
+          <h3>OS Shortcuts &amp; Gestures</h3>
+          <p><code>Alt+T</code> Terminal OS, <code>Alt+P</code> Portal, <code>Alt+B</code> Fake BIOS, <code>Alt+L</code> Cycle Theme Vibes, <code>Alt+G</code> Retro Games, Double-click titlebar to Zoom.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. INSTALLATION -->
+    <section id="installation">
+      <div class="sec-head">
+        <h2>Installation Across Platforms</h2>
+        <span class="sec-num">SECTION 04 // INSTALL</span>
+      </div>
+      <div class="cat-liquid-glass" style="padding: 20px;">
+        <div class="tab-row" role="tablist">
+          <button type="button" class="tab-pill active" onclick="showInstall('win', this)">Windows PowerShell</button>
+          <button type="button" class="tab-pill" onclick="showInstall('unix', this)">macOS / Linux</button>
+          <button type="button" class="tab-pill" onclick="showInstall('pypi', this)">pip / uv Tool</button>
+          <button type="button" class="tab-pill" onclick="showInstall('git', this)">Git Source (v1.0)</button>
+        </div>
+        <div class="code-copy-box">
+          <code id="install-cmd-text">irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 | iex</code>
+          <button type="button" class="copy-pill" onclick="copyText(document.getElementById('install-cmd-text').textContent, this)" data-cursor="copy">Copy</button>
+        </div>
+        <p style="margin:12px 0 0; font-size:13px; color:var(--p-muted);">
+          Verify installation with <code>cat --version</code> (`CAT v1.0.0`) and <code>cat --debug</code>. Requires Python 3.10+.
+        </p>
+      </div>
+    </section>
+
+    <!-- 5. ARTICLES -->
+    <section id="articles">
+      <div class="sec-head">
+        <h2>Engineering Articles &amp; Release Notes</h2>
+        <span class="sec-num">SECTION 05 // ARTICLES</span>
+      </div>
+      <div class="cards-2">
+        <article class="essay-card cat-liquid-glass">
+          <details open>
+            <summary>01 · Why Respecting Your Terminal CWD Fixed Everything</summary>
+            <p>Developer tools must behave cleanly anywhere: whether inside a fresh Git clone of <code>CAT_v1.0</code>, a nested project with spaces and braces, or an empty folder. In v1.0, CAT separates launcher paths from active workspace paths so users launch straight into chat.</p>
+          </details>
+        </article>
+        <article class="essay-card cat-liquid-glass">
+          <details>
+            <summary>02 · Blending Apple Liquid Glass with 70s–2000s Retro OS Chrome</summary>
+            <p>True refractive UI pairs vivid background motion with specular 1px top-left edge rims (`inset 0 1px 1px`) and `saturate(150%)`. By tokenizing geometry, we let developers flip instantaneously between Liquid Glass, Brutalist editorial print, Win95 Platinum, 80s Outrun, and CRT Amber.</p>
+          </details>
+        </article>
+        <article class="essay-card cat-liquid-glass">
+          <details>
+            <summary>03 · Running Stateful Web IDEs Inside Read-Only Serverless Lambdas</summary>
+            <p>Deploying FastAPI on Vercel requires strict static CDN exclusions, `/tmp` writable workspaces, and AST-visible top-level ASGI apps. Learn how Fatty CAT runs unified file editing, HTML preview, and CAT CLI subcommands serverless.</p>
+          </details>
+        </article>
+        <article class="essay-card cat-liquid-glass">
+          <details>
+            <summary>04 · From 8085 Microprocessor Labs to 200+ Model Failover</summary>
+            <p>With built-in GNUSim8085 instruction tracing, provider latency verification, and scientific notebooks, CAT bridges foundational computer architecture and frontier agent loops.</p>
+          </details>
+        </article>
+      </div>
+    </section>
+
+    <!-- 6. ABOUT -->
+    <section id="about" class="cat-liquid-glass" style="padding:26px;">
+      <div class="sec-head">
+        <h2>About CAT CLI</h2>
+        <span class="sec-num">SECTION 06 // ABOUT</span>
+      </div>
+      <p style="font-size:15px; line-height:1.7; color:var(--p-muted); margin:0 0 14px;">
+        <b>CAT (Coding Agent Terminal)</b> was created by <b>Kazi Zillani</b> to deliver a fast, keyboard-first, joyful AI development environment that respects developer privacy, local hardware, and authentic craft—combining classic terminal speed with playful OS ergonomics and editorial clarity.
+      </p>
+      <div style="display:flex; flex-wrap:wrap; gap:10px;">
+        <a class="site-cta" href="https://github.com/kazizillani-oss/CAT_v1.0" target="_blank" rel="noopener">GitHub Repository ↗</a>
+        <a class="site-btn cat-liquid-glass" href="https://pypi.org/project/cct-cli/" target="_blank" rel="noopener">PyPI: cct-cli ↗</a>
+      </div>
+    </section>
+
+    <!-- 7. ACKNOWLEDGEMENTS -->
+    <section id="acknowledgements">
+      <div class="sec-head">
+        <h2>Acknowledgements &amp; Open Source Stack</h2>
+        <span class="sec-num">SECTION 07 // CREDITS</span>
+      </div>
+      <div class="cards-3">
+        <div class="p-card cat-liquid-glass">
+          <h3>Textual &amp; Rich</h3>
+          <p>Powers CAT's sub-second native terminal TUI layout, syntax-highlighted code blocks, and smooth reactive widgets.</p>
+        </div>
+        <div class="p-card cat-liquid-glass">
+          <h3>FastAPI &amp; Vercel</h3>
+          <p>Drives Fatty CAT OS Web IDE streaming, serverless workspace endpoints, and global edge distribution.</p>
+        </div>
+        <div class="p-card cat-liquid-glass">
+          <h3>Open AI &amp; Contributors</h3>
+          <p>Gratitude to local Ollama maintainers, open-weight researchers, and everyone testing CAT v1.0 across Windows, macOS, and Linux.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('embed') === '1') document.body.classList.add('is-embedded');
+
+      // Deep-link pathname support (/docs.html, /installation, /articles, /about, /acknowledgements, /starter)
+      const pathMap = {
+        '/intro': 'intro', '/intro.html': 'intro',
+        '/starter': 'starter', '/starter.html': 'starter',
+        '/documentation': 'documentation', '/docs.html': 'documentation',
+        '/installation': 'installation', '/installation.html': 'installation',
+        '/articles': 'articles', '/articles.html': 'articles',
+        '/about': 'about', '/about.html': 'about',
+        '/acknowledgements': 'acknowledgements', '/acknowledgements.html': 'acknowledgements',
+      };
+      const cleanPath = window.location.pathname.toLowerCase();
+      if (!window.location.hash && pathMap[cleanPath]) {
+        const el = document.getElementById(pathMap[cleanPath]);
+        if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth' }), 80);
+      }
+
+      // Sync OS vibe from localStorage cleanly
+      const savedVibe = localStorage.getItem('cat-os-vibe') || 'liquid-glass';
+      document.documentElement.dataset.catVibe = savedVibe;
+      const vn = document.getElementById('portal-vibe-name');
+      if (vn) vn.textContent = savedVibe;
+
+      // Scroll parallax on marked elements
+      const pxEls = document.querySelectorAll('[data-parallax]');
+      window.addEventListener('scroll', () => {
+        const sy = window.scrollY || 0;
+        pxEls.forEach(el => {
+          const sp = parseFloat(el.dataset.parallax || '0');
+          el.style.transform = `translate3d(0, ${(sy * sp * -0.45).toFixed(1)}px, 0)`;
+        });
+      }, { passive: true });
+    })();
+
+    const INSTALL_SNIPPETS = {
+      win: 'irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 | iex',
+      unix: 'curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.sh | sh',
+      pypi: 'pip install cct-cli && cat',
+      git: 'git clone https://github.com/kazizillani-oss/CAT_v1.0.git && cd CAT_v1.0 && pip install -e . && cat',
+    };
+
+    function showInstall(key, btn) {
+      const code = document.getElementById('install-cmd-text');
+      if (code && INSTALL_SNIPPETS[key]) code.textContent = INSTALL_SNIPPETS[key];
+      document.querySelectorAll('#installation .tab-pill').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+    }
+
+    function copyText(txt, btn) {
+      navigator.clipboard?.writeText(txt).catch(() => {});
+      if (btn) {
+        const old = btn.textContent;
+        btn.textContent = '✓ Copied';
+        setTimeout(() => { btn.textContent = old; }, 1300);
+      }
+    }
+
+    function filterDocs(q) {
+      const needle = (q || '').trim().toLowerCase();
+      document.querySelectorAll('#docs-grid .doc-item').forEach(card => {
+        card.style.display = !needle || card.textContent.toLowerCase().includes(needle) ? '' : 'none';
+      });
+    }
+
+    const VIBES = ['liquid-glass', 'retro-terminal', 'editorial-brutal', 'retro-90s', 'retro-80s', 'retro-70s', 'retro-2000s'];
+    function cyclePortalVibe() {
+      const cur = document.documentElement.dataset.catVibe || 'liquid-glass';
+      const next = VIBES[(VIBES.indexOf(cur) + 1) % VIBES.length];
+      document.documentElement.dataset.catVibe = next;
+      localStorage.setItem('cat-os-vibe', next);
+      const vn = document.getElementById('portal-vibe-name');
+      if (vn) vn.textContent = next;
+    }
+  </script>
+</body>
+</html>
