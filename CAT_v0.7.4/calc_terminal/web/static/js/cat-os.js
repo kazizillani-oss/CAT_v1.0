@@ -10,6 +10,7 @@
   'use strict';
 
   const VIBE_ORDER = [
+    { id: 'cat-terminal', label: 'CAT Terminal' },
     { id: 'liquid-glass', label: 'Liquid Glass' },
     { id: 'retro-terminal', label: 'Retro CRT' },
     { id: 'editorial-brutal', label: 'Brutalist' },
@@ -53,7 +54,7 @@
   }
 
   const CAT_OS = {
-    vibe: localStorage.getItem('cat-os-vibe') || 'liquid-glass',
+    vibe: localStorage.getItem('cat-os-vibe') || 'cat-terminal',
     pawEnabled: localStorage.getItem('cat-os-paw') !== 'false',
     scanlines: localStorage.getItem('cat-os-scanlines') !== 'false',
     meshEnabled: localStorage.getItem('cat-os-mesh') !== 'false',
@@ -70,6 +71,46 @@
       this.bindShortcuts();
       this.bindGestures();
       this.syncBiosReadout();
+      document.addEventListener('click', (e) => {
+        const menu = document.getElementById('cat-cli-menu-dropdown');
+        if (menu && menu.classList.contains('open') &&
+            !e.target.closest('#cat-cli-menu-dropdown') &&
+            !e.target.closest('#cat-hamburger-btn')) {
+          this.closeCliMenu();
+        }
+      });
+    },
+
+    toggleCliMenu() {
+      const menu = document.getElementById('cat-cli-menu-dropdown');
+      const btn = document.getElementById('cat-hamburger-btn');
+      if (!menu) return;
+      const opening = !menu.classList.contains('open');
+      menu.classList.toggle('open', opening);
+      if (btn) {
+        btn.setAttribute('aria-expanded', String(opening));
+        btn.textContent = opening ? '✕' : '≡';
+      }
+      beep(540, 0.03, 'triangle');
+    },
+
+    closeCliMenu() {
+      const menu = document.getElementById('cat-cli-menu-dropdown');
+      const btn = document.getElementById('cat-hamburger-btn');
+      if (menu) menu.classList.remove('open');
+      if (btn) {
+        btn.setAttribute('aria-expanded', 'false');
+        btn.textContent = '≡';
+      }
+    },
+
+    toggleDockTray() {
+      document.body.classList.toggle('cat-show-dock');
+    },
+
+    toggleStatsOverview() {
+      const conv = document.getElementById('cct-conversation');
+      if (conv) conv.classList.toggle('show-overview');
     },
 
     // ─── THEME & VISUAL ENGINE ───────────────────────────────────────────────

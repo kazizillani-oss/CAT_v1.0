@@ -1,16 +1,54 @@
 <!DOCTYPE html>
-<html lang="en" data-cat-vibe="liquid-glass" class="cat-paw-cursor">
+<html lang="en" data-cat-vibe="cat-terminal" class="cat-paw-cursor">
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="theme-color" content="#0b1018">
-  <meta name="description" content="CAT Workspace — a focused AI, code, and research workspace powered by CAT Core.">
-  <title>CAT Workspace — AI Workspace</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <meta name="theme-color" content="#20222d">
+  <title>CAT CLI &amp; CAT IDE v1.0 — Coding Agent Terminal (CATX / Kitties) by Kazi Zillani</title>
+  <meta name="description"
+    content="CAT CLI (CAT, CAT IDE, CATX, Fatty CAT, Kitties) by Kazi Zillani — Open-source AI coding agent terminal, multi-agent Kitties runtime, Cloud IDE workbench, and 8085 simulator.">
+  <meta name="keywords"
+    content="CAT, cat, CAT CLI, cat cli, CAT IDE, cat ide, CATX, catx, CCT CLI, Fatty CAT, Kitties, kitties, Kazi, Zillani, Kazi Zillani, kazizillani, kazizillani-oss, Coding Agent Terminal, AI CLI, Terminal IDE">
+  <meta name="author" content="Kazi Zillani">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://cat-v0-7-9.vercel.app/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="CAT CLI · CAT IDE by Kazi Zillani">
+  <meta property="og:title" content="CAT CLI &amp; CAT IDE v1.0 — Coding Agent Terminal (CATX / Kitties)">
+  <meta property="og:description"
+    content="AI coding agent terminal &amp; browser Cloud IDE built by Kazi Zillani. Switch Kitties, run 200+ local/cloud models, edit code, and launch retro shell tools.">
+  <meta property="og:url" content="https://cat-v0-7-9.vercel.app/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="CAT CLI &amp; CAT IDE (CATX / Kitties) — by Kazi Zillani">
+  <meta name="twitter:description" content="CAT Coding Agent Terminal &amp; Fatty CAT Web IDE v1.0 by Kazi Zillani.">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "CAT CLI",
+      "alternateName": ["CAT", "cat", "cat cli", "CAT IDE", "cat ide", "CATX", "catx", "Fatty CAT", "Kitties", "CCT CLI", "Coding Agent Terminal"],
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Windows, macOS, Linux, Web",
+      "softwareVersion": "1.0.0",
+      "url": "https://cat-v0-7-9.vercel.app/",
+      "sameAs": [
+        "https://github.com/kazizillani-oss/CAT_v1.0",
+        "https://pypi.org/project/cct-cli/"
+      ],
+      "author": {
+        "@type": "Person",
+        "name": "Kazi Zillani",
+        "alternateName": ["Kazi", "Zillani", "kazizillani", "kazizillani-oss"]
+      },
+      "description": "CAT CLI (CAT, CAT IDE, CATX, Kitties) by Kazi Zillani — fast AI coding agent terminal and web Cloud IDE."
+    }
+  </script>
   <link rel="stylesheet" href="./css/app.css?v=cat-settings-glass-20261010c">
   <link rel="stylesheet" href="./css/mascot.css?v=fatty-brand-20261010d">
-  <link rel="stylesheet" href="./css/retro-cli.css?v=cat-retro-cli-20261215">
-  <link rel="stylesheet" href="./css/cat-os.css?v=cat-os-20261215">
+  <link rel="stylesheet" href="./css/retro-cli.css?v=cat-retro-cli-20261216">
+  <link rel="stylesheet" href="./css/cat-os.css?v=cat-os-20261216">
+  <link rel="stylesheet" href="./css/cat-replica.css?v=cat-replica-20261216">
   <link rel="icon" type="image/svg+xml"
     href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐱</text></svg>">
 </head>
@@ -24,48 +62,97 @@
     <span class="cat-blob cat-blob-4"></span>
   </div>
   <div id="app">
-    <!-- Retro 3-Section Terminal Header Bar -->
-    <header id="cct-header" aria-label="CAT CLI workspace bar">
-      <div class="cct-top-left">
-        <button type="button" class="cct-retro-btn" onclick="FATTY.toggleSidebar()" title="Toggle left panel (Ctrl+B)"
-          aria-label="Toggle workspace sidebar">☰ Panel</button>
-        <div class="cct-top-brand" title="CAT — Coding Agent Terminal v1.0.0">
-          <span class="cct-led" aria-hidden="true"></span>
-          <span>CAT CLI</span>
-          <span class="cct-top-ver">v1.0.0</span>
-        </div>
-        <button type="button" class="cct-retro-btn accent-amber" onclick="FATTY.createNewChatSession()"
-          title="Start new chat session">+ New Chat</button>
+    <!-- Exact 3-Section Terminal Header Bar -->
+    <header id="cct-header" aria-label="CAT CLI header bar">
+      <div class="cat-hdr-left">
+        <button type="button" class="cat-hamburger-btn" id="cat-hamburger-btn" onclick="CAT_OS.toggleCliMenu()"
+          aria-expanded="false" aria-label="Open CAT Menu" title="CAT Quick Menu">≡</button>
+        <button type="button" class="cat-brand-chip" onclick="CAT_OS.openWindow('cat-win-portal', 'intro')"
+          title="CAT v1.0.0 — Intro &amp; Docs">
+          <span class="dot" aria-hidden="true"></span>
+          <span>CAT</span>
+        </button>
       </div>
-      <div class="cct-top-center">
-        <button type="button" class="cct-header-pill" onclick="FATTY.togglePermissionModal()" title="Permission mode">
+      <div class="cat-hdr-center">
+        <button type="button" class="cat-pill-center" onclick="FATTY.togglePermissionModal()"
+          title="Change Permission Mode">
           <span id="cct-header-perm-icon">🔒</span>
           <span id="cct-header-perm-text">Ask Every Time</span>
-          <span>▾</span>
         </button>
-        <button type="button" class="cct-header-pill" id="cct-mode-badge" onclick="FATTY.openModeSelector()"
-          title="Switch CAT Kitty mode">⚡ Build</button>
       </div>
-      <div class="cct-top-right">
-        <button type="button" class="cct-header-pill" id="cct-header-model-btn" onclick="FATTY.openProviderCenter()"
-          title="Select AI provider &amp; model">
-          <span aria-hidden="true">🧬</span>
-          <span id="cct-header-model-text">Connect Provider</span>
-        </button>
-        <button type="button" class="cct-header-pill cct-header-ws-tag" onclick="FATTY.openFolderDialog()"
+      <div class="cat-hdr-right">
+        <button type="button" class="cat-ws-chip-top" onclick="FATTY.openFolderDialog()"
           title="Switch active workspace">
           <span aria-hidden="true">📁</span>
           <span id="cct-header-ws-name">Workspace</span>
         </button>
-        <button type="button" class="cct-retro-btn" onclick="CAT_OS.openWindow('cat-win-portal', 'intro')" title="Open CAT Web Portal: Intro, Docs, Install, Articles, About &amp; Credits (Alt+P)">🌐 Docs</button>
-        <button type="button" class="cct-retro-btn accent-green" onclick="CAT_OS.toggleWindow('cat-win-terminal')" title="Open Draggable OS Shell Window &amp; Mini-Games (Alt+T)">💻 catsh</button>
-        <button type="button" class="cct-retro-btn" onclick="CAT_OS.cycleVibe()" title="Switch Vibe: Liquid Glass / Retro CRT / Brutalist / 90s / 80s / 70s / 2000s (Alt+L)">🎨 <span id="cat-vibe-label">Liquid Glass</span></button>
-        <button type="button" class="cct-retro-btn" id="cat-paw-toggle-btn" onclick="CAT_OS.togglePawCursor()" title="Toggle custom Fluffy Paw Cursors">🐾 Paws</button>
-        <button type="button" class="cct-retro-btn" onclick="CAT_OS.openBios()" title="Open Retro CMOS BIOS Setup (Alt+B)">BIOS</button>
-        <button type="button" class="cct-retro-btn" onclick="FATTY.openIdeWithTerminal()" title="Open Retro Code Editor &amp; CAT CLI Terminal">&gt;_ IDE</button>
-        <button type="button" class="cct-retro-btn" onclick="CAT_OS.toggleWindow('cat-win-shortcuts')" title="Keyboard Shortcuts &amp; Gestures (Ctrl+/)">⌨</button>
       </div>
     </header>
+
+    <!-- Exact Quick Menu Dropdown (Matching Terminal CAT CLI Image 4) -->
+    <nav id="cat-cli-menu-dropdown" aria-label="CAT quick menu">
+      <button type="button" class="cat-menu-item"
+        onclick="CAT_OS.closeCliMenu();FATTY.openFolderDialog()"><span>📁</span><span>Open Folder</span></button>
+      <button type="button" class="cat-menu-item"
+        onclick="CAT_OS.closeCliMenu();FATTY.openRecentWorkspacesModal()"><span>🕒</span><span>Recent
+          Workspaces</span></button>
+      <button type="button" class="cat-menu-item"
+        onclick="CAT_OS.closeCliMenu();FATTY.openChatsModal()"><span>💬</span><span>Chats</span></button>
+      <button type="button" class="cat-menu-item"
+        onclick="CAT_OS.closeCliMenu();FATTY.openModeSelector()"><span>🐱</span><span>Kitties (AI
+          Agents)</span></button>
+      <div class="cat-menu-sep"></div>
+      <button type="button" class="cat-menu-item"
+        onclick="CAT_OS.closeCliMenu();FATTY.openMcpModal()"><span>🔌</span><span>MCP Servers</span></button>
+      <button type="button" class="cat-menu-item"
+        onclick="CAT_OS.closeCliMenu();FATTY.openBackupProvidersModal()"><span>⇄</span><span>Backup
+          Providers</span></button>
+      <div class="cat-menu-sep"></div>
+      <button type="button" class="cat-menu-item"
+        onclick="CAT_OS.closeCliMenu();FATTY.openThemesModal()"><span>◐</span><span>Themes</span></button>
+      <button type="button" class="cat-menu-item"
+        onclick="CAT_OS.closeCliMenu();FATTY.openExtensionsModal()"><span>🧩</span><span>Extensions</span></button>
+      <button type="button" class="cat-menu-item"
+        onclick="CAT_OS.closeCliMenu();FATTY.openUserModal()"><span>👤</span><span>Users</span></button>
+      <button type="button" class="cat-menu-item"
+        onclick="CAT_OS.closeCliMenu();FATTY.openSignOutModal()"><span>↪</span><span>Sign Out</span></button>
+      <div class="cat-menu-sep"></div>
+      <button type="button" class="cat-menu-item"
+        onclick="CAT_OS.closeCliMenu();CAT_OS.openWindow('cat-win-portal','documentation')"><span>📘</span><span>Website
+          &amp; Docs</span></button>
+      <button type="button" class="cat-menu-item"
+        onclick="CAT_OS.closeCliMenu();CAT_OS.cycleVibe()"><span>🎨</span><span>Vibe: Glass / Retro /
+          90s</span></button>
+    </nav>
+
+    <!-- Session & OS Program Strip -->
+    <div id="cat-session-strip" aria-label="Session and workspace tools strip">
+      <div class="cat-strip-left">
+        <button type="button" class="cat-strip-tab" onclick="FATTY.toggleSidebar()" title="Toggle Explorer Sidebar">▸
+          Explorer</button>
+        <button type="button" class="cat-strip-tab active" onclick="FATTY.createNewChatSession()"
+          title="Current session">💬 New Chat</button>
+        <button type="button" class="cat-strip-tab" onclick="FATTY.createNewChatSession()" title="Open fresh session">+
+          New session</button>
+      </div>
+      <div class="cat-strip-right">
+        <button type="button" class="cat-strip-tab" onclick="CAT_OS.openWindow('cat-win-portal','intro')"
+          title="Open Website Portal: Intro, Docs, Install, Articles, About, Credits">🌐 Portal</button>
+        <button type="button" class="cat-strip-tab" onclick="CAT_OS.toggleWindow('cat-win-terminal')"
+          title="Open Draggable catsh Shell &amp; Mini-Games (Alt+T)">💻 catsh</button>
+        <button type="button" class="cat-strip-tab" onclick="FATTY.openIdeWithTerminal()"
+          title="Open Code Editor &amp; Preview">&gt;_ IDE</button>
+        <button type="button" class="cat-strip-tab" onclick="CAT_OS.toggleWindow('cat-win-arcade')"
+          title="Play CAT Arcade Mini-Games">🕹 Arcade</button>
+        <button type="button" class="cat-strip-tab" onclick="CAT_OS.cycleVibe()"
+          title="Switch UI Vibe (CAT Terminal / Liquid Glass / Brutalist / 90s / 80s / 70s / 2000s)">🎨 <span
+            id="cat-vibe-label">CAT Terminal</span></button>
+        <button type="button" class="cat-strip-tab" id="cat-paw-toggle-btn" onclick="CAT_OS.togglePawCursor()"
+          title="Toggle Custom Fluffy Paw Cursors">🐾 Paws</button>
+        <button type="button" class="cat-strip-tab" onclick="CAT_OS.openBios()"
+          title="Open Fake Retro BIOS Setup (Alt+B)">BIOS</button>
+      </div>
+    </div>
 
     <!-- Main Workspace Area -->
     <div id="cct-workspace">
@@ -407,116 +494,105 @@
           <!-- Top Right Folder Tag -->
           <div class="cct-opened-folder-tag" id="cct-opened-folder-tag">Opened folder: C:\Users\ADMIN</div>
 
-          <!-- FATTY CAT Workspace Landing (Retro CAT CLI + Web Claude Code) -->
+          <!-- FATTY CAT CLI 1:1 Terminal Replica Landing -->
           <div id="cct-welcome-view" class="cct-workspace-start">
-            <div class="cct-retro-hero-row">
-              <div class="cct-welcome-hero">
-                <div id="cct-welcome-mascot-container" aria-label="Fatty Cat mascot">
-                  <div class="cct-welcome-fullbody" role="button" tabindex="0"
-                    aria-label="Fatty Cat mascot. Click for a reaction"><span class="cct-welcome-sprite is-active"
-                      aria-hidden="true"></span><span class="cct-welcome-sprite" aria-hidden="true"></span></div>
-                </div>
-              </div>
-              <div class="cct-retro-ascii-stage">
-                <div class="cct-retro-ascii-kicker">
-                  <span>▸ CODING AGENT TERMINAL · WEB WORKSPACE</span>
-                  <span style="color: var(--retro-cyan); cursor: pointer;" onclick="FATTY.cycleLogoVariant()"
-                    title="Cycle 5 ASCII wordmark tiers">[CLICK ART TO CYCLE TIER]</span>
-                </div>
-                <button type="button" class="cct-ascii-logo-btn" onclick="FATTY.cycleLogoVariant()"
-                  title="Click to cycle CAT ASCII wordmark tier">
-                  <pre id="cct-cat-ascii-logo">  /\_/\   ██████╗  █████╗ ████████╗
- ( o.o ) ██╔════╝ ██╔══██╗╚══██╔══╝
-  &gt; ^ &lt;  ██║      ███████║   ██║   
-         ██║      ██╔══██║   ██║   
-         ╚██████╗ ██║  ██║   ██║   
-          ╚═════╝ ╚═╝  ╚═╝   ╚═╝   </pre>
+            <div class="cat-replica-hero">
+              <div class="cat-wordmark-row">
+                <button type="button" class="cat-wordmark-btn" onclick="FATTY.cycleLogoVariant()"
+                  title="Click to cycle 5 CAT ASCII wordmark tiers">
+                  <pre id="cct-cat-ascii-logo"> ██████╗  █████╗ ████████╗
+██╔════╝ ██╔══██╗╚══██╔══╝
+██║      ███████║   ██║   
+██║      ██╔══██║   ██║   
+╚██████╗ ██║  ██║   ██║   
+ ╚═════╝ ╚═╝  ╚═╝   ╚═╝   </pre>
                 </button>
-                <div class="cct-retro-subtagline">Retro terminal clarity meets Claude-style code streaming, live IDE
-                  preview, and 150+ models.</div>
+                <div class="cat-buddy-mini">
+                  <div id="cct-welcome-mascot-container" aria-label="Fatty Cat mascot">
+                    <div class="cct-welcome-fullbody" role="button" tabindex="0"
+                      aria-label="Fatty Cat mascot. Click for a reaction">
+                      <span class="cct-welcome-sprite is-active" aria-hidden="true"></span>
+                      <span class="cct-welcome-sprite" aria-hidden="true"></span>
+                    </div>
+                  </div>
+                </div>
               </div>
+              <div class="cat-replica-ver">CAT v1.0.0</div>
+              <div class="cat-replica-tag">Chemistry · Coding · Intelligence</div>
+              <div class="cat-replica-status"><span class="led-green">●</span> CAT Build ready &nbsp; type to start, /
+                for commands</div>
+              <div class="cat-replica-tag">Create · Analyze · Build · Debug · Research</div>
+              <button type="button" class="cat-replica-ai-pill" onclick="FATTY.openProviderCenter()"
+                title="Click to configure AI provider &amp; model">
+                <span style="color:var(--cat-green);">●</span> AI STATUS — <span id="cct-welcome-model">Provider not
+                  connected</span> · Ready
+              </button>
             </div>
 
-            <!-- 3-Card Terminal CAT CLI Dashboard -->
-            <div id="cct-dash-columns" aria-label="CAT terminal dashboard">
-              <div class="cct-dash-card">
-                <div class="cct-dash-card-title"><span>RECENT WORKSPACES</span><span class="cct-tag">LOCAL</span></div>
-                <div class="cct-dash-recents-list" id="cct-recent-welcome-list">
+            <!-- Exact 4 Action Buttons -->
+            <div class="cat-action-row-4" aria-label="Quick workspace actions">
+              <button type="button" class="cat-term-action-btn"
+                onclick="FATTY.openFolderDialog()"><span>📁</span><span>Open</span></button>
+              <button type="button" class="cat-term-action-btn"
+                onclick="FATTY.createNewChatSession()"><span>📝</span><span>New Chat</span></button>
+              <button type="button" class="cat-term-action-btn"
+                onclick="FATTY.openSettings()"><span>⚙</span><span>Settings</span></button>
+              <button type="button" class="cat-term-action-btn"
+                onclick="CAT_OS.openWindow('cat-win-portal','documentation')"><span>📘</span><span>Docs</span></button>
+            </div>
+
+            <!-- Exact 3-Card Dashboard Row -->
+            <div id="cct-dash-columns" aria-label="CAT workspace cards">
+              <div class="cat-term-card">
+                <div class="cat-term-card-head">Recent Projects</div>
+                <div class="cat-term-card-list" id="cct-recent-welcome-list">
                   <div class="cct-empty-state">No recent workspaces</div>
                 </div>
-                <button type="button" class="cct-sb-mini-btn" onclick="FATTY.openFolderDialog()">📁 Open
-                  Folder…</button>
               </div>
 
-              <div class="cct-dash-card">
-                <div class="cct-dash-card-title"><span>CAT ROUTINE</span><span class="cct-tag" id="cct-home-kitty">⚡
-                    Build</span></div>
-                <div class="cct-routine-box" onclick="FATTY.cycleRetroGreeting()" role="button" tabindex="0"
-                  title="Click to cycle CAT routine status"
-                  onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();FATTY.cycleRetroGreeting();}">
-                  <pre class="cct-routine-art" id="cct-retro-greeting-art">██████╗ ███████╗ █████╗ ██████╗ ██╗   ██╗
-██╔══██╗██╔════╝██╔══██╗██╔══██╗╚██╗ ██╔╝
-██████╔╝█████╗  ███████║██║  ██║ ╚████╔╝ 
-██║  ██║██╔══╝  ██╔══██║██║  ██║  ╚██╔╝  
-██║  ██║███████╗██║  ██║██████╔╝   ██║   
-╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═════╝    ╚═╝   </pre>
-                  <div class="cct-routine-quote" id="cct-retro-greeting-quote">[01] &gt; CAT is ready.</div>
-                </div>
-                <div class="cct-ws-stat-line">Model: <span class="cct-ws-stat-strong" id="cct-welcome-model">Provider
-                    not connected</span></div>
+              <div class="cat-term-card">
+                <div class="cat-term-card-head">CAT</div>
+                <button type="button" class="cat-routine-trigger" onclick="FATTY.cycleRetroGreeting()"
+                  title="Click to rotate CAT routine art &amp; quote">
+                  <pre class="cat-mini-block-art" id="cct-retro-greeting-art"> █████╗ ██╗
+██╔══██╗██║
+███████║██║
+██╔══██║██║
+██║  ██║██║
+╚═╝  ╚═╝╚═╝</pre>
+                  <div class="cat-ws-stat-row">/\_/\ &nbsp;<span id="cct-home-kitty" style="color:var(--cat-amber);">🔨
+                      Build Mode</span></div>
+                  <div class="cat-ws-stat-row" id="cct-retro-greeting-quote">(o.o) Let's craft elegant solutions.</div>
+                </button>
               </div>
 
-              <div class="cct-dash-card">
-                <div class="cct-dash-card-title"><span>IDE WORKBENCH</span><span class="cct-tag">SANDBOX</span></div>
-                <div class="cct-ws-stat-line">Path: <span class="cct-ws-stat-strong"
-                    id="cct-ws-card-path">Detecting…</span></div>
-                <div class="cct-ws-stat-line" id="cct-ws-stats-line">Scanning workspace files…</div>
-                <div class="cct-ws-stat-line" id="cct-ws-languages-line">Ready for HTML, JS, Python &amp; CAT CLI</div>
+              <div class="cat-term-card">
+                <div class="cat-term-card-head">Project &amp; Workspace</div>
+                <div class="cat-ws-stat-row">📁 <strong id="cct-ws-card-path"
+                    style="color:var(--cat-amber);">Workspace</strong></div>
+                <div class="cat-ws-stat-row" id="cct-ws-stats-line">Scanning workspace files…</div>
+                <div class="cat-ws-stat-row" id="cct-ws-languages-line">Lang: HTML, JS, Python</div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:auto;">
                   <button type="button" class="cct-sb-mini-btn primary"
                     onclick="FATTY.openIdeWithTerminal('cat --version')">&gt;_ CAT CLI</button>
                   <button type="button" class="cct-sb-mini-btn" onclick="FATTY.runPreview()">▷ Preview</button>
-                  <button type="button" class="cct-sb-mini-btn" onclick="FATTY.openProviderCenter()">⚡ Models</button>
+                  <button type="button" class="cct-sb-mini-btn" onclick="CAT_OS.toggleStatsOverview()">📊 Stats</button>
                 </div>
               </div>
             </div>
 
-            <div class="cct-ws-start-header">
-              <div class="cct-ws-start-info">
-                <div class="cct-ws-start-eyebrow">ACTIVE PROJECT SESSION</div>
-                <h1 class="cct-ws-start-title" id="cct-start-folder-name">compressed</h1>
-                <div class="cct-ws-start-path" id="cct-start-folder-path">C:\Users\ADMIN\Downloads\compressed</div>
-              </div>
-              <button type="button" class="cct-ws-start-open-btn" onclick="FATTY.openFolderDialog()">Open project
-                ↗</button>
-            </div>
-
-            <div class="cct-ws-start-recents-wrap">
-              <div class="cct-ws-start-subtitle">Recent workspaces</div>
-              <div class="cct-ws-start-recents-grid" id="cct-start-recent-list">
-                <!-- Dynamically rendered recent workspace pills -->
-              </div>
-            </div>
-
-            <div class="cct-starter-chips" aria-label="Quick starter actions">
-              <button type="button" class="cct-starter-chip" onclick="FATTY.useStarterPrompt('/help')">▸ /help
-                commands</button>
-              <button type="button" class="cct-starter-chip" onclick="FATTY.openIdeWithTerminal('cat --version')">&gt;_
-                run cat --version</button>
-              <button type="button" class="cct-starter-chip" onclick="FATTY.openIdeWithTerminal('cat agent list')">🤖
-                cat agent list</button>
-              <button type="button" class="cct-starter-chip"
-                onclick="FATTY.useStarterPrompt('Explain the files in this workspace and suggest improvements.')">📁
-                Inspect workspace</button>
-              <button type="button" class="cct-starter-chip" onclick="FATTY.openProviderCenter()">⚡ Configure API
-                key</button>
+            <!-- Preserve legacy hidden hooks cleanly so zero existing JS breaks -->
+            <div class="cat-legacy-hidden-dom" aria-hidden="true">
+              <span id="cct-start-folder-name">Current workspace</span>
+              <span id="cct-start-folder-path">Active workspace</span>
+              <div id="cct-start-recent-list"></div>
             </div>
 
             <!-- Live Web Preview Notification -->
             <div id="cct-preview-banner" class="cct-preview-banner" style="display: none;">
               <span class="cct-preview-icon">ℹ</span>
               <span class="cct-preview-text">✓ Live Web Preview opened in CAT Browser — <a id="cct-preview-url-link"
-                  href="#" target="_blank">http://127.0.0.1:63295/index.html</a></span>
+                  href="#" target="_blank">Preview</a></span>
             </div>
           </div>
 
@@ -528,33 +604,34 @@
         <div class="cct-kitty-dock" id="cct-composer">
           <span class="cct-composer-context"><span class="cct-local-indicator"><i></i>Local</span><span
               id="cct-composer-workspace" role="button" tabindex="0" aria-label="Change workspace"
-              onclick="FATTY.openFolderDialog()"
-              onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();FATTY.openFolderDialog()}">Workspace</span></span>
+              onclick="FATTY.openFolderDialog()">Workspace</span></span>
           <span id="cct-composer-mascot" class="cct-composer-mascot" aria-label="Fatty Cat assistant"></span>
-          <div class="cct-composer-input-row">
+          <div class="cat-prompt-line">
+            <span class="cat-prompt-caret" aria-hidden="true">&gt;</span>
             <textarea class="cct-composer-textarea" id="cct-message-input"
-              placeholder="Ask CAT to build, debug, or explain…" rows="1"></textarea>
-            <button type="button" class="cct-composer-send-btn" onclick="FATTY.sendMessage()"
-              title="Send message (Enter)">↵</button>
+              placeholder="Type a message... (or /help, Alt+T for catsh)" rows="2"></textarea>
           </div>
           <div class="cct-dock-toolbar">
             <div class="cct-dock-left">
               <button type="button" class="cct-composer-attach-btn" onclick="FATTY.triggerAttach()" title="Attach file"
-                aria-label="Attach file">+</button>
+                aria-label="Attach file">📎</button>
               <button type="button" class="cct-mode-current-btn" id="cct-mode-current"
                 onclick="FATTY.openModeSelector()" title="Click to change Kitty">
-                <span id="cct-mode-current-label">Build mode</span> ▾
+                <span style="color:var(--cat-amber);letter-spacing:1px;">▍▍▍▍</span> <span
+                  id="cct-mode-current-label">Build</span> ▾
+              </button>
+              <button type="button" class="cct-dock-provider cct-model-badge" id="cct-model-badge"
+                onclick="FATTY.openProviderCenter()" title="Click to select provider &amp; model">
+                Provider not connected
               </button>
             </div>
             <div class="cct-dock-right">
-              <button type="button" class="cct-dock-provider cct-model-badge" id="cct-model-badge"
-                onclick="FATTY.openProviderCenter()" title="Click to select provider & model">
-                nvidia/nemotron-3-ultra-550b-a55b
-              </button>
               <button type="button" class="cct-perm-pill-btn" id="cct-perm-pill-btn"
                 onclick="FATTY.togglePermissionModal()" title="Click to Change Permission Mode">
                 <span id="cct-perm-text">Ask Every Time</span> ▾
               </button>
+              <button type="button" class="cat-composer-send-square" onclick="FATTY.sendMessage()"
+                title="Send message (Enter)">▶</button>
             </div>
           </div>
         </div>
@@ -635,6 +712,36 @@
         </div>
       </aside>
     </div>
+
+    <!-- Subtle Bottom Status Strip (Matching Image 2/3/4 bottom-right, zero overlap!) -->
+    <footer id="cat-footer-status">
+      <div class="cat-footer-links">
+        <button type="button" class="cat-footer-link" onclick="CAT_OS.openWindow('cat-win-portal','intro')">🌐 Website
+          &amp; Docs</button>
+        <button type="button" class="cat-footer-link" onclick="CAT_OS.toggleDockTray()">▣ OS Dock</button>
+        <button type="button" class="cat-footer-link" onclick="CAT_OS.toggleWindow('cat-win-shortcuts')">⌨
+          Shortcuts</button>
+      </div>
+      <div class="cat-footer-links">
+        <button type="button" class="cat-footer-link" onclick="CAT_OS.cycleVibe()">○ UI</button>
+        <button type="button" class="cat-footer-link" onclick="CAT_OS.toggleWindow('cat-win-terminal')">Tools</button>
+      </div>
+    </footer>
+
+    <!-- Mobile & Folding Bottom Tab Bar (Inside flex flow below workspace — never covers composer!) -->
+    <nav id="cat-mobile-tabbar" class="cat-liquid-glass" aria-label="Mobile &amp; folding tab bar">
+      <button type="button" class="cat-tab-btn active"
+        onclick="CAT_OS.closeWindow('cat-win-terminal');CAT_OS.closeWindow('cat-win-portal');CAT_OS.closeWindow('cat-win-arcade');"><span
+          class="tab-ico">🐱</span><span>IDE</span></button>
+      <button type="button" class="cat-tab-btn" onclick="CAT_OS.openWindow('cat-win-portal','documentation')"><span
+          class="tab-ico">📘</span><span>Docs</span></button>
+      <button type="button" class="cat-tab-btn" onclick="CAT_OS.toggleWindow('cat-win-terminal')"><span
+          class="tab-ico">💻</span><span>catsh</span></button>
+      <button type="button" class="cat-tab-btn" onclick="CAT_OS.toggleWindow('cat-win-arcade')"><span
+          class="tab-ico">🕹</span><span>Games</span></button>
+      <button type="button" class="cat-tab-btn" onclick="CAT_OS.cycleVibe()"><span
+          class="tab-ico">🎨</span><span>Theme</span></button>
+    </nav>
   </div>
 
   <!-- Hidden File Input for Attachments -->
@@ -1689,16 +1796,24 @@
   <!-- FATTY CAT OS FLOATING WINDOWS (DRAGGABLE + 8-WAY RESIZEABLE + TRAFFIC LIGHTS) -->
   <div id="cat-os-windows">
     <!-- Window 1: OS Terminal Shell + Easter Egg Games -->
-    <section id="cat-win-terminal" class="cat-os-window cat-liquid-glass" style="left: 72px; top: 68px; width: 640px; height: 470px;" aria-label="CAT OS Terminal">
-      <div class="cat-rz cat-rz-n" data-dir="n"></div><div class="cat-rz cat-rz-s" data-dir="s"></div>
-      <div class="cat-rz cat-rz-e" data-dir="e"></div><div class="cat-rz cat-rz-w" data-dir="w"></div>
-      <div class="cat-rz cat-rz-nw" data-dir="nw"></div><div class="cat-rz cat-rz-ne" data-dir="ne"></div>
-      <div class="cat-rz cat-rz-sw" data-dir="sw"></div><div class="cat-rz cat-rz-se" data-dir="se"></div>
+    <section id="cat-win-terminal" class="cat-os-window cat-liquid-glass"
+      style="left: 72px; top: 68px; width: 640px; height: 470px;" aria-label="CAT OS Terminal">
+      <div class="cat-rz cat-rz-n" data-dir="n"></div>
+      <div class="cat-rz cat-rz-s" data-dir="s"></div>
+      <div class="cat-rz cat-rz-e" data-dir="e"></div>
+      <div class="cat-rz cat-rz-w" data-dir="w"></div>
+      <div class="cat-rz cat-rz-nw" data-dir="nw"></div>
+      <div class="cat-rz cat-rz-ne" data-dir="ne"></div>
+      <div class="cat-rz cat-rz-sw" data-dir="sw"></div>
+      <div class="cat-rz cat-rz-se" data-dir="se"></div>
       <header class="cat-os-titlebar">
         <div class="cat-traffic-lights">
-          <button type="button" class="cat-tl-btn tl-close" onclick="CAT_OS.closeWindow('cat-win-terminal')" title="Close">✕</button>
-          <button type="button" class="cat-tl-btn tl-min" onclick="CAT_OS.minimizeWindow('cat-win-terminal')" title="Minimize to Dock">–</button>
-          <button type="button" class="cat-tl-btn tl-max" onclick="CAT_OS.maximizeWindow('cat-win-terminal')" title="Maximize / Restore">+</button>
+          <button type="button" class="cat-tl-btn tl-close" onclick="CAT_OS.closeWindow('cat-win-terminal')"
+            title="Close">✕</button>
+          <button type="button" class="cat-tl-btn tl-min" onclick="CAT_OS.minimizeWindow('cat-win-terminal')"
+            title="Minimize to Dock">–</button>
+          <button type="button" class="cat-tl-btn tl-max" onclick="CAT_OS.maximizeWindow('cat-win-terminal')"
+            title="Maximize / Restore">+</button>
         </div>
         <div class="cat-win-title">catsh — Fatty CAT OS Terminal v1.0.0</div>
         <div class="cat-win-actions">
@@ -1729,26 +1844,36 @@
         </div>
         <canvas id="catsh-game-canvas" width="360" height="220"></canvas>
       </div>
-      <pre class="catsh-screen" id="catsh-output">CAT OS Shell [Version 1.0.0]
+      <pre class="catsh-screen"
+        id="catsh-output">CAT OS Shell [Version 1.0.0]
 Type `help`, `play snake`, `play breakout`, `play matrix`, `neofetch`, `theme editorial-brutal`, or any `cat ...` command.</pre>
       <div class="catsh-input-bar">
         <span class="catsh-prompt-label">cat@os:~$</span>
-        <input type="text" id="catsh-input" placeholder="Try: play snake, neofetch, theme 90s, cat --version..." onkeydown="CAT_OS.handleTermKey(event)">
+        <input type="text" id="catsh-input" placeholder="Try: play snake, neofetch, theme 90s, cat --version..."
+          onkeydown="CAT_OS.handleTermKey(event)">
         <button type="button" class="cat-win-chip" onclick="CAT_OS.submitTerm()">Run</button>
       </div>
     </section>
 
     <!-- Window 2: CAT Website Portal (Intro, Starter, Docs, Install, Articles, About, Credits) -->
-    <section id="cat-win-portal" class="cat-os-window cat-liquid-glass" style="left: 110px; top: 56px; width: 880px; height: 560px;" aria-label="CAT CLI Website & Docs Portal">
-      <div class="cat-rz cat-rz-n" data-dir="n"></div><div class="cat-rz cat-rz-s" data-dir="s"></div>
-      <div class="cat-rz cat-rz-e" data-dir="e"></div><div class="cat-rz cat-rz-w" data-dir="w"></div>
-      <div class="cat-rz cat-rz-nw" data-dir="nw"></div><div class="cat-rz cat-rz-ne" data-dir="ne"></div>
-      <div class="cat-rz cat-rz-sw" data-dir="sw"></div><div class="cat-rz cat-rz-se" data-dir="se"></div>
+    <section id="cat-win-portal" class="cat-os-window cat-liquid-glass"
+      style="left: 110px; top: 56px; width: 880px; height: 560px;" aria-label="CAT CLI Website & Docs Portal">
+      <div class="cat-rz cat-rz-n" data-dir="n"></div>
+      <div class="cat-rz cat-rz-s" data-dir="s"></div>
+      <div class="cat-rz cat-rz-e" data-dir="e"></div>
+      <div class="cat-rz cat-rz-w" data-dir="w"></div>
+      <div class="cat-rz cat-rz-nw" data-dir="nw"></div>
+      <div class="cat-rz cat-rz-ne" data-dir="ne"></div>
+      <div class="cat-rz cat-rz-sw" data-dir="sw"></div>
+      <div class="cat-rz cat-rz-se" data-dir="se"></div>
       <header class="cat-os-titlebar">
         <div class="cat-traffic-lights">
-          <button type="button" class="cat-tl-btn tl-close" onclick="CAT_OS.closeWindow('cat-win-portal')" title="Close">✕</button>
-          <button type="button" class="cat-tl-btn tl-min" onclick="CAT_OS.minimizeWindow('cat-win-portal')" title="Minimize to Dock">–</button>
-          <button type="button" class="cat-tl-btn tl-max" onclick="CAT_OS.maximizeWindow('cat-win-portal')" title="Maximize / Restore">+</button>
+          <button type="button" class="cat-tl-btn tl-close" onclick="CAT_OS.closeWindow('cat-win-portal')"
+            title="Close">✕</button>
+          <button type="button" class="cat-tl-btn tl-min" onclick="CAT_OS.minimizeWindow('cat-win-portal')"
+            title="Minimize to Dock">–</button>
+          <button type="button" class="cat-tl-btn tl-max" onclick="CAT_OS.maximizeWindow('cat-win-portal')"
+            title="Maximize / Restore">+</button>
         </div>
         <div class="cat-win-title">catcli.dev — Documentation, Install, Articles &amp; Showcase</div>
         <div class="cat-win-actions">
@@ -1756,28 +1881,43 @@ Type `help`, `play snake`, `play breakout`, `play matrix`, `neofetch`, `theme ed
         </div>
       </header>
       <div class="cat-portal-embed-nav">
-        <button type="button" class="cat-win-chip" data-portal-sec="intro" onclick="CAT_OS.navigatePortal('intro')">Intro</button>
-        <button type="button" class="cat-win-chip" data-portal-sec="starter" onclick="CAT_OS.navigatePortal('starter')">Starter</button>
-        <button type="button" class="cat-win-chip" data-portal-sec="documentation" onclick="CAT_OS.navigatePortal('documentation')">Documentations</button>
-        <button type="button" class="cat-win-chip" data-portal-sec="installation" onclick="CAT_OS.navigatePortal('installation')">Installation</button>
-        <button type="button" class="cat-win-chip" data-portal-sec="articles" onclick="CAT_OS.navigatePortal('articles')">Articles</button>
-        <button type="button" class="cat-win-chip" data-portal-sec="about" onclick="CAT_OS.navigatePortal('about')">About</button>
-        <button type="button" class="cat-win-chip" data-portal-sec="acknowledgements" onclick="CAT_OS.navigatePortal('acknowledgements')">Acknowledgements</button>
+        <button type="button" class="cat-win-chip" data-portal-sec="intro"
+          onclick="CAT_OS.navigatePortal('intro')">Intro</button>
+        <button type="button" class="cat-win-chip" data-portal-sec="starter"
+          onclick="CAT_OS.navigatePortal('starter')">Starter</button>
+        <button type="button" class="cat-win-chip" data-portal-sec="documentation"
+          onclick="CAT_OS.navigatePortal('documentation')">Documentations</button>
+        <button type="button" class="cat-win-chip" data-portal-sec="installation"
+          onclick="CAT_OS.navigatePortal('installation')">Installation</button>
+        <button type="button" class="cat-win-chip" data-portal-sec="articles"
+          onclick="CAT_OS.navigatePortal('articles')">Articles</button>
+        <button type="button" class="cat-win-chip" data-portal-sec="about"
+          onclick="CAT_OS.navigatePortal('about')">About</button>
+        <button type="button" class="cat-win-chip" data-portal-sec="acknowledgements"
+          onclick="CAT_OS.navigatePortal('acknowledgements')">Acknowledgements</button>
       </div>
       <iframe id="cat-portal-iframe" class="cat-portal-frame" title="CAT CLI Portal"></iframe>
     </section>
 
     <!-- Window 3: Retro CAT Arcade Window -->
-    <section id="cat-win-arcade" class="cat-os-window cat-liquid-glass" style="left: 150px; top: 72px; width: 780px; height: 530px;" aria-label="CAT Retro Arcade">
-      <div class="cat-rz cat-rz-n" data-dir="n"></div><div class="cat-rz cat-rz-s" data-dir="s"></div>
-      <div class="cat-rz cat-rz-e" data-dir="e"></div><div class="cat-rz cat-rz-w" data-dir="w"></div>
-      <div class="cat-rz cat-rz-nw" data-dir="nw"></div><div class="cat-rz cat-rz-ne" data-dir="ne"></div>
-      <div class="cat-rz cat-rz-sw" data-dir="sw"></div><div class="cat-rz cat-rz-se" data-dir="se"></div>
+    <section id="cat-win-arcade" class="cat-os-window cat-liquid-glass"
+      style="left: 150px; top: 72px; width: 780px; height: 530px;" aria-label="CAT Retro Arcade">
+      <div class="cat-rz cat-rz-n" data-dir="n"></div>
+      <div class="cat-rz cat-rz-s" data-dir="s"></div>
+      <div class="cat-rz cat-rz-e" data-dir="e"></div>
+      <div class="cat-rz cat-rz-w" data-dir="w"></div>
+      <div class="cat-rz cat-rz-nw" data-dir="nw"></div>
+      <div class="cat-rz cat-rz-ne" data-dir="ne"></div>
+      <div class="cat-rz cat-rz-sw" data-dir="sw"></div>
+      <div class="cat-rz cat-rz-se" data-dir="se"></div>
       <header class="cat-os-titlebar">
         <div class="cat-traffic-lights">
-          <button type="button" class="cat-tl-btn tl-close" onclick="CAT_OS.closeWindow('cat-win-arcade')" title="Close">✕</button>
-          <button type="button" class="cat-tl-btn tl-min" onclick="CAT_OS.minimizeWindow('cat-win-arcade')" title="Minimize to Dock">–</button>
-          <button type="button" class="cat-tl-btn tl-max" onclick="CAT_OS.maximizeWindow('cat-win-arcade')" title="Maximize / Restore">+</button>
+          <button type="button" class="cat-tl-btn tl-close" onclick="CAT_OS.closeWindow('cat-win-arcade')"
+            title="Close">✕</button>
+          <button type="button" class="cat-tl-btn tl-min" onclick="CAT_OS.minimizeWindow('cat-win-arcade')"
+            title="Minimize to Dock">–</button>
+          <button type="button" class="cat-tl-btn tl-max" onclick="CAT_OS.maximizeWindow('cat-win-arcade')"
+            title="Maximize / Restore">+</button>
         </div>
         <div class="cat-win-title">CAT Arcade — Retro CRT Mini-Games Deck</div>
         <div class="cat-win-actions">
@@ -1788,16 +1928,24 @@ Type `help`, `play snake`, `play breakout`, `play matrix`, `neofetch`, `theme ed
     </section>
 
     <!-- Window 4: Keyboard Shortcuts & Gestures HUD -->
-    <section id="cat-win-shortcuts" class="cat-os-window cat-liquid-glass" style="left: 200px; top: 96px; width: 640px; height: 420px;" aria-label="Shortcuts and Gestures">
-      <div class="cat-rz cat-rz-n" data-dir="n"></div><div class="cat-rz cat-rz-s" data-dir="s"></div>
-      <div class="cat-rz cat-rz-e" data-dir="e"></div><div class="cat-rz cat-rz-w" data-dir="w"></div>
-      <div class="cat-rz cat-rz-nw" data-dir="nw"></div><div class="cat-rz cat-rz-ne" data-dir="ne"></div>
-      <div class="cat-rz cat-rz-sw" data-dir="sw"></div><div class="cat-rz cat-rz-se" data-dir="se"></div>
+    <section id="cat-win-shortcuts" class="cat-os-window cat-liquid-glass"
+      style="left: 200px; top: 96px; width: 640px; height: 420px;" aria-label="Shortcuts and Gestures">
+      <div class="cat-rz cat-rz-n" data-dir="n"></div>
+      <div class="cat-rz cat-rz-s" data-dir="s"></div>
+      <div class="cat-rz cat-rz-e" data-dir="e"></div>
+      <div class="cat-rz cat-rz-w" data-dir="w"></div>
+      <div class="cat-rz cat-rz-nw" data-dir="nw"></div>
+      <div class="cat-rz cat-rz-ne" data-dir="ne"></div>
+      <div class="cat-rz cat-rz-sw" data-dir="sw"></div>
+      <div class="cat-rz cat-rz-se" data-dir="se"></div>
       <header class="cat-os-titlebar">
         <div class="cat-traffic-lights">
-          <button type="button" class="cat-tl-btn tl-close" onclick="CAT_OS.closeWindow('cat-win-shortcuts')" title="Close">✕</button>
-          <button type="button" class="cat-tl-btn tl-min" onclick="CAT_OS.minimizeWindow('cat-win-shortcuts')" title="Minimize">–</button>
-          <button type="button" class="cat-tl-btn tl-max" onclick="CAT_OS.maximizeWindow('cat-win-shortcuts')" title="Maximize">+</button>
+          <button type="button" class="cat-tl-btn tl-close" onclick="CAT_OS.closeWindow('cat-win-shortcuts')"
+            title="Close">✕</button>
+          <button type="button" class="cat-tl-btn tl-min" onclick="CAT_OS.minimizeWindow('cat-win-shortcuts')"
+            title="Minimize">–</button>
+          <button type="button" class="cat-tl-btn tl-max" onclick="CAT_OS.maximizeWindow('cat-win-shortcuts')"
+            title="Maximize">+</button>
         </div>
         <div class="cat-win-title">OS Keyboard Shortcuts &amp; Touch Gestures</div>
         <div class="cat-win-actions"></div>
@@ -1819,29 +1967,38 @@ Type `help`, `play snake`, `play breakout`, `play matrix`, `neofetch`, `theme ed
 
   <!-- ADAPTIVE NAVIGATION 1: Desktop Floating Liquid Glass Dock -->
   <nav id="cat-os-dock" class="cat-liquid-glass" aria-label="Fatty CAT OS Dock">
-    <button type="button" class="cct-dock-item" onclick="CAT_OS.closeWindow('cat-win-terminal');CAT_OS.closeWindow('cat-win-portal');CAT_OS.closeWindow('cat-win-arcade');" title="Focus Cloud AI IDE">
+    <button type="button" class="cct-dock-item"
+      onclick="CAT_OS.closeWindow('cat-win-terminal');CAT_OS.closeWindow('cat-win-portal');CAT_OS.closeWindow('cat-win-arcade');"
+      title="Focus Cloud AI IDE">
       <span class="dock-ico">🐱</span><span>IDE</span>
     </button>
-    <button type="button" class="cct-dock-item" data-win-target="cat-win-terminal" onclick="CAT_OS.toggleWindow('cat-win-terminal')" title="catsh OS Shell &amp; Mini-Games (Alt+T)">
+    <button type="button" class="cct-dock-item" data-win-target="cat-win-terminal"
+      onclick="CAT_OS.toggleWindow('cat-win-terminal')" title="catsh OS Shell &amp; Mini-Games (Alt+T)">
       <span class="dock-ico">💻</span><span>Shell</span>
     </button>
-    <button type="button" class="cct-dock-item" data-win-target="cat-win-portal" onclick="CAT_OS.openWindow('cat-win-portal','intro')" title="Intro &amp; Starter">
+    <button type="button" class="cct-dock-item" data-win-target="cat-win-portal"
+      onclick="CAT_OS.openWindow('cat-win-portal','intro')" title="Intro &amp; Starter">
       <span class="dock-ico">🌐</span><span>Intro</span>
     </button>
-    <button type="button" class="cct-dock-item" onclick="CAT_OS.openWindow('cat-win-portal','documentation')" title="Documentations">
+    <button type="button" class="cct-dock-item" onclick="CAT_OS.openWindow('cat-win-portal','documentation')"
+      title="Documentations">
       <span class="dock-ico">📘</span><span>Docs</span>
     </button>
-    <button type="button" class="cct-dock-item" onclick="CAT_OS.openWindow('cat-win-portal','installation')" title="Installation">
+    <button type="button" class="cct-dock-item" onclick="CAT_OS.openWindow('cat-win-portal','installation')"
+      title="Installation">
       <span class="dock-ico">📦</span><span>Install</span>
     </button>
-    <button type="button" class="cct-dock-item" onclick="CAT_OS.openWindow('cat-win-portal','articles')" title="Editorial Articles">
+    <button type="button" class="cct-dock-item" onclick="CAT_OS.openWindow('cat-win-portal','articles')"
+      title="Editorial Articles">
       <span class="dock-ico">📰</span><span>Articles</span>
     </button>
-    <button type="button" class="cct-dock-item" onclick="CAT_OS.openWindow('cat-win-portal','about')" title="About &amp; Acknowledgements">
+    <button type="button" class="cct-dock-item" onclick="CAT_OS.openWindow('cat-win-portal','about')"
+      title="About &amp; Acknowledgements">
       <span class="dock-ico">★</span><span>About</span>
     </button>
     <span class="cat-dock-sep" aria-hidden="true"></span>
-    <button type="button" class="cct-dock-item" data-win-target="cat-win-arcade" onclick="CAT_OS.toggleWindow('cat-win-arcade')" title="CAT Arcade Games (Alt+G)">
+    <button type="button" class="cct-dock-item" data-win-target="cat-win-arcade"
+      onclick="CAT_OS.toggleWindow('cat-win-arcade')" title="CAT Arcade Games (Alt+G)">
       <span class="dock-ico">🕹</span><span>Arcade</span>
     </button>
     <button type="button" class="cct-dock-item" onclick="CAT_OS.cycleVibe()" title="Cycle Themes (Alt+L)">
@@ -1854,49 +2011,59 @@ Type `help`, `play snake`, `play breakout`, `play matrix`, `neofetch`, `theme ed
 
   <!-- ADAPTIVE NAVIGATION 2: Tablet Dual Side Liquid Glass Rails (761px - 1180px) -->
   <aside id="cat-tablet-rail-left" class="cat-liquid-glass" aria-label="Tablet left rail">
-    <button type="button" class="cat-rail-btn" onclick="CAT_OS.openWindow('cat-win-portal','intro')"><span>✦</span><span>Intro</span></button>
-    <button type="button" class="cat-rail-btn" onclick="CAT_OS.openWindow('cat-win-portal','documentation')"><span>📘</span><span>Docs</span></button>
-    <button type="button" class="cat-rail-btn" onclick="CAT_OS.openWindow('cat-win-portal','installation')"><span>📦</span><span>Inst</span></button>
-    <button type="button" class="cat-rail-btn" onclick="CAT_OS.openWindow('cat-win-portal','articles')"><span>📰</span><span>Read</span></button>
+    <button type="button" class="cat-rail-btn"
+      onclick="CAT_OS.openWindow('cat-win-portal','intro')"><span>✦</span><span>Intro</span></button>
+    <button type="button" class="cat-rail-btn"
+      onclick="CAT_OS.openWindow('cat-win-portal','documentation')"><span>📘</span><span>Docs</span></button>
+    <button type="button" class="cat-rail-btn"
+      onclick="CAT_OS.openWindow('cat-win-portal','installation')"><span>📦</span><span>Inst</span></button>
+    <button type="button" class="cat-rail-btn"
+      onclick="CAT_OS.openWindow('cat-win-portal','articles')"><span>📰</span><span>Read</span></button>
   </aside>
   <aside id="cat-tablet-rail-right" class="cat-liquid-glass" aria-label="Tablet right rail">
-    <button type="button" class="cat-rail-btn" onclick="CAT_OS.toggleWindow('cat-win-terminal')"><span>💻</span><span>catsh</span></button>
-    <button type="button" class="cat-rail-btn" onclick="CAT_OS.toggleWindow('cat-win-arcade')"><span>🕹</span><span>Play</span></button>
+    <button type="button" class="cat-rail-btn"
+      onclick="CAT_OS.toggleWindow('cat-win-terminal')"><span>💻</span><span>catsh</span></button>
+    <button type="button" class="cat-rail-btn"
+      onclick="CAT_OS.toggleWindow('cat-win-arcade')"><span>🕹</span><span>Play</span></button>
     <button type="button" class="cat-rail-btn" onclick="CAT_OS.cycleVibe()"><span>🎨</span><span>Vibe</span></button>
     <button type="button" class="cat-rail-btn" onclick="CAT_OS.openBios()"><span>⚙</span><span>BIOS</span></button>
   </aside>
-
-  <!-- ADAPTIVE NAVIGATION 3: Mobile & Folding Phone Floating Liquid Glass Bottom Tab Bar (<= 760px) -->
-  <nav id="cat-mobile-tabbar" class="cat-liquid-glass" aria-label="Mobile &amp; folding tab bar">
-    <button type="button" class="cat-tab-btn active" onclick="CAT_OS.closeWindow('cat-win-terminal');CAT_OS.closeWindow('cat-win-portal');CAT_OS.closeWindow('cat-win-arcade');"><span class="tab-ico">🐱</span><span>IDE</span></button>
-    <button type="button" class="cat-tab-btn" onclick="CAT_OS.openWindow('cat-win-portal','documentation')"><span class="tab-ico">📘</span><span>Docs</span></button>
-    <button type="button" class="cat-tab-btn" onclick="CAT_OS.toggleWindow('cat-win-terminal')"><span class="tab-ico">💻</span><span>catsh</span></button>
-    <button type="button" class="cat-tab-btn" onclick="CAT_OS.toggleWindow('cat-win-arcade')"><span class="tab-ico">🕹</span><span>Games</span></button>
-    <button type="button" class="cat-tab-btn" onclick="CAT_OS.cycleVibe()"><span class="tab-ico">🎨</span><span>Theme</span></button>
-  </nav>
 
   <!-- INTERACTIVE FAKE RETRO BIOS UTILITY -->
   <div id="cat-bios-overlay" role="dialog" aria-modal="true" aria-label="CAT BIOS CMOS Setup Utility">
     <div class="cat-bios-frame">
       <div class="cat-bios-bar">
         <span>CAT-BIOS v1.00PG — CMOS Setup Utility (Copyright 1984–2026 CAT Systems)</span>
-        <button type="button" class="cat-win-chip" onclick="CAT_OS.closeBios()" style="background:#aa0000;color:#fff;border-color:#fff;">[ESC] Exit BIOS</button>
+        <button type="button" class="cat-win-chip" onclick="CAT_OS.closeBios()"
+          style="background:#aa0000;color:#fff;border-color:#fff;">[ESC] Exit BIOS</button>
       </div>
       <div class="cat-bios-grid">
         <div class="cat-bios-col">
           <strong style="color:#ffffff;">&gt; Visual &amp; Hardware Setup</strong>
-          <button type="button" class="cat-bios-opt" onclick="CAT_OS.cycleVibe()"><span>OS Visual Vibe Preset</span><span id="bios-val-vibe">[liquid-glass]</span></button>
-          <button type="button" class="cat-bios-opt" onclick="CAT_OS.togglePawCursor()"><span>Custom Paw Cursors (26x)</span><span id="bios-val-paw">[26 Paw Sprites]</span></button>
-          <button type="button" class="cat-bios-opt" onclick="CAT_OS.applyScanlines(!CAT_OS.scanlines)"><span>CRT Phosphor Scanlines</span><span id="bios-val-scan">[ON]</span></button>
-          <button type="button" class="cat-bios-opt" onclick="CAT_OS.applyMesh(!CAT_OS.meshEnabled)"><span>Liquid Refraction Blobs</span><span id="bios-val-mesh">[Animated]</span></button>
-          <button type="button" class="cat-bios-opt" onclick="CAT_OS.toggleSfx()"><span>8-Bit Synth Chime SFX</span><span id="bios-val-sfx">[Muted]</span></button>
+          <button type="button" class="cat-bios-opt" onclick="CAT_OS.cycleVibe()"><span>OS Visual Vibe
+              Preset</span><span id="bios-val-vibe">[cat-terminal]</span></button>
+          <button type="button" class="cat-bios-opt" onclick="CAT_OS.togglePawCursor()"><span>Custom Paw Cursors
+              (26x)</span><span id="bios-val-paw">[26 Paw Sprites]</span></button>
+          <button type="button" class="cat-bios-opt" onclick="CAT_OS.applyScanlines(!CAT_OS.scanlines)"><span>CRT
+              Phosphor Scanlines</span><span id="bios-val-scan">[ON]</span></button>
+          <button type="button" class="cat-bios-opt" onclick="CAT_OS.applyMesh(!CAT_OS.meshEnabled)"><span>Liquid
+              Refraction Blobs</span><span id="bios-val-mesh">[Animated]</span></button>
+          <button type="button" class="cat-bios-opt" onclick="CAT_OS.toggleSfx()"><span>8-Bit Synth Chime
+              SFX</span><span id="bios-val-sfx">[Muted]</span></button>
         </div>
         <div class="cat-bios-col">
           <strong style="color:#ffffff;">&gt; Quick Boot Targets</strong>
-          <button type="button" class="cat-bios-opt" onclick="CAT_OS.closeBios()"><span>Boot 0: Fatty CAT Cloud IDE</span><span>[ENTER]</span></button>
-          <button type="button" class="cat-bios-opt" onclick="CAT_OS.closeBios();CAT_OS.openWindow('cat-win-portal','intro')"><span>Boot 1: CAT Docs &amp; Portal Website</span><span>[ENTER]</span></button>
-          <button type="button" class="cat-bios-opt" onclick="CAT_OS.closeBios();CAT_OS.openWindow('cat-win-terminal');CAT_OS.startMiniGame('snake')"><span>Boot 2: catsh + Retro Snake Easter Egg</span><span>[ENTER]</span></button>
-          <button type="button" class="cat-bios-opt" onclick="CAT_OS.closeBios();CAT_OS.openWindow('cat-win-arcade')"><span>Boot 3: CAT Retro Arcade Deck</span><span>[ENTER]</span></button>
+          <button type="button" class="cat-bios-opt" onclick="CAT_OS.closeBios()"><span>Boot 0: Fatty CAT Cloud
+              IDE</span><span>[ENTER]</span></button>
+          <button type="button" class="cat-bios-opt"
+            onclick="CAT_OS.closeBios();CAT_OS.openWindow('cat-win-portal','intro')"><span>Boot 1: CAT Docs &amp; Portal
+              Website</span><span>[ENTER]</span></button>
+          <button type="button" class="cat-bios-opt"
+            onclick="CAT_OS.closeBios();CAT_OS.openWindow('cat-win-terminal');CAT_OS.startMiniGame('snake')"><span>Boot
+              2: catsh + Retro Snake Easter Egg</span><span>[ENTER]</span></button>
+          <button type="button" class="cat-bios-opt"
+            onclick="CAT_OS.closeBios();CAT_OS.openWindow('cat-win-arcade')"><span>Boot 3: CAT Retro Arcade
+              Deck</span><span>[ENTER]</span></button>
           <div style="margin-top:8px; font-size:11px; color:#cbd5e1; line-height:1.45;">
             CPU: CAT Neural Core v1.0 · MEM: 640K Base + Serverless Cloud · GPU: Liquid Refraction + CRT 60Hz
           </div>
@@ -1909,7 +2076,7 @@ Type `help`, `play snake`, `play breakout`, `play matrix`, `neofetch`, `theme ed
     </div>
   </div>
 
-  <script src="./js/cat-os.js?v=cat-os-20261215"></script>
+  <script src="./js/cat-os.js?v=cat-os-20261216"></script>
 </body>
 
 </html>

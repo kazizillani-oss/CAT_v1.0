@@ -645,6 +645,22 @@ async def serve_portal_site():
     return HTMLResponse(content="<h1>CAT CLI Portal</h1><p>site.html not found.</p>", status_code=404)
 
 
+@app.get("/robots.txt")
+async def serve_robots():
+    robots_path = static_dir / "robots.txt"
+    if robots_path.exists():
+        return Response(content=robots_path.read_text(encoding="utf-8"), media_type="text/plain")
+    return Response(content="User-agent: *\nAllow: /\n", media_type="text/plain")
+
+
+@app.get("/sitemap.xml")
+async def serve_sitemap():
+    sm_path = static_dir / "sitemap.xml"
+    if sm_path.exists():
+        return Response(content=sm_path.read_text(encoding="utf-8"), media_type="application/xml")
+    return Response(content="", status_code=404)
+
+
 @app.get("/api/file/view")
 async def serve_file_for_view(path: str):
     """Safely serves a local document, image, or PDF for viewing in CAT Viewer."""

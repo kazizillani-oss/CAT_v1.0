@@ -3,10 +3,10 @@
  * Provides offline support and caching for the PWA
  */
 
-const CACHE_NAME = 'fatty-cat-v1.0.3';
-const STATIC_CACHE = 'fatty-cat-static-v1.0.3';
-const DYNAMIC_CACHE = 'fatty-cat-dynamic-v1.0.3';
-const PREVIEW_CACHE = 'fatty-cat-preview-v1.0.3';
+const CACHE_NAME = 'fatty-cat-v1.0.5';
+const STATIC_CACHE = 'fatty-cat-static-v1.0.5';
+const DYNAMIC_CACHE = 'fatty-cat-dynamic-v1.0.5';
+const PREVIEW_CACHE = 'fatty-cat-preview-v1.0.5';
 
 // Files to cache immediately on install
 const STATIC_ASSETS = [
@@ -14,11 +14,14 @@ const STATIC_ASSETS = [
   '/index.html',
   '/site.html',
   '/manifest.json',
+  '/robots.txt',
+  '/sitemap.xml',
   '/arcade/index.html',
   '/css/app.css',
   '/css/mascot.css',
   '/css/retro-cli.css',
   '/css/cat-os.css',
+  '/css/cat-replica.css',
   '/js/app.js',
   '/js/cat-os.js',
   '/cursors/paw-pointer.png',

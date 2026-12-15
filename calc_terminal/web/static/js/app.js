@@ -73,12 +73,12 @@
         {
             id: 'tier1',
             name: 'Tier 1: 3D Block (Desktop)',
-            art: `  /\\_/\\   ██████╗  █████╗ ████████╗
- ( o.o ) ██╔════╝ ██╔══██╗╚══██╔══╝
-  > ^ <  ██║      ███████║   ██║   
-         ██║      ██╔══██║   ██║   
-         ╚██████╗ ██║  ██║   ██║   
-          ╚═════╝ ╚═╝  ╚═╝   ╚═╝   `
+            art: ` ██████╗  █████╗ ████████╗
+██╔════╝ ██╔══██╗╚══██╔══╝
+██║      ███████║   ██║   
+██║      ██╔══██║   ██║   
+╚██████╗ ██║  ██║   ██║   
+ ╚═════╝ ╚═╝  ╚═╝   ╚═╝   `
         },
         {
             id: 'tier2',
@@ -1146,7 +1146,9 @@
         },
 
         applyAppearance(mode, systemLight) {
-            const light = mode === 'light' || (mode === 'system' && Boolean(systemLight));
+            const vibe = document.documentElement.dataset.catVibe || '';
+            const darkVibes = ['cat-terminal', 'liquid-glass', 'retro-terminal', 'retro-80s', 'retro-70s'];
+            const light = mode === 'light' || (!darkVibes.includes(vibe) && mode === 'system' && Boolean(systemLight));
             document.documentElement.classList.toggle('cct-light-theme', light);
             document.documentElement.dataset.appearance = mode;
             document.documentElement.dataset.systemLight = String(Boolean(systemLight));
@@ -4408,20 +4410,20 @@
         cycleRetroGreeting(forcedIdx = null) {
             const routines = [
                 {
-                    art: '██████╗ ███████╗ █████╗ ██████╗ ██╗   ██╗\n██╔══██╗██╔════╝██╔══██╗██╔══██╗╚██╗ ██╔╝\n██████╔╝█████╗  ███████║██║  ██║ ╚████╔╝ \n██║  ██║██╔══╝  ██╔══██║██║  ██║  ╚██╔╝  \n██║  ██║███████╗██║  ██║██████╔╝   ██║   \n╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═════╝    ╚═╝   ',
-                    quote: '[01] > CAT is ready.'
+                    art: ' █████╗ ██╗\n██╔══██╗██║\n███████║██║\n██╔══██║██║\n██║  ██║██║\n╚═╝  ╚═╝╚═╝',
+                    quote: '(o.o) CAT intelligence standing by.'
                 },
                 {
-                    art: '██████╗ ██╗   ██╗██╗██╗     ██████╗ \n██╔══██╗██║   ██║██║██║     ██╔══██╗\n██████╔╝██║   ██║██║██║     ██║  ██║\n██╔══██╗██║   ██║██║██║     ██║  ██║\n██████╔╝╚██████╔╝██║███████╗██████╔╝\n╚═════╝  ╚═════╝ ╚═╝╚══════╝╚═════╝ ',
-                    quote: '[02] > Ready to ship clean diffs.'
+                    art: '██████╗ ███████╗██╗   ██╗\n██╔══██╗██╔════╝██║   ██║\n██║  ██║█████╗  ██║   ██║\n██║  ██║██╔══╝  ╚██╗ ██╔╝\n██████╔╝███████╗ ╚████╔╝ \n╚═════╝ ╚══════╝  ╚═══╝  ',
+                    quote: '(o.o) Let\'s craft elegant solutions.'
                 },
                 {
-                    art: ' ██████╗ ██████╗ ██████╗ ███████╗\n██╔════╝██╔═══██╗██╔══██╗██╔════╝\n██║     ██║   ██║██║  ██║█████╗  \n██║     ██║   ██║██║  ██║██╔══╝  \n╚██████╗╚██████╔╝██████╔╝███████╗\n ╚═════╝ ╚═════╝ ╚═════╝ ╚══════╝',
-                    quote: '[03] > Code & debug workbench online.'
+                    art: ' ██████╗ █████╗ ████████╗\n██╔════╝██╔══██╗╚══██╔══╝\n██║     ███████║   ██║   \n██║     ██╔══██║   ██║   \n╚██████╗██║  ██║   ██║   \n ╚═════╝╚═╝  ╚═╝   ╚═╝   ',
+                    quote: '(o.o) Type to build, / for commands.'
                 },
                 {
                     art: '██████╗  █████╗ ██╗    ██╗███████╗\n██╔══██╗██╔══██╗██║    ██║██╔════╝\n██████╔╝███████║██║ █╗ ██║███████╗\n██╔═══╝ ██╔══██║██║███╗██║╚════██║\n██║     ██║  ██║╚███╔███╔╝███████║\n╚═╝     ╚═╝  ╚═╝ ╚══╝╚══╝ ╚══════╝',
-                    quote: '[04] > Paws on keyboard. Let\'s build.'
+                    quote: '(^.^ ) Paws on keyboard. Ready to ship.'
                 }
             ];
             if (typeof forcedIdx === 'number') {
