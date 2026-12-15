@@ -13,6 +13,7 @@ Verifies:
 
 import os
 import pytest
+pytest.importorskip("PySide6")
 from PySide6.QtWidgets import QApplication, QWidget, QSizePolicy
 from PySide6.QtCore import Qt, QPoint, QUrl
 from PySide6.QtGui import QMouseEvent

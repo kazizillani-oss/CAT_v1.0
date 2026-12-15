@@ -946,11 +946,35 @@ def get_env_api_key(provider_id: str) -> str:
     return ""
 
 
+def _resolve_config_file(write: bool = False) -> str:
+    """Resolve config JSON path, falling back to CCT_DATA_DIR/temp if HOME is read-only."""
+    primary = CONFIG_FILE
+    parent = os.path.dirname(primary) or os.path.expanduser("~")
+    if write:
+        if os.access(parent, os.W_OK):
+            return primary
+    elif os.path.exists(primary):
+        return primary
+    data_dir = (os.environ.get("CCT_DATA_DIR") or "").strip()
+    if data_dir:
+        try:
+            os.makedirs(data_dir, exist_ok=True)
+            if os.access(data_dir, os.W_OK):
+                return os.path.join(data_dir, ".cct_ai_config.json")
+        except OSError:
+            pass
+    import tempfile
+    fallback_dir = os.path.join(tempfile.gettempdir(), "cat_home")
+    os.makedirs(fallback_dir, exist_ok=True)
+    return os.path.join(fallback_dir, ".cct_ai_config.json")
+
+
 def load_config() -> dict:
     cfg = {}
-    if os.path.exists(CONFIG_FILE):
+    cfg_path = _resolve_config_file(write=False)
+    if os.path.exists(cfg_path):
         try:
-            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+            with open(cfg_path, "r", encoding="utf-8") as f:
                 cfg = json.load(f)
         except Exception:
             cfg = {}
@@ -998,7 +1022,8 @@ def save_config(config: dict):
         config["base_url"] = o_url
         if not config.get("api_style") or config.get("api_style") == "openai" and "11434" not in config.get("base_url", ""):
             config["api_style"] = "ollama"
-    with open(CONFIG_FILE, "w") as f:
+    cfg_path = _resolve_config_file(write=True)
+    with open(cfg_path, "w", encoding="utf-8") as f:
         json.dump(config, f)
     try:
         from .. import config as _cctconfig

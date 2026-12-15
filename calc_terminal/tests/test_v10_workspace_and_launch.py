@@ -21,7 +21,10 @@ from calc_terminal import projects
 from calc_terminal import workspace as ws_paths
 
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = next(
+    (p for p in Path(__file__).resolve().parents if (p / ".git").exists() or (p / "install.ps1").exists()),
+    Path(__file__).resolve().parents[2],
+)
 
 
 class TestV10WorkspaceAndLaunch(unittest.TestCase):

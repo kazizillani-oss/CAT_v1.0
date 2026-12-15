@@ -826,7 +826,7 @@ class CatRuntime:
         else:
             argv = [str(a) for a in (argv_or_cmd or [])]
 
-        if argv and argv[0].lower() in ("cct", "catx"):
+        if argv and argv[0].lower() in ("cat", "cct", "catx"):
             argv = argv[1:]
 
         if not argv:

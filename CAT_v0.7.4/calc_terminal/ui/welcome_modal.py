@@ -69,10 +69,18 @@ _VERSION_TUPLE = tuple(_safe_int(p) for p in _VERSION.split("."))
 _HIGHLIGHTS = ()
 
 
+def _marker_path() -> str:
+    data_dir = os.environ.get("CCT_DATA_DIR", "").strip()
+    if data_dir and (os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV")):
+        return os.path.join(data_dir, ".cct_welcome_seen")
+    return _MARKER
+
+
 def has_seen_version() -> bool:
     try:
-        if os.path.exists(_MARKER):
-            with open(_MARKER, "r", encoding="utf-8") as f:
+        mp = _marker_path()
+        if os.path.exists(mp):
+            with open(mp, "r", encoding="utf-8") as f:
                 seen = f.read().strip()
             return tuple(int(p) for p in seen.split(".")) >= _VERSION_TUPLE
     except Exception:
@@ -82,7 +90,9 @@ def has_seen_version() -> bool:
 
 def mark_seen():
     try:
-        with open(_MARKER, "w", encoding="utf-8") as f:
+        mp = _marker_path()
+        os.makedirs(os.path.dirname(mp), exist_ok=True)
+        with open(mp, "w", encoding="utf-8") as f:
             f.write(_VERSION)
     except Exception:
         pass

@@ -13,10 +13,13 @@ import json
 from pathlib import Path
 import pytest
 from unittest.mock import patch, MagicMock
-from PySide6.QtWidgets import QApplication
-_qapp = QApplication.instance()
-if not _qapp:
-    _qapp = QApplication([])
+try:
+    from PySide6.QtWidgets import QApplication
+    _qapp = QApplication.instance()
+    if not _qapp:
+        _qapp = QApplication([])
+except ImportError:
+    _qapp = None
 
 from calc_terminal.temporal import (
     get_temporal_context,
@@ -414,6 +417,7 @@ def test_calendar_month_vs_rolling_30_days_differentiation():
 
 def test_background_tab_isolation_in_qt_browser(tmp_path):
     """Verify that title and URL changes in background tabs do not mutate active tab state."""
+    pytest.importorskip("PySide6")
     from calc_terminal.browser_gui.qt_browser import CATBrowserWindow
     from PySide6.QtCore import QUrl
 

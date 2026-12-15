@@ -9,7 +9,10 @@ from rich.console import Console
 from calc_terminal import theme
 from calc_terminal.ui import theme_css
 from calc_terminal.ui.conversation import ConversationItem
-from calc_terminal.browser_gui import qt_browser
+try:
+    from calc_terminal.browser_gui import qt_browser
+except ImportError:
+    qt_browser = None
 
 
 def _render_to_text(renderable):
@@ -91,6 +94,8 @@ def test_conversation_3d_bevel_styles():
 
 def test_qt_browser_theme_colors_adaptation():
     """Verify CAT browser dynamically adapts colors and computes 3D bevels for dark and light."""
+    if qt_browser is None:
+        pytest.skip("Qt binding (PySide6/PyQt6) not installed")
     theme.set_theme("tokyo-night")
     dark_c = qt_browser._cat_theme_colors()
     assert dark_c["is_light"] is False

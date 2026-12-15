@@ -608,7 +608,7 @@ class SimHTTPHandler(http.server.BaseHTTPRequestHandler):
         elif self.path == "/tools":
             self._send(200, {"tools": MCP_TOOLS})
         elif self.path == "/practical12":
-            self._send(200, verify_practical_12())
+            self._send(200, dispatch_tool("get_practical_12_task", {"task_id": "ALL"}))
         else:
             self._send(404, {"error": "Not found"})
 

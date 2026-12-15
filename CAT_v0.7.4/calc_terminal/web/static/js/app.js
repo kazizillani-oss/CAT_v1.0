@@ -149,6 +149,8 @@
             this.initAppearance();
             this.initSidebar();
             this.loadThemePalette();
+            this.initLogo();
+            this.cycleRetroGreeting(0);
 
             // 1. Startup Welcome Lifecycle check (welcome_modal.py / Screenshot 2)
             await this.checkStartup();
@@ -2054,6 +2056,8 @@
 
                 const welcomeModel = document.getElementById('cct-welcome-model');
                 if (welcomeModel) welcomeModel.textContent = `${state.provider.toLowerCase()} ${state.model}`;
+                const headerModelText = document.getElementById('cct-header-model-text');
+                if (headerModelText) headerModelText.textContent = `${state.provider} ${state.model}`;
 
                 const sbModelName = document.getElementById('cct-sb-active-model-name');
                 if (sbModelName) sbModelName.textContent = `${state.provider} ${state.model}`;
@@ -3179,6 +3183,10 @@
 
             if (pillIcon) pillIcon.textContent = label.icon;
             if (pillText) pillText.textContent = label.text;
+            const headPermIcon = document.getElementById('cct-header-perm-icon');
+            const headPermText = document.getElementById('cct-header-perm-text');
+            if (headPermIcon) headPermIcon.textContent = label.icon;
+            if (headPermText) headPermText.textContent = label.text;
         },
 
         togglePermissionModal() {
@@ -3237,6 +3245,8 @@
 
             const welcomeModel = document.getElementById('cct-welcome-model');
             if (welcomeModel) welcomeModel.textContent = activeModelLabel;
+            const headerModelText = document.getElementById('cct-header-model-text');
+            if (headerModelText) headerModelText.textContent = activeModelLabel;
             const sidebarModel = document.getElementById('cct-sb-active-model-name');
             if (sidebarModel) sidebarModel.textContent = activeModelLabel;
             const workspaceAiStatus = document.getElementById('cct-ws-ai-status');
@@ -4393,6 +4403,53 @@
             state.manualLogoOverride = true;
             const nextIdx = ((state.logoVariant || 0) + 1) % ASCII_LOGO_VARIANTS.length;
             this.setLogoVariant(nextIdx, true);
+        },
+
+        cycleRetroGreeting(forcedIdx = null) {
+            const routines = [
+                {
+                    art: '██████╗ ███████╗ █████╗ ██████╗ ██╗   ██╗\n██╔══██╗██╔════╝██╔══██╗██╔══██╗╚██╗ ██╔╝\n██████╔╝█████╗  ███████║██║  ██║ ╚████╔╝ \n██║  ██║██╔══╝  ██╔══██║██║  ██║  ╚██╔╝  \n██║  ██║███████╗██║  ██║██████╔╝   ██║   \n╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═════╝    ╚═╝   ',
+                    quote: '[01] > CAT is ready.'
+                },
+                {
+                    art: '██████╗ ██╗   ██╗██╗██╗     ██████╗ \n██╔══██╗██║   ██║██║██║     ██╔══██╗\n██████╔╝██║   ██║██║██║     ██║  ██║\n██╔══██╗██║   ██║██║██║     ██║  ██║\n██████╔╝╚██████╔╝██║███████╗██████╔╝\n╚═════╝  ╚═════╝ ╚═╝╚══════╝╚═════╝ ',
+                    quote: '[02] > Ready to ship clean diffs.'
+                },
+                {
+                    art: ' ██████╗ ██████╗ ██████╗ ███████╗\n██╔════╝██╔═══██╗██╔══██╗██╔════╝\n██║     ██║   ██║██║  ██║█████╗  \n██║     ██║   ██║██║  ██║██╔══╝  \n╚██████╗╚██████╔╝██████╔╝███████╗\n ╚═════╝ ╚═════╝ ╚═════╝ ╚══════╝',
+                    quote: '[03] > Code & debug workbench online.'
+                },
+                {
+                    art: '██████╗  █████╗ ██╗    ██╗███████╗\n██╔══██╗██╔══██╗██║    ██║██╔════╝\n██████╔╝███████║██║ █╗ ██║███████╗\n██╔═══╝ ██╔══██║██║███╗██║╚════██║\n██║     ██║  ██║╚███╔███╔╝███████║\n╚═╝     ╚═╝  ╚═╝ ╚══╝╚══╝ ╚══════╝',
+                    quote: '[04] > Paws on keyboard. Let\'s build.'
+                }
+            ];
+            if (typeof forcedIdx === 'number') {
+                state.retroRoutineIdx = ((forcedIdx % routines.length) + routines.length) % routines.length;
+            } else {
+                state.retroRoutineIdx = ((state.retroRoutineIdx || 0) + 1) % routines.length;
+            }
+            const cur = routines[state.retroRoutineIdx];
+            const artEl = document.getElementById('cct-retro-greeting-art');
+            const quoteEl = document.getElementById('cct-retro-greeting-quote');
+            if (artEl) artEl.textContent = cur.art;
+            if (quoteEl) quoteEl.textContent = cur.quote;
+        },
+
+        toggleLightDarkRetro() {
+            const isLight = document.documentElement.classList.contains('cct-light-theme');
+            this.setAppearance(isLight ? 'dark' : 'light');
+        },
+
+        useStarterPrompt(promptText) {
+            const input = document.getElementById('cct-message-input');
+            if (!input) return;
+            input.value = promptText;
+            if (promptText.startsWith('/')) {
+                this.sendMessage();
+            } else {
+                input.focus();
+            }
         },
 
         // ─────────────────────────────────────────────────────────────────────

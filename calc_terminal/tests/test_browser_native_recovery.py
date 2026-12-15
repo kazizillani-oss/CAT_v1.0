@@ -2,6 +2,8 @@ import json
 import os
 from types import SimpleNamespace
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from calc_terminal.host import diagnostics, lifecycle, supervisor
@@ -79,6 +81,7 @@ def test_saved_tabs_are_marked_for_ui_restoration(monkeypatch, tmp_path):
 def test_embedded_pane_restores_saved_ids_and_keeps_active_tab_when_closing_background(
     monkeypatch, tmp_path
 ):
+    pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QApplication
     from calc_terminal.host.desktop import EmbeddedBrowserPane
 
@@ -108,6 +111,7 @@ def test_embedded_pane_restores_saved_ids_and_keeps_active_tab_when_closing_back
 
 
 def test_embedded_restore_defers_inactive_webengine_tabs_until_selected(monkeypatch, tmp_path):
+    pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QApplication
     from PySide6.QtWebEngineWidgets import QWebEngineView
     from calc_terminal.host.desktop import EmbeddedBrowserPane
@@ -140,6 +144,7 @@ def test_embedded_restore_defers_inactive_webengine_tabs_until_selected(monkeypa
 
 
 def test_embedded_tab_switch_freezes_and_resumes_background_pages(monkeypatch, tmp_path):
+    pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QApplication
     from PySide6.QtWebEngineCore import QWebEnginePage
     from calc_terminal.host.desktop import EmbeddedBrowserPane
@@ -176,6 +181,7 @@ def test_embedded_tab_switch_freezes_and_resumes_background_pages(monkeypatch, t
 
 
 def test_embedded_renderer_failure_defers_background_tab_reload(monkeypatch, tmp_path):
+    pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QApplication
     from calc_terminal.host.desktop import EmbeddedBrowserPane
 
@@ -203,6 +209,7 @@ def test_embedded_renderer_failure_defers_background_tab_reload(monkeypatch, tmp
 def test_standalone_browser_keeps_active_view_when_closing_background_tab(
     monkeypatch, tmp_path
 ):
+    pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QApplication
     from calc_terminal.browser_gui.qt_browser import CATBrowserWindow, _NewTabWidget
 

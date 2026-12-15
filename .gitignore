@@ -87,5 +87,9 @@ Thumbs.db
 desktop_screenshot*.png
 screenshot_*.png
 *.screenshot.*
+.vercel/
 
 
+
+.vercel
+.env*

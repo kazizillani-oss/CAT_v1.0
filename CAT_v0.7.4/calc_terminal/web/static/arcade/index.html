@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAT Arcade</title>
+<style>
+  :root{--bg:#1e1e24;--panel:#252839;--panel2:#202231;--line:#4a4b5a;--hi:#c6cdf0;--gold:#e0af68;--amber:#e69646;--amber2:#f7c179;--brown:#8c551c;--text:#e8e9f5;--dim:#8a8fb5;--green:#8be08b;--red:#f7768e}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:600 15px/1.5 'JetBrains Mono','Cascadia Code',Consolas,Menlo,monospace}
+  main{max-width:760px;margin:0 auto;padding:16px}
+  header{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--dim);padding-bottom:12px}
+  h1{margin:0;font-size:18px;color:var(--gold)}
+  header a{margin-left:auto;color:var(--dim);font-size:13px}
+  button{font:inherit;color:var(--text);background:var(--panel);border:0;border-top:2px solid var(--hi);border-left:2px solid var(--hi);border-right:2px solid var(--brown);border-bottom:2px solid var(--brown);box-shadow:4px 5px 0 #101017;padding:10px 16px;cursor:pointer}
+  button:active{transform:translate(3px,4px);box-shadow:1px 1px 0 #101017}
+  button:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+  nav{display:flex;gap:14px;flex-wrap:wrap;margin:18px 0}
+  nav button[aria-selected="true"]{color:var(--gold);background:var(--panel2);border-bottom-color:var(--amber2)}
+  .hud{display:flex;justify-content:space-between;gap:8px;color:var(--dim);margin-bottom:8px}
+  .hud b{color:var(--gold)}
+  .screen{position:relative;border:2px solid var(--line);box-shadow:8px 9px 0 #101017;background:var(--panel2)}
+  canvas{display:block;width:100%;aspect-ratio:4/3;touch-action:none}
+  .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;background:rgba(30,30,36,.82);padding:16px}
+  .overlay[hidden]{display:none}
+  .overlay h2{margin:0;color:var(--gold);font-size:24px}
+  .overlay p{margin:0;color:var(--dim);font-size:13px}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:14px;perspective:900px}
+  .card{position:relative;aspect-ratio:1;padding:0;background:none;border:0;box-shadow:none;transform-style:preserve-3d;transition:transform .45s cubic-bezier(.3,1.4,.5,1)}
+  .card:active{transform:none;box-shadow:none}
+  .card span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;backface-visibility:hidden;-webkit-backface-visibility:hidden;border:2px solid;border-color:var(--hi) var(--brown) var(--brown) var(--hi);box-shadow:4px 5px 0 #101017;font-size:clamp(13px,3.6vw,22px)}
+  .card .front{background:var(--panel);color:var(--gold)}
+  .card .back{background:var(--gold);color:#1b1208;transform:rotateY(180deg)}
+  .card.open{transform:rotateY(180deg)}
+  .card.done{transform:rotateY(180deg) translateZ(-14px)}
+  .card.done .back{background:var(--green)}
+  .help{color:var(--dim);font-size:13px;margin-top:18px}
+  section[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>⬡ CAT ARCADE</h1><a href="https://github.com/kazizillani-oss/CAT_v1.0">← back to the repo</a></header>
+  <nav role="tablist" aria-label="Games">
+    <button role="tab" data-game="runner">🐾 Paw Runner</button>
+    <button role="tab" data-game="stack">📦 Box Stack</button>
+    <button role="tab" data-game="match">🃏 Command Match</button>
+  </nav>
+
+  <section id="runner">
+    <div class="hud"><span>SCORE <b id="r-score">0</b></span><span>BEST <b id="r-best">0</b></span></div>
+    <div class="screen">
+      <canvas id="r-canvas" width="800" height="600" aria-label="Paw Runner game"></canvas>
+      <div class="overlay" id="r-over"><h2 id="r-title">PAW RUNNER 3D</h2><p>Catch the fish, dodge the bugs.<br>← → or A D · tap left or right side</p><button id="r-start">▶ Start</button></div>
+    </div>
+  </section>
+
+  <section id="stack" hidden>
+    <div class="hud"><span>HEIGHT <b id="s-score">0</b></span><span>BEST <b id="s-best">0</b></span></div>
+    <div class="screen">
+      <canvas id="s-canvas" width="800" height="600" aria-label="Box Stack game"></canvas>
+      <div class="overlay" id="s-over"><h2 id="s-title">BOX STACK 3D</h2><p>Cats love boxes. Stack them high.<br>Space, Enter or tap to drop</p><button id="s-start">▶ Start</button></div>
+    </div>
+  </section>
+
+  <section id="match" hidden>
+    <div class="hud"><span>MOVES <b id="m-score">0</b></span><span>BEST <b id="m-best">–</b></span></div>
+    <div class="screen">
+      <div class="grid" id="m-grid"></div>
+      <div class="overlay" id="m-over" hidden><h2>ALL PAIRS FOUND</h2><p id="m-result"></p><button id="m-start">↻ Play again</button></div>
+    </div>
+    <p class="help">Flip two cards to find matching terminal commands.</p>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const store = {
+  get(k){ try { return Number(localStorage.getItem(k)) || 0; } catch { return 0; } },
+  set(k,v){ try { localStorage.setItem(k, String(v)); } catch {} }
+};
+let current = "runner";
+
+function poly(c, pts, fill){
+  c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
+  for (const p of pts.slice(1)) c.lineTo(p[0], p[1]);
+  c.closePath(); c.fillStyle = fill; c.fill();
+}
+function sprite(c, rows, x, y, cell, color){
+  c.fillStyle = color;
+  rows.forEach((row, r) => [...row].forEach((bit, i) => { if (bit === "#") c.fillRect(x+i*cell, y+r*cell, cell+.6, cell+.6); }));
+}
+
+/* ---------------- Paw Runner: three lanes in perspective ---------------- */
+const runner = (() => {
+  const cv = $("r-canvas"), c = cv.getContext("2d");
+  const W = 800, H = 600, HORIZON = 150, FOCAL = 6, FAR = 40, PLAYER_Z = 1;
+  const CAT = ["#...#","##.##","#####","#.#.#","#####",".###.","#####","#.#.#"];
+  const FISH = ["..##...#",".####.##","##.#####",".####.##","..##...#"];
+  const BUG = ["#.....#",".#...#.","..###..","#######","..###..",".#####.","#.###.#"];
+  let lane, x, items, score, speed, spawn, dist, running = false;
+  let best = store.get("cat-runner"); $("r-best").textContent = best;
+
+  // world (x in lanes, height, depth) to screen
+  const project = (wx, wy, z) => {
+    const s = FOCAL / (FOCAL + z - PLAYER_Z);
+    return [W/2 + wx*190*s, HORIZON + (370 - wy*190)*s, s];
+  };
+  function reset(){ lane = 0; x = 0; items = []; score = 0; speed = 9; spawn = 0; dist = 0; $("r-score").textContent = 0; }
+  function cube(it){
+    const h = .5, z = it.z, l = it.lane - .26, r = it.lane + .26;
+    const a = project(l,0,z), b = project(r,0,z), cT = project(r,h,z), d = project(l,h,z);
+    const e = project(l,h,z+.5), f = project(r,h,z+.5), g = project(r,0,z+.5), k = project(l,0,z+.5);
+    if (it.lane < 0) poly(c, [b,g,f,cT], "#8e3b4c");
+    if (it.lane > 0) poly(c, [a,k,e,d], "#8e3b4c");
+    poly(c, [d,cT,f,e], "#ff9aad");
+    poly(c, [a,b,cT,d], "#f7768e");
+    const cell = (cT[0]-d[0]) / 9;
+    sprite(c, BUG, d[0]+cell, d[1]+cell*1.2, cell, "#1e1e24");
+  }
+  function fish(it, t){
+    const p = project(it.lane, .3 + Math.sin(t/160 + it.z)*.06, it.z), cell = 13*p[2];
+    const wide = Math.abs(Math.cos(t/220 + it.z))*.7 + .3;   // spin
+    c.save(); c.translate(p[0], p[1]); c.scale(wide, 1);
+    sprite(c, FISH, -4*cell+4*p[2], -2.5*cell+4*p[2], cell, "#8c551c");
+    sprite(c, FISH, -4*cell, -2.5*cell, cell, "#f7c179");
+    c.restore();
+  }
+  function draw(t){
+    c.fillStyle = "#1e1e24"; c.fillRect(0,0,W,H);
+    for (let i=0;i<40;i++){ c.fillStyle = i%3 ? "#5a5e80" : "#e0af68"; c.fillRect((i*197)%W, (i*53)%HORIZON, 3, 3); }
+    const road = (l, r, col) => poly(c, [project(l,0,-.6), project(r,0,-.6), project(r,0,FAR), project(l,0,FAR)], col);
+    road(-1.55, 1.55, "#252839");
+    for (let i=0;i<20;i++){
+      const z = ((i*2 - dist) % FAR + FAR) % FAR;
+      poly(c, [project(-1.55,0,z), project(1.55,0,z), project(1.55,0,z+.12), project(-1.55,0,z+.12)], "#34374d");
+    }
+    for (const edge of [-1.55,-.5,.5,1.55]) road(edge-.015, edge+.015, Math.abs(edge) > 1 ? "#e69646" : "#4a4b5a");
+    const sorted = [...items].sort((a,b) => b.z - a.z);
+    for (const it of sorted) if (it.z >= PLAYER_Z) it.fish ? fish(it,t) : cube(it);
+    const p = project(x, 0, PLAYER_Z), bob = running ? Math.sin(t/70)*6 : 0;
+    c.fillStyle = "rgba(0,0,0,.4)"; c.beginPath(); c.ellipse(p[0], p[1]+4, 52, 12, 0, 0, 7); c.fill();
+    for (let k=6;k>0;k--) sprite(c, CAT, p[0]-40+k, p[1]-118+bob+k, 16, "#8c551c");
+    sprite(c, CAT, p[0]-40, p[1]-118+bob, 16, "#e0af68");
+    for (const it of sorted) if (it.z < PLAYER_Z) it.fish ? fish(it,t) : cube(it);
+  }
+  function update(dt){
+    x += (lane - x) * Math.min(1, dt*14);
+    speed = Math.min(22, speed + dt*.28);
+    dist += speed*dt; spawn -= speed*dt;
+    if (spawn <= 0){
+      spawn = 6.5;
+      const at = Math.floor(Math.random()*3) - 1;
+      items.push({lane: at, z: FAR, fish: Math.random() < .42});
+    }
+    for (const it of items){
+      it.z -= speed*dt;
+      if (!it.hit && it.z < PLAYER_Z + .25 && it.z > PLAYER_Z - .4 && Math.abs(it.lane - x) < .5){
+        it.hit = true;
+        if (it.fish){ score += 10; it.gone = true; } else return end();
+        $("r-score").textContent = score;
+      }
+      if (!it.fish && !it.passed && it.z < PLAYER_Z - .5){ it.passed = true; score += 1; $("r-score").textContent = score; }
+    }
+    items = items.filter(it => !it.gone && it.z > -1.5);
+  }
+  function end(){
+    running = false;
+    if (score > best){ best = score; store.set("cat-runner", best); $("r-best").textContent = best; }
+    $("r-title").textContent = "BUGGED! SCORE " + score;
+    $("r-start").textContent = "↻ Try again"; $("r-over").hidden = false;
+  }
+  function move(d){ if (running) lane = Math.max(-1, Math.min(1, lane+d)); }
+  $("r-start").onclick = () => { reset(); running = true; $("r-over").hidden = true; };
+  cv.addEventListener("pointerdown", e => { const b = cv.getBoundingClientRect(); move(e.clientX < b.left + b.width/2 ? -1 : 1); });
+  reset();
+  return {
+    frame(dt,t){ if (running) update(dt); draw(t); },
+    key(k){ if (k === "arrowleft" || k === "a") move(-1); else if (k === "arrowright" || k === "d") move(1); else return false; return running; },
+    get running(){ return running; }
+  };
+})();
+
+/* ---------------- Box Stack: isometric tower ---------------- */
+const stack = (() => {
+  const cv = $("s-canvas"), c = cv.getContext("2d");
+  const W = 800, H = 600, BH = 34, C = .866, S = .5;
+  let blocks, moving, falling, camera, running = false, score;
+  let best = store.get("cat-stack"); $("s-best").textContent = best;
+  const iso = (x,y,z) => [W/2 + (x-z)*C, 440 + (x+z)*S - y + camera];
+  function box(b, level){
+    const y = level*BH, {x,z,w,d} = b;
+    const hue = 30 + (level*4) % 22;
+    const top = [iso(x,y+BH,z), iso(x+w,y+BH,z), iso(x+w,y+BH,z+d), iso(x,y+BH,z+d)];
+    poly(c, [iso(x,y,z+d), iso(x+w,y,z+d), top[2], top[3]], `hsl(${hue} 62% 46%)`);
+    poly(c, [iso(x+w,y,z), iso(x+w,y,z+d), top[2], top[1]], `hsl(${hue} 62% 32%)`);
+    poly(c, top, `hsl(${hue} 80% 68%)`);
+    poly(c, [iso(x+w*.4,y+BH,z), iso(x+w*.6,y+BH,z), iso(x+w*.6,y+BH,z+d), iso(x+w*.4,y+BH,z+d)], "rgba(140,85,28,.55)");
+  }
+  function next(){
+    const top = blocks[blocks.length-1], axis = blocks.length % 2 ? "x" : "z";
+    moving = {...top, axis, dir: 1};
+    moving[axis] = top[axis] - 260;
+  }
+  function reset(){ blocks = [{x:-100,z:-100,w:200,d:200}]; falling = []; camera = 0; score = 0; $("s-score").textContent = 0; next(); }
+  function drop(){
+    if (!running) return;
+    const top = blocks[blocks.length-1], a = moving.axis, size = a === "x" ? "w" : "d";
+    let off = moving[a] - top[a];
+    if (Math.abs(off) < 7){ off = 0; moving[a] = top[a]; moving[size] = Math.min(200, moving[size]+6); } // perfect drop grows the box
+    const keep = moving[size] - Math.abs(off);
+    if (keep <= 0){
+      falling.push({...moving, level: blocks.length, vy: 0, fall: 0});
+      moving = null; running = false;
+      if (score > best){ best = score; store.set("cat-stack", best); $("s-best").textContent = best; }
+      $("s-title").textContent = "TOPPLED AT " + score;
+      $("s-start").textContent = "↻ Try again"; $("s-over").hidden = false;
+      return;
+    }
+    if (off){
+      const cut = {...moving, level: blocks.length, vy: 0, fall: 0};
+      cut[size] = Math.abs(off); cut[a] = off > 0 ? top[a] + top[size] : moving[a];
+      falling.push(cut);
+    }
+    const placed = {x: moving.x, z: moving.z, w: moving.w, d: moving.d};
+    placed[a] = Math.max(moving[a], top[a]); placed[size] = keep;
+    blocks.push(placed); score++; $("s-score").textContent = score; next();
+  }
+  function draw(){
+    c.fillStyle = "#1e1e24"; c.fillRect(0,0,W,H);
+    c.strokeStyle = "rgba(140,85,28,.28)"; c.lineWidth = 1;
+    for (let i=-8;i<=8;i++){
+      for (const [p,q] of [[iso(i*60,0,-480), iso(i*60,0,480)], [iso(-480,0,i*60), iso(480,0,i*60)]]){
+        c.beginPath(); c.moveTo(...p); c.lineTo(...q); c.stroke();
+      }
+    }
+    blocks.forEach((b,i) => { if (i*BH + 120 > camera - 120) box(b,i); });
+    if (moving) box(moving, blocks.length);
+    for (const f of falling){ c.save(); c.translate(0, f.fall); box(f, f.level); c.restore(); }
+    if (!moving) return;
+    const t = iso(moving.x + moving.w/2, (blocks.length+1)*BH, moving.z + moving.d/2);
+    c.font = "bold 22px monospace"; c.textAlign = "center"; c.fillStyle = "#e8e9f5";
+    c.fillText("=^.^=", t[0], t[1]-8);
+  }
+  function update(dt){
+    if (moving && running){
+      const a = moving.axis, top = blocks[blocks.length-1];
+      moving[a] += moving.dir * Math.min(520, 230 + score*9) * dt;
+      if (moving[a] > top[a] + 260) moving.dir = -1;
+      if (moving[a] < top[a] - 260) moving.dir = 1;
+    }
+    for (const f of falling){ f.vy += 1500*dt; f.fall += f.vy*dt; }
+    falling = falling.filter(f => f.fall < 900);
+    camera += (Math.max(0, blocks.length*BH - 190) - camera) * Math.min(1, dt*6);
+  }
+  $("s-start").onclick = () => { reset(); running = true; $("s-over").hidden = true; };
+  cv.addEventListener("pointerdown", drop);
+  reset();
+  return {
+    frame(dt){ update(dt); draw(); },
+    key(k){ if (k !== " " && k !== "enter") return false; const was = running; drop(); return was; },
+    get running(){ return running; }
+  };
+})();
+
+/* ---------------- Command Match: 3D flip cards ---------------- */
+(() => {
+  const NAMES = ["cat","catx","curl","brew","sudo","pip","irm","git"];
+  let open, found, moves, lock, timer;
+  let best = store.get("cat-match"); $("m-best").textContent = best || "–";
+  function deal(){
+    clearTimeout(timer); open = []; found = 0; moves = 0; lock = false;
+    $("m-score").textContent = 0; $("m-over").hidden = true;
+    const deck = [...NAMES, ...NAMES];
+    for (let i = deck.length-1; i > 0; i--){ const j = Math.floor(Math.random()*(i+1)); [deck[i],deck[j]] = [deck[j],deck[i]]; }
+    $("m-grid").replaceChildren(...deck.map((name,i) => {
+      const b = document.createElement("button");
+      b.className = "card"; b.dataset.name = name; b.setAttribute("aria-label", "Hidden card " + (i+1));
+      b.innerHTML = '<span class="front" aria-hidden="true">^.^</span><span class="back" aria-hidden="true"></span>';
+      b.lastChild.textContent = name;
+      b.onclick = () => flip(b);
+      return b;
+    }));
+  }
+  function flip(card){
+    if (lock || card.classList.contains("open") || card.classList.contains("done")) return;
+    card.classList.add("open"); card.setAttribute("aria-label", card.dataset.name); open.push(card);
+    if (open.length < 2) return;
+    $("m-score").textContent = ++moves;
+    const [a,b] = open;
+    if (a.dataset.name === b.dataset.name){
+      open = []; [a,b].forEach(x => { x.classList.remove("open"); x.classList.add("done"); });
+      if (++found === NAMES.length){
+        if (!best || moves < best){ best = moves; store.set("cat-match", best); $("m-best").textContent = best; }
+        $("m-result").textContent = "Finished in " + moves + " moves.";
+        timer = setTimeout(() => $("m-over").hidden = false, 600);
+      }
+    } else {
+      lock = true;
+      timer = setTimeout(() => {
+        [a,b].forEach(x => { x.classList.remove("open"); x.setAttribute("aria-label", "Hidden card"); });
+        open = []; lock = false;
+      }, 800);
+    }
+  }
+  $("m-start").onclick = deal;
+  deal();
+})();
+
+/* ---------------- shell ---------------- */
+const games = {runner, stack};
+function show(name){
+  if (!["runner","stack","match"].includes(name)) name = "runner";
+  current = name;
+  for (const b of document.querySelectorAll("[role=tab]")) b.setAttribute("aria-selected", b.dataset.game === name);
+  for (const s of document.querySelectorAll("section")) s.hidden = s.id !== name;
+}
+for (const b of document.querySelectorAll("[role=tab]")) b.onclick = () => { history.replaceState(null, "", "#" + b.dataset.game); show(b.dataset.game); };
+addEventListener("hashchange", () => show(location.hash.slice(1)));
+addEventListener("keydown", e => {
+  const g = games[current], k = e.key.toLowerCase();
+  if (!g || (e.target.tagName === "BUTTON" && (k === " " || k === "enter"))) return;
+  if (g.key(k)) e.preventDefault();
+});
+show(location.hash.slice(1));
+let last = performance.now();
+requestAnimationFrame(function loop(t){
+  const dt = Math.min(.04, (t-last)/1000); last = t;
+  if (games[current]) games[current].frame(dt, t);   // only the visible game advances
+  requestAnimationFrame(loop);
+});
+</script>
+</body>
+</html>

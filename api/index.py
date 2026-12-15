@@ -61,9 +61,16 @@ if not _cached_html:
         "<div class='box'><h1>FATTY CAT Cloud IDE</h1><p>Active &amp; ready on Vercel Serverless.</p></div></body></html>"
     )
 
-# 4. Use backend FastAPI app directly when importable so middleware, routes & static mounts stay intact
+# 4. Export a static top-level FastAPI `app` so Vercel's Python/FastAPI builder
+# always detects it via AST analysis, then swap in the full CAT server when available.
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse
+
+app = FastAPI(
+    title="FATTY CAT Cloud IDE",
+    description="Mobile PWA & Cloud IDE for CAT",
+    version="1.0.0",
+)
 
 _backend_app = None
 _backend_import_error: str | None = None
@@ -75,12 +82,6 @@ except Exception as _exc:
 if _backend_app is not None:
     app = _backend_app
 else:
-    app = FastAPI(
-        title="FATTY CAT Cloud IDE",
-        description="Mobile PWA & Cloud IDE for CAT",
-        version="1.0.0",
-    )
-
     @app.get("/", response_class=HTMLResponse)
     async def serve_root():
         return HTMLResponse(content=_cached_html, status_code=200)

@@ -858,6 +858,14 @@ async def get_auth_status():
     """Get Fomoji identity and authentication state."""
     try:
         from calc_terminal import fomoji_auth
+        if _is_serverless and "localhost" in fomoji_auth.get_fomoji_url():
+            return {
+                "authenticated": False,
+                "identity": None,
+                "state": "cloud_guest",
+                "cloud_mode": True,
+                "fomoji_url": fomoji_auth.get_fomoji_url(),
+            }
         def _snapshot():
             auth_state = fomoji_auth.status()
             authenticated = auth_state == "connected" or fomoji_auth.is_skip_enabled()
@@ -1747,7 +1755,11 @@ async def delete_workspace_file(workspace_id: str, path: str):
 
 @app.post("/api/command", response_model=CommandResponse)
 async def run_command(request: CommandRequest):
-    cwd = request.cwd or os.getcwd()
+    cwd = request.cwd
+    if not cwd or not os.path.isdir(cwd):
+        cwd = state_manager.get_workspace_root("current") or _ensure_writable_ide_workspace()
+    elif _is_serverless and not os.access(cwd, os.W_OK):
+        cwd = state_manager.get_workspace_root("current") or _ensure_writable_ide_workspace()
     env = os.environ.copy()
     if request.env:
         env.update(request.env)
@@ -1762,8 +1774,18 @@ async def run_command(request: CommandRequest):
 
 def _run_command_sync(cmd: str, cwd: str, env: dict, timeout: float) -> CommandResponse:
     """Run a shell command synchronously (called from thread)."""
+    import shutil
     import subprocess
     try:
+        stripped = (cmd or "").lstrip()
+        if stripped.startswith(("python3 ", "python3\t")) or stripped == "python3":
+            py3 = shutil.which("python3")
+            if not py3 or ("WindowsApps" in py3):
+                cmd = f'"{sys.executable}"' + stripped[7:]
+        elif stripped.startswith(("python ", "python\t")) or stripped == "python":
+            py = shutil.which("python")
+            if not py or ("WindowsApps" in py):
+                cmd = f'"{sys.executable}"' + stripped[6:]
         proc = subprocess.Popen(
             cmd,
             shell=True,

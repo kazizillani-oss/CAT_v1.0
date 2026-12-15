@@ -10,7 +10,10 @@ import pytest
 from unittest.mock import patch, MagicMock
 
 from calc_terminal.cli import main
-from calc_terminal.browser_gui.qt_browser import _resolve_navigation_url
+try:
+    from calc_terminal.browser_gui.qt_browser import _resolve_navigation_url
+except ImportError:
+    _resolve_navigation_url = None
 from calc_terminal.host.launcher import get_host_status, launch_cat_host
 
 
@@ -103,6 +106,8 @@ def test_cat_open_and_view_aliases():
 
 def test_resolve_navigation_url_local_files_and_shortcuts():
     """Verify _resolve_navigation_url correctly parses local files and internal shortcuts."""
+    if _resolve_navigation_url is None:
+        pytest.skip("Qt binding (PySide6/PyQt6) not installed")
     assert _resolve_navigation_url("terminal") == "about:cat-cli"
     assert _resolve_navigation_url("cli") == "about:cat-cli"
     assert _resolve_navigation_url("about:cat-cli") == "about:cat-cli"
