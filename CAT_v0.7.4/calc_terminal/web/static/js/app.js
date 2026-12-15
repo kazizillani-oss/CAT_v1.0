@@ -142,7 +142,9 @@
             if (window.location.protocol === 'file:') {
                 console.warn('Fatty CAT running via file:// protocol.');
             }
-            document.title = 'Fatty CAT — AI Workspace';
+            if (!document.title || !document.title.includes('CAT CLI')) {
+                document.title = 'CAT CLI — CAT IDE, Fatty CAT, CATX, Kitties & Coding Agent Terminal by Kazi Zillani';
+            }
             this.bindDOM();
             this.bindResizers();
             this.bindPointerDepth();
@@ -3376,11 +3378,9 @@
         async checkStartup() {
             try {
                 const st = await api.get('/api/startup/status');
-                if (st && !st.has_seen) {
-                    const modal = document.getElementById('cct-welcome-modal');
-                    const grid = document.getElementById('cct-highlights-grid');
-                    if (grid && st.highlights) {
-                        grid.innerHTML = st.highlights.map(h => `
+                const grid = document.getElementById('cct-highlights-grid');
+                if (grid && st && st.highlights) {
+                    grid.innerHTML = st.highlights.map(h => `
               <div class="cct-highlight-card">
                 <span class="cct-highlight-icon">${h.icon}</span>
                 <div>
@@ -3389,29 +3389,10 @@
                 </div>
               </div>
             `).join('');
-                    }
-                    if (modal) modal.style.display = 'flex';
-
-                    // Staged boot animation
-                    const bar = document.getElementById('cct-boot-progress-bar');
-                    const status = document.getElementById('cct-boot-status');
-                    if (bar && status) {
-                        bar.style.width = '15%';
-                        status.textContent = '● Initializing provider subsystems...';
-                        setTimeout(() => {
-                            bar.style.width = '55%';
-                            status.textContent = '● Loading memory & workspace index...';
-                        }, 300);
-                        setTimeout(() => {
-                            bar.style.width = '85%';
-                            status.textContent = '● Checking security sandbox & permissions...';
-                        }, 600);
-                        setTimeout(() => {
-                            bar.style.width = '100%';
-                            status.textContent = '● System ready. All subsystems initialized.';
-                        }, 900);
-                    }
                 }
+                // Arrive directly inside the 1:1 CAT CLI replica instead of blurring first-load behind a splash gate
+                const modal = document.getElementById('cct-welcome-modal');
+                if (modal) modal.style.display = 'none';
             } catch (e) {
                 console.warn('Startup status check error:', e);
             }
@@ -3419,6 +3400,7 @@
 
         async dismissWelcomeModal() {
             const modal = document.getElementById('cct-welcome-modal');
+            try { localStorage.setItem('cat_welcome_seen', '1'); } catch (e) { }
             const dontShow = document.getElementById('cct-welcome-dont-show');
             if (dontShow && dontShow.checked) {
                 try {

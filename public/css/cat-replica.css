@@ -911,6 +911,45 @@ html[data-cat-vibe="retro-90s"] .cat-replica-status {
 }
 
 /* ============================================================================
+ * 9b. HIGH-CONTRAST DARK TERMINAL STYLING FOR MODALS & SPLASH CARDS
+ * ============================================================================ */
+.cct-modal-box,
+.cct-welcome-box {
+  background: var(--cat-bg) !important;
+  color: var(--cat-text) !important;
+  border: 1px solid var(--cat-border) !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72) !important;
+}
+.cct-modal-titlebar,
+.cct-modal-footer {
+  background: var(--cat-inset) !important;
+  color: var(--cat-amber) !important;
+  border-color: var(--cat-border) !important;
+}
+.cct-welcome-title,
+.cct-highlight-title {
+  color: var(--cat-text) !important;
+  font-weight: 700 !important;
+}
+.cct-welcome-tagline,
+.cct-highlight-desc,
+.cct-welcome-checkbox-label {
+  color: var(--cat-muted) !important;
+}
+.cct-highlight-card {
+  background: var(--cat-surface) !important;
+  border: 1px solid var(--cat-border) !important;
+}
+.cct-ascii-welcome {
+  color: var(--cat-amber) !important;
+}
+.cct-modal-btn.primary {
+  background: linear-gradient(180deg, #ffb86c 0%, #d9822b 100%) !important;
+  color: #14161f !important;
+  border: 1px solid #ffd199 !important;
+}
+
+/* ============================================================================
  * 10. FULL MULTI-DEVICE RESPONSIVENESS (DESKTOP · TABLET · MOBILE · FOLDABLE)
  * ============================================================================ */
 @media (max-width: 980px) {
