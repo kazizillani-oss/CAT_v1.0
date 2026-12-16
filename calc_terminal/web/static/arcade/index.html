@@ -1,52 +1,80 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="tokyo">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CAT Arcade</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CAT Arcade · Paw Runner, Box Stack, Command Match &amp; Retro Vault · CATX</title>
+<meta name="description" content="Dedicated CAT CLI v1.0.0 Arcade: play Paw Runner 3D, Box Stack 3D, Command Match, and unlock the Retro Cabinet &amp; Easter Egg Vault separately from official documentation.">
+<link rel="canonical" href="https://catx.vercel.app/arcade/">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231e1e24'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-weight='bold' font-size='18' fill='%23e0af68'%3E%E2%AC%A1%3C/text%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem("cat-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/hub/catx.css">
 <style>
-  :root{--bg:#1e1e24;--panel:#252839;--panel2:#202231;--line:#4a4b5a;--hi:#c6cdf0;--gold:#e0af68;--amber:#e69646;--amber2:#f7c179;--brown:#8c551c;--text:#e8e9f5;--dim:#8a8fb5;--green:#8be08b;--red:#f7768e}
-  *{box-sizing:border-box}
-  body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:600 15px/1.5 'JetBrains Mono','Cascadia Code',Consolas,Menlo,monospace}
-  main{max-width:760px;margin:0 auto;padding:16px}
-  header{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--dim);padding-bottom:12px}
-  h1{margin:0;font-size:18px;color:var(--gold)}
-  header .hdr-links{margin-left:auto;display:flex;gap:14px;align-items:center}
-  header a{color:var(--dim);font-size:13px}
-  button{font:inherit;color:var(--text);background:var(--panel);border:0;border-top:2px solid var(--hi);border-left:2px solid var(--hi);border-right:2px solid var(--brown);border-bottom:2px solid var(--brown);box-shadow:4px 5px 0 #101017;padding:10px 16px;cursor:pointer}
-  button:active{transform:translate(3px,4px);box-shadow:1px 1px 0 #101017}
-  button:focus-visible{outline:2px solid var(--green);outline-offset:3px}
-  nav{display:flex;gap:14px;flex-wrap:wrap;margin:18px 0}
-  nav button[aria-selected="true"]{color:var(--gold);background:var(--panel2);border-bottom-color:var(--amber2)}
-  .hud{display:flex;justify-content:space-between;gap:8px;color:var(--dim);margin-bottom:8px}
-  .hud b{color:var(--gold)}
-  .screen{position:relative;border:2px solid var(--line);box-shadow:8px 9px 0 #101017;background:var(--panel2)}
-  canvas{display:block;width:100%;aspect-ratio:4/3;touch-action:none}
-  .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;background:rgba(30,30,36,.82);padding:16px}
+  .arc-shell{max-width:860px;margin:0 auto;padding:24px 16px 56px}
+  .arc-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1.5px solid var(--border);padding-bottom:12px;margin-bottom:16px}
+  .arc-top h1{margin:0;font:800 20px var(--mo);color:var(--accent)}
+  .arc-tabs{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 18px}
+  .arc-tabs button{font:700 13px var(--mo);color:var(--ink);background:var(--bg-card);border:2px solid var(--border-hi);box-shadow:3px 4px 0 var(--shadow);padding:9px 14px;border-radius:6px;cursor:pointer}
+  .arc-tabs button[aria-selected="true"]{color:var(--accent-ink);background:var(--accent);border-color:var(--accent)}
+  .hud{display:flex;justify-content:space-between;gap:8px;color:var(--muted);margin-bottom:8px;font:700 13px var(--mo)}
+  .hud b{color:var(--accent)}
+  .screen{position:relative;border:2px solid var(--border-hi);box-shadow:7px 8px 0 var(--shadow);background:#181b28;border-radius:6px;overflow:hidden}
+  .screen canvas{display:block;width:100%;aspect-ratio:4/3;touch-action:none}
+  .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;background:rgba(20,22,32,.86);padding:18px;color:#e8e9f5}
   .overlay[hidden]{display:none}
-  .overlay h2{margin:0;color:var(--gold);font-size:24px}
-  .overlay p{margin:0;color:var(--dim);font-size:13px}
+  .overlay h2{margin:0;color:#ffb067;font:800 24px var(--mo)}
+  .overlay p{margin:0;color:#9aa3c7;font:500 13px var(--mo)}
+  .overlay button{font:700 13px var(--mo);color:#1a1208;background:#ffb067;border:0;padding:10px 16px;border-radius:6px;cursor:pointer;box-shadow:3px 4px 0 #090b12}
   .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:14px;perspective:900px}
-  .card{position:relative;aspect-ratio:1;padding:0;background:none;border:0;box-shadow:none;transform-style:preserve-3d;transition:transform .45s cubic-bezier(.3,1.4,.5,1)}
-  .card:active{transform:none;box-shadow:none}
-  .card span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;backface-visibility:hidden;-webkit-backface-visibility:hidden;border:2px solid;border-color:var(--hi) var(--brown) var(--brown) var(--hi);box-shadow:4px 5px 0 #101017;font-size:clamp(13px,3.6vw,22px)}
-  .card .front{background:var(--panel);color:var(--gold)}
-  .card .back{background:var(--gold);color:#1b1208;transform:rotateY(180deg)}
+  .card{position:relative;aspect-ratio:1;padding:0;background:none;border:0;cursor:pointer;transform-style:preserve-3d;transition:transform .45s cubic-bezier(.3,1.4,.5,1)}
+  .card span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;backface-visibility:hidden;-webkit-backface-visibility:hidden;border:2px solid var(--border-hi);border-radius:6px;box-shadow:3px 4px 0 var(--shadow);font:700 clamp(13px,3vw,20px) var(--mo)}
+  .card .front{background:var(--bg-card);color:var(--accent)}
+  .card .back{background:var(--accent);color:#1a1208;transform:rotateY(180deg)}
   .card.open{transform:rotateY(180deg)}
-  .card.done{transform:rotateY(180deg) translateZ(-14px)}
-  .card.done .back{background:var(--green)}
-  .help{color:var(--dim);font-size:13px;margin-top:18px}
+  .card.done{transform:rotateY(180deg) translateZ(-12px)}
+  .card.done .back{background:#9ece6a;color:#0d1a0f}
+  .vault-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px;margin:14px 0}
+  .vault-btn{padding:10px 12px;border-radius:6px;border:1.5px solid var(--border-hi);background:var(--bg-card);color:var(--ink);font:700 12.5px var(--mo);cursor:pointer;text-align:left}
+  .vault-btn.active,.vault-btn:hover{border-color:var(--accent);color:var(--accent)}
+  .dpad{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+  .dpad button{font:700 13px var(--mo);padding:8px 14px;border-radius:6px;border:1.5px solid var(--border-hi);background:var(--bg-card);color:var(--ink);cursor:pointer}
   section[hidden]{display:none}
 </style>
 </head>
 <body>
-<main>
-  <header><h1>⬡ CAT ARCADE</h1><span class="hdr-links"><a href="https://catx.vercel.app/">← CAT Docs</a><a href="https://github.com/kazizillani-oss/CAT_v1.0">GitHub</a></span></header>
-  <nav role="tablist" aria-label="Games">
+<a class="skip-link" href="#main-content">Skip to arcade</a>
+<header class="cx-hdr">
+  <div class="cx-hdr-in">
+    <a class="cx-brand" href="/"><span class="cx-brand-dot" aria-hidden="true"></span><span>CATX</span><span class="cx-badge-v1">v1.0.0 FINAL</span></a>
+    <nav class="cx-nav" id="cx-main-nav" aria-label="Primary">
+      <a href="/">Home</a><a href="/docs/">Docs</a><a href="/articles/">Articles</a><a href="/files/">Files</a>
+      <a href="/releases/">Releases</a><a href="/museum/">Museum</a><a href="/about/">About</a><a href="/arcade/" aria-current="page">Arcade</a>
+    </nav>
+    <div class="cx-hdr-actions">
+      <button type="button" class="cx-btn-search" id="cx-search-btn" data-open-search aria-label="Universal Search"><span>🔍</span><span class="cx-search-lbl">Search</span><kbd>Ctrl+K</kbd></button>
+      <button type="button" class="cx-icon-btn" id="tb-light-toggle" title="Toggle Dark / Light Theme">☾</button>
+      <button type="button" class="cx-icon-btn cx-mob-toggle" id="cx-mob-nav-btn" aria-label="Toggle site navigation" aria-expanded="false">≡</button>
+    </div>
+  </div>
+</header>
+
+<main id="main-content" class="arc-shell">
+  <div class="arc-top">
+    <h1>⬡ CAT ARCADE</h1>
+    <div style="display:flex;gap:10px;align-items:center">
+      <span class="cx-pill" id="vault-egg-pill">🏆 Secrets: <b id="egg-cnt">0</b> / 8</span>
+      <a class="cx-btn" href="/docs/">← Documentation</a>
+    </div>
+  </div>
+  <p style="margin:0 0 10px;color:var(--muted);font-size:13.5px">All arcade games and Easter egg experiences live here cleanly separated from official CLI documentation.</p>
+
+  <nav class="arc-tabs" role="tablist" aria-label="Games">
     <button role="tab" data-game="runner">🐾 Paw Runner</button>
     <button role="tab" data-game="stack">📦 Box Stack</button>
     <button role="tab" data-game="match">🃏 Command Match</button>
+    <button role="tab" data-game="vault">🕹️ Retro Cabinet &amp; Secrets</button>
   </nav>
 
   <section id="runner">
@@ -71,7 +99,38 @@
       <div class="grid" id="m-grid"></div>
       <div class="overlay" id="m-over" hidden><h2>ALL PAIRS FOUND</h2><p id="m-result"></p><button id="m-start">↻ Play again</button></div>
     </div>
-    <p class="help">Flip two cards to find matching terminal commands.</p>
+    <p style="color:var(--muted);font-size:13px;margin-top:12px">Flip two cards to find matching terminal commands.</p>
+  </section>
+
+  <section id="vault" hidden>
+    <div class="cx-card" style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+        <div>
+          <h2 style="margin:0 0 4px;border:0;padding:0;font-size:17px">🕹️ Retro Cabinet, 3D Bohr Orbital &amp; Secrets Vault</h2>
+          <p style="margin:0;font-size:13px" id="v-status">Click any minigame below (keyboard Arrows/WASD/Space or D-Pad) or click <b>Unlock Secret Mode</b>.</p>
+        </div>
+        <button type="button" class="cx-btn primary" id="v-unlock-btn">🔓 Unlock Vault Secrets</button>
+      </div>
+      <div class="vault-grid" id="v-picker">
+        <button type="button" class="vault-btn active" data-vgame="snake">🐍 01 · Snake</button>
+        <button type="button" class="vault-btn" data-vgame="pong">🏓 02 · Pong</button>
+        <button type="button" class="vault-btn" data-vgame="breakout">🧱 03 · Breakout</button>
+        <button type="button" class="vault-btn" data-vgame="dodge">☄️ 04 · Asteroid Dodge</button>
+        <button type="button" class="vault-btn" data-vgame="flappy">🐱 05 · Flappy Cat</button>
+        <button type="button" class="vault-btn" data-vgame="bohr">⚛️ 06 · 3D Bohr Atom</button>
+      </div>
+    </div>
+    <div class="hud"><span>CABINET SCORE <b id="v-score">0</b></span><span>CABINET BEST <b id="v-best">0</b></span></div>
+    <div class="screen">
+      <canvas id="v-canvas" width="640" height="420" aria-label="Retro cabinet canvas"></canvas>
+    </div>
+    <div class="dpad" id="v-dpad">
+      <button type="button" data-dir="left">◀ Left</button>
+      <button type="button" data-dir="up">▲ Up / Action</button>
+      <button type="button" data-dir="down">▼ Down</button>
+      <button type="button" data-dir="right">▶ Right</button>
+      <button type="button" data-dir="restart">↻ Restart</button>
+    </div>
   </section>
 </main>
 
@@ -82,8 +141,13 @@ const store = {
   get(k){ try { return Number(localStorage.getItem(k)) || 0; } catch { return 0; } },
   set(k,v){ try { localStorage.setItem(k, String(v)); } catch {} }
 };
+const secrets = new Set();
+function findSecret(key){
+  if (secrets.has(key)) return;
+  secrets.add(key);
+  const el = $("egg-cnt"); if (el) el.textContent = String(secrets.size);
+}
 let current = "runner";
-
 function poly(c, pts, fill){
   c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
   for (const p of pts.slice(1)) c.lineTo(p[0], p[1]);
@@ -94,7 +158,7 @@ function sprite(c, rows, x, y, cell, color){
   rows.forEach((row, r) => [...row].forEach((bit, i) => { if (bit === "#") c.fillRect(x+i*cell, y+r*cell, cell+.6, cell+.6); }));
 }
 
-/* ---------------- Paw Runner: three lanes in perspective ---------------- */
+/* ---------------- Paw Runner 3D ---------------- */
 const runner = (() => {
   const cv = $("r-canvas"), c = cv.getContext("2d");
   const W = 800, H = 600, HORIZON = 150, FOCAL = 6, FAR = 40, PLAYER_Z = 1;
@@ -103,12 +167,7 @@ const runner = (() => {
   const BUG = ["#.....#",".#...#.","..###..","#######","..###..",".#####.","#.###.#"];
   let lane, x, items, score, speed, spawn, dist, running = false;
   let best = store.get("cat-runner"); $("r-best").textContent = best;
-
-  // world (x in lanes, height, depth) to screen
-  const project = (wx, wy, z) => {
-    const s = FOCAL / (FOCAL + z - PLAYER_Z);
-    return [W/2 + wx*190*s, HORIZON + (370 - wy*190)*s, s];
-  };
+  const project = (wx, wy, z) => { const s = FOCAL / (FOCAL + z - PLAYER_Z); return [W/2 + wx*190*s, HORIZON + (370 - wy*190)*s, s]; };
   function reset(){ lane = 0; x = 0; items = []; score = 0; speed = 9; spawn = 0; dist = 0; $("r-score").textContent = 0; }
   function cube(it){
     const h = .5, z = it.z, l = it.lane - .26, r = it.lane + .26;
@@ -116,14 +175,13 @@ const runner = (() => {
     const e = project(l,h,z+.5), f = project(r,h,z+.5), g = project(r,0,z+.5), k = project(l,0,z+.5);
     if (it.lane < 0) poly(c, [b,g,f,cT], "#8e3b4c");
     if (it.lane > 0) poly(c, [a,k,e,d], "#8e3b4c");
-    poly(c, [d,cT,f,e], "#ff9aad");
-    poly(c, [a,b,cT,d], "#f7768e");
+    poly(c, [d,cT,f,e], "#ff9aad"); poly(c, [a,b,cT,d], "#f7768e");
     const cell = (cT[0]-d[0]) / 9;
     sprite(c, BUG, d[0]+cell, d[1]+cell*1.2, cell, "#1e1e24");
   }
   function fish(it, t){
     const p = project(it.lane, .3 + Math.sin(t/160 + it.z)*.06, it.z), cell = 13*p[2];
-    const wide = Math.abs(Math.cos(t/220 + it.z))*.7 + .3;   // spin
+    const wide = Math.abs(Math.cos(t/220 + it.z))*.7 + .3;
     c.save(); c.translate(p[0], p[1]); c.scale(wide, 1);
     sprite(c, FISH, -4*cell+4*p[2], -2.5*cell+4*p[2], cell, "#8c551c");
     sprite(c, FISH, -4*cell, -2.5*cell, cell, "#f7c179");
@@ -134,10 +192,7 @@ const runner = (() => {
     for (let i=0;i<40;i++){ c.fillStyle = i%3 ? "#5a5e80" : "#e0af68"; c.fillRect((i*197)%W, (i*53)%HORIZON, 3, 3); }
     const road = (l, r, col) => poly(c, [project(l,0,-.6), project(r,0,-.6), project(r,0,FAR), project(l,0,FAR)], col);
     road(-1.55, 1.55, "#252839");
-    for (let i=0;i<20;i++){
-      const z = ((i*2 - dist) % FAR + FAR) % FAR;
-      poly(c, [project(-1.55,0,z), project(1.55,0,z), project(1.55,0,z+.12), project(-1.55,0,z+.12)], "#34374d");
-    }
+    for (let i=0;i<20;i++){ const z = ((i*2 - dist) % FAR + FAR) % FAR; poly(c, [project(-1.55,0,z), project(1.55,0,z), project(1.55,0,z+.12), project(-1.55,0,z+.12)], "#34374d"); }
     for (const edge of [-1.55,-.5,.5,1.55]) road(edge-.015, edge+.015, Math.abs(edge) > 1 ? "#e69646" : "#4a4b5a");
     const sorted = [...items].sort((a,b) => b.z - a.z);
     for (const it of sorted) if (it.z >= PLAYER_Z) it.fish ? fish(it,t) : cube(it);
@@ -148,19 +203,12 @@ const runner = (() => {
     for (const it of sorted) if (it.z < PLAYER_Z) it.fish ? fish(it,t) : cube(it);
   }
   function update(dt){
-    x += (lane - x) * Math.min(1, dt*14);
-    speed = Math.min(22, speed + dt*.28);
-    dist += speed*dt; spawn -= speed*dt;
-    if (spawn <= 0){
-      spawn = 6.5;
-      const at = Math.floor(Math.random()*3) - 1;
-      items.push({lane: at, z: FAR, fish: Math.random() < .42});
-    }
+    x += (lane - x) * Math.min(1, dt*14); speed = Math.min(22, speed + dt*.28); dist += speed*dt; spawn -= speed*dt;
+    if (spawn <= 0){ spawn = 6.5; items.push({lane: Math.floor(Math.random()*3) - 1, z: FAR, fish: Math.random() < .42}); }
     for (const it of items){
       it.z -= speed*dt;
       if (!it.hit && it.z < PLAYER_Z + .25 && it.z > PLAYER_Z - .4 && Math.abs(it.lane - x) < .5){
-        it.hit = true;
-        if (it.fish){ score += 10; it.gone = true; } else return end();
+        it.hit = true; if (it.fish){ score += 10; it.gone = true; } else return end();
         $("r-score").textContent = score;
       }
       if (!it.fish && !it.passed && it.z < PLAYER_Z - .5){ it.passed = true; score += 1; $("r-score").textContent = score; }
@@ -168,23 +216,17 @@ const runner = (() => {
     items = items.filter(it => !it.gone && it.z > -1.5);
   }
   function end(){
-    running = false;
-    if (score > best){ best = score; store.set("cat-runner", best); $("r-best").textContent = best; }
-    $("r-title").textContent = "BUGGED! SCORE " + score;
-    $("r-start").textContent = "↻ Try again"; $("r-over").hidden = false;
+    running = false; if (score > best){ best = score; store.set("cat-runner", best); $("r-best").textContent = best; }
+    $("r-title").textContent = "BUGGED! SCORE " + score; $("r-start").textContent = "↻ Try again"; $("r-over").hidden = false;
   }
   function move(d){ if (running) lane = Math.max(-1, Math.min(1, lane+d)); }
-  $("r-start").onclick = () => { reset(); running = true; $("r-over").hidden = true; $("r-start").blur(); };
+  $("r-start").onclick = () => { findSecret("runner"); reset(); running = true; $("r-over").hidden = true; $("r-start").blur(); };
   cv.addEventListener("pointerdown", e => { const b = cv.getBoundingClientRect(); move(e.clientX < b.left + b.width/2 ? -1 : 1); });
   reset();
-  return {
-    frame(dt,t){ if (running) update(dt); draw(t); },
-    key(k){ if (k === "arrowleft" || k === "a") move(-1); else if (k === "arrowright" || k === "d") move(1); else return false; return running; },
-    get running(){ return running; }
-  };
+  return { frame(dt,t){ if (running) update(dt); draw(t); }, key(k){ if (k==="arrowleft"||k==="a") move(-1); else if (k==="arrowright"||k==="d") move(1); else return false; return running; } };
 })();
 
-/* ---------------- Box Stack: isometric tower ---------------- */
+/* ---------------- Box Stack 3D ---------------- */
 const stack = (() => {
   const cv = $("s-canvas"), c = cv.getContext("2d");
   const W = 800, H = 600, BH = 34, C = .866, S = .5;
@@ -192,135 +234,228 @@ const stack = (() => {
   let best = store.get("cat-stack"); $("s-best").textContent = best;
   const iso = (x,y,z) => [W/2 + (x-z)*C, 440 + (x+z)*S - y + camera];
   function box(b, level){
-    const y = level*BH, {x,z,w,d} = b;
-    const hue = 30 + (level*4) % 22;
+    const y = level*BH, {x,z,w,d} = b, hue = 30 + (level*4) % 22;
     const top = [iso(x,y+BH,z), iso(x+w,y+BH,z), iso(x+w,y+BH,z+d), iso(x,y+BH,z+d)];
     poly(c, [iso(x,y,z+d), iso(x+w,y,z+d), top[2], top[3]], `hsl(${hue} 62% 46%)`);
     poly(c, [iso(x+w,y,z), iso(x+w,y,z+d), top[2], top[1]], `hsl(${hue} 62% 32%)`);
     poly(c, top, `hsl(${hue} 80% 68%)`);
     poly(c, [iso(x+w*.4,y+BH,z), iso(x+w*.6,y+BH,z), iso(x+w*.6,y+BH,z+d), iso(x+w*.4,y+BH,z+d)], "rgba(140,85,28,.55)");
   }
-  function next(){
-    const top = blocks[blocks.length-1], axis = blocks.length % 2 ? "x" : "z";
-    moving = {...top, axis, dir: 1};
-    moving[axis] = top[axis] - 260;
-  }
+  function next(){ const top = blocks[blocks.length-1], axis = blocks.length % 2 ? "x" : "z"; moving = {...top, axis, dir: 1}; moving[axis] = top[axis] - 260; }
   function reset(){ blocks = [{x:-100,z:-100,w:200,d:200}]; falling = []; camera = 0; score = 0; $("s-score").textContent = 0; next(); }
   function drop(){
     if (!running) return;
     const top = blocks[blocks.length-1], a = moving.axis, size = a === "x" ? "w" : "d";
     let off = moving[a] - top[a];
-    if (Math.abs(off) < 7){ off = 0; moving[a] = top[a]; moving[size] = Math.min(200, moving[size]+6); } // perfect drop grows the box
+    if (Math.abs(off) < 7){ off = 0; moving[a] = top[a]; moving[size] = Math.min(200, moving[size]+6); }
     const keep = moving[size] - Math.abs(off);
     if (keep <= 0){
-      falling.push({...moving, level: blocks.length, vy: 0, fall: 0});
-      moving = null; running = false;
+      falling.push({...moving, level: blocks.length, vy: 0, fall: 0}); moving = null; running = false;
       if (score > best){ best = score; store.set("cat-stack", best); $("s-best").textContent = best; }
-      $("s-title").textContent = "TOPPLED AT " + score;
-      $("s-start").textContent = "↻ Try again"; $("s-over").hidden = false;
-      return;
+      $("s-title").textContent = "TOPPLED AT " + score; $("s-start").textContent = "↻ Try again"; $("s-over").hidden = false; return;
     }
-    if (off){
-      const cut = {...moving, level: blocks.length, vy: 0, fall: 0};
-      cut[size] = Math.abs(off); cut[a] = off > 0 ? top[a] + top[size] : moving[a];
-      falling.push(cut);
-    }
-    const placed = {x: moving.x, z: moving.z, w: moving.w, d: moving.d};
-    placed[a] = Math.max(moving[a], top[a]); placed[size] = keep;
+    if (off){ const cut = {...moving, level: blocks.length, vy: 0, fall: 0}; cut[size] = Math.abs(off); cut[a] = off > 0 ? top[a] + top[size] : moving[a]; falling.push(cut); }
+    const placed = {x: moving.x, z: moving.z, w: moving.w, d: moving.d}; placed[a] = Math.max(moving[a], top[a]); placed[size] = keep;
     blocks.push(placed); score++; $("s-score").textContent = score; next();
   }
   function draw(){
-    c.fillStyle = "#1e1e24"; c.fillRect(0,0,W,H);
-    c.strokeStyle = "rgba(140,85,28,.28)"; c.lineWidth = 1;
-    for (let i=-8;i<=8;i++){
-      for (const [p,q] of [[iso(i*60,0,-480), iso(i*60,0,480)], [iso(-480,0,i*60), iso(480,0,i*60)]]){
-        c.beginPath(); c.moveTo(...p); c.lineTo(...q); c.stroke();
-      }
-    }
+    c.fillStyle = "#1e1e24"; c.fillRect(0,0,W,H); c.strokeStyle = "rgba(140,85,28,.28)"; c.lineWidth = 1;
+    for (let i=-8;i<=8;i++){ for (const [p,q] of [[iso(i*60,0,-480), iso(i*60,0,480)], [iso(-480,0,i*60), iso(480,0,i*60)]]){ c.beginPath(); c.moveTo(...p); c.lineTo(...q); c.stroke(); } }
     blocks.forEach((b,i) => { if (i*BH + 120 > camera - 120) box(b,i); });
     if (moving) box(moving, blocks.length);
     for (const f of falling){ c.save(); c.translate(0, f.fall); box(f, f.level); c.restore(); }
     if (!moving) return;
     const t = iso(moving.x + moving.w/2, (blocks.length+1)*BH, moving.z + moving.d/2);
-    c.font = "bold 22px monospace"; c.textAlign = "center"; c.fillStyle = "#e8e9f5";
-    c.fillText("=^.^=", t[0], t[1]-8);
+    c.font = "bold 22px monospace"; c.textAlign = "center"; c.fillStyle = "#e8e9f5"; c.fillText("=^.^=", t[0], t[1]-8);
   }
   function update(dt){
     if (moving && running){
       const a = moving.axis, top = blocks[blocks.length-1];
       moving[a] += moving.dir * Math.min(520, 230 + score*9) * dt;
-      if (moving[a] > top[a] + 260) moving.dir = -1;
-      if (moving[a] < top[a] - 260) moving.dir = 1;
+      if (moving[a] > top[a] + 260) moving.dir = -1; if (moving[a] < top[a] - 260) moving.dir = 1;
     }
     for (const f of falling){ f.vy += 1500*dt; f.fall += f.vy*dt; }
     falling = falling.filter(f => f.fall < 900);
     camera += (Math.max(0, blocks.length*BH - 190) - camera) * Math.min(1, dt*6);
   }
-  $("s-start").onclick = () => { reset(); running = true; $("s-over").hidden = true; $("s-start").blur(); };
-  cv.addEventListener("pointerdown", drop);
-  reset();
-  return {
-    frame(dt){ update(dt); draw(); },
-    key(k){ if (k !== " " && k !== "enter") return false; const was = running; drop(); return was; },
-    get running(){ return running; }
-  };
+  $("s-start").onclick = () => { findSecret("stack"); reset(); running = true; $("s-over").hidden = true; $("s-start").blur(); };
+  cv.addEventListener("pointerdown", drop); reset();
+  return { frame(dt){ update(dt); draw(); }, key(k){ if (k!==" " && k!=="enter") return false; const was = running; drop(); return was; } };
 })();
 
-/* ---------------- Command Match: 3D flip cards ---------------- */
+/* ---------------- Command Match ---------------- */
 (() => {
   const NAMES = ["cat","catx","curl","brew","sudo","pip","irm","git"];
-  let open, found, moves, lock, timer;
-  let best = store.get("cat-match"); $("m-best").textContent = best || "–";
+  let open, found, moves, lock, timer, best = store.get("cat-match"); $("m-best").textContent = best || "–";
   function deal(){
-    clearTimeout(timer); open = []; found = 0; moves = 0; lock = false;
-    $("m-score").textContent = 0; $("m-over").hidden = true;
+    clearTimeout(timer); open = []; found = 0; moves = 0; lock = false; $("m-score").textContent = 0; $("m-over").hidden = true;
     const deck = [...NAMES, ...NAMES];
     for (let i = deck.length-1; i > 0; i--){ const j = Math.floor(Math.random()*(i+1)); [deck[i],deck[j]] = [deck[j],deck[i]]; }
     $("m-grid").replaceChildren(...deck.map((name,i) => {
-      const b = document.createElement("button");
-      b.className = "card"; b.dataset.name = name; b.setAttribute("aria-label", "Hidden card " + (i+1));
-      b.innerHTML = '<span class="front" aria-hidden="true">^.^</span><span class="back" aria-hidden="true"></span>';
-      b.lastChild.textContent = name;
-      b.onclick = () => flip(b);
-      return b;
+      const b = document.createElement("button"); b.className = "card"; b.dataset.name = name; b.setAttribute("aria-label", "Hidden card " + (i+1));
+      b.innerHTML = '<span class="front" aria-hidden="true">^.^</span><span class="back" aria-hidden="true"></span>'; b.lastChild.textContent = name;
+      b.onclick = () => flip(b); return b;
     }));
   }
   function flip(card){
+    findSecret("match");
     if (lock || card.classList.contains("open") || card.classList.contains("done")) return;
     card.classList.add("open"); card.setAttribute("aria-label", card.dataset.name); open.push(card);
     if (open.length < 2) return;
-    $("m-score").textContent = ++moves;
-    const [a,b] = open;
+    $("m-score").textContent = ++moves; const [a,b] = open;
     if (a.dataset.name === b.dataset.name){
       open = []; [a,b].forEach(x => { x.classList.remove("open"); x.classList.add("done"); });
-      if (++found === NAMES.length){
-        if (!best || moves < best){ best = moves; store.set("cat-match", best); $("m-best").textContent = best; }
-        $("m-result").textContent = "Finished in " + moves + " moves.";
-        timer = setTimeout(() => $("m-over").hidden = false, 600);
-      }
+      if (++found === NAMES.length){ if (!best || moves < best){ best = moves; store.set("cat-match", best); $("m-best").textContent = best; } $("m-result").textContent = "Finished in " + moves + " moves."; timer = setTimeout(() => $("m-over").hidden = false, 600); }
     } else {
-      lock = true;
-      timer = setTimeout(() => {
-        [a,b].forEach(x => { x.classList.remove("open"); x.setAttribute("aria-label", "Hidden card"); });
-        open = []; lock = false;
-      }, 800);
+      lock = true; timer = setTimeout(() => { [a,b].forEach(x => { x.classList.remove("open"); x.setAttribute("aria-label", "Hidden card"); }); open = []; lock = false; }, 750);
     }
   }
-  $("m-start").onclick = deal;
-  deal();
+  $("m-start").onclick = deal; deal();
 })();
 
-/* ---------------- shell ---------------- */
-const games = {runner, stack};
+/* ---------------- Retro Cabinet & Bohr Vault (Dedicated) ---------------- */
+const vault = (() => {
+  const cv = $("v-canvas"), c = cv.getContext("2d");
+  const W = 640, H = 420;
+  let mode = "snake", sc = 0, best = store.get("cat-vault"), acc = 0, tickRate = 0.11;
+  $("v-best").textContent = best;
+  let snake, sdir, food, px, bx, by, bvx, bvy, padX, bricks, rocks, rX, flY, flV, flPipes, el = 6, tBohr = 0;
+
+  function setScore(val){
+    sc = val; $("v-score").textContent = sc;
+    if (sc > best){ best = sc; store.set("cat-vault", best); $("v-best").textContent = best; }
+  }
+  function initGame(m){
+    mode = m; sc = 0; $("v-score").textContent = 0;
+    findSecret("vault-" + m);
+    for (const b of document.querySelectorAll("[data-vgame]")) b.classList.toggle("active", b.dataset.vgame === m);
+    if (m === "snake"){ snake = [[10,10],[9,10],[8,10]]; sdir = [1,0]; food = [18,12]; }
+    if (m === "pong"){ px = 270; bx = 320; by = 210; bvx = 230; bvy = -210; }
+    if (m === "breakout"){
+      padX = 260; bx = 320; by = 300; bvx = 210; bvy = -240; bricks = [];
+      for (let r=0;r<4;r++) for (let col=0;col<8;col++) bricks.push({x:24+col*75,y:34+r*28,w:68,h:18,alive:true});
+    }
+    if (m === "dodge"){ rX = 320; rocks = []; }
+    if (m === "flappy"){ flY = 200; flV = 0; flPipes = [{x:420,gap:150},{x:660,gap:210}]; }
+  }
+  function step(dt){
+    acc += dt;
+    if (mode === "bohr"){
+      tBohr += dt*1.8;
+      c.fillStyle = "#141826"; c.fillRect(0,0,W,H);
+      c.fillStyle = "#ffb067"; c.beginPath(); c.arc(W/2,H/2,16,0,6.28); c.fill();
+      for (let i=0;i<el;i++){
+        const rad = i<2 ? 75 : 140, ang = tBohr*(i<2?1.8:1.1) + i*1.1, tilt = i%2 ? .42 : -.42;
+        c.strokeStyle = "rgba(122,162,247,.32)"; c.beginPath(); c.ellipse(W/2,H/2,rad,rad*Math.abs(Math.cos(tilt)),i*.45,0,6.28); c.stroke();
+        const ex = W/2 + Math.cos(ang)*rad, ey = H/2 + Math.sin(ang)*rad*Math.cos(tilt);
+        c.fillStyle = "#9ece6a"; c.beginPath(); c.arc(ex,ey,6,0,6.28); c.fill();
+      }
+      c.fillStyle = "#dde3ff"; c.font = "700 14px monospace"; c.fillText("Bohr Orbital Z = " + el + " (Up/Tap adds electrons)", 20, H - 20);
+      return;
+    }
+    if (mode === "snake"){
+      if (acc >= tickRate){
+        acc = 0;
+        const hd = [(snake[0][0]+sdir[0]+32)%32, (snake[0][1]+sdir[1]+21)%21];
+        if (snake.some(s => s[0]===hd[0] && s[1]===hd[1])){ initGame("snake"); return; }
+        snake.unshift(hd);
+        if (hd[0]===food[0] && hd[1]===food[1]){ setScore(sc+10); food = [Math.floor(Math.random()*32), Math.floor(Math.random()*21)]; }
+        else snake.pop();
+      }
+      c.fillStyle = "#141826"; c.fillRect(0,0,W,H);
+      c.fillStyle = "#ffb067"; c.fillRect(food[0]*20+2, food[1]*20+2, 16, 16);
+      snake.forEach((s,i) => { c.fillStyle = i ? "#9ece6a" : "#7aa2f7"; c.fillRect(s[0]*20+1, s[1]*20+1, 18, 18); });
+    } else if (mode === "pong"){
+      bx += bvx*dt; by += bvy*dt;
+      if (bx < 10 || bx > W-10) bvx *= -1;
+      if (by < 10) bvy = Math.abs(bvy);
+      if (by > H-34 && bx >= px && bx <= px+100 && bvy > 0){ bvy = -Math.abs(bvy)*1.03; setScore(sc+5); }
+      if (by > H+10) initGame("pong");
+      c.fillStyle = "#141826"; c.fillRect(0,0,W,H);
+      c.fillStyle = "#ffb067"; c.fillRect(px, H-24, 100, 12);
+      c.fillStyle = "#7aa2f7"; c.beginPath(); c.arc(bx, by, 9, 0, 6.28); c.fill();
+    } else if (mode === "breakout"){
+      bx += bvx*dt; by += bvy*dt;
+      if (bx < 10 || bx > W-10) bvx *= -1; if (by < 10) bvy = Math.abs(bvy);
+      if (by > H-34 && bx >= padX && bx <= padX+120 && bvy > 0) bvy = -Math.abs(bvy);
+      for (const b of bricks){
+        if (b.alive && bx>b.x && bx<b.x+b.w && by>b.y && by<b.y+b.h){ b.alive=false; bvy*=-1; setScore(sc+10); }
+      }
+      if (by > H+10) initGame("breakout");
+      c.fillStyle = "#141826"; c.fillRect(0,0,W,H);
+      bricks.forEach(b => { if (b.alive){ c.fillStyle="#bb9af7"; c.fillRect(b.x,b.y,b.w,b.h); } });
+      c.fillStyle = "#ffb067"; c.fillRect(padX, H-24, 120, 12);
+      c.fillStyle = "#9ece6a"; c.beginPath(); c.arc(bx, by, 8, 0, 6.28); c.fill();
+    } else if (mode === "dodge"){
+      if (Math.random() < dt*2.5) rocks.push({x:Math.random()*(W-24), y:-20, v:150+sc*1.5});
+      rocks.forEach(r => { r.y += r.v*dt; if (Math.abs(r.x - rX) < 22 && Math.abs(r.y - (H-36)) < 22) initGame("dodge"); });
+      const prev = rocks.length; rocks = rocks.filter(r => r.y < H+20);
+      if (rocks.length < prev) setScore(sc + (prev - rocks.length));
+      c.fillStyle = "#141826"; c.fillRect(0,0,W,H);
+      c.fillStyle = "#f7768e"; rocks.forEach(r => c.fillRect(r.x, r.y, 20, 20));
+      c.fillStyle = "#ffb067"; c.fillRect(rX-16, H-42, 32, 24);
+    } else if (mode === "flappy"){
+      flV += 620*dt; flY += flV*dt;
+      flPipes.forEach(p => {
+        p.x -= 170*dt;
+        if (p.x < -50){ p.x = W+20; p.gap = 90 + Math.random()*180; setScore(sc+1); }
+        if (p.x < 110 && p.x+44 > 80 && (flY < p.gap || flY+24 > p.gap+125)) initGame("flappy");
+      });
+      if (flY > H || flY < 0) initGame("flappy");
+      c.fillStyle = "#141826"; c.fillRect(0,0,W,H);
+      c.fillStyle = "#9ece6a"; flPipes.forEach(p => { c.fillRect(p.x,0,44,p.gap); c.fillRect(p.x,p.gap+125,44,H); });
+      c.fillStyle = "#ffb067"; c.fillRect(80, flY, 28, 24);
+    }
+  }
+  function act(dir){
+    if (dir === "restart") return initGame(mode);
+    if (mode === "bohr" && (dir === "up" || dir === "right")) el = el >= 18 ? 1 : el + 1;
+    if (mode === "snake"){
+      if (dir === "left" && sdir[0] !== 1) sdir = [-1,0];
+      if (dir === "right" && sdir[0] !== -1) sdir = [1,0];
+      if (dir === "up" && sdir[1] !== 1) sdir = [0,-1];
+      if (dir === "down" && sdir[1] !== -1) sdir = [0,1];
+    }
+    if (mode === "pong" || mode === "breakout" || mode === "dodge"){
+      const stepPx = 36;
+      if (dir === "left"){ px = Math.max(0, (px||0)-stepPx); padX = Math.max(0, (padX||0)-stepPx); rX = Math.max(16, (rX||320)-stepPx); }
+      if (dir === "right"){ px = Math.min(W-100, (px||0)+stepPx); padX = Math.min(W-120, (padX||0)+stepPx); rX = Math.min(W-16, (rX||320)+stepPx); }
+    }
+    if (mode === "flappy" && (dir === "up" || dir === "space")) flV = -250;
+  }
+  $("v-picker").addEventListener("click", e => { const b = e.target.closest("[data-vgame]"); if (b) initGame(b.dataset.vgame); });
+  $("v-dpad").addEventListener("click", e => { const b = e.target.closest("[data-dir]"); if (b) act(b.dataset.dir); });
+  $("v-unlock-btn").onclick = () => {
+    ["v1","v2","v3","v4","v5","v6","v7","v8"].forEach(findSecret);
+    $("v-status").innerHTML = "<b>🔓 Vault Unlocked!</b> Play any retro cabinet or click <b>Atom</b> orbits cleanly.";
+  };
+  cv.addEventListener("pointerdown", e => {
+    const b = cv.getBoundingClientRect();
+    act(mode === "flappy" || mode === "bohr" ? "up" : (e.clientX < b.left + b.width/2 ? "left" : "right"));
+  });
+  initGame("snake");
+  return {
+    frame(dt){ step(dt); },
+    key(k){
+      const map = {arrowleft:"left",a:"left",arrowright:"right",d:"right",arrowup:"up",w:"up",arrowdown:"down",s:"down"," ":"up"};
+      if (!map[k]) return false;
+      act(map[k]); return true;
+    }
+  };
+})();
+
+/* ---------------- Shell ---------------- */
+const games = {runner, stack, vault};
 function show(name){
-  if (!["runner","stack","match"].includes(name)) name = "runner";
+  if (!["runner","stack","match","vault"].includes(name)) name = "runner";
   current = name;
   for (const b of document.querySelectorAll("[role=tab]")) b.setAttribute("aria-selected", b.dataset.game === name);
-  for (const s of document.querySelectorAll("section")) s.hidden = s.id !== name;
+  for (const s of document.querySelectorAll("main section")) s.hidden = s.id !== name;
 }
 for (const b of document.querySelectorAll("[role=tab]")) b.onclick = () => { b.blur(); history.replaceState(null, "", "#" + b.dataset.game); show(b.dataset.game); };
 addEventListener("hashchange", () => show(location.hash.slice(1)));
 addEventListener("keydown", e => {
+  if (/INPUT|TEXTAREA/.test((e.target || {}).tagName || "")) return;
   const g = games[current], k = e.key.toLowerCase();
   if (!g || (e.target.tagName === "BUTTON" && (k === " " || k === "enter"))) return;
   if (g.key(k)) e.preventDefault();
@@ -329,9 +464,10 @@ show(location.hash.slice(1));
 let last = performance.now();
 requestAnimationFrame(function loop(t){
   const dt = Math.min(.04, (t-last)/1000); last = t;
-  if (games[current]) games[current].frame(dt, t);   // only the visible game advances
+  if (games[current]) games[current].frame(dt, t);
   requestAnimationFrame(loop);
 });
 </script>
+<script defer src="/hub/catx.js"></script>
 </body>
 </html>

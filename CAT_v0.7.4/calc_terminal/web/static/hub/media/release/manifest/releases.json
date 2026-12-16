@@ -1,0 +1,64 @@
+{
+  "$schema": "./schema.json",
+  "version": "1.0.0",
+  "channel": "stable",
+  "releaseDate": "2026-10-27T19:01:12.520313+00:00",
+  "platforms": {
+    "windows-x64": {
+      "url": "https://github.com/kazizillani-oss/CAT_v1.0/releases/download/v1.0.0/cat-windows-x64.zip",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executable": "cat.exe",
+      "archiveType": "zip",
+      "sizeBytes": 0,
+      "minOsVersion": "10.0"
+    },
+    "windows-arm64": {
+      "url": "https://github.com/kazizillani-oss/CAT_v1.0/releases/download/v1.0.0/cat-windows-arm64.zip",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executable": "cat.exe",
+      "archiveType": "zip",
+      "sizeBytes": 0,
+      "minOsVersion": "10.0"
+    },
+    "linux-x64": {
+      "url": "https://github.com/kazizillani-oss/CAT_v1.0/releases/download/v1.0.0/cat-linux-x64.tar.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executable": "cat",
+      "archiveType": "tar.gz",
+      "sizeBytes": 0,
+      "minOsVersion": "glibc-2.31"
+    },
+    "linux-arm64": {
+      "url": "https://github.com/kazizillani-oss/CAT_v1.0/releases/download/v1.0.0/cat-linux-arm64.tar.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executable": "cat",
+      "archiveType": "tar.gz",
+      "sizeBytes": 0,
+      "minOsVersion": "glibc-2.31"
+    },
+    "macos-x64": {
+      "url": "https://github.com/kazizillani-oss/CAT_v1.0/releases/download/v1.0.0/cat-macos-x64.tar.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executable": "cat",
+      "archiveType": "tar.gz",
+      "sizeBytes": 0,
+      "minOsVersion": "11.0"
+    },
+    "macos-arm64": {
+      "url": "https://github.com/kazizillani-oss/CAT_v1.0/releases/download/v1.0.0/cat-macos-arm64.tar.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executable": "cat",
+      "archiveType": "tar.gz",
+      "sizeBytes": 0,
+      "minOsVersion": "11.0"
+    }
+  },
+  "installer": {
+    "windows": {
+      "url": "https://github.com/kazizillani-oss/CAT_v1.0/releases/download/v1.0.0/CAT-Setup.exe",
+      "sha256": "f1a911177ce74d1dfc22b5c1a7c1915454e7e460bdf5ff064cadc03673157793",
+      "sizeBytes": 131072
+    }
+  },
+  "notes": "CAT v1.0.0 production release"
+}

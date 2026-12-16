@@ -558,6 +558,8 @@ if static_dir.exists():
         app.mount("/mascots", StaticFiles(directory=str(static_dir / "mascots")), name="mascots-assets")
     if (static_dir / "icons").exists():
         app.mount("/icons", StaticFiles(directory=str(static_dir / "icons")), name="icons-assets")
+    if (static_dir / "hub").exists():
+        app.mount("/hub", StaticFiles(directory=str(static_dir / "hub")), name="hub-assets")
     if (static_dir / "cursors").exists():
         app.mount("/cursors", StaticFiles(directory=str(static_dir / "cursors")), name="cursors-assets")
 
@@ -595,46 +597,151 @@ workspaces_dir = _preview_workspaces_dir()
 
 # --- Root & Documentation Routes ---
 
+def _serve_static_html(rel: str, status_code: int = 200) -> HTMLResponse:
+    p = (static_dir / rel).resolve()
+    try:
+        p.relative_to(static_dir.resolve())
+    except ValueError:
+        return HTMLResponse(content="<h1>Forbidden</h1>", status_code=403)
+    if p.is_file():
+        return HTMLResponse(content=p.read_text(encoding="utf-8"), status_code=status_code)
+    fallback = static_dir / "404.html"
+    if fallback.is_file():
+        return HTMLResponse(content=fallback.read_text(encoding="utf-8"), status_code=404)
+    return HTMLResponse(content="<h1>404 Not Found</h1>", status_code=404)
+
+
 @app.get("/", response_class=HTMLResponse)
 @app.get("/index.html", response_class=HTMLResponse)
-@app.get("/intro", response_class=HTMLResponse)
-@app.get("/intro.html", response_class=HTMLResponse)
-@app.get("/starter", response_class=HTMLResponse)
-@app.get("/starter.html", response_class=HTMLResponse)
-@app.get("/docs", response_class=HTMLResponse)
-@app.get("/docs.html", response_class=HTMLResponse)
-@app.get("/documentation", response_class=HTMLResponse)
-@app.get("/install", response_class=HTMLResponse)
-@app.get("/installation", response_class=HTMLResponse)
-@app.get("/installation.html", response_class=HTMLResponse)
-@app.get("/commands", response_class=HTMLResponse)
 @app.get("/features", response_class=HTMLResponse)
-@app.get("/articles", response_class=HTMLResponse)
-@app.get("/articles.html", response_class=HTMLResponse)
-@app.get("/about", response_class=HTMLResponse)
-@app.get("/about.html", response_class=HTMLResponse)
-@app.get("/acknowledgements", response_class=HTMLResponse)
-@app.get("/acknowledgements.html", response_class=HTMLResponse)
-@app.get("/distribution", response_class=HTMLResponse)
-@app.get("/security", response_class=HTMLResponse)
-@app.get("/license", response_class=HTMLResponse)
 @app.get("/site.html", response_class=HTMLResponse)
 @app.get("/viewer", response_class=HTMLResponse)
 @app.get("/viewer.html", response_class=HTMLResponse)
 async def serve_index():
-    index_path = static_dir / "index.html"
-    if index_path.exists():
-        return HTMLResponse(content=index_path.read_text(encoding="utf-8"))
-    return HTMLResponse(content="<h1>CAT CLI Documentation</h1><p>index.html not found.</p>", status_code=404)
+    return _serve_static_html("index.html")
+
+
+@app.get("/docs", response_class=HTMLResponse)
+@app.get("/docs/", response_class=HTMLResponse)
+@app.get("/docs.html", response_class=HTMLResponse)
+@app.get("/documentation", response_class=HTMLResponse)
+async def serve_docs_index():
+    return _serve_static_html("docs/index.html")
+
+
+@app.get("/intro", response_class=HTMLResponse)
+@app.get("/intro.html", response_class=HTMLResponse)
+async def serve_docs_intro():
+    return _serve_static_html("docs/getting-started/index.html")
+
+
+@app.get("/starter", response_class=HTMLResponse)
+@app.get("/starter.html", response_class=HTMLResponse)
+async def serve_docs_starter():
+    return _serve_static_html("docs/first-launch/index.html")
+
+
+@app.get("/install", response_class=HTMLResponse)
+@app.get("/installation", response_class=HTMLResponse)
+@app.get("/installation.html", response_class=HTMLResponse)
+async def serve_docs_install():
+    return _serve_static_html("docs/installation/index.html")
+
+
+@app.get("/commands", response_class=HTMLResponse)
+async def serve_docs_commands():
+    return _serve_static_html("docs/cli-commands/index.html")
+
+
+@app.get("/security", response_class=HTMLResponse)
+async def serve_docs_security():
+    return _serve_static_html("docs/security/index.html")
+
+
+@app.get("/docs/{slug:path}", response_class=HTMLResponse)
+async def serve_doc_slug(slug: str):
+    clean = slug.strip("/")
+    if not clean:
+        return _serve_static_html("docs/index.html")
+    return _serve_static_html(f"docs/{clean}/index.html")
+
+
+@app.get("/articles", response_class=HTMLResponse)
+@app.get("/articles/", response_class=HTMLResponse)
+@app.get("/articles.html", response_class=HTMLResponse)
+async def serve_articles_index():
+    return _serve_static_html("articles/index.html")
+
+
+@app.get("/articles/{slug:path}", response_class=HTMLResponse)
+async def serve_article_slug(slug: str):
+    clean = slug.strip("/")
+    if not clean:
+        return _serve_static_html("articles/index.html")
+    return _serve_static_html(f"articles/{clean}/index.html")
+
+
+@app.get("/files", response_class=HTMLResponse)
+@app.get("/files/", response_class=HTMLResponse)
+async def serve_files_hub():
+    return _serve_static_html("files/index.html")
+
+
+@app.get("/releases", response_class=HTMLResponse)
+@app.get("/releases/", response_class=HTMLResponse)
+@app.get("/distribution", response_class=HTMLResponse)
+async def serve_releases_hub():
+    return _serve_static_html("releases/index.html")
+
+
+@app.get("/museum", response_class=HTMLResponse)
+@app.get("/museum/", response_class=HTMLResponse)
+async def serve_museum_hub():
+    return _serve_static_html("museum/index.html")
+
+
+@app.get("/about", response_class=HTMLResponse)
+@app.get("/about/", response_class=HTMLResponse)
+@app.get("/about.html", response_class=HTMLResponse)
+@app.get("/acknowledgements", response_class=HTMLResponse)
+@app.get("/acknowledgements.html", response_class=HTMLResponse)
+@app.get("/license", response_class=HTMLResponse)
+async def serve_about_hub():
+    return _serve_static_html("about/index.html")
 
 
 @app.get("/arcade", response_class=HTMLResponse)
 @app.get("/arcade/", response_class=HTMLResponse)
 async def serve_arcade():
-    arc_path = static_dir / "arcade" / "index.html"
-    if arc_path.exists():
-        return HTMLResponse(content=arc_path.read_text(encoding="utf-8"))
-    return HTMLResponse(content="<h1>CAT Arcade</h1><p>arcade not found.</p>", status_code=404)
+    return _serve_static_html("arcade/index.html")
+
+
+@app.get("/404.html", response_class=HTMLResponse)
+async def serve_404_page():
+    return _serve_static_html("404.html", status_code=200)
+
+
+@app.get("/feed.xml")
+async def serve_rss_feed():
+    fp = static_dir / "feed.xml"
+    if fp.exists():
+        return Response(content=fp.read_text(encoding="utf-8"), media_type="application/rss+xml")
+    return Response(content="", status_code=404)
+
+
+@app.get("/atom.xml")
+async def serve_atom_feed():
+    ap = static_dir / "atom.xml"
+    if ap.exists():
+        return Response(content=ap.read_text(encoding="utf-8"), media_type="application/atom+xml")
+    return Response(content="", status_code=404)
+
+
+@app.exception_handler(404)
+async def custom_404_handler(request: Request, _exc: Any):
+    if request.url.path.startswith("/api/"):
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    return _serve_static_html("404.html", status_code=404)
 
 
 @app.get("/favicon.ico", include_in_schema=False)

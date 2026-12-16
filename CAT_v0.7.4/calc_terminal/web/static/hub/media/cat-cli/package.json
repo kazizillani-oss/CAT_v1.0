@@ -1,0 +1,297 @@
+{
+  "name": "cat-cli",
+  "displayName": "CAT — Coding Agent Terminal",
+  "description": "CAT — Coding Agent Terminal (also known as CCT) is an AI CLI and AI coding assistant for VS Code — a terminal AI and coding agent for terminal-first development, coding, debugging, research and planning. Launches the real CAT terminal assistant inside the VS Code integrated terminal.",
+  "publisher": "KaziZillani",
+  "version": "1.0.0",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "AI",
+    "Chat",
+    "Programming Languages",
+    "Machine Learning",
+    "Other"
+  ],
+  "keywords": [
+    "cat",
+    "cct",
+    "ai",
+    "chat",
+    "copilot",
+    "coding-agent",
+    "coding agent",
+    "coding assistant",
+    "terminal ai",
+    "terminal assistant",
+    "deepseek",
+    "ollama",
+    "claude",
+    "gpt",
+    "ai cli",
+    "ai coding",
+    "ai coding assistant",
+    "ai coding agent",
+    "command line ai",
+    "command line",
+    "developer ai",
+    "developer tool",
+    "ai developer tool",
+    "python cli",
+    "python ai",
+    "vs code ai",
+    "vscode ai",
+    "cli ai",
+    "ai assistant",
+    "developer assistant",
+    "cat cli for vscode",
+    "cat cli",
+    "cct cli"
+  ],
+  "badges": [
+    {
+      "url": "https://img.shields.io/badge/Version-v1.0.0-blue.svg",
+      "href": "https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli",
+      "description": "VS Code Extension Version"
+    },
+    {
+      "url": "https://img.shields.io/badge/CAT%20CLI-v1.0.0-ff79c6.svg",
+      "href": "https://github.com/kazizillani-oss/CAT_v1.0",
+      "description": "CAT CLI Display Version"
+    },
+    {
+      "url": "https://img.shields.io/github/actions/workflow/status/kazizillani-oss/CAT_v1.0/ci.yml?branch=main&label=CI",
+      "href": "https://github.com/kazizillani-oss/CAT_v1.0/actions/workflows/ci.yml",
+      "description": "Build Status"
+    },
+    {
+      "url": "https://img.shields.io/badge/License-MIT-green.svg",
+      "href": "https://github.com/kazizillani-oss/CAT_v1.0/blob/main/LICENSE",
+      "description": "License"
+    }
+  ],
+  "icon": "media/cat-extension-icon.png",
+  "galleryBanner": {
+    "color": "#0d1117",
+    "theme": "dark"
+  },
+  "extensionKind": [
+    "ui"
+  ],
+  "activationEvents": [],
+  "main": "./extension.js",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kazizillani-oss/CAT_v1.0"
+  },
+  "homepage": "https://github.com/kazizillani-oss/CAT_v1.0",
+  "bugs": {
+    "url": "https://github.com/kazizillani-oss/CAT_v1.0/issues"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "kazizillani.cat.open",
+        "title": "CAT: Open",
+        "category": "CAT",
+        "icon": {
+          "light": "./media/cat-open-light.svg",
+          "dark": "./media/cat-open-dark.svg"
+        }
+      },
+      {
+        "command": "kazizillani.cat.restart",
+        "title": "CAT: Restart",
+        "category": "CAT",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "kazizillani.cat.close",
+        "title": "CAT: Close",
+        "category": "CAT",
+        "icon": "$(x)"
+      },
+      {
+        "command": "kazizillani.cat.checkInstallation",
+        "title": "CAT: Check Installation",
+        "category": "CAT",
+        "icon": "$(check)"
+      },
+      {
+        "command": "kazizillani.cat.commandCenter",
+        "title": "CAT: Command Center",
+        "category": "CAT",
+        "icon": "$(dashboard)"
+      },
+      {
+        "command": "kazizillani.cat.doctor",
+        "title": "CAT: Doctor Diagnostics",
+        "category": "CAT",
+        "icon": "$(pulse)"
+      },
+      {
+        "command": "kazizillani.cat.projectGraph",
+        "title": "CAT: Project Graph",
+        "category": "CAT",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "kazizillani.cat.workflows",
+        "title": "CAT: Workflows",
+        "category": "CAT",
+        "icon": "$(workflow)"
+      },
+      {
+        "command": "kazizillani.cat.refreshViews",
+        "title": "CAT: Refresh Views",
+        "category": "CAT",
+        "icon": "$(refresh)"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "catDevEnv",
+          "title": "CAT Dev Environment",
+          "icon": "media/activity-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "catDevEnv": [
+        {
+          "id": "catCommandCenter",
+          "name": "Command Center"
+        },
+        {
+          "id": "catCheckpointsDiffs",
+          "name": "Checkpoints & Diffs"
+        },
+        {
+          "id": "catDiagnosticsWorkflows",
+          "name": "Diagnostics & Workflows"
+        }
+      ]
+    },
+    "menus": {
+      "editor/title": [
+        {
+          "command": "kazizillani.cat.open",
+          "group": "navigation@90"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "kazizillani.cat.refreshViews",
+          "when": "view == catCommandCenter || view == catCheckpointsDiffs || view == catDiagnosticsWorkflows",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "kazizillani.cat.open",
+          "when": "true"
+        },
+        {
+          "command": "kazizillani.cat.restart",
+          "when": "true"
+        },
+        {
+          "command": "kazizillani.cat.close",
+          "when": "true"
+        },
+        {
+          "command": "kazizillani.cat.checkInstallation",
+          "when": "true"
+        },
+        {
+          "command": "kazizillani.cat.commandCenter",
+          "when": "true"
+        },
+        {
+          "command": "kazizillani.cat.doctor",
+          "when": "true"
+        },
+        {
+          "command": "kazizillani.cat.projectGraph",
+          "when": "true"
+        },
+        {
+          "command": "kazizillani.cat.workflows",
+          "when": "true"
+        },
+        {
+          "command": "kazizillani.cat.refreshViews",
+          "when": "true"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "kazizillani.cat.open",
+        "key": "ctrl+alt+c",
+        "mac": "ctrl+cmd+c"
+      }
+    ],
+    "configuration": {
+      "title": "CAT — Coding Agent Terminal",
+      "properties": {
+        "cat.executable": {
+          "type": "string",
+          "default": "cat",
+          "description": "CAT executable to launch. A bare name ('cat' or 'cat.exe') auto-detects the real entry point; a full command string (e.g., 'python -m calc_terminal') is used as-is. Supports {workspace}."
+        },
+        "cat.launchArguments": {
+          "type": "array",
+          "default": [],
+          "description": "Additional arguments to pass to CAT when launching."
+        },
+        "cat.pythonPath": {
+          "type": "string",
+          "default": "",
+          "description": "Python interpreter used to run CAT — Coding Agent Terminal. Leave empty to auto-detect (workspace .venv/venv/env, conda, poetry, py/python3/python)."
+        },
+        "cat.autoDetectPython": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically detect the Python environment (venv, conda, poetry, system). Disable to require cat.pythonPath."
+        },
+        "cat.reuseTerminal": {
+          "type": "boolean",
+          "default": true,
+          "description": "Reuse the existing CAT terminal instead of opening a new one for every launch."
+        },
+        "cat.autoStart": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically start CAT — Coding Agent Terminal when VS Code opens."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "pretest": "npm run lint",
+    "test": "vscode-test",
+    "package": "vsce package --allow-missing-repository --skip-license",
+    "package:openvsx": "vsce package --allow-missing-repository --skip-license",
+    "publish:openvsx": "ovsx publish --allow-missing-repository"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "24.x",
+    "@types/vscode": "^1.100.0",
+    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-electron": "^3.0.0",
+    "@vscode/vsce": "^4.0.0",
+    "eslint": "^10.5.0",
+    "globals": "^17.12.0",
+    "ovsx": "^1.2.0"
+  },
+  "overrides": {
+    "diff": "^8.0.4",
+    "serialize-javascript": "^7.0.6"
+  }
+}

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="tokyo">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Designing a Multi-Agent Coding Workflow · CATX Engineering Journal</title>
+<meta name="description" content="Why CAT separates Qala, Sage, Mira, Aria, Dex, and Nova cleanly—and why sequential handoffs beat blind concurrent file edits.">
+<meta name="author" content="Kazi Zillani">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#0f111a">
+<link rel="canonical" href="https://catx.vercel.app/articles/designing-a-multi-agent-coding-workflow/">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" href="/icons/icon-192.png">
+<link rel="alternate" type="application/rss+xml" title="CATX Engineering Journal RSS" href="/feed.xml">
+<link rel="alternate" type="application/atom+xml" title="CATX Engineering Journal Atom" href="/atom.xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="CATX · CAT CLI v1.0.0 Knowledge Hub">
+<meta property="og:title" content="Designing a Multi-Agent Coding Workflow · CATX Engineering Journal">
+<meta property="og:description" content="Why CAT separates Qala, Sage, Mira, Aria, Dex, and Nova cleanly—and why sequential handoffs beat blind concurrent file edits.">
+<meta property="og:url" content="https://catx.vercel.app/articles/designing-a-multi-agent-coding-workflow/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Designing a Multi-Agent Coding Workflow · CATX Engineering Journal">
+<meta name="twitter:description" content="Why CAT separates Qala, Sage, Mira, Aria, Dex, and Nova cleanly—and why sequential handoffs beat blind concurrent file edits.">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Designing a Multi-Agent Coding Workflow", "description": "Why CAT separates Qala, Sage, Mira, Aria, Dex, and Nova cleanly—and why sequential handoffs beat blind concurrent file edits.", "author": {"@type": "Person", "name": "Kazi Zillani", "url": "https://github.com/kazizillani-oss"}, "version": "1.0.0", "url": "https://catx.vercel.app/articles/designing-a-multi-agent-coding-workflow/"}</script>
+<script>try{var t=localStorage.getItem("cat-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/hub/catx.css">
+</head>
+<body>
+<a class="skip-link" href="#main-content">Skip to content</a>
+<div id="read-progress" aria-hidden="true"></div>
+<header class="cx-hdr">
+  <div class="cx-hdr-in">
+    
+    <a class="cx-brand" href="/">
+      <span class="cx-brand-dot" aria-hidden="true"></span>
+      <span>CATX</span>
+      <span class="cx-badge-v1">v1.0.0 FINAL</span>
+    </a>
+    <nav class="cx-nav" id="cx-main-nav" aria-label="Primary"><a href="/">Home</a><a href="/docs/">Docs</a><a href="/articles/" aria-current="page">Articles</a><a href="/files/">Files</a><a href="/releases/">Releases</a><a href="/museum/">Museum</a><a href="/about/">About</a><a href="/arcade/">Arcade</a></nav>
+    <div class="cx-hdr-actions">
+      <button type="button" class="cx-btn-search" id="cx-search-btn" data-open-search aria-label="Universal Search (Ctrl+K)">
+        <span>🔍</span><span class="cx-search-lbl">Search</span><kbd>Ctrl+K</kbd>
+      </button>
+      <button type="button" class="cx-icon-btn" id="tb-light-toggle" title="Toggle Dark / Light Theme" aria-label="Toggle Light/Dark theme">☾</button>
+      <select id="cx-theme-sel" class="cx-theme-select" aria-label="Select theme preset">
+        <option value="tokyo">Tokyo</option>
+        <option value="day">Light</option>
+        <option value="amber">Amber</option>
+        <option value="green">CRT</option>
+        <option value="synth">Synth</option>
+      </select>
+      <a class="cx-icon-btn" href="https://github.com/kazizillani-oss/CAT_v1.0" target="_blank" rel="noopener" title="GitHub Repository (kazizillani-oss/CAT_v1.0)" aria-label="GitHub">Git</a>
+      <button type="button" class="cx-icon-btn cx-mob-toggle" id="cx-mob-nav-btn" aria-label="Toggle site navigation" aria-expanded="false">≡</button>
+    </div>
+  </div>
+</header>
+<div class="cx-status-strip">
+  <strong>CAT CLI v1.0.0 — Completed Final Release.</strong> No further CAT CLI feature releases are planned. <a href="/releases/">Explore v1.0.0 Release Archive →</a>
+</div>
+<main id="main-content" class="cx-wrap">
+  <div class="cx-article-layout">
+    <article class="cx-content">
+      <div class="cx-crumbs"><a href="/">Home</a><span>/</span><a href="/articles/">Articles</a><span>/</span><span>Multi-Agent Systems</span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><span class="cx-pill">Multi-Agent Systems</span><span class="cx-pill">2 min read · 106 words</span></div>
+      <h1>Designing a Multi-Agent Coding Workflow</h1>
+      <div class="cx-card-meta" style="margin-bottom:16px"><span>Author: Kazi Zillani</span><span>Timeline: 2026-09 – 2026-11 (Design Memo &amp; Catalog)</span><span>Archived: 2026-12-16</span></div>
+      <p class="cx-lead">Why CAT separates Qala, Sage, Mira, Aria, Dex, and Nova cleanly—and why sequential handoffs beat blind concurrent file edits.</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:22px"><span class="cx-pill">#kitties</span><span class="cx-pill">#orchestration</span><span class="cx-pill">#agents</span><span class="cx-pill">#handoff</span><button type="button" class="cx-copy-btn" onclick="window.print()">🖨 Print / Save PDF</button></div>
+<h2 id="sequential-vs-concurrent">Phase A Sequential Handoff Before Concurrent Writes</h2>
+<p><code>DESIGN_multi_agent_collaboration.md</code> weighs two tempting approaches: simultaneous agents mutating one repo vs sequential staged handoffs (<code>Planner -> Builder -> Tester -> Reviewer</code>). Simultaneous unsynchronized agents risk conflicting writes on the same file, interleaved UI bubbles, and multiplied API spend.</p>
+<p>CAT prioritizes content-gated stages and explicit <code>AgentSpec</code> contracts across its 22 built-in specs: read-only research/planning stages (Sage / Mira) synthesize context before Aria modifies code under active permission gates, followed by Dex's static AST + test verification.</p><div class="cx-pager"><a href="/articles/building-a-terminal-ui-with-python-and-textual/"><small>← Previous Article</small><span>Building a Terminal Interface with Python and Textual</span></a><a class="next" href="/articles/cats-development-journey-early-to-v1/"><small>Next Article →</small><span>CAT&#x27;s Development Journey: Early Versions to v1.0</span></a></div>      <h2 id="related-articles">Related Engineering Articles</h2>
+      <div class="cx-grid-3"><a class="cx-card" href="/articles/how-i-built-cat-solo-developer/"><h3>How I Built CAT as a Solo Developer</h3><p>Inside building Coding Agent Terminal from initial commit on September 18, 2026 to the final v1.0.0 release as a student and independent developer.</p></a><a class="cx-card" href="/articles/from-scientific-calculator-to-coding-agent/"><h3>From a Scientific Calculator Idea to a Universal Coding Agent</h3><p>How Chemistry Calc Terminal (CCT)—with exact Fraction reaction balancing, RK4 kinetics, 40 formulas, and Bloch sphere plots—grew into CAT.</p></a><a class="cx-card" href="/articles/inside-cats-agent-architecture/"><h3>Inside CAT&#x27;s Agent Architecture</h3><p>A walkthrough of CAT&#x27;s layered Python modules: UI shell, immutable Turn sessions, decoupled EventBus, and clean dependency direction.</p></a></div>
+    </article>
+    <aside class="cx-toc" aria-label="Article Contents"><h4>Table of Contents</h4><div id="cx-toc-links"></div></aside>
+  </div>
+</main>
+<footer class="cx-ftr">
+  <div class="cx-ftr-in">
+    <div>
+      <h4>CAT CLI · Coding Agent Terminal</h4>
+      <p style="font-size:13px;color:var(--muted);margin:0 0 10px">Permanent digital knowledge hub, official documentation, verified downloads, engineering journal, and archive for CAT CLI v1.0.0 by Kazi Zillani.</p>
+      <span class="cx-pill">MIT License · Copyright © 2026 Kazi Zillani</span>
+    </div>
+    <div>
+      <h4>Knowledge Hub</h4>
+      <ul>
+        <li><a href="/docs/">Documentation (14 Guides)</a></li>
+        <li><a href="/articles/">Engineering Journal (10 Articles)</a></li>
+        <li><a href="/files/">Official Files Library</a></li>
+        <li><a href="/releases/">Permanent Release Archive</a></li>
+        <li><a href="/museum/">CAT Digital Museum</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Official Resources</h4>
+      <ul>
+        <li><a href="https://github.com/kazizillani-oss/CAT_v1.0" target="_blank" rel="noopener">GitHub · kazizillani-oss/CAT_v1.0</a></li>
+        <li><a href="https://pypi.org/project/cct-cli/" target="_blank" rel="noopener">PyPI · cct-cli (1.0.0)</a></li>
+        <li><a href="https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli" target="_blank" rel="noopener">VS Code Extension</a></li>
+        <li><a href="https://github.com/kazizillani-oss/CAT_v1.0/releases/download/v1.0/CAT-Setup.exe" target="_blank" rel="noopener">Windows CAT-Setup.exe (v1.0)</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Feeds &amp; Extras</h4>
+      <ul>
+        <li><a href="/about/">About &amp; Attributions</a></li>
+        <li><a href="/arcade/">CAT Arcade &amp; Vault</a></li>
+        <li><a href="/feed.xml">RSS Feed (feed.xml)</a></li>
+        <li><a href="/atom.xml">Atom Feed (atom.xml)</a></li>
+        <li><a href="/sitemap.xml">Sitemap</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+<script defer src="/hub/catx.js"></script>
+</body>
+</html>

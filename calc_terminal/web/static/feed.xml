@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+  <title>CATX Engineering Journal</title>
+  <link>https://catx.vercel.app/articles/</link>
+  <atom:link href="https://catx.vercel.app/feed.xml" rel="self" type="application/rss+xml"/>
+  <description>Technical deep-dives and engineering notes from CAT CLI v1.0.0 by Kazi Zillani.</description>
+  <language>en-us</language>
+  <item>
+    <title>How I Built CAT as a Solo Developer</title>
+    <link>https://catx.vercel.app/articles/how-i-built-cat-solo-developer/</link>
+    <guid isPermaLink="true">https://catx.vercel.app/articles/how-i-built-cat-solo-developer/</guid>
+    <category>Engineering Story</category>
+    <description>Inside building Coding Agent Terminal from initial commit on September 18, 2026 to the final v1.0.0 release as a student and independent developer.</description>
+  </item>
+  <item>
+    <title>From a Scientific Calculator Idea to a Universal Coding Agent</title>
+    <link>https://catx.vercel.app/articles/from-scientific-calculator-to-coding-agent/</link>
+    <guid isPermaLink="true">https://catx.vercel.app/articles/from-scientific-calculator-to-coding-agent/</guid>
+    <category>Origin &amp; Science</category>
+    <description>How Chemistry Calc Terminal (CCT)—with exact Fraction reaction balancing, RK4 kinetics, 40 formulas, and Bloch sphere plots—grew into CAT.</description>
+  </item>
+  <item>
+    <title>Inside CAT&#x27;s Agent Architecture</title>
+    <link>https://catx.vercel.app/articles/inside-cats-agent-architecture/</link>
+    <guid isPermaLink="true">https://catx.vercel.app/articles/inside-cats-agent-architecture/</guid>
+    <category>Architecture</category>
+    <description>A walkthrough of CAT&#x27;s layered Python modules: UI shell, immutable Turn sessions, decoupled EventBus, and clean dependency direction.</description>
+  </item>
+  <item>
+    <title>Understanding CAT&#x27;s Provider Integration</title>
+    <link>https://catx.vercel.app/articles/understanding-cats-provider-integration/</link>
+    <guid isPermaLink="true">https://catx.vercel.app/articles/understanding-cats-provider-integration/</guid>
+    <category>AI Infrastructure</category>
+    <description>How CAT supports 207 provider configurations, fixes the eternal &#x27;...&#x27; streaming hang bug, cools down dead endpoints, and supports local Ollama.</description>
+  </item>
+  <item>
+    <title>Building a Terminal Interface with Python and Textual</title>
+    <link>https://catx.vercel.app/articles/building-a-terminal-ui-with-python-and-textual/</link>
+    <guid isPermaLink="true">https://catx.vercel.app/articles/building-a-terminal-ui-with-python-and-textual/</guid>
+    <category>UI Engineering</category>
+    <description>Lessons from building a 3-pane Textual IDE, 61 ANSI color themes, wrap-proof goodbye ASCII animations, and clean terminal host teardown.</description>
+  </item>
+  <item>
+    <title>Designing a Multi-Agent Coding Workflow</title>
+    <link>https://catx.vercel.app/articles/designing-a-multi-agent-coding-workflow/</link>
+    <guid isPermaLink="true">https://catx.vercel.app/articles/designing-a-multi-agent-coding-workflow/</guid>
+    <category>Multi-Agent Systems</category>
+    <description>Why CAT separates Qala, Sage, Mira, Aria, Dex, and Nova cleanly—and why sequential handoffs beat blind concurrent file edits.</description>
+  </item>
+  <item>
+    <title>CAT&#x27;s Development Journey: Early Versions to v1.0</title>
+    <link>https://catx.vercel.app/articles/cats-development-journey-early-to-v1/</link>
+    <guid isPermaLink="true">https://catx.vercel.app/articles/cats-development-journey-early-to-v1/</guid>
+    <category>Project History</category>
+    <description>Tracking every verified milestone from September 2026&#x27;s Initial Commit through Kero Edition, Galvin Edition, PyPI beta, and v1.0.0.</description>
+  </item>
+  <item>
+    <title>Lessons Learned From Building and Releasing CAT</title>
+    <link>https://catx.vercel.app/articles/lessons-learned-building-and-releasing-cat/</link>
+    <guid isPermaLink="true">https://catx.vercel.app/articles/lessons-learned-building-and-releasing-cat/</guid>
+    <category>Retrospective</category>
+    <description>Practical lessons from real-world shipping: PowerShell alias collisions, PyPI naming, SSL trust stores, and honest scope disclosures.</description>
+  </item>
+  <item>
+    <title>Understanding CAT&#x27;s Workspace and Command Safety</title>
+    <link>https://catx.vercel.app/articles/understanding-cats-workspace-and-command-safety/</link>
+    <guid isPermaLink="true">https://catx.vercel.app/articles/understanding-cats-workspace-and-command-safety/</guid>
+    <category>Security &amp; Systems</category>
+    <description>How CAT preserves caller CWD safely across shells, isolates user profiles, screens AGENTS.md overrides, and separates read-only vs mutating CLI verbs.</description>
+  </item>
+  <item>
+    <title>Why CAT v1.0 Became the Final Release</title>
+    <link>https://catx.vercel.app/articles/why-cat-v1-became-the-final-release/</link>
+    <guid isPermaLink="true">https://catx.vercel.app/articles/why-cat-v1-became-the-final-release/</guid>
+    <category>Project Completion</category>
+    <description>Why v1.0.0 marks an intentional, complete engineering finish rather than an endless beta—and how CATX preserves everything cleanly.</description>
+  </item>
+</channel>
+</rss>

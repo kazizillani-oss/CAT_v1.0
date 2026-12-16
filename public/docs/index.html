@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="tokyo">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Documentation · CAT CLI v1.0.0 Official Hub</title>
+<meta name="description" content="Complete documentation for CAT CLI v1.0.0: installation, CWD launch, CLI commands, configuration, 206+ providers, Six Kitties, MCP, security, and FAQ.">
+<meta name="author" content="Kazi Zillani">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#0f111a">
+<link rel="canonical" href="https://catx.vercel.app/docs/">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" href="/icons/icon-192.png">
+<link rel="alternate" type="application/rss+xml" title="CATX Engineering Journal RSS" href="/feed.xml">
+<link rel="alternate" type="application/atom+xml" title="CATX Engineering Journal Atom" href="/atom.xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CATX · CAT CLI v1.0.0 Knowledge Hub">
+<meta property="og:title" content="Documentation · CAT CLI v1.0.0 Official Hub">
+<meta property="og:description" content="Complete documentation for CAT CLI v1.0.0: installation, CWD launch, CLI commands, configuration, 206+ providers, Six Kitties, MCP, security, and FAQ.">
+<meta property="og:url" content="https://catx.vercel.app/docs/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Documentation · CAT CLI v1.0.0 Official Hub">
+<meta name="twitter:description" content="Complete documentation for CAT CLI v1.0.0: installation, CWD launch, CLI commands, configuration, 206+ providers, Six Kitties, MCP, security, and FAQ.">
+
+<script>try{var t=localStorage.getItem("cat-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/hub/catx.css">
+</head>
+<body>
+<a class="skip-link" href="#main-content">Skip to content</a>
+<div id="read-progress" aria-hidden="true"></div>
+<header class="cx-hdr">
+  <div class="cx-hdr-in">
+    <button type="button" class="cx-icon-btn cx-mob-toggle" id="cx-side-toggle" aria-label="Toggle chapter sidebar" aria-expanded="false">☰</button>
+    <a class="cx-brand" href="/">
+      <span class="cx-brand-dot" aria-hidden="true"></span>
+      <span>CATX</span>
+      <span class="cx-badge-v1">v1.0.0 FINAL</span>
+    </a>
+    <nav class="cx-nav" id="cx-main-nav" aria-label="Primary"><a href="/">Home</a><a href="/docs/" aria-current="page">Docs</a><a href="/articles/">Articles</a><a href="/files/">Files</a><a href="/releases/">Releases</a><a href="/museum/">Museum</a><a href="/about/">About</a><a href="/arcade/">Arcade</a></nav>
+    <div class="cx-hdr-actions">
+      <button type="button" class="cx-btn-search" id="cx-search-btn" data-open-search aria-label="Universal Search (Ctrl+K)">
+        <span>🔍</span><span class="cx-search-lbl">Search</span><kbd>Ctrl+K</kbd>
+      </button>
+      <button type="button" class="cx-icon-btn" id="tb-light-toggle" title="Toggle Dark / Light Theme" aria-label="Toggle Light/Dark theme">☾</button>
+      <select id="cx-theme-sel" class="cx-theme-select" aria-label="Select theme preset">
+        <option value="tokyo">Tokyo</option>
+        <option value="day">Light</option>
+        <option value="amber">Amber</option>
+        <option value="green">CRT</option>
+        <option value="synth">Synth</option>
+      </select>
+      <a class="cx-icon-btn" href="https://github.com/kazizillani-oss/CAT_v1.0" target="_blank" rel="noopener" title="GitHub Repository (kazizillani-oss/CAT_v1.0)" aria-label="GitHub">Git</a>
+      <button type="button" class="cx-icon-btn cx-mob-toggle" id="cx-mob-nav-btn" aria-label="Toggle site navigation" aria-expanded="false">≡</button>
+    </div>
+  </div>
+</header>
+<div class="cx-status-strip">
+  <strong>CAT CLI v1.0.0 — Completed Final Release.</strong> No further CAT CLI feature releases are planned. <a href="/releases/">Explore v1.0.0 Release Archive →</a>
+</div>
+<main id="main-content" class="cx-wrap">
+  <div class="cx-docs-layout">
+<aside class="cx-sidebar" id="cx-sidebar" aria-label="Documentation Navigation"><div class="cx-side-group"><p class="cx-side-title">Start Here</p><div class="cx-side-links"><a href="/docs/getting-started/"><span>Getting Started</span></a><a href="/docs/installation/"><span>Installation</span></a><a href="/docs/first-launch/"><span>First Launch</span></a><a href="/docs/cli-commands/"><span>CLI Commands</span></a></div></div><div class="cx-side-group"><p class="cx-side-title">Core System</p><div class="cx-side-links"><a href="/docs/configuration/"><span>Configuration</span></a><a href="/docs/providers/"><span>AI Providers</span></a><a href="/docs/agent-modes/"><span>Agent Modes</span></a><a href="/docs/kitties/"><span>Kitties &amp; Agents</span></a></div></div><div class="cx-side-group"><p class="cx-side-title">Ecosystem</p><div class="cx-side-links"><a href="/docs/mcp/"><span>MCP Integration</span></a><a href="/docs/extensions/"><span>Extensions &amp; Skills</span></a><a href="/docs/architecture/"><span>Architecture</span></a></div></div><div class="cx-side-group"><p class="cx-side-title">Safety &amp; Help</p><div class="cx-side-links"><a href="/docs/security/"><span>Security &amp; Privacy</span></a><a href="/docs/troubleshooting/"><span>Troubleshooting</span></a><a href="/docs/faq/"><span>FAQ</span></a></div></div></aside>    <section class="cx-content">
+      <div class="cx-crumbs"><a href="/">Home</a><span>/</span><span>Documentation</span></div>
+      <h1>CAT CLI v1.0.0 Documentation</h1>
+      <p class="cx-lead">Official technical documentation verified against the CAT v1.0.0 Python codebase, <code>calc_terminal/</code> runtime, and PyPI package <code>cct-cli</code>.</p>
+      <div class="cx-grid-2"><a class="cx-card" href="/docs/getting-started/"><h3>Getting Started</h3><p>What CAT CLI (Coding Agent Terminal) is, its final v1.0.0 release status, and how to run it in under two minutes.</p><span class="cx-card-meta">v1.0.0 Verified →</span></a><a class="cx-card" href="/docs/installation/"><h3>Installation</h3><p>Install CAT CLI v1.0.0 across Windows, macOS, Linux, PyPI, Homebrew, npm wrapper, Arch AUR, or VS Code.</p><span class="cx-card-meta">v1.0.0 Verified →</span></a><a class="cx-card" href="/docs/first-launch/"><h3>First Launch</h3><p>How CAT v1.0.0 separates its installation directory from your active project working directory and initializes OS app-data.</p><span class="cx-card-meta">v1.0.0 Verified →</span></a><a class="cx-card" href="/docs/cli-commands/"><h3>CLI Commands</h3><p>Complete reference for CAT CLI entrypoints, diagnostics, built-in curl/brew/sudo utilities, and automation classifications.</p><span class="cx-card-meta">v1.0.0 Verified →</span></a><a class="cx-card" href="/docs/configuration/"><h3>Configuration</h3><p>Configuring API keys via environment variables, hierarchical AGENTS.md/CAT.md project instructions, and 61 built-in UI themes.</p><span class="cx-card-meta">v1.0.0 Verified →</span></a><a class="cx-card" href="/docs/providers/"><h3>AI Providers</h3><p>How CAT integrates 206+ AI providers, handles failover cooldowns, prevents hung streams, and runs locally with Ollama.</p><span class="cx-card-meta">v1.0.0 Verified →</span></a><a class="cx-card" href="/docs/agent-modes/"><h3>Agent Modes</h3><p>How CAT&#x27;s six operational modes work together with Ask Every Time, Restricted Patch Review, and Full Access controls.</p><span class="cx-card-meta">v1.0.0 Verified →</span></a><a class="cx-card" href="/docs/kitties/"><h3>Kitties &amp; Agents</h3><p>Meet the six Kitties (Qala, Sage, Mira, Aria, Dex, Nova) and CAT&#x27;s 22 built-in AgentSpecs and orchestration pipeline.</p><span class="cx-card-meta">v1.0.0 Verified →</span></a><a class="cx-card" href="/docs/mcp/"><h3>MCP Integration</h3><p>Connecting local stdio and remote HTTP MCP servers using CAT&#x27;s built-in JSON-RPC 2.0 client and 6 presets.</p><span class="cx-card-meta">v1.0.0 Verified →</span></a><a class="cx-card" href="/docs/extensions/"><h3>Extensions &amp; Skills</h3><p>Explore CAT&#x27;s 40 bundled agent skills, .catxt extension registry, and the VS Code extension (KaziZillani.cat-cli).</p><span class="cx-card-meta">v1.0.0 Verified →</span></a><a class="cx-card" href="/docs/architecture/"><h3>Architecture</h3><p>Explore every layer of CAT CLI v1.0.0 interactively—from CWD entry and Six Kitties to providers, safety sandboxes, and MCP.</p><span class="cx-card-meta">v1.0.0 Verified →</span></a><a class="cx-card" href="/docs/security/"><h3>Security &amp; Privacy</h3><p>How CAT guards against prompt injection, isolates secrets across devices, scans generated code via AST, and enforces resource limits.</p><span class="cx-card-meta">v1.0.0 Verified →</span></a><a class="cx-card" href="/docs/troubleshooting/"><h3>Troubleshooting</h3><p>Fixes for pip SSL certificate errors, PowerShell `cat` alias shadowing, missing PATH entries, and provider timeouts.</p><span class="cx-card-meta">v1.0.0 Verified →</span></a><a class="cx-card" href="/docs/faq/"><h3>FAQ</h3><p>Answers to common questions about PyPI naming (cct-cli), PowerShell aliases, offline Ollama, app-data privacy, and final v1.0.0 status.</p><span class="cx-card-meta">v1.0.0 Verified →</span></a></div>
+    </section>
+  </div>
+</main>
+<footer class="cx-ftr">
+  <div class="cx-ftr-in">
+    <div>
+      <h4>CAT CLI · Coding Agent Terminal</h4>
+      <p style="font-size:13px;color:var(--muted);margin:0 0 10px">Permanent digital knowledge hub, official documentation, verified downloads, engineering journal, and archive for CAT CLI v1.0.0 by Kazi Zillani.</p>
+      <span class="cx-pill">MIT License · Copyright © 2026 Kazi Zillani</span>
+    </div>
+    <div>
+      <h4>Knowledge Hub</h4>
+      <ul>
+        <li><a href="/docs/">Documentation (14 Guides)</a></li>
+        <li><a href="/articles/">Engineering Journal (10 Articles)</a></li>
+        <li><a href="/files/">Official Files Library</a></li>
+        <li><a href="/releases/">Permanent Release Archive</a></li>
+        <li><a href="/museum/">CAT Digital Museum</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Official Resources</h4>
+      <ul>
+        <li><a href="https://github.com/kazizillani-oss/CAT_v1.0" target="_blank" rel="noopener">GitHub · kazizillani-oss/CAT_v1.0</a></li>
+        <li><a href="https://pypi.org/project/cct-cli/" target="_blank" rel="noopener">PyPI · cct-cli (1.0.0)</a></li>
+        <li><a href="https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli" target="_blank" rel="noopener">VS Code Extension</a></li>
+        <li><a href="https://github.com/kazizillani-oss/CAT_v1.0/releases/download/v1.0/CAT-Setup.exe" target="_blank" rel="noopener">Windows CAT-Setup.exe (v1.0)</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Feeds &amp; Extras</h4>
+      <ul>
+        <li><a href="/about/">About &amp; Attributions</a></li>
+        <li><a href="/arcade/">CAT Arcade &amp; Vault</a></li>
+        <li><a href="/feed.xml">RSS Feed (feed.xml)</a></li>
+        <li><a href="/atom.xml">Atom Feed (atom.xml)</a></li>
+        <li><a href="/sitemap.xml">Sitemap</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+<script defer src="/hub/catx.js"></script>
+</body>
+</html>

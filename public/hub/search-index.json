@@ -1,0 +1,618 @@
+[
+  {
+    "cat": "doc",
+    "title": "Getting Started with CAT CLI v1.0.0",
+    "summary": "What CAT CLI (Coding Agent Terminal) is, its final v1.0.0 release status, and how to run it in under two minutes.",
+    "tags": "quickstart overview v1.0.0 cct-cli introduction",
+    "url": "/docs/getting-started/"
+  },
+  {
+    "cat": "doc",
+    "title": "Installation Guide (All Platforms)",
+    "summary": "Install CAT CLI v1.0.0 across Windows, macOS, Linux, PyPI, Homebrew, npm wrapper, Arch AUR, or VS Code.",
+    "tags": "pip install cct-cli irm curl brew sudo vscode setup.exe pkgbuild",
+    "url": "/docs/installation/"
+  },
+  {
+    "cat": "doc",
+    "title": "First Launch & CWD Workspace Detection",
+    "summary": "How CAT v1.0.0 separates its installation directory from your active project working directory and initializes OS app-data.",
+    "tags": "cwd working directory workspace powershell cmd first_run initialized",
+    "url": "/docs/first-launch/"
+  },
+  {
+    "cat": "doc",
+    "title": "CLI Commands & Safety Contracts",
+    "summary": "Complete reference for CAT CLI entrypoints, diagnostics, built-in curl/brew/sudo utilities, and automation classifications.",
+    "tags": "cli commands curl brew sudo doctor debug update safety",
+    "url": "/docs/cli-commands/"
+  },
+  {
+    "cat": "doc",
+    "title": "Configuration, Project Rules & Themes",
+    "summary": "Configuring API keys via environment variables, hierarchical AGENTS.md/CAT.md project instructions, and 61 built-in UI themes.",
+    "tags": "config.json AGENTS.md CAT.md themes env variables eco mode",
+    "url": "/docs/configuration/"
+  },
+  {
+    "cat": "doc",
+    "title": "AI Providers, Timeout Controls & Offline Ollama",
+    "summary": "How CAT integrates 206+ AI providers, handles failover cooldowns, prevents hung streams, and runs locally with Ollama.",
+    "tags": "providers aicore model ollama openai anthropic gemini failover timeouts",
+    "url": "/docs/providers/"
+  },
+  {
+    "cat": "doc",
+    "title": "Agent Modes & Permission Boundaries",
+    "summary": "How CAT's six operational modes work together with Ask Every Time, Restricted Patch Review, and Full Access controls.",
+    "tags": "modes ask restricted full permissions workflow",
+    "url": "/docs/agent-modes/"
+  },
+  {
+    "cat": "doc",
+    "title": "Kitties & Built-In Agent Specs",
+    "summary": "Meet the six Kitties (Qala, Sage, Mira, Aria, Dex, Nova) and CAT's 22 built-in AgentSpecs and orchestration pipeline.",
+    "tags": "kitties Qala Sage Mira Aria Dex Nova orchestration AgentSpec",
+    "url": "/docs/kitties/"
+  },
+  {
+    "cat": "doc",
+    "title": "Model Context Protocol (MCP) Integration",
+    "summary": "Connecting local stdio and remote HTTP MCP servers using CAT's built-in JSON-RPC 2.0 client and 6 presets.",
+    "tags": "mcp json-rpc sqlite postgres filesystem git brave presets",
+    "url": "/docs/mcp/"
+  },
+  {
+    "cat": "doc",
+    "title": "Extensions, 40 Bundled Skills & VS Code Bridge",
+    "summary": "Explore CAT's 40 bundled agent skills, .catxt extension registry, and the VS Code extension (KaziZillani.cat-cli).",
+    "tags": "skills extensions catxt vscode vsix marketplace",
+    "url": "/docs/extensions/"
+  },
+  {
+    "cat": "doc",
+    "title": "Interactive Architecture Explorer",
+    "summary": "Explore every layer of CAT CLI v1.0.0 interactively\u2014from CWD entry and Six Kitties to providers, safety sandboxes, and MCP.",
+    "tags": "architecture explorer diagram layers modules calc_terminal",
+    "url": "/docs/architecture/"
+  },
+  {
+    "cat": "doc",
+    "title": "Security, Sandboxing & Secret Hygiene",
+    "summary": "How CAT guards against prompt injection, isolates secrets across devices, scans generated code via AST, and enforces resource limits.",
+    "tags": "security sandbox ast setrlimit secrets privacy prompt injection",
+    "url": "/docs/security/"
+  },
+  {
+    "cat": "doc",
+    "title": "Troubleshooting Common Issues",
+    "summary": "Fixes for pip SSL certificate errors, PowerShell `cat` alias shadowing, missing PATH entries, and provider timeouts.",
+    "tags": "troubleshooting ssl certificate powershell alias path doctor",
+    "url": "/docs/troubleshooting/"
+  },
+  {
+    "cat": "doc",
+    "title": "Frequently Asked Questions (FAQ)",
+    "summary": "Answers to common questions about PyPI naming (cct-cli), PowerShell aliases, offline Ollama, app-data privacy, and final v1.0.0 status.",
+    "tags": "faq questions cct-cli final release offline privacy",
+    "url": "/docs/faq/"
+  },
+  {
+    "cat": "article",
+    "title": "How I Built CAT as a Solo Developer",
+    "summary": "Inside building Coding Agent Terminal from initial commit on September 18, 2026 to the final v1.0.0 release as a student and independent developer.",
+    "tags": "solo-dev origin identity v1.0.0 Engineering Story",
+    "url": "/articles/how-i-built-cat-solo-developer/"
+  },
+  {
+    "cat": "article",
+    "title": "From a Scientific Calculator Idea to a Universal Coding Agent",
+    "summary": "How Chemistry Calc Terminal (CCT)\u2014with exact Fraction reaction balancing, RK4 kinetics, 40 formulas, and Bloch sphere plots\u2014grew into CAT.",
+    "tags": "cct sympy chemistry bloch-sphere solver Origin & Science",
+    "url": "/articles/from-scientific-calculator-to-coding-agent/"
+  },
+  {
+    "cat": "article",
+    "title": "Inside CAT's Agent Architecture",
+    "summary": "A walkthrough of CAT's layered Python modules: UI shell, immutable Turn sessions, decoupled EventBus, and clean dependency direction.",
+    "tags": "architecture agent eventbus session modes Architecture",
+    "url": "/articles/inside-cats-agent-architecture/"
+  },
+  {
+    "cat": "article",
+    "title": "Understanding CAT's Provider Integration",
+    "summary": "How CAT supports 207 provider configurations, fixes the eternal '...' streaming hang bug, cools down dead endpoints, and supports local Ollama.",
+    "tags": "providers aicore ollama timeouts failover AI Infrastructure",
+    "url": "/articles/understanding-cats-provider-integration/"
+  },
+  {
+    "cat": "article",
+    "title": "Building a Terminal Interface with Python and Textual",
+    "summary": "Lessons from building a 3-pane Textual IDE, 61 ANSI color themes, wrap-proof goodbye ASCII animations, and clean terminal host teardown.",
+    "tags": "textual ansi themes tui goodbye UI Engineering",
+    "url": "/articles/building-a-terminal-ui-with-python-and-textual/"
+  },
+  {
+    "cat": "article",
+    "title": "Designing a Multi-Agent Coding Workflow",
+    "summary": "Why CAT separates Qala, Sage, Mira, Aria, Dex, and Nova cleanly\u2014and why sequential handoffs beat blind concurrent file edits.",
+    "tags": "kitties orchestration agents handoff Multi-Agent Systems",
+    "url": "/articles/designing-a-multi-agent-coding-workflow/"
+  },
+  {
+    "cat": "article",
+    "title": "CAT's Development Journey: Early Versions to v1.0",
+    "summary": "Tracking every verified milestone from September 2026's Initial Commit through Kero Edition, Galvin Edition, PyPI beta, and v1.0.0.",
+    "tags": "timeline changelog v0.5.8 v0.8.0b1 v1.0.0 Project History",
+    "url": "/articles/cats-development-journey-early-to-v1/"
+  },
+  {
+    "cat": "article",
+    "title": "Lessons Learned From Building and Releasing CAT",
+    "summary": "Practical lessons from real-world shipping: PowerShell alias collisions, PyPI naming, SSL trust stores, and honest scope disclosures.",
+    "tags": "retrospective packaging pypi windows ssl Retrospective",
+    "url": "/articles/lessons-learned-building-and-releasing-cat/"
+  },
+  {
+    "cat": "article",
+    "title": "Understanding CAT's Workspace and Command Safety",
+    "summary": "How CAT preserves caller CWD safely across shells, isolates user profiles, screens AGENTS.md overrides, and separates read-only vs mutating CLI verbs.",
+    "tags": "workspace cwd permissions security_scanner rules Security & Systems",
+    "url": "/articles/understanding-cats-workspace-and-command-safety/"
+  },
+  {
+    "cat": "article",
+    "title": "Why CAT v1.0 Became the Final Release",
+    "summary": "Why v1.0.0 marks an intentional, complete engineering finish rather than an endless beta\u2014and how CATX preserves everything cleanly.",
+    "tags": "v1.0.0 archive mit completion Project Completion",
+    "url": "/articles/why-cat-v1-became-the-final-release/"
+  },
+  {
+    "cat": "file",
+    "title": "CAT-Setup.exe (EXE)",
+    "summary": "Official native Windows installer executable shipped on GitHub Release v1.0. Installs to %LOCALAPPDATA%\\Programs\\CAT without admin rights.",
+    "tags": "Installers & Packages v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "install.ps1 (PS1)",
+    "summary": "PowerShell one-line installer for Windows with automatic pip SSL repair and PATH configuration.",
+    "tags": "Installers & Packages v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "install.sh (SH)",
+    "summary": "POSIX installer script for macOS and Linux supporting user-local (~/.local/bin) and sudo installs.",
+    "tags": "Installers & Packages v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "cat-cli-0.9.0.tgz (TGZ)",
+    "summary": "Minimal Node.js / npm @cat/cli thin wrapper tarball (~4 KB) decoupling public launcher from core runtime.",
+    "tags": "Installers & Packages 0.9.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "PKGBUILD (TXT)",
+    "summary": "Arch Linux / AUR PKGBUILD packaging definition for paru and makepkg.",
+    "tags": "Installers & Packages v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "cat-cli-0.7.9.vsix (VSIX)",
+    "summary": "Tracked VS Code extension VSIX archive package for offline sideloading (`code --install-extension`).",
+    "tags": "VS Code Extension 0.7.9 (archive)",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "package.json (JSON)",
+    "summary": "VS Code extension manifest for `KaziZillani.cat-cli` (v1.0.0), activation commands, and metadata.",
+    "tags": "VS Code Extension 1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "home.png (PNG)",
+    "summary": "Official CAT v1.0.0 home workspace screenshot showing Explorer tree, Aria Build mode, and Ask Every Time permission pill.",
+    "tags": "Screenshots v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "commands.png (PNG)",
+    "summary": "CAT v1.0.0 slash command palette screenshot highlighting /calculator, /solve, /formulas, /derive, and /bloch.",
+    "tags": "Screenshots v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "modes-tour.gif (GIF)",
+    "summary": "Animated GIF tour switching across CAT's six specialized modes and Kitties in real time.",
+    "tags": "Screenshots v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "screenshot.png (PNG)",
+    "summary": "CAT CLI v1.0.0 running on local Ollama deepseek-r1:latest with PAWS card in Windows Terminal.",
+    "tags": "Screenshots v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "screenshot-3d.webp (WEBP)",
+    "summary": "High-resolution 3D-framed showcase render of CAT CLI v1.0.0 home screen.",
+    "tags": "Screenshots v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "hero.svg (SVG)",
+    "summary": "Primary CAT \u2014 Coding Agent Terminal vector SVG hero artwork.",
+    "tags": "Logos & Badges v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "hero-v2.svg (SVG)",
+    "summary": "Final Release v1.0.0 (13 Dec 2026) commemorative SVG hero artwork.",
+    "tags": "Logos & Badges v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "themes.svg (SVG)",
+    "summary": "Vector showcase card featuring CAT CLI's 61 handcrafted terminal palettes.",
+    "tags": "Logos & Badges v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "journey.svg (SVG)",
+    "summary": "Release timeline SVG illustrating milestones from v0.5.8 Kero Edition through v1.0.0 Final.",
+    "tags": "Logos & Badges v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "install-terminal.svg (SVG)",
+    "summary": "Animated SVG terminal preview demonstrating install and startup sequence.",
+    "tags": "Logos & Badges v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "badge-mini.svg (SVG)",
+    "summary": "Lightweight compact CAT SVG badge for markdown READMEs and dashboards.",
+    "tags": "Logos & Badges v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "icon.svg (SVG)",
+    "summary": "Square CAT CLI icon SVG used across web manifest and desktop launchers.",
+    "tags": "Logos & Badges v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "aria.svg (SVG)",
+    "summary": "Agent card SVG for Aria (Build Mode \u00b7 /mode build).",
+    "tags": "Logos & Badges v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "qala.svg (SVG)",
+    "summary": "Agent card SVG for Qala (Notebook & Scientific Computing Mode).",
+    "tags": "Logos & Badges v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "sage.svg (SVG)",
+    "summary": "Agent card SVG for Sage (Research Mode \u00b7 /mode research).",
+    "tags": "Logos & Badges v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "mira.svg (SVG)",
+    "summary": "Agent card SVG for Mira (Plan Mode \u00b7 /mode plan).",
+    "tags": "Logos & Badges v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "dex.svg (SVG)",
+    "summary": "Agent card SVG for Dex (Debugger Mode \u00b7 /mode debugger).",
+    "tags": "Logos & Badges v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "nova.svg (SVG)",
+    "summary": "Agent card SVG for Nova (Autonomous Agent Mode \u00b7 /mode agent).",
+    "tags": "Logos & Badges v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "bloch_sphere.png (PNG)",
+    "summary": "Single-qubit Bloch sphere render with Born-rule measurement probabilities from calc_terminal/sim3d.py & scires.py.",
+    "tags": "Diagrams & Science v0.6.13+",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "bonding_furan.png (PNG)",
+    "summary": "Furan stylized Electron Localization Function (ELF) bonding density plot generated by CAT's graph engine.",
+    "tags": "Diagrams & Science v0.6.x+",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "cat_project_graph.html (HTML)",
+    "summary": "Interactive HTML project architecture graph mapping CAT modules and dependencies.",
+    "tags": "Diagrams & Science v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "README.md (MD)",
+    "summary": "Main repository documentation covering installation, SSL repair, commands, tools, security, and license.",
+    "tags": "Docs & Changelogs v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "ATTRIBUTIONS.md (MD)",
+    "summary": "Third-party acknowledgements for all 16 bundled upstream skill ecosystems and 24 CAT-native skills.",
+    "tags": "Docs & Changelogs v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "LICENSE (TXT)",
+    "summary": "MIT License text (Copyright 2026 Kazi Zillani).",
+    "tags": "Docs & Changelogs v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "ARCHITECTURE_REVIEW_v0.7.4.md (MD)",
+    "summary": "Candid engineering architecture audit reviewing dual AI layers, god-classes, and safety mechanisms.",
+    "tags": "Docs & Changelogs v0.7.4",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "DESIGN_multi_agent_collaboration.md (MD)",
+    "summary": "Design memo comparing sequential agent handoff vs parallel multi-agent workspace locking.",
+    "tags": "Docs & Changelogs v0.7.2",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "CHANGELOG_v0.5.8.md (MD)",
+    "summary": "Kero Edition changelog detailing Gaussian stoichiometry, RK4 kinetics, AST scanner, setrlimit, and Textual TUI.",
+    "tags": "Docs & Changelogs v0.5.8",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "CHANGELOG_v0.7.9.md (MD)",
+    "summary": "CCT-to-CAT rebrand changelog detailing OSC-0 title owner, goodbye wrap-proof renderer, and split layout.",
+    "tags": "Docs & Changelogs v0.7.9",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "CHANGELOG_v0.7.10.md (MD)",
+    "summary": "3-pane WorkspaceShell & Playwright live preview changelog.",
+    "tags": "Docs & Changelogs v0.7.10",
+    "url": "/files/"
+  },
+  {
+    "cat": "file",
+    "title": "releases.json (JSON)",
+    "summary": "Release manifest schema instance tracking Windows, Linux, and macOS target artifacts.",
+    "tags": "Docs & Changelogs v1.0.0",
+    "url": "/files/"
+  },
+  {
+    "cat": "command",
+    "title": "cat / catx / cct",
+    "summary": "Launch the interactive CAT terminal in the active current working directory (CWD). [Interactive]",
+    "tags": "cli command safety",
+    "url": "/docs/cli-commands/"
+  },
+  {
+    "cat": "command",
+    "title": "cat <project_path>",
+    "summary": "Launch CAT targeting an explicit workspace directory instead of current CWD. [Interactive]",
+    "tags": "cli command safety",
+    "url": "/docs/cli-commands/"
+  },
+  {
+    "cat": "command",
+    "title": "cat --version / -v",
+    "summary": "Print the installed CAT CLI version (1.0.0) and exit without modifying state. [Read-Only]",
+    "tags": "cli command safety",
+    "url": "/docs/cli-commands/"
+  },
+  {
+    "cat": "command",
+    "title": "cat --help / -h",
+    "summary": "Display CLI usage banner, options, and subcommands. [Read-Only]",
+    "tags": "cli command safety",
+    "url": "/docs/cli-commands/"
+  },
+  {
+    "cat": "command",
+    "title": "cat --doctor",
+    "summary": "Run non-destructive health checks across Python, CWD workspace, tools, and providers. [Diagnostic]",
+    "tags": "cli command safety",
+    "url": "/docs/cli-commands/"
+  },
+  {
+    "cat": "command",
+    "title": "cat --debug",
+    "summary": "Display platform, Python executable, active CWD, and automation safety contract. [Read-Only]",
+    "tags": "cli command safety",
+    "url": "/docs/cli-commands/"
+  },
+  {
+    "cat": "command",
+    "title": "cat --reset",
+    "summary": "Restore terminal escape state (mouse tracking, alternate buffer) via terminal_host. [Safe Utility]",
+    "tags": "cli command safety",
+    "url": "/docs/cli-commands/"
+  },
+  {
+    "cat": "command",
+    "title": "cat curl <url>",
+    "summary": "Built-in HTTP/REST client supporting GET/POST/PUT/DELETE/PATCH, -H, -d, --json, -o. [GET: Read-Only / Write: Mutating]",
+    "tags": "cli command safety",
+    "url": "/docs/cli-commands/"
+  },
+  {
+    "cat": "command",
+    "title": "cat brew <cmd>",
+    "summary": "Cross-platform package bridge mapping brew commands across Homebrew, winget, scoop, choco, apt. [doctor/search: Read-Only]",
+    "tags": "cli command safety",
+    "url": "/docs/cli-commands/"
+  },
+  {
+    "cat": "command",
+    "title": "cat sudo <cmd>",
+    "summary": "Cross-platform privilege elevation (--status and -v read-only checks; execution elevated). [--status: Read-Only]",
+    "tags": "cli command safety",
+    "url": "/docs/cli-commands/"
+  },
+  {
+    "cat": "command",
+    "title": "cat update --check",
+    "summary": "Read-only release check against official GitHub Releases API. [Read-Only]",
+    "tags": "cli command safety",
+    "url": "/docs/cli-commands/"
+  },
+  {
+    "cat": "command",
+    "title": "cat update / rollback / repair",
+    "summary": "State-changing self-modify ops disabled in public builds to avoid silent mutations. [State-Changing (Disabled)]",
+    "tags": "cli command safety",
+    "url": "/docs/cli-commands/"
+  },
+  {
+    "cat": "command",
+    "title": "cat git status",
+    "summary": "Inspect local Git branch, origin remote URL, HEAD commit, and working tree status. [Read-Only]",
+    "tags": "cli command safety",
+    "url": "/docs/cli-commands/"
+  },
+  {
+    "cat": "command",
+    "title": "cat web / mascot",
+    "summary": "Launch the local CAT Web documentation server / interactive mascot view. [Local Server]",
+    "tags": "cli command safety",
+    "url": "/docs/cli-commands/"
+  },
+  {
+    "cat": "release",
+    "title": "v1.0.0 (tag: v1.0) \u00b7 CAT CLI v1.0.0 \u2014 Standalone Knowledge, CWD Engine & Final Archive",
+    "summary": "Clean CWD-first workspace detection across Windows PowerShell, CMD, macOS, and Linux \u2014 launching `cat` inside any project folder or source clone works immediately without forced folder prompts.",
+    "tags": "2026-12-13 (GitHub Release) \u00b7 2026-12-14 (PyPI 1.0.0)",
+    "url": "/releases/"
+  },
+  {
+    "cat": "release",
+    "title": "v0.8.0b1 \u00b7 Public PyPI Release (`cct-cli`), Native `curl`/`brew`/`sudo` Bridges & Provider Center",
+    "summary": "First public beta uploaded to PyPI (`cct_cli-0.8.0b1-py3-none-any.whl`, 10.91 MB) decoupling `cct-cli` distribution name from the global `cat` / `catx` / `cct` commands.",
+    "tags": "2026-10-27",
+    "url": "/releases/"
+  },
+  {
+    "cat": "release",
+    "title": "v0.7.9 \u2013 v0.7.10 \u00b7 CAT Rebrand, 3-Pane WorkspaceShell, Live Preview & Request Lifecycle Overhaul",
+    "summary": "Formal rebrand from CCT to CAT (Coding Agent Terminal) with centralized OSC-0 terminal title ownership (`terminal_identity.py`) and wrap-proof animated goodbye (`goodbye.py`).",
+    "tags": "2026-10-29 \u2013 2026-11-15 (Repo History)",
+    "url": "/releases/"
+  },
+  {
+    "cat": "release",
+    "title": "v0.7.0 \u2013 v0.7.8 \u00b7 Three-Mode Permissions, Hierarchical Rules, MCP Client & Architecture Self-Audit",
+    "summary": "`permissions.py` added `ask` (default), `restricted`, and `full` modes gating mutating tool keys alongside `project_rules.py` injection screening.",
+    "tags": "2026-09-25 \u2013 2026-10-28 (Repo History)",
+    "url": "/releases/"
+  },
+  {
+    "cat": "release",
+    "title": "v0.6.x \u00b7 Conversation Memory, Six Kitties, Scientific Rendering & Bloch Sphere",
+    "summary": "Introduced persistent `Turn` history with frozen `mode_snapshot` and session forks (`session.py`).",
+    "tags": "2026-09 (Repo History)",
+    "url": "/releases/"
+  },
+  {
+    "cat": "release",
+    "title": "v0.5.8 \u00b7 Kero Edition \u2014 Reaction Balancing, AST Security Scanner, Sandbox & Textual TUI",
+    "summary": "Genuine Gaussian-elimination null-space chemical equation balancer using `fractions.Fraction` and RK4 rate-law ODE integration (`reactionsim.py`).",
+    "tags": "2026-09 (Kero Edition)",
+    "url": "/releases/"
+  },
+  {
+    "cat": "faq",
+    "title": "Why is the PyPI package named `cct-cli` while the CLI command is `cat`?",
+    "summary": "The bare package name `cat` on PyPI was already taken by an unrelated project. `pyproject.toml` therefore publishes `cct-cli` (`python -m pip install cct-cli`) while exposing `[project.scripts]` entrypoints `cat`, `catx`, `cct`, `cat-curl`, `cat-brew`, and `cat-sudo`.",
+    "tags": "faq help",
+    "url": "/docs/faq/"
+  },
+  {
+    "cat": "faq",
+    "title": "Why does typing `cat` inside PowerShell print file contents or expect input instead of starting CAT?",
+    "summary": "On Windows PowerShell, `cat` is a built-in default alias for `Get-Content`. Run `catx` (collision-free alias installed by `cct-cli`) or `cat.exe`, or run `cat --fix-powershell` cleanly.",
+    "tags": "faq help",
+    "url": "/docs/faq/"
+  },
+  {
+    "cat": "faq",
+    "title": "What happens when I launch `cat` inside CAT's own source directory or any unrelated folder?",
+    "summary": "CAT v1.0.0 distinguishes between its installation directory and your active working directory (CWD). It binds file exploration, project detection, and agent edits directly to whichever folder you launched from without forcing a folder picker.",
+    "tags": "faq help",
+    "url": "/docs/faq/"
+  },
+  {
+    "cat": "faq",
+    "title": "Does CAT support completely offline / air-gapped AI usage?",
+    "summary": "Yes. Connect local Ollama (`ollama serve`, e.g., `deepseek-r1:latest`) via CAT's provider/model selector, or use CAT's offline symbolic math, 40 formulas, reaction balancer, `cat curl`, and `cat brew` tools without cloud API keys.",
+    "tags": "faq help",
+    "url": "/docs/faq/"
+  },
+  {
+    "cat": "faq",
+    "title": "Where does CAT store user config, caches, and logs?",
+    "summary": "Never inside your project repo or package folder. CAT stores runtime state strictly in your OS app-data folder (`%LOCALAPPDATA%\\CCT` on Windows, `$XDG_CONFIG_HOME/cct` / `~/.config/cct` on Linux, `~/Library/Application Support/CCT` on macOS, overridable via `CCT_DATA_DIR`).",
+    "tags": "faq help",
+    "url": "/docs/faq/"
+  },
+  {
+    "cat": "faq",
+    "title": "Are more CAT CLI feature updates planned after v1.0.0?",
+    "summary": "No. Version v1.0.0 (published December 2026 under the MIT License) is the final completed release of CAT CLI. The codebase, PyPI package, GitHub release assets, and CATX documentation hub remain permanently archived.",
+    "tags": "faq help",
+    "url": "/docs/faq/"
+  },
+  {
+    "cat": "faq",
+    "title": "Can project rules (`AGENTS.md`) disable CAT's permission prompts or security sandbox?",
+    "summary": "No. `calc_terminal/project_rules.py` treats `AGENTS.md` and `CAT.md` as data-only guidance and scrubs override phrases (`_OVERRIDE_PATTERNS`). Security boundaries and permission gates stay enforced independently.",
+    "tags": "faq help",
+    "url": "/docs/faq/"
+  }
+]

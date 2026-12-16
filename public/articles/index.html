@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="tokyo">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Engineering Journal · 10 Articles on CAT CLI v1.0.0</title>
+<meta name="description" content="Deep technical notes on CAT CLI&#x27;s architecture, Chemistry Calc Terminal origin, 207 providers, Textual TUI, safety sandboxing, and final v1.0.0 release.">
+<meta name="author" content="Kazi Zillani">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#0f111a">
+<link rel="canonical" href="https://catx.vercel.app/articles/">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" href="/icons/icon-192.png">
+<link rel="alternate" type="application/rss+xml" title="CATX Engineering Journal RSS" href="/feed.xml">
+<link rel="alternate" type="application/atom+xml" title="CATX Engineering Journal Atom" href="/atom.xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CATX · CAT CLI v1.0.0 Knowledge Hub">
+<meta property="og:title" content="Engineering Journal · 10 Articles on CAT CLI v1.0.0">
+<meta property="og:description" content="Deep technical notes on CAT CLI&#x27;s architecture, Chemistry Calc Terminal origin, 207 providers, Textual TUI, safety sandboxing, and final v1.0.0 release.">
+<meta property="og:url" content="https://catx.vercel.app/articles/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Engineering Journal · 10 Articles on CAT CLI v1.0.0">
+<meta name="twitter:description" content="Deep technical notes on CAT CLI&#x27;s architecture, Chemistry Calc Terminal origin, 207 providers, Textual TUI, safety sandboxing, and final v1.0.0 release.">
+
+<script>try{var t=localStorage.getItem("cat-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/hub/catx.css">
+</head>
+<body>
+<a class="skip-link" href="#main-content">Skip to content</a>
+<div id="read-progress" aria-hidden="true"></div>
+<header class="cx-hdr">
+  <div class="cx-hdr-in">
+    
+    <a class="cx-brand" href="/">
+      <span class="cx-brand-dot" aria-hidden="true"></span>
+      <span>CATX</span>
+      <span class="cx-badge-v1">v1.0.0 FINAL</span>
+    </a>
+    <nav class="cx-nav" id="cx-main-nav" aria-label="Primary"><a href="/">Home</a><a href="/docs/">Docs</a><a href="/articles/" aria-current="page">Articles</a><a href="/files/">Files</a><a href="/releases/">Releases</a><a href="/museum/">Museum</a><a href="/about/">About</a><a href="/arcade/">Arcade</a></nav>
+    <div class="cx-hdr-actions">
+      <button type="button" class="cx-btn-search" id="cx-search-btn" data-open-search aria-label="Universal Search (Ctrl+K)">
+        <span>🔍</span><span class="cx-search-lbl">Search</span><kbd>Ctrl+K</kbd>
+      </button>
+      <button type="button" class="cx-icon-btn" id="tb-light-toggle" title="Toggle Dark / Light Theme" aria-label="Toggle Light/Dark theme">☾</button>
+      <select id="cx-theme-sel" class="cx-theme-select" aria-label="Select theme preset">
+        <option value="tokyo">Tokyo</option>
+        <option value="day">Light</option>
+        <option value="amber">Amber</option>
+        <option value="green">CRT</option>
+        <option value="synth">Synth</option>
+      </select>
+      <a class="cx-icon-btn" href="https://github.com/kazizillani-oss/CAT_v1.0" target="_blank" rel="noopener" title="GitHub Repository (kazizillani-oss/CAT_v1.0)" aria-label="GitHub">Git</a>
+      <button type="button" class="cx-icon-btn cx-mob-toggle" id="cx-mob-nav-btn" aria-label="Toggle site navigation" aria-expanded="false">≡</button>
+    </div>
+  </div>
+</header>
+<div class="cx-status-strip">
+  <strong>CAT CLI v1.0.0 — Completed Final Release.</strong> No further CAT CLI feature releases are planned. <a href="/releases/">Explore v1.0.0 Release Archive →</a>
+</div>
+<main id="main-content" class="cx-wrap">
+  <section class="cx-content">
+    <div class="cx-crumbs"><a href="/">Home</a><span>/</span><span>Engineering Journal</span></div>
+    <h1>Engineering Journal</h1>
+    <p class="cx-lead">Ten standalone deep-dives written directly from verified source files, internal architecture audits, design memos, and changelog history. <a href="/feed.xml">Subscribe via RSS</a> or <a href="/atom.xml">Atom</a>.</p>
+    <div class="cx-grid-2"><a class="cx-card" href="/articles/how-i-built-cat-solo-developer/"><div class="cx-card-meta"><span>#01 · Engineering Story</span><span>2 min read</span></div><h3>How I Built CAT as a Solo Developer</h3><p>Inside building Coding Agent Terminal from initial commit on September 18, 2026 to the final v1.0.0 release as a student and independent developer.</p><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto"><span class="cx-pill">solo-dev</span><span class="cx-pill">origin</span><span class="cx-pill">identity</span></div></a><a class="cx-card" href="/articles/from-scientific-calculator-to-coding-agent/"><div class="cx-card-meta"><span>#02 · Origin &amp; Science</span><span>2 min read</span></div><h3>From a Scientific Calculator Idea to a Universal Coding Agent</h3><p>How Chemistry Calc Terminal (CCT)—with exact Fraction reaction balancing, RK4 kinetics, 40 formulas, and Bloch sphere plots—grew into CAT.</p><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto"><span class="cx-pill">cct</span><span class="cx-pill">sympy</span><span class="cx-pill">chemistry</span></div></a><a class="cx-card" href="/articles/inside-cats-agent-architecture/"><div class="cx-card-meta"><span>#03 · Architecture</span><span>2 min read</span></div><h3>Inside CAT&#x27;s Agent Architecture</h3><p>A walkthrough of CAT&#x27;s layered Python modules: UI shell, immutable Turn sessions, decoupled EventBus, and clean dependency direction.</p><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto"><span class="cx-pill">architecture</span><span class="cx-pill">agent</span><span class="cx-pill">eventbus</span></div></a><a class="cx-card" href="/articles/understanding-cats-provider-integration/"><div class="cx-card-meta"><span>#04 · AI Infrastructure</span><span>2 min read</span></div><h3>Understanding CAT&#x27;s Provider Integration</h3><p>How CAT supports 207 provider configurations, fixes the eternal &#x27;...&#x27; streaming hang bug, cools down dead endpoints, and supports local Ollama.</p><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto"><span class="cx-pill">providers</span><span class="cx-pill">aicore</span><span class="cx-pill">ollama</span></div></a><a class="cx-card" href="/articles/building-a-terminal-ui-with-python-and-textual/"><div class="cx-card-meta"><span>#05 · UI Engineering</span><span>2 min read</span></div><h3>Building a Terminal Interface with Python and Textual</h3><p>Lessons from building a 3-pane Textual IDE, 61 ANSI color themes, wrap-proof goodbye ASCII animations, and clean terminal host teardown.</p><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto"><span class="cx-pill">textual</span><span class="cx-pill">ansi</span><span class="cx-pill">themes</span></div></a><a class="cx-card" href="/articles/designing-a-multi-agent-coding-workflow/"><div class="cx-card-meta"><span>#06 · Multi-Agent Systems</span><span>2 min read</span></div><h3>Designing a Multi-Agent Coding Workflow</h3><p>Why CAT separates Qala, Sage, Mira, Aria, Dex, and Nova cleanly—and why sequential handoffs beat blind concurrent file edits.</p><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto"><span class="cx-pill">kitties</span><span class="cx-pill">orchestration</span><span class="cx-pill">agents</span></div></a><a class="cx-card" href="/articles/cats-development-journey-early-to-v1/"><div class="cx-card-meta"><span>#07 · Project History</span><span>2 min read</span></div><h3>CAT&#x27;s Development Journey: Early Versions to v1.0</h3><p>Tracking every verified milestone from September 2026&#x27;s Initial Commit through Kero Edition, Galvin Edition, PyPI beta, and v1.0.0.</p><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto"><span class="cx-pill">timeline</span><span class="cx-pill">changelog</span><span class="cx-pill">v0.5.8</span></div></a><a class="cx-card" href="/articles/lessons-learned-building-and-releasing-cat/"><div class="cx-card-meta"><span>#08 · Retrospective</span><span>2 min read</span></div><h3>Lessons Learned From Building and Releasing CAT</h3><p>Practical lessons from real-world shipping: PowerShell alias collisions, PyPI naming, SSL trust stores, and honest scope disclosures.</p><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto"><span class="cx-pill">retrospective</span><span class="cx-pill">packaging</span><span class="cx-pill">pypi</span></div></a><a class="cx-card" href="/articles/understanding-cats-workspace-and-command-safety/"><div class="cx-card-meta"><span>#09 · Security &amp; Systems</span><span>2 min read</span></div><h3>Understanding CAT&#x27;s Workspace and Command Safety</h3><p>How CAT preserves caller CWD safely across shells, isolates user profiles, screens AGENTS.md overrides, and separates read-only vs mutating CLI verbs.</p><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto"><span class="cx-pill">workspace</span><span class="cx-pill">cwd</span><span class="cx-pill">permissions</span></div></a><a class="cx-card" href="/articles/why-cat-v1-became-the-final-release/"><div class="cx-card-meta"><span>#10 · Project Completion</span><span>2 min read</span></div><h3>Why CAT v1.0 Became the Final Release</h3><p>Why v1.0.0 marks an intentional, complete engineering finish rather than an endless beta—and how CATX preserves everything cleanly.</p><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto"><span class="cx-pill">v1.0.0</span><span class="cx-pill">archive</span><span class="cx-pill">mit</span></div></a></div>
+  </section>
+</main>
+<footer class="cx-ftr">
+  <div class="cx-ftr-in">
+    <div>
+      <h4>CAT CLI · Coding Agent Terminal</h4>
+      <p style="font-size:13px;color:var(--muted);margin:0 0 10px">Permanent digital knowledge hub, official documentation, verified downloads, engineering journal, and archive for CAT CLI v1.0.0 by Kazi Zillani.</p>
+      <span class="cx-pill">MIT License · Copyright © 2026 Kazi Zillani</span>
+    </div>
+    <div>
+      <h4>Knowledge Hub</h4>
+      <ul>
+        <li><a href="/docs/">Documentation (14 Guides)</a></li>
+        <li><a href="/articles/">Engineering Journal (10 Articles)</a></li>
+        <li><a href="/files/">Official Files Library</a></li>
+        <li><a href="/releases/">Permanent Release Archive</a></li>
+        <li><a href="/museum/">CAT Digital Museum</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Official Resources</h4>
+      <ul>
+        <li><a href="https://github.com/kazizillani-oss/CAT_v1.0" target="_blank" rel="noopener">GitHub · kazizillani-oss/CAT_v1.0</a></li>
+        <li><a href="https://pypi.org/project/cct-cli/" target="_blank" rel="noopener">PyPI · cct-cli (1.0.0)</a></li>
+        <li><a href="https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli" target="_blank" rel="noopener">VS Code Extension</a></li>
+        <li><a href="https://github.com/kazizillani-oss/CAT_v1.0/releases/download/v1.0/CAT-Setup.exe" target="_blank" rel="noopener">Windows CAT-Setup.exe (v1.0)</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Feeds &amp; Extras</h4>
+      <ul>
+        <li><a href="/about/">About &amp; Attributions</a></li>
+        <li><a href="/arcade/">CAT Arcade &amp; Vault</a></li>
+        <li><a href="/feed.xml">RSS Feed (feed.xml)</a></li>
+        <li><a href="/atom.xml">Atom Feed (atom.xml)</a></li>
+        <li><a href="/sitemap.xml">Sitemap</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+<script defer src="/hub/catx.js"></script>
+</body>
+</html>

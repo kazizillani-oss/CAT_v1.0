@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="tokyo">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agent Modes &amp; Permission Boundaries · CAT CLI v1.0.0 Docs</title>
+<meta name="description" content="How CAT&#x27;s six operational modes work together with Ask Every Time, Restricted Patch Review, and Full Access controls.">
+<meta name="author" content="Kazi Zillani">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#0f111a">
+<link rel="canonical" href="https://catx.vercel.app/docs/agent-modes/">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" href="/icons/icon-192.png">
+<link rel="alternate" type="application/rss+xml" title="CATX Engineering Journal RSS" href="/feed.xml">
+<link rel="alternate" type="application/atom+xml" title="CATX Engineering Journal Atom" href="/atom.xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="CATX · CAT CLI v1.0.0 Knowledge Hub">
+<meta property="og:title" content="Agent Modes &amp; Permission Boundaries · CAT CLI v1.0.0 Docs">
+<meta property="og:description" content="How CAT&#x27;s six operational modes work together with Ask Every Time, Restricted Patch Review, and Full Access controls.">
+<meta property="og:url" content="https://catx.vercel.app/docs/agent-modes/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Agent Modes &amp; Permission Boundaries · CAT CLI v1.0.0 Docs">
+<meta name="twitter:description" content="How CAT&#x27;s six operational modes work together with Ask Every Time, Restricted Patch Review, and Full Access controls.">
+
+<script>try{var t=localStorage.getItem("cat-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/hub/catx.css">
+</head>
+<body>
+<a class="skip-link" href="#main-content">Skip to content</a>
+<div id="read-progress" aria-hidden="true"></div>
+<header class="cx-hdr">
+  <div class="cx-hdr-in">
+    <button type="button" class="cx-icon-btn cx-mob-toggle" id="cx-side-toggle" aria-label="Toggle chapter sidebar" aria-expanded="false">☰</button>
+    <a class="cx-brand" href="/">
+      <span class="cx-brand-dot" aria-hidden="true"></span>
+      <span>CATX</span>
+      <span class="cx-badge-v1">v1.0.0 FINAL</span>
+    </a>
+    <nav class="cx-nav" id="cx-main-nav" aria-label="Primary"><a href="/">Home</a><a href="/docs/" aria-current="page">Docs</a><a href="/articles/">Articles</a><a href="/files/">Files</a><a href="/releases/">Releases</a><a href="/museum/">Museum</a><a href="/about/">About</a><a href="/arcade/">Arcade</a></nav>
+    <div class="cx-hdr-actions">
+      <button type="button" class="cx-btn-search" id="cx-search-btn" data-open-search aria-label="Universal Search (Ctrl+K)">
+        <span>🔍</span><span class="cx-search-lbl">Search</span><kbd>Ctrl+K</kbd>
+      </button>
+      <button type="button" class="cx-icon-btn" id="tb-light-toggle" title="Toggle Dark / Light Theme" aria-label="Toggle Light/Dark theme">☾</button>
+      <select id="cx-theme-sel" class="cx-theme-select" aria-label="Select theme preset">
+        <option value="tokyo">Tokyo</option>
+        <option value="day">Light</option>
+        <option value="amber">Amber</option>
+        <option value="green">CRT</option>
+        <option value="synth">Synth</option>
+      </select>
+      <a class="cx-icon-btn" href="https://github.com/kazizillani-oss/CAT_v1.0" target="_blank" rel="noopener" title="GitHub Repository (kazizillani-oss/CAT_v1.0)" aria-label="GitHub">Git</a>
+      <button type="button" class="cx-icon-btn cx-mob-toggle" id="cx-mob-nav-btn" aria-label="Toggle site navigation" aria-expanded="false">≡</button>
+    </div>
+  </div>
+</header>
+<div class="cx-status-strip">
+  <strong>CAT CLI v1.0.0 — Completed Final Release.</strong> No further CAT CLI feature releases are planned. <a href="/releases/">Explore v1.0.0 Release Archive →</a>
+</div>
+<main id="main-content" class="cx-wrap">
+  <div class="cx-docs-layout">
+<aside class="cx-sidebar" id="cx-sidebar" aria-label="Documentation Navigation"><div class="cx-side-group"><p class="cx-side-title">Start Here</p><div class="cx-side-links"><a href="/docs/getting-started/"><span>Getting Started</span></a><a href="/docs/installation/"><span>Installation</span></a><a href="/docs/first-launch/"><span>First Launch</span></a><a href="/docs/cli-commands/"><span>CLI Commands</span></a></div></div><div class="cx-side-group"><p class="cx-side-title">Core System</p><div class="cx-side-links"><a href="/docs/configuration/"><span>Configuration</span></a><a href="/docs/providers/"><span>AI Providers</span></a><a href="/docs/agent-modes/" aria-current="page"><span>Agent Modes</span></a><a href="/docs/kitties/"><span>Kitties &amp; Agents</span></a></div></div><div class="cx-side-group"><p class="cx-side-title">Ecosystem</p><div class="cx-side-links"><a href="/docs/mcp/"><span>MCP Integration</span></a><a href="/docs/extensions/"><span>Extensions &amp; Skills</span></a><a href="/docs/architecture/"><span>Architecture</span></a></div></div><div class="cx-side-group"><p class="cx-side-title">Safety &amp; Help</p><div class="cx-side-links"><a href="/docs/security/"><span>Security &amp; Privacy</span></a><a href="/docs/troubleshooting/"><span>Troubleshooting</span></a><a href="/docs/faq/"><span>FAQ</span></a></div></div></aside>    <div class="cx-article-layout" style="grid-template-columns:minmax(0,1fr) 220px">
+      <article class="cx-content">
+        <div class="cx-crumbs"><a href="/">Home</a><span>/</span><a href="/docs/">Docs</a><span>/</span><span>Agent Modes</span></div>
+        <h1>Agent Modes &amp; Permission Boundaries</h1>
+        <p class="cx-lead">How CAT&#x27;s six operational modes work together with Ask Every Time, Restricted Patch Review, and Full Access controls.</p>
+<h2 id="mode-overview">Six Dedicated Operational Modes</h2>
+<p>CAT prevents context confusion by separating thinking, reading, planning, building, and debugging into six explicit modes recorded immutably on every conversation turn (<code>Turn.mode_snapshot</code> in <code>session.py</code>).</p>
+<div class="cx-table-wrap"><table class="cx-table"><thead><tr><th>Mode</th><th>Command</th><th>Persona</th><th>Primary Behavior</th></tr></thead><tbody><tr><td>Notebook</td><td>/mode notebook</td><td>Qala</td><td>Symbolic equations, reaction balancing, derivations, plots.</td></tr><tr><td>Research</td><td>/mode research</td><td>Sage</td><td>Web lookups, API verification, cited summaries.</td></tr><tr><td>Plan</td><td>/mode plan</td><td>Mira</td><td>Architecture mapping and planning without mutating files.</td></tr><tr><td>Build</td><td>/mode build</td><td>Aria</td><td>Feature authoring, refactors, edits, and tests (default).</td></tr><tr><td>Debugger</td><td>/mode debugger</td><td>Dex</td><td>Stack-trace analysis, reproduction, surgical fixes.</td></tr><tr><td>Agent</td><td>/mode agent</td><td>Nova</td><td>Multi-step tool loops and specialist handoff.</td></tr></tbody></table></div>
+<h2 id="permission-modes">Three Permission Modes (<code>permissions.py</code>)</h2>
+<ul><li><strong>🔒 Ask Every Time (<code>ask</code>, default):</strong> Prompts inline before any mutating action (<code>write_files</code>, <code>delete_files</code>, <code>execute_python</code>, <code>shell_commands</code>, <code>install_packages</code>, <code>device_control</code>, <code>browser_automation</code>).</li><li><strong>🟡 Restricted (<code>restricted</code>):</strong> Converts mutating tool requests into patch-style Accept/Reject inspection gates.</li><li><strong>🟢 Full Access (<code>full</code>):</strong> Auto-approves configured tool keys with a clear visual badge in the header.</li></ul><div class="cx-pager"><a href="/docs/providers/"><small>← Previous</small><span>AI Providers</span></a><a class="next" href="/docs/kitties/"><small>Next →</small><span>Kitties &amp; Agents</span></a></div>      </article>
+      <aside class="cx-toc" aria-label="On This Page"><h4>On This Page</h4><div id="cx-toc-links"></div></aside>
+    </div>
+  </div>
+</main>
+<footer class="cx-ftr">
+  <div class="cx-ftr-in">
+    <div>
+      <h4>CAT CLI · Coding Agent Terminal</h4>
+      <p style="font-size:13px;color:var(--muted);margin:0 0 10px">Permanent digital knowledge hub, official documentation, verified downloads, engineering journal, and archive for CAT CLI v1.0.0 by Kazi Zillani.</p>
+      <span class="cx-pill">MIT License · Copyright © 2026 Kazi Zillani</span>
+    </div>
+    <div>
+      <h4>Knowledge Hub</h4>
+      <ul>
+        <li><a href="/docs/">Documentation (14 Guides)</a></li>
+        <li><a href="/articles/">Engineering Journal (10 Articles)</a></li>
+        <li><a href="/files/">Official Files Library</a></li>
+        <li><a href="/releases/">Permanent Release Archive</a></li>
+        <li><a href="/museum/">CAT Digital Museum</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Official Resources</h4>
+      <ul>
+        <li><a href="https://github.com/kazizillani-oss/CAT_v1.0" target="_blank" rel="noopener">GitHub · kazizillani-oss/CAT_v1.0</a></li>
+        <li><a href="https://pypi.org/project/cct-cli/" target="_blank" rel="noopener">PyPI · cct-cli (1.0.0)</a></li>
+        <li><a href="https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli" target="_blank" rel="noopener">VS Code Extension</a></li>
+        <li><a href="https://github.com/kazizillani-oss/CAT_v1.0/releases/download/v1.0/CAT-Setup.exe" target="_blank" rel="noopener">Windows CAT-Setup.exe (v1.0)</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Feeds &amp; Extras</h4>
+      <ul>
+        <li><a href="/about/">About &amp; Attributions</a></li>
+        <li><a href="/arcade/">CAT Arcade &amp; Vault</a></li>
+        <li><a href="/feed.xml">RSS Feed (feed.xml)</a></li>
+        <li><a href="/atom.xml">Atom Feed (atom.xml)</a></li>
+        <li><a href="/sitemap.xml">Sitemap</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+<script defer src="/hub/catx.js"></script>
+</body>
+</html>
