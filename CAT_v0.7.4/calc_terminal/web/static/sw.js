@@ -12,6 +12,8 @@ const PREVIEW_CACHE = 'cat-docs-preview-v1.0.0';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
+  '/arcade/',
+  '/arcade/index.html',
   '/manifest.json',
   '/robots.txt',
   '/sitemap.xml',

@@ -26,6 +26,7 @@ def test_vercel_config_files_exist():
     assert config.get("version") == 2
     rewrites = config.get("rewrites", [])
     assert any(r.get("source") == "/docs" and r.get("destination") == "/index.html" for r in rewrites)
+    assert any(r.get("source") == "/arcade" and r.get("destination") == "/arcade/index.html" for r in rewrites)
 
 
 def test_vercel_api_entrypoint_and_routes():
@@ -44,6 +45,14 @@ def test_vercel_api_entrypoint_and_routes():
         assert res.status_code == 200
         assert "CAT CLI v1.0.0" in res.text
         assert "Fatty CAT" not in res.text
+
+    for arc_route in ("/arcade", "/arcade/"):
+        arc_res = client.get(arc_route)
+        assert arc_res.status_code == 200
+        assert "CAT ARCADE" in arc_res.text
+        assert "PAW RUNNER" in arc_res.text
+        assert "BOX STACK" in arc_res.text
+        assert "Command Match" in arc_res.text
 
     assert client.get("/robots.txt").status_code == 200
     assert client.get("/sitemap.xml").status_code == 200

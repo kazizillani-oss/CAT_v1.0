@@ -618,8 +618,6 @@ workspaces_dir = _preview_workspaces_dir()
 @app.get("/distribution", response_class=HTMLResponse)
 @app.get("/security", response_class=HTMLResponse)
 @app.get("/license", response_class=HTMLResponse)
-@app.get("/arcade", response_class=HTMLResponse)
-@app.get("/arcade/", response_class=HTMLResponse)
 @app.get("/site.html", response_class=HTMLResponse)
 @app.get("/viewer", response_class=HTMLResponse)
 @app.get("/viewer.html", response_class=HTMLResponse)
@@ -628,6 +626,23 @@ async def serve_index():
     if index_path.exists():
         return HTMLResponse(content=index_path.read_text(encoding="utf-8"))
     return HTMLResponse(content="<h1>CAT CLI Documentation</h1><p>index.html not found.</p>", status_code=404)
+
+
+@app.get("/arcade", response_class=HTMLResponse)
+@app.get("/arcade/", response_class=HTMLResponse)
+async def serve_arcade():
+    arc_path = static_dir / "arcade" / "index.html"
+    if arc_path.exists():
+        return HTMLResponse(content=arc_path.read_text(encoding="utf-8"))
+    return HTMLResponse(content="<h1>CAT Arcade</h1><p>arcade not found.</p>", status_code=404)
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def serve_favicon():
+    ico_path = static_dir / "icons" / "icon-192.png"
+    if ico_path.exists():
+        return FileResponse(ico_path, media_type="image/png")
+    return HTMLResponse(status_code=204)
 
 
 @app.get("/manifest.json")

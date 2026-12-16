@@ -15,7 +15,7 @@ def test_web_ide_and_redundant_sites_are_removed():
     assert not (WEB / "js").exists()
     assert not (WEB / "site.html").exists()
     assert not (WEB / "viewer.html").exists()
-    assert not (WEB / "arcade").exists()
+    assert (WEB / "arcade" / "index.html").is_file()
     assert not (WEB / "Mascot.tsx").exists()
 
 
