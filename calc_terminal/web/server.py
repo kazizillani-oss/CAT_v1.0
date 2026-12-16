@@ -1,7 +1,7 @@
 """
-FATTY CAT Web Server
+CAT CLI Web & Documentation Server
 
-FastAPI server that serves the PWA frontend and bridges to CAT core.
+FastAPI server that serves the official CAT CLI v1.0.0 documentation portal and API endpoints.
 """
 
 from __future__ import annotations
@@ -468,7 +468,7 @@ state_manager = ServerStateManager()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
-    print("Starting FATTY CAT server...")
+    print("Starting CAT CLI Documentation server...")
     candidate = ws_paths.active_project() or ws_paths.detect_workspace(os.getcwd())
     if candidate and os.path.isdir(candidate):
         state_manager.set_workspace_root("default", candidate)
@@ -476,7 +476,7 @@ async def lifespan(app: FastAPI):
         ws_paths.set_active_project(candidate)
     yield
     # Shutdown
-    print("Shutting down FATTY CAT server...")
+    print("Shutting down CAT CLI Documentation server...")
     preview_shutdown_all()
     for proc in state_manager.processes.values():
         try:
@@ -500,12 +500,12 @@ _is_serverless = bool(
 )
 
 app = FastAPI(
-    title="FATTY CAT",
-    description="Mobile PWA for CAT - Coding Agent Terminal",
+    title="CAT CLI Documentation",
+    description="Official Documentation and API for CAT - Coding Agent Terminal",
     version="1.0.0",
     lifespan=None if _is_serverless else lifespan,
-    docs_url=None if _is_prod else "/docs",
-    redoc_url=None if _is_prod else "/redoc",
+    docs_url=None if _is_prod else "/api/docs",
+    redoc_url=None if _is_prod else "/api/redoc",
     openapi_url=None if _is_prod else "/openapi.json",
 )
 
@@ -549,11 +549,11 @@ app.add_middleware(
 static_dir = Path(__file__).parent / "static"
 if static_dir.exists():
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
-    # Keep asset URLs relative so the packaged index.html can also be opened
-    # directly from disk for a visual preview. These mounts preserve the same
-    # URLs when the app is served from FastAPI.
-    app.mount("/css", StaticFiles(directory=str(static_dir / "css")), name="css-assets")
-    app.mount("/js", StaticFiles(directory=str(static_dir / "js")), name="js-assets")
+    # Guard optional sub-asset mounts so a lean docs-only static bundle boots cleanly.
+    if (static_dir / "css").exists():
+        app.mount("/css", StaticFiles(directory=str(static_dir / "css")), name="css-assets")
+    if (static_dir / "js").exists():
+        app.mount("/js", StaticFiles(directory=str(static_dir / "js")), name="js-assets")
     if (static_dir / "mascots").exists():
         app.mount("/mascots", StaticFiles(directory=str(static_dir / "mascots")), name="mascots-assets")
     if (static_dir / "icons").exists():
@@ -593,56 +593,57 @@ def _preview_workspaces_dir() -> Path:
 workspaces_dir = _preview_workspaces_dir()
 
 
-# --- Root Route (PWA Entry) ---
+# --- Root & Documentation Routes ---
 
 @app.get("/", response_class=HTMLResponse)
-async def serve_index():
-    index_path = static_dir / "index.html"
-    if index_path.exists():
-        return HTMLResponse(content=index_path.read_text(encoding="utf-8"))
-    return HTMLResponse(content="<h1>FATTY CAT</h1><p>index.html not found.</p>", status_code=404)
-
-
-
-
-@app.get("/viewer", response_class=HTMLResponse)
-@app.get("/viewer.html", response_class=HTMLResponse)
-async def serve_viewer():
-    view_path = static_dir / "viewer.html"
-    if view_path.exists():
-        return HTMLResponse(content=view_path.read_text(encoding="utf-8"))
-    return HTMLResponse(content="<h1>CAT Viewer</h1><p>viewer.html not found.</p>", status_code=404)
-
-
-@app.get("/arcade", response_class=HTMLResponse)
-@app.get("/arcade/", response_class=HTMLResponse)
-async def serve_arcade():
-    arc_path = static_dir / "arcade" / "index.html"
-    if arc_path.exists():
-        return HTMLResponse(content=arc_path.read_text(encoding="utf-8"))
-    return HTMLResponse(content="<h1>CAT Arcade</h1><p>arcade not found.</p>", status_code=404)
-
-
-@app.get("/site.html", response_class=HTMLResponse)
+@app.get("/index.html", response_class=HTMLResponse)
 @app.get("/intro", response_class=HTMLResponse)
 @app.get("/intro.html", response_class=HTMLResponse)
 @app.get("/starter", response_class=HTMLResponse)
 @app.get("/starter.html", response_class=HTMLResponse)
-@app.get("/documentation", response_class=HTMLResponse)
+@app.get("/docs", response_class=HTMLResponse)
 @app.get("/docs.html", response_class=HTMLResponse)
+@app.get("/documentation", response_class=HTMLResponse)
+@app.get("/install", response_class=HTMLResponse)
 @app.get("/installation", response_class=HTMLResponse)
 @app.get("/installation.html", response_class=HTMLResponse)
+@app.get("/commands", response_class=HTMLResponse)
+@app.get("/features", response_class=HTMLResponse)
 @app.get("/articles", response_class=HTMLResponse)
 @app.get("/articles.html", response_class=HTMLResponse)
 @app.get("/about", response_class=HTMLResponse)
 @app.get("/about.html", response_class=HTMLResponse)
 @app.get("/acknowledgements", response_class=HTMLResponse)
 @app.get("/acknowledgements.html", response_class=HTMLResponse)
-async def serve_portal_site():
-    site_path = static_dir / "site.html"
-    if site_path.exists():
-        return HTMLResponse(content=site_path.read_text(encoding="utf-8"))
-    return HTMLResponse(content="<h1>CAT CLI Portal</h1><p>site.html not found.</p>", status_code=404)
+@app.get("/distribution", response_class=HTMLResponse)
+@app.get("/security", response_class=HTMLResponse)
+@app.get("/license", response_class=HTMLResponse)
+@app.get("/arcade", response_class=HTMLResponse)
+@app.get("/arcade/", response_class=HTMLResponse)
+@app.get("/site.html", response_class=HTMLResponse)
+@app.get("/viewer", response_class=HTMLResponse)
+@app.get("/viewer.html", response_class=HTMLResponse)
+async def serve_index():
+    index_path = static_dir / "index.html"
+    if index_path.exists():
+        return HTMLResponse(content=index_path.read_text(encoding="utf-8"))
+    return HTMLResponse(content="<h1>CAT CLI Documentation</h1><p>index.html not found.</p>", status_code=404)
+
+
+@app.get("/manifest.json")
+async def serve_manifest():
+    mf_path = static_dir / "manifest.json"
+    if mf_path.exists():
+        return Response(content=mf_path.read_text(encoding="utf-8"), media_type="application/manifest+json")
+    return Response(content="{}", media_type="application/manifest+json", status_code=404)
+
+
+@app.get("/sw.js")
+async def serve_sw():
+    sw_path = static_dir / "sw.js"
+    if sw_path.exists():
+        return Response(content=sw_path.read_text(encoding="utf-8"), media_type="application/javascript")
+    return Response(content="", media_type="application/javascript", status_code=404)
 
 
 @app.get("/robots.txt")
@@ -874,7 +875,7 @@ async def preview_office_upload(file: UploadFile = File(...)):
 
 @app.get("/health")
 async def health_check():
-    return {"status": "ok", "service": "FATTY CAT", "version": "1.0.0"}
+    return {"status": "ok", "service": "CAT CLI", "version": "1.0.0"}
 
 
 # --- Platform Info ---

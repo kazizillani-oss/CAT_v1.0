@@ -1,5 +1,5 @@
 """
-Vercel Serverless Function entry point for FATTY CAT Web Server & Cloud IDE.
+Vercel Serverless Function entry point for CAT CLI Official Documentation & API.
 Designed for 100% uptime, graceful fallback on minimal runtimes, and native ASGI.
 """
 from __future__ import annotations
@@ -53,12 +53,12 @@ for _ic in _index_candidates:
 
 if not _cached_html:
     _cached_html = (
-        "<!DOCTYPE html><html><head><meta charset='utf-8'><title>FATTY CAT Cloud IDE</title>"
+        "<!DOCTYPE html><html><head><meta charset='utf-8'><title>CAT CLI v1.0.0 — Official Documentation</title>"
         "<meta name='viewport' content='width=device-width, initial-scale=1.0'>"
-        "<style>body{margin:0;padding:24px;background:#0d1117;color:#e6edf3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;}"
-        ".box{max-width:700px;margin:40px auto;background:#161b22;padding:32px;border-radius:16px;border:1px solid #30363d;text-align:center;}"
-        "h1{color:#a5b4fc;margin-bottom:8px;}</style></head><body>"
-        "<div class='box'><h1>FATTY CAT Cloud IDE</h1><p>Active &amp; ready on Vercel Serverless.</p></div></body></html>"
+        "<style>body{margin:0;padding:24px;background:#1f2335;color:#c0caf5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;}"
+        ".box{max-width:700px;margin:40px auto;background:#24283b;padding:32px;border-radius:16px;border:1px solid #3b4261;text-align:center;}"
+        "h1{color:#ffb067;margin-bottom:8px;}</style></head><body>"
+        "<div class='box'><h1>CAT CLI v1.0.0</h1><p>Official Documentation &amp; API ready on Vercel Serverless.</p></div></body></html>"
     )
 
 # 4. Export a static top-level FastAPI `app` so Vercel's Python/FastAPI builder
@@ -67,8 +67,8 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse
 
 app = FastAPI(
-    title="FATTY CAT Cloud IDE",
-    description="Mobile PWA & Cloud IDE for CAT",
+    title="CAT CLI Documentation & API",
+    description="Official Documentation and API for CAT — Coding Agent Terminal",
     version="1.0.0",
 )
 
@@ -90,7 +90,7 @@ else:
     async def health_check():
         return JSONResponse({
             "status": "degraded" if _backend_import_error else "healthy",
-            "service": "FATTY CAT Cloud IDE",
+            "service": "CAT CLI Documentation",
             "version": "1.0.0",
             "platform": "vercel-serverless",
             "backend_loaded": False,
@@ -115,7 +115,7 @@ def _register_diag_routes(target_app: FastAPI) -> None:
             import platform
             return {
                 "status": "healthy" if _backend_import_error is None else "degraded",
-                "service": "FATTY CAT Cloud IDE",
+                "service": "CAT CLI Documentation",
                 "version": "1.0.0",
                 "python": sys.version,
                 "platform": platform.platform(),

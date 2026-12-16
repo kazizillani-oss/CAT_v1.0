@@ -112,58 +112,16 @@ class TestProviderCatalog(unittest.TestCase):
         }
         self.assertEqual(provider_center_categories(provider, set()), [])
 
-    def test_web_entry_uses_relative_stylesheet_and_script_paths(self):
+    def test_web_entry_uses_unified_documentation_html(self):
         static_dir = os.path.join(_CAT_ROOT, "web", "static")
         with open(os.path.join(static_dir, "index.html"), encoding="utf-8") as source:
             html = source.read()
-        self.assertIn('href="./css/app.css', html)
-        self.assertIn('src="./js/app.js', html)
-        self.assertTrue(os.path.isfile(os.path.join(static_dir, "css", "app.css")))
-        self.assertTrue(os.path.isfile(os.path.join(static_dir, "js", "app.js")))
-        with open(os.path.join(static_dir, "css", "app.css"), encoding="utf-8") as source:
-            css = source.read()
-        with open(os.path.join(static_dir, "js", "app.js"), encoding="utf-8") as source:
-            app_js = source.read()
-        self.assertIn(".cct-composer-footer { display:none!important; }", css)
-        self.assertIn("#app button { border-radius:12px!important; }", css)
-        self.assertIn(".cct-dock-provider", css)
-        self.assertIn("#cct-main > .cct-kitty-dock", css)
-        self.assertLess(html.index("</div>\n        <div class=\"cct-kitty-dock\""), html.index("id=\"cct-model-badge\""))
-        self.assertIn("#cct-sidebar-nav { display:flex; flex:0 0 54px; flex-direction:column", css)
-        self.assertIn("cct-session-activity", html)
-        self.assertIn("renderSessionActivity(state.sidebarChats || chats)", app_js)
-        self.assertIn(".cct-modal-close-btn { display:inline-grid!important", css)
-        self.assertIn(".cct-agent-icon-input", css)
-        self.assertIn("flexBasis = `${newWidth}px`", app_js)
-        self.assertIn("/api/activity/summary?days=", app_js)
-        self.assertIn('body.cct-nav-hidden #cct-sidebar', css)
-
-    def test_welcome_uses_real_recents_and_renders_cat_kitties_dynamically(self):
-        static_dir = os.path.join(_CAT_ROOT, "web", "static")
-        with open(os.path.join(static_dir, "index.html"), encoding="utf-8") as source:
-            html = source.read()
-        with open(os.path.join(static_dir, "js", "app.js"), encoding="utf-8") as source:
-            app_js = source.read()
-        self.assertNotIn('aria-pressed="true"', html)
-        for kitty in ("notebook", "agent", "build", "plan", "debugger", "research"):
-            self.assertIn(f"'{kitty}'", app_js)
-        self.assertIn('id="cct-mode-current"', html)
-        self.assertNotIn('id="cct-kitty-dock-modes"', html)
-        self.assertNotIn('class="cct-auto-route"', html)
-        self.assertNotIn('class="cct-spatial-stage"', html)
-        self.assertIn('class="cct-workspace-start"', html)
-        self.assertIn('aria-label="Activity date range"', html)
-        self.assertIn('renderKittyGrid()', app_js)
-        self.assertIn("window.location.protocol === 'file:'", app_js)
-        self.assertIn("document.body.dataset.activeMode = modeId", app_js)
-        self.assertNotIn("Failed to load menu</div>'", app_js)
-        self.assertIn("Object.entries(data?.modes || {})", app_js)
-        self.assertIn("/api/modes/custom", app_js)
-        self.assertNotIn("A clear mind.", html)
-        self.assertNotIn("cct-stage-cat", html)
-        self.assertNotIn("openRecentPath('storeflow')", html)
-        self.assertNotIn("projects/calculator", app_js)
-        self.assertIn("No recent workspaces", app_js)
+        self.assertFalse(os.path.exists(os.path.join(static_dir, "css", "app.css")))
+        self.assertFalse(os.path.exists(os.path.join(static_dir, "js", "app.js")))
+        self.assertIn("206+", html)
+        self.assertIn("CAT CLI v1.0.0", html)
+        for kitty in ("Aria", "Dex", "Mira", "Sage", "Nova", "Qala"):
+            self.assertIn(kitty, html)
 
 
 class TestActiveAIState(unittest.TestCase):

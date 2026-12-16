@@ -83,18 +83,6 @@ def test_certificate_error_graceful_exception_handling():
         pass
 
 
-def test_fatty_cat_orb_no_transform_transition_conflict():
-    """Verify Fatty CAT .cct-home-orb in app.css does not have transition: transform conflict."""
-    css_path = Path(__file__).parent.parent / "web" / "static" / "css" / "app.css"
-    content = css_path.read_text(encoding="utf-8")
-    assert ".cct-home-orb {" in content
-    # Look for .cct-home-orb block
-    idx = content.find(".cct-home-orb {")
-    block = content[idx:idx + 300]
-    assert "transition: transform" not in block
-    assert "will-change: transform" in block
-
-
 def test_fomoji_3d_card_tilt_no_transform_transition_conflict():
     """Verify Fomoji 3D cards in fomoji-3d.css do not transition transform during hover."""
     css_path = Path(__file__).parent.parent / "fomoji_server" / "public" / "css" / "fomoji-3d.css"

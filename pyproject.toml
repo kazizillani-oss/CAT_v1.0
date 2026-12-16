@@ -157,9 +157,6 @@ exclude = ["calc_terminal.tests*"]
 "calc_terminal.web" = [
     "static/*",
     "static/**/*",
-    "static/css/*",
-    "static/js/*",
     "static/icons/*",
-    "static/mascots/*",
 ]
 

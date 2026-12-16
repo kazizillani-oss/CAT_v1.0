@@ -3,27 +3,33 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 30,
-      "excludeFiles": "{public/**,calc_terminal/*.png,calc_terminal/*.ico,calc_terminal/web/static/{icons,mascots,cursors}/**}"
+      "excludeFiles": "{public/**,calc_terminal/*.png,calc_terminal/*.ico,calc_terminal/web/static/icons/**}"
     }
   },
   "rewrites": [
-    { "source": "/viewer", "destination": "/viewer.html" },
-    { "source": "/arcade", "destination": "/arcade/index.html" },
-    { "source": "/arcade/", "destination": "/arcade/index.html" },
-    { "source": "/intro", "destination": "/site.html" },
-    { "source": "/intro.html", "destination": "/site.html" },
-    { "source": "/starter", "destination": "/site.html" },
-    { "source": "/starter.html", "destination": "/site.html" },
-    { "source": "/documentation", "destination": "/site.html" },
-    { "source": "/docs.html", "destination": "/site.html" },
-    { "source": "/installation", "destination": "/site.html" },
-    { "source": "/installation.html", "destination": "/site.html" },
-    { "source": "/articles", "destination": "/site.html" },
-    { "source": "/articles.html", "destination": "/site.html" },
-    { "source": "/about", "destination": "/site.html" },
-    { "source": "/about.html", "destination": "/site.html" },
-    { "source": "/acknowledgements", "destination": "/site.html" },
-    { "source": "/acknowledgements.html", "destination": "/site.html" },
+    { "source": "/intro", "destination": "/index.html" },
+    { "source": "/intro.html", "destination": "/index.html" },
+    { "source": "/starter", "destination": "/index.html" },
+    { "source": "/starter.html", "destination": "/index.html" },
+    { "source": "/docs", "destination": "/index.html" },
+    { "source": "/docs.html", "destination": "/index.html" },
+    { "source": "/documentation", "destination": "/index.html" },
+    { "source": "/install", "destination": "/index.html" },
+    { "source": "/installation", "destination": "/index.html" },
+    { "source": "/installation.html", "destination": "/index.html" },
+    { "source": "/commands", "destination": "/index.html" },
+    { "source": "/features", "destination": "/index.html" },
+    { "source": "/articles", "destination": "/index.html" },
+    { "source": "/articles.html", "destination": "/index.html" },
+    { "source": "/about", "destination": "/index.html" },
+    { "source": "/about.html", "destination": "/index.html" },
+    { "source": "/acknowledgements", "destination": "/index.html" },
+    { "source": "/acknowledgements.html", "destination": "/index.html" },
+    { "source": "/distribution", "destination": "/index.html" },
+    { "source": "/security", "destination": "/index.html" },
+    { "source": "/license", "destination": "/index.html" },
+    { "source": "/arcade", "destination": "/index.html" },
+    { "source": "/arcade/", "destination": "/index.html" },
     { "source": "/static/(.*)", "destination": "/$1" }
   ]
 }

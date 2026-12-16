@@ -14,59 +14,16 @@ from calc_terminal.registry import bootstrap, ALIAS_TABLE, CATEGORY_MAP
 
 
 def test_mascot_assets_exist():
-    """Verify all 8 direction and reaction atlases exist and are non-empty WebP files."""
-    static_mascots = pathlib.Path(__file__).parent.parent / "web" / "static" / "mascots"
-    assert static_mascots.is_dir()
-
-    expected_assets = [
-        "otter-directions.webp",
-        "otter-reactions.webp",
-        "otter-riso-directions.webp",
-        "otter-riso-reactions.webp",
-        "fattycat-directions.webp",
-        "fattycat-reactions.webp",
-        "fattycat-riso-directions.webp",
-        "fattycat-riso-reactions.webp",
-    ]
-
-    for name in expected_assets:
-        asset_file = static_mascots / name
-        assert asset_file.is_file(), f"Missing mascot atlas: {name}"
-        assert asset_file.stat().st_size > 1000, f"Mascot atlas {name} is empty or corrupted"
-
-
-def test_react_mascot_component_file():
-    """Verify Mascot.tsx exists and defines the React Mascot component."""
-    mascot_tsx = pathlib.Path(__file__).parent.parent / "web" / "static" / "Mascot.tsx"
-    assert mascot_tsx.is_file()
-    content = mascot_tsx.read_text(encoding="utf-8")
-    assert "export function Mascot" in content
-    assert "directions" in content
-    assert "reactions" in content
-    assert "MascotProps" in content
-
-
-def test_mascot_web_integration():
-    """Verify mascot.js, mascot.css, and index.html mount the mascot."""
-    web_dir = pathlib.Path(__file__).parent.parent / "web" / "static"
-    mascot_js = web_dir / "js" / "mascot.js"
-    mascot_css = web_dir / "css" / "mascot.css"
-    index_html = web_dir / "index.html"
-
-    assert mascot_js.is_file()
-    assert mascot_css.is_file()
+    """Verify embedded cursor-tracking chibi cat spritesheets and mascot controllers exist in index.html."""
+    index_html = pathlib.Path(__file__).parent.parent / "web" / "static" / "index.html"
     assert index_html.is_file()
-
-    js_code = mascot_js.read_text(encoding="utf-8")
-    assert "MascotController" in js_code or "FattyMascot" in js_code
-    assert "otter" in js_code
-    assert "fattycat" in js_code
-    assert "riso" in js_code
-
-    html_code = index_html.read_text(encoding="utf-8")
-    assert "mascot.css" in html_code
-    assert "mascot.js" in html_code
-    assert 'id="cct-mascot-container"' in html_code
+    content = index_html.read_text(encoding="utf-8")
+    assert "--sp-pose:url(\"data:image/webp;base64," in content
+    assert "--sp-expr:url(\"data:image/webp;base64," in content
+    assert 'id="mascot-hero"' in content
+    assert 'id="mascot"' in content
+    assert 'id="nav-cat"' in content
+    assert 'id="expr-pill"' in content
 
 
 def test_cli_mascot_safety_contract():

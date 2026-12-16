@@ -1,38 +1,22 @@
 /**
- * FATTY CAT Service Worker
- * Provides offline support and caching for the PWA
+ * CAT CLI Official Documentation Service Worker
+ * Lightweight PWA caching for offline docs reading
  */
 
-const CACHE_NAME = 'fatty-cat-v1.0.5';
-const STATIC_CACHE = 'fatty-cat-static-v1.0.5';
-const DYNAMIC_CACHE = 'fatty-cat-dynamic-v1.0.5';
-const PREVIEW_CACHE = 'fatty-cat-preview-v1.0.5';
+const CACHE_NAME = 'cat-docs-v1.0.0';
+const STATIC_CACHE = 'cat-docs-static-v1.0.0';
+const DYNAMIC_CACHE = 'cat-docs-dynamic-v1.0.0';
+const PREVIEW_CACHE = 'cat-docs-preview-v1.0.0';
 
-// Files to cache immediately on install
+// Files to cache cleanly on install
 const STATIC_ASSETS = [
   '/',
   '/index.html',
-  '/site.html',
   '/manifest.json',
   '/robots.txt',
   '/sitemap.xml',
-  '/arcade/index.html',
-  '/css/app.css',
-  '/css/mascot.css',
-  '/css/retro-cli.css',
-  '/css/cat-os.css',
-  '/css/cat-replica.css',
-  '/js/app.js',
-  '/js/cat-os.js',
-  '/cursors/paw-pointer.png',
-  '/cursors/paw-hover.png',
-  '/static/css/app.css',
-  '/static/css/retro-cli.css',
-  '/static/css/cat-os.css',
-  '/static/js/app.js',
-  '/static/js/cat-os.js',
-  '/static/icons/icon-192.png',
-  '/static/icons/icon-512.png',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
 ];
 
 // Cache strategies
