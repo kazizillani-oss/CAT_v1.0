@@ -630,9 +630,9 @@ Before deploying CAT or its associated Fomoji identity services to production, e
 
 <div align="center">
 
-<a href="https://cat-v0-7-9.vercel.app/arcade/#runner"><img alt="Play Paw Runner 3D" src="assets/readme/games/runner.svg" width="32%"></a>
-<a href="https://cat-v0-7-9.vercel.app/arcade/#stack"><img alt="Play Box Stack 3D" src="assets/readme/games/stack.svg" width="32%"></a>
-<a href="https://cat-v0-7-9.vercel.app/arcade/#match"><img alt="Play Command Match" src="assets/readme/games/match.svg" width="32%"></a>
+<a href="https://catx.vercel.app/arcade/#runner"><img alt="Play Paw Runner 3D" src="assets/readme/games/runner.svg" width="32%"></a>
+<a href="https://catx.vercel.app/arcade/#stack"><img alt="Play Box Stack 3D" src="assets/readme/games/stack.svg" width="32%"></a>
+<a href="https://catx.vercel.app/arcade/#match"><img alt="Play Command Match" src="assets/readme/games/match.svg" width="32%"></a>
 
 **[▶ Open the arcade](https://kazizillani-oss.github.io/CAT_v1.0/arcade/)** · keyboard, mouse and touch
 

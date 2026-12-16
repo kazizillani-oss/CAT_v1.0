@@ -1787,7 +1787,7 @@ if _QT_AVAILABLE:
             grid.setSpacing(10)
 
             shortcuts = [
-                ("⚡", "CAT Workspace", "Cloud IDE & Web App", "https://cat-v0-7-9.vercel.app/", "#80cbc4"),
+                ("⚡", "CAT Docs", "Docs & Web Portal", "https://catx.vercel.app/", "#80cbc4"),
                 ("🔒", "Fomoji Portal", "Auth & Passkeys", "http://localhost:3000/home.html?cat=1", "#89b4fa"),
                 ("📖", "CAT Manual", "CLI Docs & Guide", "http://localhost:3000/cat-manual.html", "#f9e2af"),
                 ("📄", "Media Viewer", "Images, PDFs & Docs", "http://localhost:8765/viewer.html", "#cba6f7"),
