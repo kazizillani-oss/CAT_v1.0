@@ -217,3 +217,12 @@ class BrowserManager:
         except Exception:
             pass
         return False
+
+
+def get_active_cdp_client():
+    """Return a live CDPAgentClient for the running CAT Chromium engine, or None."""
+    try:
+        from ..browser_gui.chromium_engine import CDPAgentClient
+        return CDPAgentClient.from_state_file()
+    except Exception:
+        return None

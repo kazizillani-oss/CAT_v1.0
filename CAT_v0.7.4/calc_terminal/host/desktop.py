@@ -141,8 +141,11 @@ if _QT_AVAILABLE:
 
     try:
         from ..browser_gui.qt_browser import (
+            _LOOPBACK_HOSTS,
             _is_loopback_host,
             _is_trusted_local_cert_host,
+            _is_tracker_host,
+            _clean_chromium_user_agent,
             _load_cached_vault_token,
             _is_win11_or_later,
             _build_scrollbar_script,
@@ -162,6 +165,12 @@ if _QT_AVAILABLE:
                 return host in _LOOPBACK_HOSTS or host == "0.0.0.0" or host.startswith("192.168.")
             except Exception:
                 return False
+
+        def _is_tracker_host(host: str) -> bool:
+            return False
+
+        def _clean_chromium_user_agent(raw_ua: str) -> str:
+            return raw_ua or ""
 
         def _load_cached_vault_token() -> bytes:
             return b"cat-browser-vault-authorized-token-v1"
@@ -862,17 +871,14 @@ if _QT_AVAILABLE:
                 self.profile.setPersistentCookiesPolicy(
                     QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies
                 )
-                cache = str(pathlib.Path.home() / ".cat_browser_cache" / f"session_{os.getpid()}")
+                cache = str(pathlib.Path.home() / ".cat_browser_cache" / "http_embedded")
                 storage = str(pathlib.Path.home() / ".cat_browser_storage" / "embedded")
                 pathlib.Path(cache).mkdir(parents=True, exist_ok=True)
                 pathlib.Path(storage).mkdir(parents=True, exist_ok=True)
                 self.profile.setCachePath(cache)
                 self.profile.setPersistentStoragePath(storage)
                 try:
-                    # MemoryHttpCache provides ultra-fast startup and completely eliminates
-                    # Windows file lock collision crashes (0x5 Access Denied) on cached GPU/renderer assets.
-                    self.profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.MemoryHttpCache)
-                    # Dynamic system-algorithm hardware tuning
+                    self.profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.DiskHttpCache)
                     total_ram_gb = 8.0
                     cpu_cores = os.cpu_count() or 4
                     try:
@@ -883,46 +889,47 @@ if _QT_AVAILABLE:
                     except Exception:
                         pass
                     if total_ram_gb < 4.0 or cpu_cores <= 2:
-                        self.profile.setHttpCacheMaximumSize(16 * 1024 * 1024)
+                        self.profile.setHttpCacheMaximumSize(64 * 1024 * 1024)
                     elif total_ram_gb >= 16.0 and cpu_cores >= 8:
-                        self.profile.setHttpCacheMaximumSize(48 * 1024 * 1024)
+                        self.profile.setHttpCacheMaximumSize(256 * 1024 * 1024)
                     else:
-                        self.profile.setHttpCacheMaximumSize(32 * 1024 * 1024)
+                        self.profile.setHttpCacheMaximumSize(128 * 1024 * 1024)
                 except Exception:
                     pass
                 try:
-                    # Standard clean User-Agent for external websites (prevents Cloudflare & Google bot CAPTCHA blocks)
-                    self.profile.setHttpUserAgent(
-                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-                    )
+                    self.profile.setHttpUserAgent(_clean_chromium_user_agent(self.profile.httpUserAgent()))
                 except Exception:
                     pass
-                # Cryptographic Vault Interceptor: inject exclusive hardware tokens strictly
-                # for loopback services using a pre-cached token (safe on Chromium IO thread).
+                # Cryptographic Vault Interceptor + Helium-inspired lightweight tracker blocker.
                 try:
                     if QWebEngineUrlRequestInterceptor is not None:
                         cached_vault_token = _load_cached_vault_token()
+                        adblock_enabled = os.environ.get("CAT_BROWSER_ADBLOCK", "1") != "0"
 
                         class _CATDesktopVaultInterceptor(QWebEngineUrlRequestInterceptor):
-                            def __init__(self, token: bytes, parent=None):
+                            def __init__(self, token: bytes, block_trackers: bool, parent=None):
                                 super().__init__(parent)
                                 self._token = token
+                                self._block_trackers = block_trackers
 
                             def interceptRequest(self, info):
                                 try:
-                                    url_str = info.requestUrl().toString()
-                                    if _is_loopback_host(url_str):
+                                    qurl = info.requestUrl()
+                                    host = (qurl.host() or "").lower()
+                                    if host in _LOOPBACK_HOSTS:
                                         info.setHttpHeader(b"X-CAT-Browser", b"1")
                                         info.setHttpHeader(
                                             b"User-Agent",
                                             b"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                                            b"(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 CATBrowser/1.0.0",
+                                            b"(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 CATBrowser/1.0.0",
                                         )
                                         info.setHttpHeader(b"X-CAT-Vault-Token", self._token)
+                                    elif self._block_trackers and _is_tracker_host(host):
+                                        info.block(True)
                                 except Exception:
                                     pass
 
-                        self._desktop_interceptor = _CATDesktopVaultInterceptor(cached_vault_token, self)
+                        self._desktop_interceptor = _CATDesktopVaultInterceptor(cached_vault_token, adblock_enabled, self)
                         self.profile.setUrlRequestInterceptor(self._desktop_interceptor)
                 except Exception:
                     pass
@@ -1008,77 +1015,18 @@ if _QT_AVAILABLE:
             sb_layout.setContentsMargins(10, 4, 10, 4)
             sb_layout.setSpacing(8)
 
-            # 1. Custom CAT Browser Window Controls (Mac-inspired squircle traffic lights on the LEFT)
-            traffic_widget = QWidget()
-            traffic_widget.setStyleSheet("background: transparent; border: none;")
-            tw_lay = QHBoxLayout(traffic_widget)
-            tw_lay.setContentsMargins(2, 0, 8, 0)
-            tw_lay.setSpacing(7)
-
-            self.traffic_close = QPushButton()
-            self.traffic_close.setFixedSize(13, 13)
-            self.traffic_close.setToolTip("Close")
-            self.traffic_close.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.traffic_close.setStyleSheet("""
-                QPushButton {
-                    background: #ff5f56;
-                    border: 1px solid rgba(0, 0, 0, 0.25);
-                    border-radius: 3.5px;
-                }
-                QPushButton:hover {
-                    background: #ff3b30;
-                    border: 1px solid rgba(255, 255, 255, 0.4);
-                }
-                QPushButton:pressed {
-                    background: #d70015;
-                }
-            """)
-            self.traffic_close.clicked.connect(self._safari_close)
-
-            self.traffic_min = QPushButton()
-            self.traffic_min.setFixedSize(13, 13)
-            self.traffic_min.setToolTip("Minimize")
-            self.traffic_min.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.traffic_min.setStyleSheet("""
-                QPushButton {
-                    background: #ffbd2e;
-                    border: 1px solid rgba(0, 0, 0, 0.25);
-                    border-radius: 3.5px;
-                }
-                QPushButton:hover {
-                    background: #ffaa00;
-                    border: 1px solid rgba(255, 255, 255, 0.4);
-                }
-                QPushButton:pressed {
-                    background: #d9822b;
-                }
-            """)
-            self.traffic_min.clicked.connect(self._safari_minimize)
-
-            self.traffic_max = QPushButton()
-            self.traffic_max.setFixedSize(13, 13)
-            self.traffic_max.setToolTip("Maximize / Restore")
-            self.traffic_max.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.traffic_max.setStyleSheet("""
-                QPushButton {
-                    background: #27c93f;
-                    border: 1px solid rgba(0, 0, 0, 0.25);
-                    border-radius: 3.5px;
-                }
-                QPushButton:hover {
-                    background: #34c759;
-                    border: 1px solid rgba(255, 255, 255, 0.4);
-                }
-                QPushButton:pressed {
-                    background: #248a3d;
-                }
-            """)
-            self.traffic_max.clicked.connect(self._safari_zoom)
-
-            tw_lay.addWidget(self.traffic_close)
-            tw_lay.addWidget(self.traffic_min)
-            tw_lay.addWidget(self.traffic_max)
-            sb_layout.addWidget(traffic_widget, 0)
+            # 1. macOS / iPadOS 27-style dark-glass traffic-light window controls (LEFT)
+            from ..browser_gui.traffic_lights import TrafficLightClusterWidget
+            self.traffic_lights = TrafficLightClusterWidget(
+                on_close=self._safari_close,
+                on_minimize=self._safari_minimize,
+                on_zoom=self._safari_zoom,
+                parent=self.safari_bar,
+            )
+            self.traffic_close = self.traffic_lights.close_btn
+            self.traffic_min = self.traffic_lights.min_btn
+            self.traffic_max = self.traffic_lights.max_btn
+            sb_layout.addWidget(self.traffic_lights, 0)
 
             # Direct aliases
             self.btn_close = self.traffic_close
@@ -2057,7 +2005,8 @@ if _QT_AVAILABLE:
                     top._update_window_mask()
             except Exception:
                 pass
-            log_event("tab_created", tab_id=self._tab_id_for_view(self._views[tab_idx]),
+            created_view = self._views[idx] if 0 <= idx < len(self._views) else None
+            log_event("tab_created", tab_id=self._tab_id_for_view(created_view) if created_view is not None else None,
                       tab_kind="newtab" if is_newtab_url else "web")
             return tab_idx
 
@@ -3192,6 +3141,52 @@ if _QT_AVAILABLE:
             except Exception:
                 pass
 
+        @staticmethod
+        def _apply_win32_rounded_region(hwnd: int, width: int, height: int, *, maximized: bool = False, radius: int = 12) -> None:
+            if sys.platform != "win32" or hwnd <= 0:
+                return
+            try:
+                import ctypes
+                from ctypes import wintypes
+                user32 = ctypes.windll.user32
+                gdi32 = ctypes.windll.gdi32
+                dwmapi = ctypes.windll.dwmapi
+
+                # Explicit 64-bit Win32 signatures prevent HRGN/HWND truncation.
+                gdi32.CreateRoundRectRgn.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int]
+                gdi32.CreateRoundRectRgn.restype = wintypes.HRGN
+                gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+                gdi32.DeleteObject.restype = wintypes.BOOL
+                user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+                user32.GetWindowRect.restype = wintypes.BOOL
+                user32.SetWindowRgn.argtypes = [wintypes.HWND, wintypes.HRGN, wintypes.BOOL]
+                user32.SetWindowRgn.restype = ctypes.c_int
+                dwmapi.DwmSetWindowAttribute.argtypes = [wintypes.HWND, ctypes.c_uint, ctypes.c_void_p, ctypes.c_uint]
+                dwmapi.DwmSetWindowAttribute.restype = ctypes.c_long
+
+                win_hwnd = wintypes.HWND(hwnd)
+                if maximized:
+                    user32.SetWindowRgn(win_hwnd, None, True)
+                    corner_pref = ctypes.c_int(1)  # DWMWCP_DONOTROUND = 1
+                    dwmapi.DwmSetWindowAttribute(win_hwnd, ctypes.c_uint(33), ctypes.byref(corner_pref), ctypes.sizeof(corner_pref))
+                    return
+                if width > 0 and height > 0:
+                    rect = wintypes.RECT()
+                    if user32.GetWindowRect(win_hwnd, ctypes.byref(rect)):
+                        pw = max(1, rect.right - rect.left)
+                        ph = max(1, rect.bottom - rect.top)
+                        dpi_scale = pw / max(1, width)
+                    else:
+                        pw, ph, dpi_scale = width, height, 1.0
+                    phys_r = max(2, int(round(radius * dpi_scale)))
+                    corner_pref = ctypes.c_int(2)  # DWMWCP_ROUND = 2
+                    dwmapi.DwmSetWindowAttribute(win_hwnd, ctypes.c_uint(33), ctypes.byref(corner_pref), ctypes.sizeof(corner_pref))
+                    rgn = gdi32.CreateRoundRectRgn(0, 0, pw + 1, ph + 1, phys_r * 2, phys_r * 2)
+                    if rgn and not user32.SetWindowRgn(win_hwnd, rgn, True):
+                        gdi32.DeleteObject(rgn)
+            except Exception:
+                pass
+
         def _update_central_style(self, widget=None, is_maximized: bool = False):
             w = widget or self.centralWidget()
             if not w:
@@ -3212,8 +3207,8 @@ if _QT_AVAILABLE:
                 w.setStyleSheet(f"""
                     QWidget#cat_central_widget {{
                         background: {c['bg']};
-                        border: 1px solid rgba(137, 180, 250, 0.35);
-                        border-radius: 8px;
+                        border: 1.5px solid rgba(137, 180, 250, 0.42);
+                        border-radius: 12px;
                     }}
                 """)
             if not getattr(self, "_main_window_qss_applied", False):
@@ -3260,7 +3255,8 @@ if _QT_AVAILABLE:
             is_max = bool(self.isMaximized() or self.isFullScreen())
             w = self.width()
             h = self.height()
-            mask_key = (w, h, is_max)
+            hwnd = (int(self.winId()) if hasattr(self, "winId") else 0) if sys.platform == "win32" else 0
+            mask_key = (hwnd, w, h, is_max)
             if getattr(self, "_last_mask_key", None) == mask_key:
                 return
             self._last_mask_key = mask_key
@@ -3268,31 +3264,22 @@ if _QT_AVAILABLE:
             if is_max:
                 self.clearMask()
                 self._update_central_style(is_maximized=True)
-                if sys.platform == "win32":
-                    hwnd = getattr(self, "_cached_hwnd", None) or (int(self.winId()) if hasattr(self, "winId") else 0)
-                    if hwnd > 0:
-                        try:
-                            import ctypes
-                            from ctypes import wintypes
-                            dwmapi = ctypes.windll.dwmapi
-                            corner_pref = ctypes.c_int(1)  # DWMWCP_DONOTROUND = 1
-                            dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), ctypes.c_uint(33), ctypes.byref(corner_pref), ctypes.sizeof(corner_pref))
-                        except Exception:
-                            pass
+                if sys.platform == "win32" and hwnd > 0:
+                    self._cached_hwnd = hwnd
+                    self._apply_win32_rounded_region(hwnd, w, h, maximized=True)
                 return
 
             self._update_central_style(is_maximized=False)
-            if sys.platform == "win32" and not getattr(self, "_applied_win32_decorations", False):
+            if sys.platform == "win32":
                 try:
-                    hwnd = getattr(self, "_cached_hwnd", None) or (int(self.winId()) if hasattr(self, "winId") else 0)
                     if hwnd > 0:
                         self._cached_hwnd = hwnd
-                        self._applied_win32_decorations = True
-                        _apply_win32_window_decorations(hwnd)
+                        if getattr(self, "_decorated_hwnd", None) != hwnd:
+                            self._decorated_hwnd = hwnd
+                            _apply_win32_window_decorations(hwnd)
+                        self._apply_win32_rounded_region(hwnd, w, h, maximized=False, radius=12)
                 except Exception:
                     pass
-
-            if _is_win11_or_later():
                 return
 
             try:
@@ -3304,7 +3291,7 @@ if _QT_AVAILABLE:
 
             if w > 0 and h > 0:
                 path = QPainterPath()
-                path.addRoundedRect(QRectF(0, 0, w, h), 10.0, 10.0)
+                path.addRoundedRect(QRectF(0, 0, w, h), 12.0, 12.0)
                 poly = path.toFillPolygon().toPolygon()
                 self.setMask(QRegion(poly))
 
@@ -3420,22 +3407,19 @@ if _QT_AVAILABLE:
             except ImportError:
                 from PyQt6.QtCore import QEvent  # type: ignore
             if event.type() == QEvent.Type.WindowStateChange:
+                self._last_mask_key = None
                 self._update_window_mask()
                 if hasattr(self, "browser") and hasattr(self.browser, "_update_window_controls_state"):
                     self.browser._update_window_controls_state()
-                if sys.platform == "win32":
-                    hwnd = getattr(self, "_cached_hwnd", None) or (int(self.winId()) if hasattr(self, "winId") else 0)
-                    if hwnd > 0:
-                        _apply_win32_window_decorations(hwnd)
 
         def showEvent(self, event):
             super().showEvent(event)
+            self._last_mask_key = None
             self._update_window_mask()
             if sys.platform == "win32":
-                hwnd = getattr(self, "_cached_hwnd", None) or (int(self.winId()) if hasattr(self, "winId") else 0)
+                hwnd = int(self.winId()) if hasattr(self, "winId") else 0
                 if hwnd > 0:
                     self._cached_hwnd = hwnd
-                    _apply_win32_window_decorations(hwnd)
                     try:
                         from ..terminal_identity import get_browser_icon_path
                         ico = get_browser_icon_path()

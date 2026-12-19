@@ -53,19 +53,25 @@ def is_fomoji_server(port: int, host: str = "127.0.0.1") -> bool:
         f_host = parsed.hostname or "127.0.0.1"
         if port == f_port and host in (f_host, "127.0.0.1", "localhost"):
             import http.client
+            hdrs = {}
+            try:
+                from calc_terminal.browser_gui.security_guard import fomoji_enclave_headers
+                hdrs = fomoji_enclave_headers()
+            except Exception:
+                pass
             conn = http.client.HTTPConnection(host, port, timeout=0.25)
-            conn.request("GET", "/api/connector/applications")
+            conn.request("GET", "/api/connector/applications", headers=hdrs)
             res = conn.getresponse()
             raw = res.read(512).decode("utf-8", errors="ignore")
             conn.close()
             if res.status == 200 and ("applications" in raw or "fomoji" in raw.lower()):
                 return True
             conn = http.client.HTTPConnection(host, port, timeout=0.25)
-            conn.request("GET", "/")
+            conn.request("GET", "/", headers=hdrs)
             res = conn.getresponse()
             raw = res.read(1024).decode("utf-8", errors="ignore")
             conn.close()
-            if "fomoji" in raw.lower():
+            if "fomoji" in raw.lower() or (res.status == 403 and "enclave" in raw.lower()):
                 return True
     except Exception:
         pass

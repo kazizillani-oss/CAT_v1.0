@@ -93,6 +93,74 @@ except Exception:
 
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
+# Helium-inspired lightweight built-in ad/telemetry blocklist (O(1) label suffix check,
+# zero regex/disk I/O on Chromium's IO thread). Never blocks loopback or OAuth providers.
+_TRACKER_DOMAINS = frozenset({
+    "doubleclick.net",
+    "googlesyndication.com",
+    "googleadservices.com",
+    "adservice.google.com",
+    "analytics.google.com",
+    "googletagmanager.com",
+    "googletagservices.com",
+    "adnxs.com",
+    "pubmatic.com",
+    "openx.net",
+    "rubiconproject.com",
+    "criteo.com",
+    "taboola.com",
+    "outbrain.com",
+    "scorecardresearch.com",
+    "quantserve.com",
+    "moatads.com",
+    "hotjar.com",
+    "mixpanel.com",
+    "amplitude.com",
+    "bat.bing.com",
+    "ads.twitter.com",
+    "ads.yahoo.com",
+    "sync.richaudience.com",
+    "eb2.3lift.com",
+    "cootlogix.com",
+    "media.net",
+    "prebid.a-mo.net",
+    "openwebmp.com",
+})
+
+_AUTH_ALLOWLIST_SUFFIXES = (
+    "accounts.google.com",
+    "oauth2.googleapis.com",
+    "login.microsoftonline.com",
+    "login.live.com",
+    "appleid.apple.com",
+    "github.com",
+    "challenges.cloudflare.com",
+)
+
+
+def _is_tracker_host(host: str) -> bool:
+    """Fast O(labels) domain-suffix tracker check without regex overhead."""
+    h = (host or "").lower().rstrip(".")
+    if not h or h in _LOOPBACK_HOSTS:
+        return False
+    for safe in _AUTH_ALLOWLIST_SUFFIXES:
+        if h == safe or h.endswith("." + safe):
+            return False
+    parts = h.split(".")
+    for i in range(len(parts) - 1):
+        cand = ".".join(parts[i:])
+        if cand in _TRACKER_DOMAINS:
+            return True
+    return False
+
+
+def _clean_chromium_user_agent(raw_ua: str) -> str:
+    """Match Chromium's true engine version while removing QtWebEngine token."""
+    cleaned = re.sub(r"\s*QtWebEngine/[\d.]+", "", raw_ua or "").strip()
+    if "Chrome/" in cleaned:
+        return cleaned
+    return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+
 
 def _is_loopback_host(url_str: str) -> bool:
     """Exact hostname check for local loopback services (never substring match)."""
@@ -576,79 +644,86 @@ def _blend_hex(c1: str, c2: str, factor: float) -> str:
         return c1
 
 
-def _cat_theme_colors():
-    fallback = {
-        "bg": "#0f0f1a", "surface": "#161625", "surface_hover": "#1e1e35",
-        "surface_active": "#252545", "surface_alt": "#1a1a2e",
-        "text": "#e4e6f8", "text_muted": "#8d92be",
-        "border": "#2a2a48", "border_light": "#3b3b64",
-        "accent": "#7c6bff", "accent_soft": "#7c6bff25", "accent_hover": "#8f80ff",
-        "success": "#5ee9a0", "warning": "#f0c24a", "danger": "#f06060",
-        "gradient_start": "#7c6bff", "gradient_end": "#5ee9a0",
-        "hi": "#2e2e48", "sh": "#0a0a14",
-        "focus_ring": "#7c6bff",
-        "is_light": False,
-    }
-    try:
-        from .. import theme as _theme
-        is_light = _theme.is_light() if hasattr(_theme, "is_light") else False
-        try:
-            obj = _theme.get_theme_obj()
-            if hasattr(obj, "dark"):
-                is_light = not obj.dark
-            bg = obj.hex("background")
-            surface = obj.hex("surface")
-            accent = obj.hex("accent")
-            text = obj.hex("text")
-            text_muted = obj.hex("text_muted") if hasattr(obj, "text_muted") else "#8d92be"
-            border = obj.hex("border") if hasattr(obj, "border") else "#2a2a48"
-            accent_hover = obj.hex("accent_alt") if hasattr(obj, "accent_alt") else accent
-            success = obj.hex("success") if hasattr(obj, "success") else fallback["success"]
-            warning = obj.hex("warning") if hasattr(obj, "warning") else fallback["warning"]
-            danger = obj.hex("error") if hasattr(obj, "error") else fallback["danger"]
+_ADAPTIVE_DARK_CSS = (
+    "html{filter:invert(0.92) hue-rotate(180deg)!important;background:#11151d!important;}"
+    "img,video,picture,svg,canvas,iframe,[style*='background-image']{"
+    "filter:invert(1) hue-rotate(180deg)!important;}"
+)
 
-            if is_light:
-                hi = "#ffffff"
-                sh = _blend_hex(surface, "#000000", 0.18)
-                surface_hover = _blend_hex(surface, "#000000", 0.04)
-                surface_active = _blend_hex(surface, "#000000", 0.08)
-                surface_alt = _blend_hex(surface, "#000000", 0.03)
-                focus_ring = accent
-            else:
-                hi = _blend_hex(surface, "#ffffff", 0.16)
-                sh = _blend_hex(surface, "#000000", 0.50)
-                surface_hover = obj.hex("surface_hover") if hasattr(obj, "surface_hover") else _blend_hex(surface, "#ffffff", 0.08)
-                surface_active = _blend_hex(surface, "#ffffff", 0.14)
-                surface_alt = _blend_hex(surface, "#000000", 0.20)
-                focus_ring = accent
 
-            return {
-                "bg": bg,
-                "surface": surface,
-                "surface_hover": surface_hover,
-                "surface_active": surface_active,
-                "surface_alt": surface_alt,
-                "text": text,
-                "text_muted": text_muted,
-                "border": border,
-                "border_light": hi,
-                "accent": accent,
-                "accent_soft": accent + "25",
-                "accent_hover": accent_hover,
-                "success": success,
-                "warning": warning,
-                "danger": danger,
-                "gradient_start": accent,
-                "gradient_end": success,
-                "hi": hi,
-                "sh": sh,
-                "focus_ring": focus_ring,
-                "is_light": is_light,
-            }
-        except Exception:
-            return fallback
-    except Exception:
-        return fallback
+def _adaptive_dark_inject_js(enable: bool) -> str:
+    if enable:
+        return (
+            "(function(){try{"
+            "var cs=getComputedStyle(document.documentElement||document.body).backgroundColor;"
+            "var m=cs&&cs.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/);"
+            "if(m){var l=0.299*+m[1]+0.587*+m[2]+0.114*+m[3];if(l>0&&l<95)return;}"
+            "var s=document.getElementById('cat-adaptive-dark');"
+            "if(!s){s=document.createElement('style');s.id='cat-adaptive-dark';"
+            f"s.textContent={json.dumps(_ADAPTIVE_DARK_CSS)};"
+            "(document.head||document.documentElement).appendChild(s);}"
+            "}catch(e){}})();"
+        )
+    return (
+        "(function(){try{var s=document.getElementById('cat-adaptive-dark');"
+        "if(s)s.remove();}catch(e){}})();"
+    )
+
+
+def _build_adaptive_dark_script(name: str = "cat_adaptive_dark_mode"):
+    if QWebEngineScript is None:
+        return None
+    script = QWebEngineScript()
+    script.setName(name)
+    script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
+    script.setWorldId(QWebEngineScript.ScriptWorldId.ApplicationWorld)
+    script.setRunsOnSubFrames(False)
+    script.setSourceCode(_adaptive_dark_inject_js(True))
+    return script
+
+
+class _EdgeFadeStrip(QWidget):
+    """Soft top/bottom scroll-under edge fade; click-through and zero compositor cost."""
+
+    def __init__(self, edge: str = "top", parent=None):
+        super().__init__(parent)
+        self._edge = edge
+        self._start_css = "rgba(18, 22, 32, 0.24)"
+        self._end_css = "rgba(18, 22, 32, 0.0)"
+        self.setFixedHeight(10)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._refresh()
+
+    def set_fade_colors(self, start_rgba: str, end_rgba: str) -> None:
+        self._start_css = start_rgba
+        self._end_css = end_rgba
+        self._refresh()
+
+    def _refresh(self) -> None:
+        if self._edge == "top":
+            grad = f"qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {self._start_css}, stop:1 {self._end_css})"
+        else:
+            grad = f"qlineargradient(x1:0, y1:1, x2:0, y2:0, stop:0 {self._start_css}, stop:1 {self._end_css})"
+        self.setStyleSheet(f"background: {grad}; border: none;")
+
+
+def _cat_theme_colors(theme_mode: str | None = None):
+    """Return Safari 27.3 Liquid Glass tokens for Light, Dark, or System mode."""
+    from .theme_tokens import get_browser_tokens
+    tok = get_browser_tokens(theme_mode or "system")
+    is_light = bool(tok.get("is_light", False))
+    surface = str(tok["surface"])
+    accent = str(tok["accent"])
+    tok.setdefault("surface_alt", "#e9eef6" if is_light else "#141923")
+    tok.setdefault("accent_soft", accent + "25")
+    tok.setdefault("accent_hover", "#1d4ed8" if is_light else "#8bbaff")
+    tok.setdefault("danger", "#ff5f57")
+    tok.setdefault("gradient_start", accent)
+    tok.setdefault("gradient_end", str(tok["success"]))
+    tok.setdefault("hi", "#ffffff" if is_light else _blend_hex(surface, "#ffffff", 0.16))
+    tok.setdefault("sh", _blend_hex(surface, "#000000", 0.14 if is_light else 0.50))
+    return tok
 
 
 def _friendly_url(url: str) -> str:
@@ -681,6 +756,24 @@ def _resolve_navigation_url(raw: str) -> str:
     # 1. Internal shortcuts & keywords
     if lower in ("about:home", "about:blank"):
         return lower
+
+    # Helium-style local bangs for instant navigation (!g, !gh, !yt, !w, !ddg, !so, !mdn, !py)
+    if text.startswith("!") and " " in text:
+        bang, rest = text.split(" ", 1)
+        q_enc = urllib.parse.quote_plus(rest.strip())
+        bang_map = {
+            "!g": f"https://www.google.com/search?q={q_enc}&hl=en",
+            "!gh": f"https://github.com/search?q={q_enc}",
+            "!yt": f"https://www.youtube.com/results?search_query={q_enc}",
+            "!w": f"https://en.wikipedia.org/w/index.php?search={q_enc}",
+            "!ddg": f"https://duckduckgo.com/?q={q_enc}",
+            "!so": f"https://stackoverflow.com/search?q={q_enc}",
+            "!mdn": f"https://developer.mozilla.org/en-US/search?q={q_enc}",
+            "!py": f"https://docs.python.org/3/search.html?q={q_enc}",
+        }
+        target_bang = bang_map.get(bang.lower())
+        if target_bang:
+            return target_bang
     if lower in ("agent", "agent-browser", "agent browser", "vercel", "vercel-browser", "about:agent-browser", "about:agent"):
         return "about:agent-browser"
     if lower in ("obscura", "obscura web", "stealth", "privacy", "about:obscura", "about:stealth"):
@@ -991,6 +1084,56 @@ def _get_official_logo_pixmap(size: int = 20):
     return None
 
 
+def _apply_win32_rounded_region(hwnd: int, width: int, height: int, *, maximized: bool = False, radius: int = 12) -> None:
+    """Clip all 4 sides cleanly (including Chromium child HWNDs) with OS region without WA_TranslucentBackground."""
+    if sys.platform != "win32" or hwnd <= 0:
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        gdi32 = ctypes.windll.gdi32
+        dwmapi = ctypes.windll.dwmapi
+
+        # Explicit 64-bit Win32 signatures prevent HRGN/HWND truncation.
+        gdi32.CreateRoundRectRgn.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int]
+        gdi32.CreateRoundRectRgn.restype = wintypes.HRGN
+        gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+        gdi32.DeleteObject.restype = wintypes.BOOL
+        user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+        user32.GetWindowRect.restype = wintypes.BOOL
+        user32.SetWindowRgn.argtypes = [wintypes.HWND, wintypes.HRGN, wintypes.BOOL]
+        user32.SetWindowRgn.restype = ctypes.c_int
+        dwmapi.DwmSetWindowAttribute.argtypes = [wintypes.HWND, ctypes.c_uint, ctypes.c_void_p, ctypes.c_uint]
+        dwmapi.DwmSetWindowAttribute.restype = ctypes.c_long
+
+        win_hwnd = wintypes.HWND(hwnd)
+        if maximized:
+            user32.SetWindowRgn(win_hwnd, None, True)
+            corner_pref = ctypes.c_int(1)  # DWMWCP_DONOTROUND = 1
+            dwmapi.DwmSetWindowAttribute(win_hwnd, ctypes.c_uint(33), ctypes.byref(corner_pref), ctypes.sizeof(corner_pref))
+            return
+        if width > 0 and height > 0:
+            # Physical DPI pixels avoid clipped-corner mismatch at 125%-250% scaling.
+            rect = wintypes.RECT()
+            if user32.GetWindowRect(win_hwnd, ctypes.byref(rect)):
+                pw = max(1, rect.right - rect.left)
+                ph = max(1, rect.bottom - rect.top)
+                dpi_scale = pw / max(1, width)
+            else:
+                pw, ph, dpi_scale = width, height, 1.0
+            phys_r = max(2, int(round(radius * dpi_scale)))
+            corner_pref = ctypes.c_int(2)  # DWMWCP_ROUND = 2
+            dwmapi.DwmSetWindowAttribute(win_hwnd, ctypes.c_uint(33), ctypes.byref(corner_pref), ctypes.sizeof(corner_pref))
+            rgn = gdi32.CreateRoundRectRgn(0, 0, pw + 1, ph + 1, phys_r * 2, phys_r * 2)
+            if rgn:
+                # SetWindowRgn takes ownership of rgn on success.
+                if not user32.SetWindowRgn(win_hwnd, rgn, True):
+                    gdi32.DeleteObject(rgn)
+    except Exception:
+        pass
+
+
 def _apply_win32_window_decorations(hwnd: int):
     """Removes native Windows title bar controls and enables Windows 11 DWM rounded corners and drop shadow."""
     if sys.platform != "win32" or hwnd <= 0:
@@ -1091,105 +1234,28 @@ class CATBrowserWindow(QMainWindow):
         except Exception:
             pass
 
-        c = _cat_theme_colors()
-        self._colors = c
-
         self.state = state if state is not None else BrowserState()
-        self.profile = QWebEngineProfile("CATBrowser", self)
+        self.theme_mode = getattr(self.state, "theme_mode", "system")
+        if self.theme_mode not in ("system", "light", "dark"):
+            self.theme_mode = "system"
+        self.glass_tint = max(0, min(100, int(getattr(self.state, "glass_tint", 22))))
+        self.tab_style = getattr(self.state, "tab_style", "separate")
+        if self.tab_style not in ("separate", "compact", "vertical"):
+            self.tab_style = "separate"
+        self.adaptive_dark = bool(getattr(self.state, "adaptive_dark", False))
+
+        c = _cat_theme_colors(self.theme_mode)
+        self._colors = c
+        self._profile = None
+        self._download_connected = False
+        self._appearance_popover = None
+        # Track live OS Light/Dark changes when theme_mode == "system".
         try:
-            self.profile.setPersistentCookiesPolicy(
-                QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies
-            )
-            _cache_dir = str(Path.home() / ".cat_browser_cache" / f"session_{os.getpid()}")
-            _storage_dir = str(Path.home() / ".cat_browser_storage" / "standalone")
-            Path(_cache_dir).mkdir(parents=True, exist_ok=True)
-            Path(_storage_dir).mkdir(parents=True, exist_ok=True)
-            self.profile.setCachePath(_cache_dir)
-            self.profile.setPersistentStoragePath(_storage_dir)
-            try:
-                # MemoryHttpCache provides ultra-fast startup and completely eliminates
-                # Windows file lock collision crashes (0x5 Access Denied) on cached GPU/renderer assets.
-                self.profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.MemoryHttpCache)
-                # Dynamic system-algorithm hardware tuning
-                import os
-                total_ram_gb = 8.0
-                cpu_cores = os.cpu_count() or 4
-                try:
-                    from ..hardware_analyzer import HardwareAnalyzer
-                    if HardwareAnalyzer._cached_profile:
-                        prof = HardwareAnalyzer._cached_profile
-                        total_ram_gb = getattr(prof, "ram_total_gb", 8.0) or 8.0
-                except Exception:
-                    pass
-                if total_ram_gb < 4.0 or cpu_cores <= 2:
-                    self.profile.setHttpCacheMaximumSize(16 * 1024 * 1024)
-                elif total_ram_gb >= 16.0 and cpu_cores >= 8:
-                    self.profile.setHttpCacheMaximumSize(48 * 1024 * 1024)
-                else:
-                    self.profile.setHttpCacheMaximumSize(32 * 1024 * 1024)
-            except Exception:
-                pass
-            try:
-                # Standard clean User-Agent for external websites (prevents Cloudflare & Google bot CAPTCHA blocks)
-                self.profile.setHttpUserAgent(
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-                )
-            except Exception:
-                pass
-            # Cryptographic Vault Interceptor: inject exclusive hardware tokens strictly
-            # for local loopback services using a pre-cached token (safe on Chromium IO thread).
-            try:
-                if QWebEngineUrlRequestInterceptor is not None:
-                    cached_vault_token = _load_cached_vault_token()
-
-                    class _CATBrowserVaultInterceptor(QWebEngineUrlRequestInterceptor):
-                        def __init__(self, token: bytes, parent=None):
-                            super().__init__(parent)
-                            self._token = token
-
-                        def interceptRequest(self, info):
-                            try:
-                                url_str = info.requestUrl().toString()
-                                if _is_loopback_host(url_str):
-                                    info.setHttpHeader(b"X-CAT-Browser", b"1")
-                                    info.setHttpHeader(
-                                        b"User-Agent",
-                                        b"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                                        b"(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 CATBrowser/1.0.0",
-                                    )
-                                    info.setHttpHeader(b"X-CAT-Vault-Token", self._token)
-                            except Exception:
-                                pass
-
-                    self._vault_interceptor = _CATBrowserVaultInterceptor(cached_vault_token, self)
-                    self.profile.setUrlRequestInterceptor(self._vault_interceptor)
-            except Exception:
-                pass
-            # Install lightweight scrollbar script once on the profile (not per-view/subframe)
-            try:
-                sb_script = _build_scrollbar_script("cat_custom_scrollbar_engine")
-                if sb_script is not None:
-                    self.profile.scripts().insert(sb_script)
-            except Exception:
-                pass
-            # Anti-bot / stealth injection: eliminates Cloudflare & Google automated CAPTCHA triggers
-            try:
-                if QWebEngineScript is not None:
-                    stealth_script = QWebEngineScript()
-                    stealth_script.setName("cat_stealth_anti_captcha")
-                    stealth_script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
-                    stealth_script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
-                    stealth_script.setRunsOnSubFrames(False)
-                    stealth_js = (
-                        "(function(){try{"
-                        "Object.defineProperty(navigator,'webdriver',{get:()=>undefined,configurable:true});"
-                        "if(!window.chrome){window.chrome={runtime:{},loadTimes:function(){},csi:function(){},app:{}};}"
-                        "}catch(e){}})();"
-                    )
-                    stealth_script.setSourceCode(stealth_js)
-                    self.profile.scripts().insert(stealth_script)
-            except Exception:
-                pass
+            qapp = QApplication.instance()
+            if qapp is not None and hasattr(qapp, "styleHints"):
+                hints = qapp.styleHints()
+                if hasattr(hints, "colorSchemeChanged"):
+                    hints.colorSchemeChanged.connect(self._on_system_color_scheme_changed)
         except Exception:
             pass
 
@@ -1268,83 +1334,19 @@ class CATBrowserWindow(QMainWindow):
         sb_layout.setContentsMargins(10, 0, 10, 0)
         sb_layout.setSpacing(6)
 
-        # 1. Custom CAT Browser Window Controls (Mac-inspired squircle traffic lights on the LEFT)
-        traffic_widget = QWidget()
-        traffic_widget.setStyleSheet("background: transparent; border: none;")
-        tw_lay = QHBoxLayout(traffic_widget)
-        tw_lay.setContentsMargins(2, 0, 8, 0)
-        tw_lay.setSpacing(7)
-
-        self.traffic_close = QPushButton()
-        self.traffic_close.setFixedSize(13, 13)
-        self.traffic_close.setToolTip("Close")
-        self.traffic_close.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.traffic_close.setStyleSheet("""
-            QPushButton {
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #ff857d, stop:0.45 #ff5f56, stop:0.55 #e0443e, stop:1 #c9342e);
-                border: 1px solid rgba(0, 0, 0, 0.35);
-                border-top: 1px solid rgba(255, 255, 255, 0.65);
-                border-radius: 3.5px;
-            }
-            QPushButton:hover {
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #ffa19b, stop:0.45 #ff6e66, stop:0.55 #ee4b45, stop:1 #d93832);
-                border: 1px solid rgba(255, 255, 255, 0.5);
-            }
-            QPushButton:pressed {
-                background: #b82822;
-                border-top: 1px solid rgba(0, 0, 0, 0.5);
-            }
-        """)
-        self.traffic_close.clicked.connect(self._safari_close)
-
-        self.traffic_min = QPushButton()
-        self.traffic_min.setFixedSize(13, 13)
-        self.traffic_min.setToolTip("Minimize")
-        self.traffic_min.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.traffic_min.setStyleSheet("""
-            QPushButton {
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #ffe066, stop:0.45 #ffbd2e, stop:0.55 #e5a01a, stop:1 #cc880c);
-                border: 1px solid rgba(0, 0, 0, 0.35);
-                border-top: 1px solid rgba(255, 255, 255, 0.65);
-                border-radius: 3.5px;
-            }
-            QPushButton:hover {
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #ffea85, stop:0.45 #ffc848, stop:0.55 #f0aa28, stop:1 #db9418);
-                border: 1px solid rgba(255, 255, 255, 0.5);
-            }
-            QPushButton:pressed {
-                background: #b87508;
-                border-top: 1px solid rgba(0, 0, 0, 0.5);
-            }
-        """)
-        self.traffic_min.clicked.connect(self._safari_minimize)
-
-        self.traffic_max = QPushButton()
-        self.traffic_max.setFixedSize(13, 13)
-        self.traffic_max.setToolTip("Maximize / Restore")
-        self.traffic_max.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.traffic_max.setStyleSheet("""
-            QPushButton {
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #5ee975, stop:0.45 #27c93f, stop:0.55 #1eb033, stop:1 #169929);
-                border: 1px solid rgba(0, 0, 0, 0.35);
-                border-top: 1px solid rgba(255, 255, 255, 0.65);
-                border-radius: 3.5px;
-            }
-            QPushButton:hover {
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #7cf090, stop:0.45 #3cd953, stop:0.55 #2ec043, stop:1 #1fa832);
-                border: 1px solid rgba(255, 255, 255, 0.5);
-            }
-            QPushButton:pressed {
-                background: #117820;
-                border-top: 1px solid rgba(0, 0, 0, 0.5);
-            }
-        """)
-        self.traffic_max.clicked.connect(self._safari_zoom)
-
-        tw_lay.addWidget(self.traffic_close)
-        tw_lay.addWidget(self.traffic_min)
-        tw_lay.addWidget(self.traffic_max)
-        sb_layout.addWidget(traffic_widget, 0)
+        # 1. macOS / iPadOS 27-style squircle outlined traffic-light window controls (LEFT)
+        from .traffic_lights import TrafficLightClusterWidget
+        self.traffic_lights = TrafficLightClusterWidget(
+            on_close=self._safari_close,
+            on_minimize=self._safari_minimize,
+            on_zoom=self._safari_zoom,
+            parent=self.safari_bar,
+            tokens=c,
+        )
+        self.traffic_close = self.traffic_lights.close_btn
+        self.traffic_min = self.traffic_lights.min_btn
+        self.traffic_max = self.traffic_lights.max_btn
+        sb_layout.addWidget(self.traffic_lights, 0)
 
         # Direct aliases for window controls
         self.btn_close = self.traffic_close
@@ -1360,7 +1362,8 @@ class CATBrowserWindow(QMainWindow):
         self.win_btn_close.hide()
 
         # 1. Official CAT Browser Branding Badge & Logo (LEFT)
-        brand_widget = QWidget()
+        self.brand_widget = QWidget()
+        brand_widget = self.brand_widget
         brand_widget.setStyleSheet("background: transparent; border: none;")
         bw_lay = QHBoxLayout(brand_widget)
         bw_lay.setContentsMargins(4, 0, 6, 0)
@@ -1377,8 +1380,9 @@ class CATBrowserWindow(QMainWindow):
             brand_icon.setStyleSheet("font-size: 13px; background: transparent; border: none; padding: 0;")
         bw_lay.addWidget(brand_icon)
 
-        brand_text = QLabel("CAT")
-        brand_text.setStyleSheet(f"font-size: 11px; font-weight: 800; color: {c.get('accent', '#82aaff')}; letter-spacing: 1.2px; background: transparent; border: none;")
+        self.brand_text = QLabel("CAT")
+        brand_text = self.brand_text
+        brand_text.setStyleSheet(f"font-size: 11px; font-weight: 800; color: {c.get('accent', '#6ea8fe')}; letter-spacing: 1.2px; background: transparent; border: none;")
         brand_text.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         bw_lay.addWidget(brand_text)
 
@@ -1431,12 +1435,25 @@ class CATBrowserWindow(QMainWindow):
 
         sb_layout.addSpacing(4)
 
-        # 3. Safari Centered Pill Address Bar
-        addr_frame = QWidget()
+        # 3. Safari 27.3 Floating Liquid Glass Address Capsule
+        self.sb_layout = sb_layout
+        self.addr_frame = QWidget()
+        addr_frame = self.addr_frame
         addr_layout = QHBoxLayout(addr_frame)
-        addr_layout.setContentsMargins(10, 0, 6, 0)
-        addr_layout.setSpacing(6)
+        addr_layout.setContentsMargins(6, 0, 6, 0)
+        addr_layout.setSpacing(5)
         addr_frame.setFixedHeight(28)
+
+        # Adaptive Dark Mode toggle on the left side of the address capsule
+        self.adaptive_dark_btn = QPushButton("◐")
+        self.adaptive_dark_btn.setFixedSize(20, 20)
+        self.adaptive_dark_btn.setCheckable(True)
+        self.adaptive_dark_btn.setChecked(self.adaptive_dark)
+        self.adaptive_dark_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.adaptive_dark_btn.setToolTip("Adaptive Dark Mode for light websites")
+        self.adaptive_dark_btn.setAccessibleName("Toggle Adaptive Dark Mode")
+        self.adaptive_dark_btn.clicked.connect(lambda: self.set_adaptive_dark(not self.adaptive_dark))
+        addr_layout.addWidget(self.adaptive_dark_btn)
 
         self.lock_label = QLabel("⌕")
         self.lock_label.setFixedWidth(16)
@@ -1639,7 +1656,20 @@ class CATBrowserWindow(QMainWindow):
         sb_layout.addWidget(self.menu_btn)
 
         # End of Safari Title Bar controls (no right-side window controls)
+        self.main_layout = layout
         layout.addWidget(self.safari_bar)
+
+        # Top scroll-under soft edge fade (click-through, softer at <=25% glass tint)
+        self.top_fade = _EdgeFadeStrip("top", central)
+        layout.addWidget(self.top_fade)
+
+        # Compact inline host bar (used for horizontal compact mode, docked top or bottom)
+        self.compact_dock = QWidget(central)
+        self.compact_dock.setFixedHeight(36)
+        self.compact_dock_lay = QHBoxLayout(self.compact_dock)
+        self.compact_dock_lay.setContentsMargins(10, 3, 10, 3)
+        self.compact_dock_lay.setSpacing(8)
+        self.compact_dock.hide()
 
         # ---- Progress bar (thin, integrated into chrome) -----------------
         self.progress_bar = QProgressBar()
@@ -1712,7 +1742,11 @@ class CATBrowserWindow(QMainWindow):
         """)
         self.splitter.splitterMoved.connect(self._on_splitter_moved)
 
-        # Apply initial layout (Top, Left, Right, Bottom)
+        # Apply initial layout (Top, Left, Right, Bottom + Separate/Compact/Vertical)
+        self.bottom_fade = _EdgeFadeStrip("bottom", central)
+        self.bottom_fade.hide()
+        layout.addWidget(self.bottom_fade)
+        layout.addWidget(self.compact_dock)
         self._apply_layout()
 
         self._views: list[QWidget] = []
@@ -1868,11 +1902,12 @@ class CATBrowserWindow(QMainWindow):
                 }}
             """)
         else:
+            bd_color = "rgba(15, 23, 42, 0.16)" if c.get("is_light", False) else "rgba(255, 255, 255, 0.18)"
             w.setStyleSheet(f"""
                 QWidget#cat_central_widget {{
                     background: {c['bg']};
-                    border: 1px solid rgba(137, 180, 250, 0.35);
-                    border-radius: 8px;
+                    border: 1.5px solid {bd_color};
+                    border-radius: 12px;
                 }}
             """)
         if not getattr(self, "_main_window_qss_applied", False):
@@ -1925,7 +1960,8 @@ class CATBrowserWindow(QMainWindow):
         is_max = bool(self.isMaximized() or self.isFullScreen())
         w = self.width()
         h = self.height()
-        mask_key = (w, h, is_max)
+        hwnd = (int(self.winId()) if hasattr(self, "winId") else 0) if sys.platform == "win32" else 0
+        mask_key = (hwnd, w, h, is_max)
         if getattr(self, "_last_mask_key", None) == mask_key:
             return
         self._last_mask_key = mask_key
@@ -1933,33 +1969,24 @@ class CATBrowserWindow(QMainWindow):
         if is_max:
             self.clearMask()
             self._update_central_style(is_maximized=True)
-            if sys.platform == "win32":
-                hwnd = getattr(self, "_cached_hwnd", None) or (int(self.winId()) if hasattr(self, "winId") else 0)
-                if hwnd > 0:
-                    try:
-                        import ctypes
-                        from ctypes import wintypes
-                        dwmapi = ctypes.windll.dwmapi
-                        corner_pref = ctypes.c_int(1)  # DWMWCP_DONOTROUND = 1
-                        dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), ctypes.c_uint(33), ctypes.byref(corner_pref), ctypes.sizeof(corner_pref))
-                    except Exception:
-                        pass
+            if sys.platform == "win32" and hwnd > 0:
+                self._cached_hwnd = hwnd
+                _apply_win32_rounded_region(hwnd, w, h, maximized=True)
             return
 
         self._update_central_style(is_maximized=False)
-        if sys.platform == "win32" and not getattr(self, "_applied_win32_decorations", False):
+        if sys.platform == "win32":
             try:
-                hwnd = getattr(self, "_cached_hwnd", None) or (int(self.winId()) if hasattr(self, "winId") else 0)
                 if hwnd > 0:
                     self._cached_hwnd = hwnd
-                    self._applied_win32_decorations = True
-                    _apply_win32_window_decorations(hwnd)
+                    if getattr(self, "_decorated_hwnd", None) != hwnd:
+                        self._decorated_hwnd = hwnd
+                        _apply_win32_window_decorations(hwnd)
+                    # OS-level rounded region curves all 4 corners (including Chromium child HWND)
+                    # without WA_TranslucentBackground flicker; runs only when (hwnd, w, h, is_max) changes.
+                    _apply_win32_rounded_region(hwnd, w, h, maximized=False, radius=12)
             except Exception:
                 pass
-
-        # On Windows 11+, DWM DWMWCP_ROUND handles rounded corners in hardware without
-        # triggering CPU QRegion mask flicker/crashes over Chromium's child HWND.
-        if _is_win11_or_later():
             return
 
         try:
@@ -1971,7 +1998,7 @@ class CATBrowserWindow(QMainWindow):
 
         if w > 0 and h > 0:
             path = QPainterPath()
-            path.addRoundedRect(QRectF(0, 0, w, h), 10.0, 10.0)
+            path.addRoundedRect(QRectF(0, 0, w, h), 12.0, 12.0)
             poly = path.toFillPolygon().toPolygon()
             self.setMask(QRegion(poly))
 
@@ -2052,48 +2079,267 @@ class CATBrowserWindow(QMainWindow):
             pass
         self._apply_layout()
 
-    def _show_tab_position_menu(self):
-        try:
-            from PySide6.QtWidgets import QMenu
-        except ImportError:
-            from PyQt6.QtWidgets import QMenu  # type: ignore
-        menu = QMenu(self)
-        c = self._colors
-        menu.setStyleSheet(
-            f"QMenu {{ background: {c['surface']}; color: {c['text']}; "
-            f"border: 1px solid {c['border']}; border-radius: 8px; padding: 4px; }}"
-            f"QMenu::item {{ padding: 6px 20px; border-radius: 4px; }}"
-            f"QMenu::item:selected {{ background: {c['accent']}; color: white; }}"
-        )
-        positions = [
-            ("top", "Top (Default)"),
-            ("left", "Left (Sidebar)"),
-            ("right", "Right (Sidebar)"),
-            ("bottom", "Bottom"),
-        ]
-        for p, label in positions:
-            prefix = "✓  " if self.tab_position == p else "    "
-            act = menu.addAction(f"{prefix}{label}")
-            act.triggered.connect(lambda chk=False, pos=p: self.set_tab_position(pos))
-        menu.exec(self.tab_pos_btn.mapToGlobal(self.tab_pos_btn.rect().bottomLeft()))
+    @property
+    def profile(self):
+        """Lazy QWebEngineProfile — stays uninitialized on blank New Tab (~340 MB saved)."""
+        return self._ensure_profile()
 
-    def set_tab_position(self, pos: str):
-        if pos not in ("top", "left", "right", "bottom"):
+    @profile.setter
+    def profile(self, value) -> None:
+        self._profile = value
+
+    def _ensure_profile(self):
+        if self._profile is not None:
+            return self._profile
+        prof = QWebEngineProfile("CATBrowser", self)
+        self._profile = prof
+        try:
+            prof.setPersistentCookiesPolicy(
+                QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies
+            )
+            _cache_dir = str(Path.home() / ".cat_browser_cache" / "http_standalone")
+            _storage_dir = str(Path.home() / ".cat_browser_storage" / "standalone")
+            Path(_cache_dir).mkdir(parents=True, exist_ok=True)
+            Path(_storage_dir).mkdir(parents=True, exist_ok=True)
+            prof.setCachePath(_cache_dir)
+            prof.setPersistentStoragePath(_storage_dir)
+            try:
+                prof.setHttpCacheType(QWebEngineProfile.HttpCacheType.DiskHttpCache)
+                total_ram_gb = 8.0
+                cpu_cores = os.cpu_count() or 4
+                try:
+                    from ..hardware_analyzer import HardwareAnalyzer
+                    if HardwareAnalyzer._cached_profile:
+                        hp = HardwareAnalyzer._cached_profile
+                        total_ram_gb = getattr(hp, "ram_total_gb", 8.0) or 8.0
+                except Exception:
+                    pass
+                if total_ram_gb < 4.0 or cpu_cores <= 2:
+                    prof.setHttpCacheMaximumSize(64 * 1024 * 1024)
+                elif total_ram_gb >= 16.0 and cpu_cores >= 8:
+                    prof.setHttpCacheMaximumSize(256 * 1024 * 1024)
+                else:
+                    prof.setHttpCacheMaximumSize(128 * 1024 * 1024)
+            except Exception:
+                pass
+            try:
+                prof.setHttpUserAgent(_clean_chromium_user_agent(prof.httpUserAgent()))
+            except Exception:
+                pass
+            try:
+                if QWebEngineUrlRequestInterceptor is not None:
+                    cached_vault_token = _load_cached_vault_token()
+                    adblock_enabled = os.environ.get("CAT_BROWSER_ADBLOCK", "1") != "0"
+
+                    class _CATBrowserVaultInterceptor(QWebEngineUrlRequestInterceptor):
+                        def __init__(self, token: bytes, block_trackers: bool, parent=None):
+                            super().__init__(parent)
+                            self._token = token
+                            self._block_trackers = block_trackers
+
+                        def interceptRequest(self, info):
+                            try:
+                                qurl = info.requestUrl()
+                                host = (qurl.host() or "").lower()
+                                if host in _LOOPBACK_HOSTS:
+                                    info.setHttpHeader(b"X-CAT-Browser", b"1")
+                                    info.setHttpHeader(
+                                        b"User-Agent",
+                                        b"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                                        b"(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 CATBrowser/1.0.0",
+                                    )
+                                    info.setHttpHeader(b"X-CAT-Vault-Token", self._token)
+                                elif self._block_trackers and _is_tracker_host(host):
+                                    info.block(True)
+                            except Exception:
+                                pass
+
+                    self._vault_interceptor = _CATBrowserVaultInterceptor(cached_vault_token, adblock_enabled, self)
+                    prof.setUrlRequestInterceptor(self._vault_interceptor)
+            except Exception:
+                pass
+            try:
+                sb_script = _build_scrollbar_script("cat_custom_scrollbar_engine")
+                if sb_script is not None:
+                    prof.scripts().insert(sb_script)
+            except Exception:
+                pass
+            try:
+                if QWebEngineScript is not None:
+                    stealth_script = QWebEngineScript()
+                    stealth_script.setName("cat_stealth_anti_captcha")
+                    stealth_script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+                    stealth_script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+                    stealth_script.setRunsOnSubFrames(False)
+                    stealth_js = (
+                        "(function(){try{"
+                        "Object.defineProperty(navigator,'webdriver',{get:()=>undefined,configurable:true});"
+                        "if(!window.chrome){window.chrome={runtime:{},loadTimes:function(){},csi:function(){},app:{}};}"
+                        "}catch(e){}})();"
+                    )
+                    stealth_script.setSourceCode(stealth_js)
+                    prof.scripts().insert(stealth_script)
+            except Exception:
+                pass
+            if getattr(self, "adaptive_dark", False):
+                try:
+                    ad_script = _build_adaptive_dark_script()
+                    if ad_script is not None:
+                        prof.scripts().insert(ad_script)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        return prof
+
+    def _on_system_color_scheme_changed(self, _scheme=None):
+        if self.theme_mode == "system":
+            self._colors = _cat_theme_colors("system")
+            self._last_window_style_state = None
+            self._apply_theme()
+
+    def set_theme_mode(self, mode: str):
+        if mode not in ("system", "light", "dark"):
+            mode = "system"
+        self.theme_mode = mode
+        self._colors = _cat_theme_colors(mode)
+        self._last_window_style_state = None
+        if self.state:
+            try:
+                self.state.theme_mode = mode
+                self.state._save_tabs()
+            except Exception:
+                pass
+        self._apply_theme()
+
+    def set_glass_tint(self, tint: int):
+        val = max(0, min(100, int(tint)))
+        self.glass_tint = val
+        if self.state:
+            try:
+                self.state.glass_tint = val
+                timer = getattr(self, "_sidebar_save_timer", None)
+                if timer is not None:
+                    timer.start()
+            except Exception:
+                pass
+        self._apply_theme()
+
+    def set_tab_layout(self, style: str, pos: str):
+        if style not in ("separate", "compact", "vertical"):
+            style = "separate"
+        if pos not in ("top", "bottom", "left", "right"):
             pos = "top"
-        if self.tab_position == pos:
-            return
+        if style == "vertical" and pos not in ("left", "right"):
+            pos = "left"
+        if style in ("separate", "compact") and pos not in ("top", "bottom"):
+            pos = "top"
+        self.tab_style = style
         self.tab_position = pos
         if self.state:
             try:
+                self.state.tab_style = style
                 self.state.tab_position = pos
                 self.state._save_tabs()
             except Exception:
                 pass
         self._apply_layout()
+        self._sync_appearance_properties()
+
+    def set_adaptive_dark(self, enabled: bool):
+        self.adaptive_dark = bool(enabled)
+        if self.state:
+            try:
+                self.state.adaptive_dark = self.adaptive_dark
+                self.state._save_tabs()
+            except Exception:
+                pass
+        if hasattr(self, "adaptive_dark_btn"):
+            self.adaptive_dark_btn.blockSignals(True)
+            self.adaptive_dark_btn.setChecked(self.adaptive_dark)
+            self.adaptive_dark_btn.blockSignals(False)
+        if self._profile is not None and QWebEngineScript is not None:
+            try:
+                scripts = self._profile.scripts()
+                for sc in scripts.find("cat_adaptive_dark_mode"):
+                    scripts.remove(sc)
+                if self.adaptive_dark:
+                    ad_script = _build_adaptive_dark_script()
+                    if ad_script is not None:
+                        scripts.insert(ad_script)
+            except Exception:
+                pass
+        js = _adaptive_dark_inject_js(self.adaptive_dark)
+        for v in getattr(self, "_views", []):
+            if hasattr(v, "page") and v.page() is not None and not isinstance(v, _NewTabWidget):
+                try:
+                    v.page().runJavaScript(js)
+                except Exception:
+                    pass
+        self._apply_theme()
+
+    def _sync_appearance_properties(self):
+        resolved = "light" if self._colors.get("is_light", False) else "dark"
+        self.setProperty("data-theme", resolved)
+        self.setProperty("data-tab-style", self.tab_style)
+        self.setProperty("data-tab-position", self.tab_position)
+
+    def _show_tab_position_menu(self):
+        try:
+            from .appearance_popover import BrowserAppearancePopover
+            if self._appearance_popover is None:
+                pop = BrowserAppearancePopover(
+                    theme_mode=self.theme_mode,
+                    glass_tint=self.glass_tint,
+                    tab_style=self.tab_style,
+                    tab_position=self.tab_position,
+                    adaptive_dark=self.adaptive_dark,
+                    tokens=self._colors,
+                    parent=self,
+                )
+                pop.themeModeChanged.connect(self.set_theme_mode)
+                pop.glassTintChanged.connect(self.set_glass_tint)
+                pop.tabLayoutChanged.connect(self.set_tab_layout)
+                pop.adaptiveDarkChanged.connect(self.set_adaptive_dark)
+                self._appearance_popover = pop
+            else:
+                self._appearance_popover.sync_state(
+                    theme_mode=self.theme_mode,
+                    glass_tint=self.glass_tint,
+                    tab_style=self.tab_style,
+                    tab_position=self.tab_position,
+                    adaptive_dark=self.adaptive_dark,
+                    tokens=self._colors,
+                )
+            anchor = self.tab_pos_btn.mapToGlobal(self.tab_pos_btn.rect().bottomLeft())
+            self._appearance_popover.move(max(8, anchor.x() - 120), anchor.y() + 6)
+            self._appearance_popover.show()
+            self._appearance_popover.raise_()
+        except Exception:
+            pass
+
+    def set_tab_position(self, pos: str):
+        if pos not in ("top", "left", "right", "bottom"):
+            pos = "top"
+        style = "vertical" if pos in ("left", "right") else (self.tab_style if self.tab_style in ("separate", "compact") else "separate")
+        if self.tab_position == pos and self.tab_style == style:
+            return
+        self.tab_position = pos
+        self.tab_style = style
+        if self.state:
+            try:
+                self.state.tab_position = pos
+                self.state.tab_style = style
+                self.state._save_tabs()
+            except Exception:
+                pass
+        self._apply_layout()
+        self._sync_appearance_properties()
 
     def _on_sidebar_resized(self, width: int):
-        if hasattr(self, "state") and self.state:
-            self.state.sidebar_width = width
+        is_dragging = bool(getattr(self.tab_bar, "_is_resizing_sidebar", False))
+        if hasattr(self, "state") and self.state and (is_dragging or width >= 140):
+            self.state.sidebar_width = max(140, min(480, int(width)))
             timer = getattr(self, "_sidebar_save_timer", None)
             if timer is not None:
                 timer.start()
@@ -2128,6 +2374,10 @@ class CATBrowserWindow(QMainWindow):
 
     def _apply_layout(self):
         pos = self.tab_position
+        style = getattr(self, "tab_style", "separate")
+        is_compact_h = (style == "compact" and pos in ("top", "bottom"))
+        if hasattr(self.tab_bar, "set_rail_mode"):
+            self.tab_bar.set_rail_mode(pos in ("left", "right"))
         if hasattr(self.tab_bar, "set_position"):
             self.tab_bar.set_position(pos)
         elif hasattr(self.tab_bar, "setShape"):
@@ -2141,19 +2391,67 @@ class CATBrowserWindow(QMainWindow):
             else:
                 self.tab_bar.setShape(QTabBar.Shape.RoundedNorth)
 
-        # Reposition in permanent QGridLayout / QSplitter
+        # Detach dynamic hosts cleanly before re-docking.
         self.content_layout.removeWidget(self.tab_bar)
         self.content_layout.removeWidget(self.viewport_stack)
         if hasattr(self, "splitter"):
             self.content_layout.removeWidget(self.splitter)
             self.splitter.setVisible(False)
 
+        if hasattr(self, "addr_frame") and hasattr(self, "sb_layout") and hasattr(self, "compact_dock_lay"):
+            self.sb_layout.removeWidget(self.addr_frame)
+            self.compact_dock_lay.removeWidget(self.addr_frame)
+            self.compact_dock_lay.removeWidget(self.tab_bar)
+            self.compact_dock.hide()
+            if is_compact_h and pos == "top":
+                if getattr(self, "_compact_spacer", None) is not None:
+                    self.sb_layout.removeWidget(self._compact_spacer)
+                    self._compact_spacer.hide()
+                self.addr_frame.setParent(self.safari_bar)
+                self.tab_bar.setParent(self.safari_bar)
+                anchor_idx = max(0, self.sb_layout.indexOf(self.forward_btn) + 1)
+                self.sb_layout.insertWidget(anchor_idx, self.addr_frame, 1)
+                self.sb_layout.insertWidget(anchor_idx + 1, self.tab_bar, 1)
+                self.tab_bar.show()
+            elif is_compact_h and pos == "bottom":
+                self.addr_frame.setParent(self.compact_dock)
+                self.tab_bar.setParent(self.compact_dock)
+                if getattr(self, "_compact_spacer", None) is None:
+                    self._compact_spacer = QWidget(self.safari_bar)
+                    self._compact_spacer.setStyleSheet("background: transparent; border: none;")
+                anchor_idx = max(0, self.sb_layout.indexOf(self.forward_btn) + 1)
+                self.sb_layout.insertWidget(anchor_idx, self._compact_spacer, 1)
+                self._compact_spacer.show()
+                self.compact_dock_lay.addWidget(self.addr_frame, 1)
+                self.compact_dock_lay.addWidget(self.tab_bar, 1)
+                self.compact_dock.show()
+                self.tab_bar.show()
+            else:
+                if getattr(self, "_compact_spacer", None) is not None:
+                    self.sb_layout.removeWidget(self._compact_spacer)
+                    self._compact_spacer.hide()
+                self.sb_layout.removeWidget(self.tab_bar)
+                self.addr_frame.setParent(self.safari_bar)
+                anchor_idx = max(0, self.sb_layout.indexOf(self.forward_btn) + 1)
+                self.sb_layout.insertWidget(anchor_idx, self.addr_frame, 1)
+
+        if hasattr(self, "top_fade"):
+            self.top_fade.setVisible(pos == "top" or pos in ("left", "right"))
+        if hasattr(self, "bottom_fade"):
+            self.bottom_fade.setVisible(pos == "bottom")
+
         self.content_layout.setRowStretch(0, 0)
         self.content_layout.setRowStretch(1, 0)
         self.content_layout.setColumnStretch(0, 0)
         self.content_layout.setColumnStretch(1, 0)
 
-        if pos == "top":
+        if is_compact_h:
+            self.viewport_stack.setParent(self.content_widget)
+            self.viewport_stack.show()
+            self.content_layout.addWidget(self.viewport_stack, 0, 0, 1, 1)
+            self.content_layout.setRowStretch(0, 1)
+            self.content_layout.setColumnStretch(0, 1)
+        elif pos == "top":
             self.tab_bar.setParent(self.content_widget)
             self.viewport_stack.setParent(self.content_widget)
             self.tab_bar.show()
@@ -2174,8 +2472,7 @@ class CATBrowserWindow(QMainWindow):
             self.content_layout.setRowStretch(1, 0)
             self.content_layout.setColumnStretch(0, 1)
         elif pos in ("left", "right"):
-            sb_w = getattr(self.state, "sidebar_width", 240) if self.state else 240
-            sb_w = max(140, min(480, int(sb_w)))
+            sb_w = getattr(self.tab_bar, "_effective_vertical_width", lambda: 240)()
             total_w = self.width() or 1280
             vp_w = max(400, total_w - sb_w)
 
@@ -2200,12 +2497,13 @@ class CATBrowserWindow(QMainWindow):
             self.content_layout.setColumnStretch(0, 1)
 
         self._update_tab_styles()
+        self._sync_appearance_properties()
 
     def _update_tab_styles(self):
         c = self._colors
         pos = self.tab_position
         if hasattr(self.tab_bar, "set_theme"):
-            self.tab_bar.set_theme(c)
+            self.tab_bar.set_theme(c, glass_tint=self.glass_tint, tab_style=self.tab_style)
         if hasattr(self.tab_bar, "set_position"):
             self.tab_bar.set_position(pos)
         else:
@@ -2449,16 +2747,130 @@ class CATBrowserWindow(QMainWindow):
             log_exception("initial_browser_tab_creation_failed")
 
     def _apply_theme(self):
+        from .theme_tokens import edge_fade_rgba, glass_rgba
+
         c = self._colors
+        is_light = bool(c.get("is_light", False))
+        tint = getattr(self, "glass_tint", 22)
+        bar_bg = glass_rgba(c, tint, minimum=0.14, maximum=0.96)
+        fade_start, fade_end = edge_fade_rgba(c, tint)
+        text = c["text"]
+        muted = c["text_muted"]
+        accent = c["accent"]
+        capsule_bg = c.get("capsule_bg", "rgba(255, 255, 255, 0.08)")
+        capsule_bg_hov = c.get("capsule_bg_hover", "rgba(255, 255, 255, 0.12)")
+        capsule_bd = c.get("capsule_border", "rgba(255, 255, 255, 0.14)")
+        capsule_spec = c.get("capsule_specular", "rgba(255, 255, 255, 0.18)")
+        btn_bg = c.get("btn_bg", "rgba(255, 255, 255, 0.07)")
+        btn_hov = c.get("btn_hover", "rgba(255, 255, 255, 0.14)")
+        btn_act = c.get("btn_active", "rgba(110, 168, 254, 0.28)")
+        sb_track = "rgba(15, 23, 42, 0.08)" if is_light else "rgba(15, 18, 28, 0.35)"
+        sb_thumb = "rgba(15, 23, 42, 0.28)" if is_light else "rgba(137, 180, 250, 0.38)"
+        sb_thumb_hov = "rgba(15, 23, 42, 0.45)" if is_light else "rgba(137, 180, 250, 0.72)"
+
         self.setStyleSheet(f"""
             QMainWindow {{ background: {c['bg']}; }}
-            QLineEdit {{ selection-background-color: {c['accent']}; }}
+            QLineEdit {{ selection-background-color: {accent}; }}
             QToolTip {{
-                background: {c['surface']}; color: {c['text']};
-                border: 1px solid {c['border']}; border-radius: 6px;
+                background: {c['surface']}; color: {text};
+                border: 1px solid {capsule_bd}; border-radius: 6px;
                 padding: 4px 8px; font-size: 12px;
             }}
+            QScrollBar:vertical {{ border: none; background: {sb_track}; width: 8px; margin: 0px; border-radius: 4px; }}
+            QScrollBar::handle:vertical {{ background: {sb_thumb}; min-height: 24px; border-radius: 4px; }}
+            QScrollBar::handle:vertical:hover {{ background: {sb_thumb_hov}; }}
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0px; width: 0px; }}
+            QScrollBar:horizontal {{ border: none; background: {sb_track}; height: 8px; margin: 0px; border-radius: 4px; }}
+            QScrollBar::handle:horizontal {{ background: {sb_thumb}; min-width: 24px; border-radius: 4px; }}
+            QScrollBar::handle:horizontal:hover {{ background: {sb_thumb_hov}; }}
+            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ height: 0px; width: 0px; }}
         """)
+        self._last_window_style_state = None
+        self._update_central_style(is_maximized=bool(self.isMaximized() or self.isFullScreen()))
+
+        # Borderless Safari 27.3 Liquid Glass unified toolbar (no hard bottom separator)
+        if hasattr(self, "safari_bar"):
+            self.safari_bar.setStyleSheet(f"QWidget {{ background: {bar_bg}; border: none; }}")
+        if hasattr(self, "compact_dock"):
+            self.compact_dock.setStyleSheet(f"QWidget {{ background: {bar_bg}; border: none; }}")
+        if hasattr(self, "top_fade"):
+            self.top_fade.set_fade_colors(fade_start, fade_end)
+        if hasattr(self, "bottom_fade"):
+            self.bottom_fade.set_fade_colors(fade_start, fade_end)
+        if hasattr(self, "brand_text"):
+            self.brand_text.setStyleSheet(f"font-size: 11px; font-weight: 800; color: {accent}; letter-spacing: 1.2px; background: transparent; border: none;")
+        if hasattr(self, "viewport_stack"):
+            self.viewport_stack.setStyleSheet(f"background: {c['bg']};")
+
+        nav_ss = f"""
+            QPushButton {{ background: transparent; color: {text}; border: 1px solid transparent; border-radius: 6px; font-size: 13px; font-weight: bold; }}
+            QPushButton:hover {{ background: {btn_hov}; border: 1px solid {capsule_bd}; }}
+            QPushButton:pressed {{ background: {btn_act}; }}
+            QPushButton:disabled {{ color: {muted}; background: transparent; }}
+        """
+        for btn in (getattr(self, "back_btn", None), getattr(self, "forward_btn", None)):
+            if btn is not None:
+                btn.setStyleSheet(nav_ss)
+
+        pill_btn_ss = f"""
+            QPushButton {{ background: {btn_bg}; color: {text}; border: 1px solid {capsule_bd}; border-radius: 7px; font-size: 11px; font-weight: 600; padding: 2px 8px; }}
+            QPushButton:hover {{ background: {btn_hov}; border-color: {accent}; }}
+        """
+        for btn in (getattr(self, "tab_pos_btn", None), getattr(self, "new_tab_btn", None), getattr(self, "menu_btn", None)):
+            if btn is not None:
+                btn.setStyleSheet(pill_btn_ss)
+
+        if hasattr(self, "ai_agent_btn"):
+            self.ai_agent_btn.setStyleSheet(f"""
+                QPushButton {{ background: {btn_act}; color: {text}; border: 1px solid {accent}; border-radius: 7px; font-size: 11px; font-weight: 700; padding: 2px 6px; }}
+                QPushButton:hover {{ background: {accent}; color: #ffffff; }}
+            """)
+
+        if hasattr(self, "addr_frame"):
+            self.addr_frame.setStyleSheet(f"""
+                QWidget {{
+                    background: {capsule_bg};
+                    border: 1px solid {capsule_bd};
+                    border-top: 1px solid {capsule_spec};
+                    border-radius: 14px;
+                }}
+                QWidget:hover {{ background: {capsule_bg_hov}; }}
+                QWidget:focus-within {{ border: 1.5px solid {accent}; background: {capsule_bg_hov}; }}
+            """)
+        if hasattr(self, "address_input"):
+            self.address_input.setStyleSheet(
+                f"background: transparent; border: none; color: {text}; font-size: 12px; padding: 0 2px; selection-background-color: {accent};"
+            )
+        if hasattr(self, "reload_btn"):
+            self.reload_btn.setStyleSheet(f"""
+                QPushButton {{ background: transparent; color: {muted}; border: none; border-radius: 4px; font-size: 13px; font-weight: bold; }}
+                QPushButton:hover {{ background: {btn_hov}; color: {text}; }}
+            """)
+        if hasattr(self, "lock_label"):
+            cur_txt = self.lock_label.text()
+            lc = "#10b981" if cur_txt == "🔒" else muted
+            fs = "11px" if cur_txt in ("🔒", "🌐") else "13px"
+            self.lock_label.setStyleSheet(f"color: {lc}; font-size: {fs}; background: transparent; border: none; padding: 0;")
+        if hasattr(self, "adaptive_dark_btn"):
+            if getattr(self, "adaptive_dark", False):
+                self.adaptive_dark_btn.setStyleSheet(
+                    f"QPushButton {{ background: {btn_act}; color: {accent}; border: 1px solid {accent}; border-radius: 10px; font-size: 11px; font-weight: bold; }}"
+                )
+            else:
+                self.adaptive_dark_btn.setStyleSheet(
+                    f"QPushButton {{ background: transparent; color: {muted}; border: none; border-radius: 10px; font-size: 11px; font-weight: bold; }}"
+                    f"QPushButton:hover {{ background: {btn_hov}; color: {text}; }}"
+                )
+        if hasattr(self, "traffic_lights") and hasattr(self.traffic_lights, "set_theme"):
+            self.traffic_lights.set_theme(c)
+        if hasattr(self, "tab_bar") and hasattr(self.tab_bar, "set_theme"):
+            self.tab_bar.set_theme(c, glass_tint=tint, tab_style=self.tab_style)
+        if self._appearance_popover is not None:
+            try:
+                self._appearance_popover.apply_theme(c)
+            except Exception:
+                pass
+        self._sync_appearance_properties()
 
     def _new_tab(
         self,
@@ -3151,19 +3563,15 @@ class CATBrowserWindow(QMainWindow):
             self._last_mask_key = None
             self._update_window_mask()
             self._update_window_controls_state()
-            if sys.platform == "win32":
-                hwnd = getattr(self, "_cached_hwnd", None) or (int(self.winId()) if hasattr(self, "winId") else 0)
-                if hwnd > 0:
-                    _apply_win32_window_decorations(hwnd)
 
     def showEvent(self, event):
         super().showEvent(event)
+        self._last_mask_key = None
         self._update_window_mask()
         if sys.platform == "win32":
-            hwnd = getattr(self, "_cached_hwnd", None) or (int(self.winId()) if hasattr(self, "winId") else 0)
+            hwnd = int(self.winId()) if hasattr(self, "winId") else 0
             if hwnd > 0:
                 self._cached_hwnd = hwnd
-                _apply_win32_window_decorations(hwnd)
                 try:
                     from ..terminal_identity import get_browser_icon_path
                     ico = get_browser_icon_path()
@@ -3317,11 +3725,12 @@ class CATBrowserWindow(QMainWindow):
             (_P.home() / ".cat_pending_verification.tmp").unlink(missing_ok=True)
         except Exception:
             pass
-        # Detach interceptor and destroy WebEngine pages/views BEFORE self.profile
+        # Detach interceptor and destroy WebEngine pages/views BEFORE self._profile
         # is released (prevents "Release of profile requested" & teardown 0xC0000005).
+        # Never force lazy profile creation just to close an about:home window!
         try:
-            if getattr(self, "profile", None) is not None:
-                self.profile.setUrlRequestInterceptor(None)
+            if getattr(self, "_profile", None) is not None:
+                self._profile.setUrlRequestInterceptor(None)
         except Exception:
             pass
         for v in list(getattr(self, "_views", [])):
@@ -3726,6 +4135,8 @@ def launch_qt_browser(start_url: str = "about:home") -> int:
     try:
         from ..host.launcher import get_optimal_chromium_flags
         flags = get_optimal_chromium_flags()
+        if sys.platform == "win32":
+            os.environ.setdefault("QSG_RHI_BACKEND", "d3d11")
     except Exception:
         flags = "--no-default-browser-check"
         if sys.platform.startswith("linux"):

@@ -467,10 +467,13 @@ def check_server_reachable(timeout: float = 3.0, base_url: Optional[str] = None)
     probe_timeout = max(0.5, min(timeout, 1.8))
     for cand_base in candidates:
         probe_url = f"{cand_base}/api/connector/applications"
-        req = urllib.request.Request(
-            probe_url,
-            headers={"User-Agent": "CAT-Fomoji-Probe", "Accept": "application/json"},
-        )
+        _hdrs = {"User-Agent": "CAT-Fomoji-Probe", "Accept": "application/json"}
+        try:
+            from .browser_gui.security_guard import fomoji_enclave_headers
+            _hdrs.update(fomoji_enclave_headers())
+        except Exception:
+            pass
+        req = urllib.request.Request(probe_url, headers=_hdrs)
         try:
             with urllib.request.urlopen(req, timeout=probe_timeout) as resp:
                 if resp.status == 200:
@@ -487,9 +490,15 @@ def check_server_reachable(timeout: float = 3.0, base_url: Optional[str] = None)
         # Fallback check for web static / landing page
         for fallback_path in ("/index.html", "/"):
             try:
+                _fb_hdrs = {"User-Agent": "CAT-Fomoji-Probe"}
+                try:
+                    from .browser_gui.security_guard import fomoji_enclave_headers
+                    _fb_hdrs.update(fomoji_enclave_headers())
+                except Exception:
+                    pass
                 fb_req = urllib.request.Request(
                     f"{cand_base}{fallback_path}",
-                    headers={"User-Agent": "CAT-Fomoji-Probe"},
+                    headers=_fb_hdrs,
                 )
                 with urllib.request.urlopen(fb_req, timeout=probe_timeout) as resp:
                     if resp.status in (200, 302, 304):
@@ -566,10 +575,19 @@ def start_fomoji_server(
         lf = subprocess.DEVNULL  # type: ignore
 
     cmd = [node_path, str(script_path)]
+    child_env = dict(os.environ)
+    try:
+        from .browser_gui.security_guard import load_fomoji_enclave_secret
+        _enclave_sec = load_fomoji_enclave_secret(create=True)
+        if _enclave_sec:
+            child_env["CAT_ENCLAVE_SECRET"] = _enclave_sec
+    except Exception:
+        pass
     kwargs: Dict[str, Any] = {
         "cwd": str(server_dir),
         "stdout": lf,
         "stderr": lf,
+        "env": child_env,
     }
 
     if sys.platform == "win32":

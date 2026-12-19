@@ -1,7 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const { ORIGIN, IS_PRODUCTION } = require('./config');
+const { ORIGIN, IS_PRODUCTION, ENCLAVE_SECRET } = require('./config');
 
 /**
  * 1. Correlation ID Middleware
@@ -27,8 +27,14 @@ function securityHeadersMiddleware(req, res, next) {
   // Legacy XSS filter protection
   res.setHeader('X-XSS-Protection', '1; mode=block');
 
-  // Privacy: restrict referrer leakage
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  // Privacy: zero referrer leakage & block indexing/caching of auth pages
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
 
   // Restrict sensitive hardware features
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
@@ -193,181 +199,157 @@ function errorHandler(err, req, res, next) {
 }
 
 /**
- * 6. CAT Browser Exclusivity Middleware
- * Ensures Fomoji portal can ONLY be opened inside CAT Browser.
- * If opened in Chrome, Edge, Firefox, or Safari, displays a 3D Liquid Glass Access Restricted Screen.
+ * 6. CAT Browser Exclusive Cryptographic Enclave Gate
+ * Locks ALL Fomoji HTML, JS, CSS, assets, and APIs strictly to CAT Browser & CAT CLI.
+ * Removes loopback, query-param (?cat=1), UA-sniffing, and static-token bypasses.
+ * Uses constant-time verification against ~/.fomoji/data/enclave.secret and mints an
+ * HttpOnly, SameSite=Strict HMAC cookie so subresources inside CAT Browser work without
+ * exposing any secret to frontend JS or external browsers (Chrome, Edge, Firefox, Safari).
  */
+const ENCLAVE_COOKIE_NAME = 'cat_enclave_sig';
+const ENCLAVE_COOKIE_TTL_MS = 12 * 60 * 60 * 1000;
+const BLOCKED_ASSET_EXT_RE = /\.(map|bak|env|sqlite|sqlite-wal|sqlite-shm|secret|log|ts|sh|ps1)$/i;
+
+function _timingSafeEqualStr(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function _signEnclaveCookie(issuedMs) {
+  const hmac = crypto
+    .createHmac('sha256', ENCLAVE_SECRET)
+    .update(`cat-browser-enclave-v2:${issuedMs}`)
+    .digest('hex');
+  return `${issuedMs}.${hmac}`;
+}
+
+function _parseCookieHeader(header) {
+  const out = {};
+  if (!header || typeof header !== 'string') return out;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    out[k] = v;
+  }
+  return out;
+}
+
+function _hasValidEnclaveHeader(req) {
+  const provided = req.headers['x-cat-enclave-secret'];
+  return _timingSafeEqualStr(String(provided || ''), ENCLAVE_SECRET);
+}
+
+function _hasValidEnclaveCookie(req) {
+  const cookies = _parseCookieHeader(req.headers.cookie);
+  const raw = cookies[ENCLAVE_COOKIE_NAME];
+  if (!raw || typeof raw !== 'string') return false;
+  const dot = raw.indexOf('.');
+  if (dot <= 0) return false;
+  const tsStr = raw.slice(0, dot);
+  const sig = raw.slice(dot + 1);
+  if (!/^\d+$/.test(tsStr) || !/^[0-9a-f]{64}$/i.test(sig)) return false;
+  const ts = Number(tsStr);
+  const age = Date.now() - ts;
+  if (!Number.isFinite(ts) || age > ENCLAVE_COOKIE_TTL_MS || age < -60000) return false;
+  const expected = _signEnclaveCookie(tsStr).split('.')[1];
+  return _timingSafeEqualStr(sig.toLowerCase(), expected.toLowerCase());
+}
+
+function _isBlockedPath(rawPath) {
+  let p = String(rawPath || '/');
+  try {
+    p = decodeURIComponent(p);
+  } catch (_) {
+    return true;
+  }
+  if (p.includes('\0') || p.includes('\\') || p.includes('..')) return true;
+  const low = p.toLowerCase();
+  if (low.startsWith('/src') || low.startsWith('/data') || low.startsWith('/node_modules')) return true;
+  if (low.includes('/.')) return true;
+  if (BLOCKED_ASSET_EXT_RE.test(low)) return true;
+  return false;
+}
+
 function catBrowserExclusivityMiddleware(req, res, next) {
-  // Protect HTML page requests, root navigation, and sensitive auth APIs
-  const isAuthApi = req.path.startsWith('/api/auth/') || req.path.startsWith('/api/passkeys/');
-  const isHtmlRequest =
-    req.path === '/' ||
-    req.path.endsWith('.html') ||
-    (req.headers.accept && req.headers.accept.includes('text/html') && !req.path.startsWith('/api/') && !req.path.startsWith('/archify/'));
+  if (_isBlockedPath(req.path)) {
+    return res.status(404).json({ error: 'not_found' });
+  }
 
-  if (!isHtmlRequest && !isAuthApi) {
+  const validHeader = _hasValidEnclaveHeader(req);
+  const validCookie = _hasValidEnclaveCookie(req);
+
+  if (validHeader || validCookie) {
+    // Mint/refresh an HttpOnly, SameSite=Strict HMAC cookie when authenticated via header
+    // so subsequent <script>, <link>, <img>, and fetch('/api/*') requests inside CAT Browser
+    // remain locked to this verified WebView without exposing any secret to page JS.
+    if (validHeader && !validCookie) {
+      const issued = String(Date.now());
+      const cookieVal = _signEnclaveCookie(issued);
+      const secureFlag = IS_PRODUCTION || (ORIGIN && ORIGIN.startsWith('https://')) ? '; Secure' : '';
+      res.append(
+        'Set-Cookie',
+        `${ENCLAVE_COOKIE_NAME}=${cookieVal}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${Math.floor(ENCLAVE_COOKIE_TTL_MS / 1000)}${secureFlag}`
+      );
+    }
     return next();
   }
 
-  const ua = req.headers['user-agent'] || '';
-  const xCat = req.headers['x-cat-browser'];
-  const xVault = req.headers['x-cat-vault-token'];
-  const isCatBrowser =
-    ua.includes('CATBrowser') ||
-    ua.includes('QtWebEngine') ||
-    ua.includes('Playwright') ||
-    ua.includes('HeadlessChrome') ||
-    xCat === '1' ||
-    xVault === 'cat-browser-vault-authorized-token-v1';
-
-  // Check loopback, local development, session cookies, and explicit cat parameters
-  const clientIp = req.ip || req.connection?.remoteAddress || '';
-  const isLoopback =
-    clientIp === '127.0.0.1' ||
-    clientIp === '::1' ||
-    clientIp === '::ffff:127.0.0.1' ||
-    clientIp.includes('127.0.0.1') ||
-    req.hostname === 'localhost' ||
-    req.hostname === '127.0.0.1';
-
-  const queryCat = req.query && (req.query.cat === '1' || req.query.cat_browser === '1');
-  const cookieCat = req.headers.cookie && (req.headers.cookie.includes('cat_browser=1') || req.headers.cookie.includes('cat_vault='));
-
-  if (isCatBrowser || isLoopback || queryCat || cookieCat) {
-    try {
-      res.setHeader('Set-Cookie', 'cat_browser=1; Path=/; SameSite=Lax');
-    } catch (_) {}
-    return next();
+  // Allow strictly bearer-token API status/session calls for already-paired CLI tokens.
+  // Never serves HTML, JS, CSS, or static files.
+  const isConnectorBearerApi =
+    req.path === '/api/connector/status' || req.path === '/api/session';
+  if (isConnectorBearerApi) {
+    const authHeader = String(req.headers.authorization || '').trim();
+    if (/^Bearer\s+fct_[A-Za-z0-9_-]{16,}$/.test(authHeader)) {
+      return next();
+    }
   }
 
-  if (isAuthApi) {
-    return res.status(403).json({
-      error: 'Forbidden: CAT Browser Required',
-      detail: 'Access Restricted — CAT Browser Required. Fomoji authentication is cryptographically locked to CAT Browser & CAT CLI. Access from external browsers is rejected.'
-    });
-  }
+  // Reject all external browsers (Chrome, Edge, Firefox, Safari, curl, etc.) and source requests.
+  const wantsHtml =
+    req.method === 'GET' &&
+    !req.path.startsWith('/api/') &&
+    (req.path === '/' ||
+      req.path.endsWith('.html') ||
+      String(req.headers.accept || '').includes('text/html'));
 
-  // Block external browsers with 3D Liquid Glass Security Screen
   res.status(403);
+  if (!wantsHtml) {
+    return res.json({ error: 'forbidden' });
+  }
+
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   return res.send(`<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Access Restricted — CAT Browser Required</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Access Denied</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      background: radial-gradient(circle at 50% 15%, #18192b 0%, #0c0d16 80%);
-      color: #e4e6f8;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      padding: 24px;
-      overflow: hidden;
-    }
-    .liquid-orb {
-      position: absolute;
-      width: 480px;
-      height: 480px;
-      border-radius: 50%;
-      background: radial-gradient(circle, rgba(124, 107, 255, 0.28) 0%, rgba(94, 233, 160, 0.08) 60%, transparent 80%);
-      filter: blur(60px);
-      pointer-events: none;
-      z-index: 0;
-    }
-    .card {
-      position: relative;
-      z-index: 1;
-      max-width: 520px;
-      width: 100%;
-      padding: 44px 38px;
-      text-align: center;
-      background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%);
-      backdrop-filter: blur(28px);
-      -webkit-backdrop-filter: blur(28px);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-top: 1.5px solid rgba(255, 255, 255, 0.35);
-      border-bottom: 2px solid rgba(0, 0, 0, 0.6);
-      border-radius: 24px;
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.25);
-    }
-    .shield-icon {
-      font-size: 56px;
-      margin-bottom: 14px;
-      display: inline-block;
-      filter: drop-shadow(0 0 20px rgba(124, 107, 255, 0.7));
-    }
-    .pill {
-      display: inline-block;
-      padding: 5px 14px;
-      border-radius: 999px;
-      background: rgba(124, 107, 255, 0.18);
-      border: 1px solid rgba(124, 107, 255, 0.45);
-      color: #c7d2fe;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 1.2px;
-      text-transform: uppercase;
-      margin-bottom: 16px;
-    }
-    h1 {
-      font-size: 26px;
-      font-weight: 800;
-      letter-spacing: -0.4px;
-      margin-bottom: 12px;
-      background: linear-gradient(135deg, #ffffff 40%, #a5b4fc 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-    p {
-      color: #9094be;
-      font-size: 14px;
-      line-height: 1.6;
-      margin-bottom: 28px;
-    }
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 13px 28px;
-      border-radius: 12px;
-      font-weight: 700;
-      font-size: 14px;
-      color: #ffffff;
-      text-decoration: none;
-      cursor: pointer;
-      background: linear-gradient(180deg, #7c6bff 0%, #6353ea 100%);
-      box-shadow: 0 6px 20px rgba(124, 107, 255, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      transition: all 0.2s ease;
-    }
-    .btn:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 8px 24px rgba(124, 107, 255, 0.6);
-    }
-    .note {
-      margin-top: 20px;
-      font-size: 11px;
-      color: #63678e;
-    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;
+      background:#090b10;color:#eef1f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+    .box{max-width:440px;width:100%;padding:34px 28px;text-align:center;border-radius:20px;
+      background:rgba(20,24,34,.92);border:1px solid rgba(255,255,255,.14);
+      box-shadow:0 24px 60px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.16)}
+    h1{font-size:20px;font-weight:800;letter-spacing:.4px;margin-bottom:10px}
+    p{font-size:13px;line-height:1.55;color:rgba(238,241,246,.68)}
+    .tag{display:inline-block;margin-bottom:14px;padding:4px 12px;border-radius:999px;font-size:10px;
+      font-weight:700;letter-spacing:1.1px;text-transform:uppercase;color:#93c5fd;
+      background:rgba(59,130,246,.16);border:1px solid rgba(96,165,250,.38)}
   </style>
 </head>
 <body>
-  <div class="liquid-orb"></div>
-  <div class="card">
-    <div class="shield-icon">🛡️</div>
-    <div><span class="pill">Hardware Enclave Protected</span></div>
-    <h1>CAT Browser Exclusive</h1>
-    <p>Fomoji biometric passkeys and identities are cryptographically bound to <b>CAT Browser</b>. External browsers (Chrome, Edge, Firefox, Safari) cannot access this secure enclave.</p>
-    <a class="btn" href="/home.html?cat=1" onclick="try{document.cookie='cat_browser=1;path=/;SameSite=Lax';window.location.href='/home.html?cat=1';return false;}catch(e){}">
-      <span>⚡ Open in CAT Browser</span>
-    </a>
-    <div class="note">Security Protocol: Zero-Trust Hardware Isolation</div>
+  <div class="box">
+    <div class="tag">CAT Browser Enclave</div>
+    <h1>Access Restricted</h1>
+    <p>FOMOJI authentication is locked exclusively to CAT Browser. External browsers and direct requests are blocked.</p>
   </div>
 </body>
 </html>`);

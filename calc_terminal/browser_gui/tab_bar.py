@@ -140,8 +140,9 @@ class VerticalTabRow(QFrame):
         self.colors = colors
         self.pos = pos
         self.is_active = False
+        self._compact = False
 
-        self.setFixedHeight(38)
+        self.setFixedHeight(36)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
@@ -222,6 +223,19 @@ class VerticalTabRow(QFrame):
         self.title_lbl.setText(self.title)
         self.title_lbl.setToolTip(self.title)
 
+    def set_compact(self, compact: bool):
+        self._compact = bool(compact)
+        self.title_lbl.setVisible(not self._compact)
+        self.close_btn.setVisible(not self._compact)
+        lay = self.layout()
+        if lay is not None:
+            if self._compact:
+                lay.setContentsMargins(4, 2, 4, 2)
+                lay.setSpacing(2)
+            else:
+                lay.setContentsMargins(7, 2, 7, 2)
+                lay.setSpacing(8)
+
     def set_active(self, active: bool):
         self.is_active = active
         self.indicator.setVisible(active)
@@ -229,27 +243,35 @@ class VerticalTabRow(QFrame):
 
     def update_style(self):
         c = self.colors
-        accent = c.get("accent", "#4f8cff")
-        surface_active = c.get("surface_active", c.get("surface_hover", "#2a2f3d"))
-        surface_hover = c.get("surface_hover", "#222630")
-        text_muted = c.get("text_muted", "#8d95a5")
+        is_light = bool(c.get("is_light", False))
+        accent = c.get("accent", "#6ea8fe" if not is_light else "#2563eb")
+        text_primary = c.get("text", "#141821" if is_light else "#f3f5f9")
+        text_muted = c.get("text_muted", "rgba(20, 24, 33, 0.58)" if is_light else "rgba(243, 245, 249, 0.62)")
 
         if self.is_active:
+            if is_light:
+                bg_css = "rgba(255, 255, 255, 0.80)"
+                bd_css = "rgba(15, 23, 42, 0.14)"
+                bt_css = "rgba(255, 255, 255, 0.95)"
+            else:
+                bg_css = "rgba(255, 255, 255, 0.14)"
+                bd_css = "rgba(255, 255, 255, 0.22)"
+                bt_css = "rgba(255, 255, 255, 0.34)"
             self.setStyleSheet(f"""
                 VerticalTabRow {{
-                    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                        stop:0 rgba(210, 225, 255, 0.28), stop:0.12 rgba(119, 145, 202, 0.52),
-                        stop:1 rgba(54, 68, 101, 0.52));
+                    background: {bg_css};
                     border-radius: 8px;
-                    border: 1px solid rgba(202, 222, 255, 0.48);
-                    border-top: 1px solid rgba(255, 255, 255, 0.64);
+                    border: 1px solid {bd_css};
+                    border-top: 1px solid {bt_css};
                 }}
             """)
-            self.title_lbl.setStyleSheet("color: #ffffff; font-size: 12px; font-weight: 600; background: transparent; border: none;")
+            self.title_lbl.setStyleSheet(f"color: {text_primary}; font-size: 12px; font-weight: 600; background: transparent; border: none;")
             self.fav_lbl.setStyleSheet(f"color: {accent}; font-size: 13px; font-weight: bold; background: transparent; border: none;")
             self.indicator.setStyleSheet(f"background: {accent}; border-radius: 1.5px;")
             self.indicator.setVisible(True)
         else:
+            hover_bg = "rgba(15, 23, 42, 0.06)" if is_light else "rgba(255, 255, 255, 0.08)"
+            hover_bd = "rgba(15, 23, 42, 0.10)" if is_light else "rgba(255, 255, 255, 0.14)"
             self.setStyleSheet(f"""
                 VerticalTabRow {{
                     background: transparent;
@@ -257,8 +279,8 @@ class VerticalTabRow(QFrame):
                     border-radius: 7px;
                 }}
                 VerticalTabRow:hover {{
-                    background: rgba(178, 198, 242, 0.15);
-                    border: 1px solid rgba(224, 235, 255, 0.24);
+                    background: {hover_bg};
+                    border: 1px solid {hover_bd};
                 }}
             """)
             self.title_lbl.setStyleSheet(f"color: {text_muted}; font-size: 12px; font-weight: normal; background: transparent; border: none;")
@@ -299,6 +321,11 @@ class CATBrowserTabs(QWidget):
         super().__init__(parent)
         self.colors = dict(colors or _default_colors())
         self._position = "top"
+        self._tab_style = "separate"
+        self._glass_tint = 22
+        self._rail_mode = False
+        self._rail_hovered = False
+        self._rail_collapsed_w = 48
         self._sidebar_width: int = 240
         self._is_resizing_sidebar: bool = False
         self._drag_start_x: int = 0
@@ -425,12 +452,55 @@ class CATBrowserTabs(QWidget):
         self._sync_view_mode()
         self._update_styles()
 
-    def set_theme(self, colors: dict):
+    def set_theme(self, colors: dict, glass_tint: Optional[int] = None, tab_style: Optional[str] = None):
         self.colors.update(colors)
+        if glass_tint is not None:
+            self._glass_tint = max(0, min(100, int(glass_tint)))
+        if tab_style in ("separate", "compact", "vertical"):
+            self._tab_style = tab_style
+        self._sync_view_mode()
         self._update_styles()
         for row in self._v_rows:
             row.colors = self.colors
             row.update_style()
+
+    def set_rail_mode(self, enabled: bool):
+        """Safari 27.3 vertical rail: 48px favicon-only at rest, expands to 280px on hover/drag."""
+        self._rail_mode = bool(enabled)
+        self._rail_hovered = False
+        self._sync_view_mode()
+
+    def _effective_vertical_width(self) -> int:
+        if self._rail_mode and not self._rail_hovered and not self._is_resizing_sidebar:
+            return self._rail_collapsed_w
+        if self._rail_mode:
+            return max(self._rail_collapsed_w, min(280, max(180, self._sidebar_width)))
+        return max(140, min(480, self._sidebar_width))
+
+    def _apply_rail_visual_state(self):
+        collapsed = bool(self.is_vertical and self._rail_mode and not self._rail_hovered and not self._is_resizing_sidebar)
+        self._v_title_lbl.setVisible(not collapsed)
+        self._v_count_badge.setVisible(not collapsed)
+        for row in self._v_rows:
+            row.set_compact(collapsed)
+        eff_w = self._effective_vertical_width()
+        if self.is_vertical:
+            self.setMinimumWidth(eff_w)
+            self.setMaximumWidth(eff_w)
+
+    def enterEvent(self, event):
+        if self.is_vertical and self._rail_mode and not self._rail_hovered:
+            self._rail_hovered = True
+            self._apply_rail_visual_state()
+            self.sidebarResized.emit(self._effective_vertical_width())
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        if self.is_vertical and self._rail_mode and self._rail_hovered and not self._is_resizing_sidebar:
+            self._rail_hovered = False
+            self._apply_rail_visual_state()
+            self.sidebarResized.emit(self._effective_vertical_width())
+        super().leaveEvent(event)
 
     def set_position(self, pos: str):
         if pos not in ("top", "bottom", "left", "right"):
@@ -543,7 +613,9 @@ class CATBrowserTabs(QWidget):
                 else:
                     delta = (lx - start_lx) if self._position == "left" else (start_lx - lx)
 
-                new_w = max(140, min(int(self._initial_w + delta), 480))
+                min_w = 48 if self._rail_mode else 140
+                max_w = 280 if self._rail_mode else 480
+                new_w = max(min_w, min(int(self._initial_w + delta), max_w))
                 if new_w != self._sidebar_width:
                     self.set_sidebar_width(new_w)
                     now = time.monotonic()
@@ -619,36 +691,42 @@ class CATBrowserTabs(QWidget):
         self._v_scroll.setVisible(is_vert)
         if is_vert:
             self._h_tab_bar.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
-            self._v_widget.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
-            self.setMinimumWidth(self._sidebar_width)
-            self.setMaximumWidth(self._sidebar_width)
+            eff_w = self._effective_vertical_width()
+            self.setMinimumWidth(eff_w)
+            self.setMaximumWidth(eff_w)
             self.setMinimumHeight(0)
             self.setMaximumHeight(16777215)
             self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
             self._v_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-            if self._position == "left":
-                self._v_layout.setContentsMargins(0, 0, 4, 0)
-            else:
-                self._v_layout.setContentsMargins(4, 0, 0, 0)
+            self._v_layout.setContentsMargins(0, 0, 4, 0) if self._position == "left" else self._v_layout.setContentsMargins(4, 0, 0, 0)
+            self._apply_rail_visual_state()
         else:
+            is_compact = (self._tab_style == "compact")
             self._v_widget.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
             self._h_tab_bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            self.setFixedHeight(36)
+            self.setFixedHeight(28 if is_compact else 34)
             self.setMinimumWidth(0)
             self.setMaximumWidth(16777215)
             self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             self._v_layout.setContentsMargins(0, 0, 0, 0)
-            self._v_widget.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
 
     def _update_styles(self):
+        from .theme_tokens import glass_rgba
+
         c = self.colors
         pos = self._position
-        bg = c.get("bg", "#0e1018")
-        surface = c.get("surface", "#161a26")
-        surface_hover = c.get("surface_hover", "#202638")
-        accent = c.get("accent", "#4f8cff")
-        text = c.get("text", "#f1f5f9")
-        text_muted = c.get("text_muted", "#94a3b8")
+        is_light = bool(c.get("is_light", False))
+        is_compact = (self._tab_style == "compact" and pos in ("top", "bottom"))
+        tint = getattr(self, "_glass_tint", 22)
+        bar_bg = "transparent" if is_compact else glass_rgba(c, tint, minimum=0.10, maximum=0.94)
+        accent = c.get("accent", "#2563eb" if is_light else "#6ea8fe")
+        text = c.get("text", "#141821" if is_light else "#f3f5f9")
+        text_muted = c.get("text_muted", "rgba(20, 24, 33, 0.58)" if is_light else "rgba(243, 245, 249, 0.62)")
+        hairline = "rgba(15, 23, 42, 0.10)" if is_light else "rgba(255, 255, 255, 0.10)"
+        tab_idle_bg = "rgba(255, 255, 255, 0.28)" if is_light else "rgba(255, 255, 255, 0.05)"
+        tab_sel_bg = "rgba(255, 255, 255, 0.82)" if is_light else "rgba(255, 255, 255, 0.15)"
+        tab_hov_bg = "rgba(255, 255, 255, 0.52)" if is_light else "rgba(255, 255, 255, 0.10)"
+        tab_sel_bd = "rgba(15, 23, 42, 0.16)" if is_light else "rgba(255, 255, 255, 0.26)"
 
         icons = _get_close_icons()
         close_img = icons["png"] if os.path.isfile(icons["png"]) else ""
@@ -656,148 +734,85 @@ class CATBrowserTabs(QWidget):
         close_css = f"image: url('{close_img}');" if close_img else ""
         close_hov_css = f"image: url('{close_hov}');" if close_hov else ""
 
-        # Container styling — Liquid Glass translucent surface with reflective borders
         if pos == "left":
-            self.setStyleSheet(f"""
-                CATBrowserTabs {{
-                    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 rgba(106, 130, 183, 0.62), stop:0.07 rgba(48, 59, 85, 0.60), stop:1 rgba(22, 28, 43, 0.58));
-                    border-right: 1px solid rgba(225, 236, 255, 0.30);
-                    border-left: 1px solid rgba(255, 255, 255, 0.10);
-                    border-left: none;
-                    border-top: none;
-                    border-bottom: none;
-                }}
-            """)
+            self.setStyleSheet(f"CATBrowserTabs {{ background: {bar_bg}; border-right: 1px solid {hairline}; border-left: none; border-top: none; border-bottom: none; }}")
             self._v_widget.setStyleSheet("background: transparent; border: none;")
-            self._v_header.setStyleSheet("border-bottom: 1px solid rgba(255, 255, 255, 0.07); background: transparent;")
+            self._v_header.setStyleSheet(f"border-bottom: 1px solid {hairline}; background: transparent;")
         elif pos == "right":
-            self.setStyleSheet(f"""
-                CATBrowserTabs {{
-                    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 rgba(22, 28, 43, 0.58), stop:0.93 rgba(48, 59, 85, 0.60), stop:1 rgba(106, 130, 183, 0.62));
-                    border-left: 1px solid rgba(225, 236, 255, 0.30);
-                    border-right: 1px solid rgba(255, 255, 255, 0.10);
-                    border-right: none;
-                    border-top: none;
-                    border-bottom: none;
-                }}
-            """)
+            self.setStyleSheet(f"CATBrowserTabs {{ background: {bar_bg}; border-left: 1px solid {hairline}; border-right: none; border-top: none; border-bottom: none; }}")
             self._v_widget.setStyleSheet("background: transparent; border: none;")
-            self._v_header.setStyleSheet("border-bottom: 1px solid rgba(255, 255, 255, 0.07); background: transparent;")
-        elif pos == "bottom":
-            self.setStyleSheet("CATBrowserTabs { background: rgba(24, 29, 44, 0.54); border-top: 1px solid rgba(225, 235, 255, 0.18); border-left: none; border-right: none; border-bottom: none; }")
+            self._v_header.setStyleSheet(f"border-bottom: 1px solid {hairline}; background: transparent;")
+        else:
+            self.setStyleSheet(f"CATBrowserTabs {{ background: {bar_bg}; border: none; }}")
             self._v_widget.setStyleSheet("background: transparent; border: none;")
-        else:  # top
-            self.setStyleSheet("CATBrowserTabs { background: rgba(24, 29, 44, 0.54); border-bottom: 1px solid rgba(225, 235, 255, 0.18); border-left: none; border-right: none; border-top: none; }")
-            self._v_widget.setStyleSheet("background: transparent; border: none;")
+
+        self._v_title_lbl.setStyleSheet(f"color: {text_muted}; font-size: 10px; font-weight: 800; letter-spacing: 1.4px; background: transparent; border: none;")
+        self._v_count_badge.setStyleSheet(f"background: {tab_idle_bg}; color: {text_muted}; border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 700; border: none;")
+        self._v_add_btn.setStyleSheet(f"""
+            QPushButton {{ background: {tab_idle_bg}; color: {text}; border: 1px solid {hairline}; border-radius: 5px; font-size: 13px; font-weight: bold; padding: 0; }}
+            QPushButton:hover {{ background: {accent}; color: #ffffff; border: 1px solid {accent}; }}
+        """)
 
         scroller_css = f"""
             QTabBar::scroller {{ width: 20px; }}
             QTabBar QToolButton {{
-                background: rgba(255, 255, 255, 0.08);
-                border: 1px solid rgba(255, 255, 255, 0.15);
-                border-radius: 4px;
+                background: {tab_idle_bg};
+                border: 1px solid {hairline};
+                border-radius: 5px;
                 color: {text};
                 margin: 2px;
             }}
             QTabBar QToolButton:hover {{
-                background: {surface_hover};
+                background: {tab_hov_bg};
                 border-color: {accent};
-                color: #ffffff;
             }}
         """
 
-        if pos == "bottom":
-            self._h_tab_bar.setStyleSheet(f"""
-                QTabBar {{ background: transparent; }}
-                {scroller_css}
-                QTabBar::tab {{
-                    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255, 255, 255, 0.03), stop:1 rgba(255, 255, 255, 0.06));
-                    color: {c['text_muted']};
-                    border: 1px solid rgba(255, 255, 255, 0.08);
-                    border-top: none;
-                    border-radius: 0 0 8px 8px;
-                    padding: 5px 14px 5px 12px;
-                    margin-right: 4px;
-                    min-width: 90px;
-                    max-width: 280px;
-                    font-size: 12px;
-                    font-weight: 500;
-                }}
-                QTabBar::tab:selected {{
-                    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {surface}, stop:0.92 rgba(26, 29, 36, 0.95), stop:1 rgba(79, 140, 255, 0.25));
-                    color: #ffffff;
-                    border: 1px solid rgba(79, 140, 255, 0.45);
-                    border-bottom: 2.5px solid {accent};
-                    font-weight: 600;
-                }}
-                QTabBar::tab:hover:!selected {{
-                    background: {surface_hover};
-                    color: {text};
-                    border: 1px solid rgba(255, 255, 255, 0.15);
-                }}
-                QTabBar::close-button {{
-                    {close_css}
-                    subcontrol-position: right;
-                    subcontrol-origin: padding;
-                    width: 14px;
-                    height: 14px;
-                    margin-right: 4px;
-                    padding: 2px;
-                    border-radius: 4px;
-                    background: transparent;
-                }}
-                QTabBar::close-button:hover {{
-                    {close_hov_css}
-                    background: rgba(239, 68, 68, 0.25);
-                }}
-            """)
-        else:
-            # Top
-            self._h_tab_bar.setStyleSheet(f"""
-                QTabBar {{ background: transparent; }}
-                {scroller_css}
-                QTabBar::tab {{
-                    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255, 255, 255, 0.07), stop:0.08 rgba(255, 255, 255, 0.03), stop:1 rgba(20, 24, 34, 0.6));
-                    color: {c['text_muted']};
-                    border: 1px solid rgba(255, 255, 255, 0.08);
-                    border-top: 1px solid rgba(255, 255, 255, 0.15);
-                    border-bottom: none;
-                    border-radius: 8px 8px 0 0;
-                    padding: 5px 14px 5px 12px;
-                    margin-right: 4px;
-                    min-width: 90px;
-                    max-width: 280px;
-                    font-size: 12px;
-                    font-weight: 500;
-                }}
-                QTabBar::tab:selected {{
-                    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255, 255, 255, 0.22), stop:0.08 rgba(105, 128, 183, 0.55), stop:0.92 rgba(52, 67, 102, 0.52), stop:1 rgba(38, 49, 76, 0.50));
-                    color: #ffffff;
-                    border: 1px solid rgba(156, 190, 255, 0.66);
-                    border-top: 2.5px solid {accent};
-                    font-weight: 600;
-                }}
-                QTabBar::tab:hover:!selected {{
-                    background: {surface_hover};
-                    color: {text};
-                    border: 1px solid rgba(255, 255, 255, 0.16);
-                }}
-                QTabBar::close-button {{
-                    {close_css}
-                    subcontrol-position: right;
-                    subcontrol-origin: padding;
-                    width: 14px;
-                    height: 14px;
-                    margin-right: 4px;
-                    padding: 2px;
-                    border-radius: 4px;
-                    background: transparent;
-                }}
-                QTabBar::close-button:hover {{
-                    {close_hov_css}
-                    background: rgba(239, 68, 68, 0.25);
-                }}
-            """)
+        tab_pad = "3px 12px" if is_compact else "5px 12px"
+        tab_min_w = "108px" if is_compact else "90px"
+        tab_max_w = "220px" if is_compact else "280px"
+        self._h_tab_bar.setStyleSheet(f"""
+            QTabBar {{ background: transparent; }}
+            {scroller_css}
+            QTabBar::tab {{
+                background: {tab_idle_bg};
+                color: {text_muted};
+                border: 1px solid {hairline};
+                border-radius: 9px;
+                padding: {tab_pad};
+                margin: 2px 3px;
+                min-width: {tab_min_w};
+                max-width: {tab_max_w};
+                font-size: 11px;
+                font-weight: 500;
+            }}
+            QTabBar::tab:selected {{
+                background: {tab_sel_bg};
+                color: {text};
+                border: 1px solid {tab_sel_bd};
+                font-weight: 700;
+            }}
+            QTabBar::tab:hover:!selected {{
+                background: {tab_hov_bg};
+                color: {text};
+                border: 1px solid {hairline};
+            }}
+            QTabBar::close-button {{
+                {close_css}
+                subcontrol-position: right;
+                subcontrol-origin: padding;
+                width: 13px;
+                height: 13px;
+                margin-right: 3px;
+                padding: 1px;
+                border-radius: 4px;
+                background: transparent;
+            }}
+            QTabBar::close-button:hover {{
+                {close_hov_css}
+                background: rgba(239, 68, 68, 0.25);
+            }}
+        """)
 
     def paintEvent(self, event):
         opt = QStyleOption()
@@ -875,6 +890,7 @@ class CATBrowserTabs(QWidget):
 
         # Add to vertical sidebar
         row = VerticalTabRow(idx, fav, title, self.colors, self._position, self._v_container)
+        row.set_compact(bool(self.is_vertical and self._rail_mode and not self._rail_hovered and not self._is_resizing_sidebar))
         row.close_btn.clicked.connect(lambda chk=False, r=row: self._on_vertical_tab_close(r.index))
         # Insert before stretch spacer
         self._v_row_layout.insertWidget(idx, row)
@@ -898,6 +914,7 @@ class CATBrowserTabs(QWidget):
         self._h_tab_bar.blockSignals(False)
 
         row = VerticalTabRow(idx, fav, title, self.colors, self._position, self._v_container)
+        row.set_compact(bool(self.is_vertical and self._rail_mode and not self._rail_hovered and not self._is_resizing_sidebar))
         row.close_btn.clicked.connect(lambda chk=False, r=row: self._on_vertical_tab_close(r.index))
         self._v_row_layout.insertWidget(idx, row)
         self._v_rows.insert(idx, row)

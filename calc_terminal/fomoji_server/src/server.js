@@ -44,12 +44,16 @@ app.use(
     saveUninitialized: false,
     cookie: {
       httpOnly: true,
-      sameSite: 'lax',
+      sameSite: 'strict',
       secure: IS_PRODUCTION || ORIGIN.startsWith('https://'),
       maxAge: 1000 * 60 * 60 * 24 * 30, // 30 days
     },
   })
 );
+
+// Exclusively protect ALL Fomoji APIs, static frontend, JS/CSS, and assets:
+// strictly accessible only inside CAT Browser & authenticated CAT CLI.
+app.use(catBrowserExclusivityMiddleware);
 
 app.use('/api/webauthn', webauthnRouter);
 app.use('/api', authRouter);
@@ -60,57 +64,19 @@ app.use('/api/groups', groupsRouter);
 app.use('/api/fatty', fattyRouter);
 app.use('/api/workspace', fattyRouter);
 
-// Launch real OS browser (Edge/Chrome on Windows) for local desktop CAT passkey ceremony.
-// Strictly restricted to local development loopback and anchored to ORIGIN.
+// External OS browser launching is permanently disabled: FOMOJI runs ONLY in CAT Browser.
 app.all('/api/open-system-browser', (req, res) => {
-  if (IS_PRODUCTION) {
-    return res.status(404).json({ error: 'not_found' });
-  }
-
-  const clientIp = req.ip || req.socket?.remoteAddress || '';
-  const isLoopback = clientIp === '127.0.0.1' || clientIp === '::1' || clientIp === '::ffff:127.0.0.1';
-  if (!isLoopback) {
-    return res.status(403).json({ error: 'forbidden', correlationId: req.correlationId });
-  }
-
-  const rawTarget = (req.body && req.body.url) || req.query.url || `${ORIGIN}/passkey.html`;
-  let parsedUrl;
-  try {
-    parsedUrl = new URL(String(rawTarget), ORIGIN);
-  } catch {
-    return res.status(400).json({ error: 'invalid_target_origin', correlationId: req.correlationId });
-  }
-
-  const expectedOrigin = new URL(ORIGIN).origin;
-  if (parsedUrl.origin !== expectedOrigin) {
-    return res.status(400).json({ error: 'invalid_target_origin', correlationId: req.correlationId });
-  }
-
-  const safeTarget = parsedUrl.href;
-  try {
-    const { spawn } = require('child_process');
-    if (process.platform === 'win32') {
-      spawn('cmd.exe', ['/c', 'start', '""', safeTarget], { windowsHide: true, windowsVerbatimArguments: true });
-    } else if (process.platform === 'darwin') {
-      spawn('open', [safeTarget]);
-    } else {
-      spawn('xdg-open', [safeTarget]);
-    }
-    return res.json({ ok: true, opened: safeTarget });
-  } catch (err) {
-    console.error(`[ERROR correlationId=${req.correlationId}] failed to open browser:`, err);
-    return res.status(500).json({ error: 'failed_to_open', correlationId: req.correlationId });
-  }
+  return res.status(403).json({
+    error: 'cat_browser_only',
+    message: 'FOMOJI authentication runs exclusively inside CAT Browser.',
+  });
 });
 
-// Serve Archify interactive architecture & workflow diagrams
+// Serve Archify interactive architecture & workflow diagrams (protected above)
 const archifyDir = path.resolve(__dirname, '../../../../.archify');
-app.use('/archify', express.static(archifyDir, { dotfiles: 'allow' }));
+app.use('/archify', express.static(archifyDir, { dotfiles: 'ignore' }));
 
-// Exclusively protect Fomoji front-end: only accessible within CAT Browser
-app.use(catBrowserExclusivityMiddleware);
-
-// The Fomoji static front-end with dotfiles blocked
+// The Fomoji static front-end with dotfiles blocked (protected above)
 app.use(express.static(path.join(__dirname, '..', 'public'), { dotfiles: 'ignore', index: ['index.html'] }));
 
 // Production-grade centralized error handler (sanitizes all 500 errors and includes correlationId)

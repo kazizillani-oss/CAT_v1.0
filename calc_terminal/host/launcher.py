@@ -26,22 +26,24 @@ def _has_module(name: str) -> bool:
 
 
 def can_launch_host() -> bool:
-    return _has_module("PySide6") or _has_module("PyQt6") or _has_module("playwright")
+    return _has_module("wryview") or _has_module("PySide6") or _has_module("PyQt6") or _has_module("playwright")
 
 
 def get_host_status() -> dict:
     engines = []
+    if _has_module("wryview"):
+        engines.append("wryview (OS-native WebView2 / WKWebView / WebKitGTK)")
     if _has_module("PySide6"):
-        engines.append("PySide6 (Qt WebEngine)")
+        engines.append("PySide6 (legacy fallback)")
     if _has_module("PyQt6"):
-        engines.append("PyQt6 (Qt WebEngine)")
+        engines.append("PyQt6 (legacy fallback)")
     if _has_module("playwright"):
-        engines.append("Playwright (Chromium)")
+        engines.append("Playwright (optional fallback)")
     return {
         "available": bool(engines),
         "engines": engines,
         "preferred": engines[0] if engines else None,
-        "reason": "ready" if engines else "no browser engine - install: pip install PySide6 or pip install playwright",
+        "reason": "ready" if engines else "no browser engine - install: pip install wryview httpx h2",
         "webview2_runtime": _webview2_runtime_version(),
     }
 
@@ -85,21 +87,66 @@ def _store_pending_verification(url: str):
             pass
 
 
+def _has_intel_hybrid_d3d11_driver() -> bool:
+    """Detect Intel Xe/UHD driver (igd10um64xe.DLL) on Windows without spawning subprocesses."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import winreg
+        base = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, base) as key:
+            for i in range(16):
+                try:
+                    sub_name = winreg.EnumKey(key, i)
+                    with winreg.OpenKey(key, sub_name) as sub:
+                        desc, _ = winreg.QueryValueEx(sub, "DriverDesc")
+                        if "intel" in str(desc).lower():
+                            return True
+                except OSError:
+                    continue
+    except Exception:
+        pass
+    return False
+
+
 def get_optimal_chromium_flags() -> str:
-    """Keep Chromium's normal GPU, process isolation, and raster heuristics, optimized for speed & crash immunity."""
+    """Helium-inspired fast, telemetry-free Chromium flags hardened against Intel D3D11 crashes."""
     flags = [
         "--no-default-browser-check",
         "--disable-dev-shm-usage",
-        # Keep NetworkServiceInProcess2 enabled: QtWebEngine 6.11 warns that disabling it
-        # can break QtWebEngine, and every 2026-12-19 crash exited 0xC0000005 after it.
-        "--disable-features=CalculateNativeWinOcclusion,Translate,OptimizationHints",
+        # Keep NetworkServiceInProcess2 enabled (QtWebEngine 6.11 requires it).
+        # Disable Vulkan & WebGPU to avoid 'Failed to create WebGPU Context Provider'
+        # and hybrid-GPU swap-chain faults on Intel/NVIDIA Windows laptops.
+        "--disable-features=CalculateNativeWinOcclusion,Translate,OptimizationHints,Vulkan,WebGPU",
+        "--disable-unsafe-webgpu",
         "--disable-logging",
         "--disable-blink-features=AutomationControlled",
+        # Helium / ungoogled-chromium inspired zero-bloat & fast networking flags
+        "--disable-background-networking",
+        "--disable-component-update",
+        "--disable-sync",
+        "--disable-domain-reliability",
+        "--disable-client-side-phishing-detection",
+        "--disable-default-apps",
+        "--no-pings",
+        "--enable-quic",
+        "--enable-tcp-fast-open",
     ]
     # Do not pass --no-sandbox on Windows to avoid triggering Cloudflare/Google anti-bot CAPTCHAs.
     # Only root on Linux strictly requires --no-sandbox to start Chromium.
     if getattr(os, "geteuid", None) is not None and os.geteuid() == 0:
         flags.append("--no-sandbox")
+
+    # Use Windows' standard default Direct3D 11 ANGLE path (same backend Chrome,
+    # Brave, Edge, Helium, and Firefox use). Disable Skia GPU rasterization and
+    # cap tile pool memory: benchmarked on Intel UHD D3D11, this slashed scroll
+    # RAM spikes on heavy docs pages from +840 MB to +260 MB while keeping
+    # hardware D3D11 compositing and WebGL 2.0 active.
+    if sys.platform == "win32":
+        flags.append("--use-gl=angle")
+        flags.append("--use-angle=d3d11")
+        flags.append("--disable-gpu-rasterization")
+        flags.append("--force-gpu-mem-available-mb=128")
 
     # Adapt V8 heap limit dynamically to system hardware specifications
     v8_mb = 1024
@@ -154,7 +201,9 @@ def _ensure_qt_app():
     os.makedirs(_cache_path, exist_ok=True)
     os.environ["QTWEBENGINE_CACHE_PATH"] = _cache_path
     
-    # Adaptive anti-flicker & performance flags
+    # Standard default graphics backend on Windows (D3D11) — matches Chrome, Brave, Edge, Helium.
+    if sys.platform == "win32":
+        os.environ.setdefault("QSG_RHI_BACKEND", "d3d11")
     os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = get_optimal_chromium_flags()
     if sys.platform.startswith("linux") and hasattr(os, "geteuid") and os.geteuid() == 0:
         os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
@@ -421,7 +470,8 @@ def launch_cat_host(
                 ppath = env.get("PYTHONPATH", "")
                 env["PYTHONPATH"] = ws_root + (os.pathsep + ppath if ppath else "")
                 popen_kwargs["cwd"] = ws_root
-            cmd = [exe, "-m", "calc_terminal.host.supervisor", "--url", url]
+            mod = "calc_terminal.browser_gui.wry_browser" if _has_module("wryview") else "calc_terminal.host.supervisor"
+            cmd = [exe, "-m", mod, "--url", url]
             creationflags = 0
             if sys.platform == "win32":
                 creationflags = subprocess.CREATE_NEW_PROCESS_GROUP
@@ -448,12 +498,15 @@ def launch_cat_host(
         except Exception:
             pass
 
-    # Primary In-Built Personal Browser: CAT Browser (Arc/Zen/Firefox-style personal UI)
+    # Primary engine: wryview (OS-native WebView2 / WKWebView / WebKitGTK, zero QtWebEngine,
+    # zero bundled browser, zero extensions).
+    if backend_pref != "qt" and _has_module("wryview"):
+        from ..browser_gui.wry_browser import launch_wry_browser
+        return launch_wry_browser(url)
+
+    # Legacy fallback only when explicitly requested or wryview is unavailable.
     has_qt = _has_module("PySide6") or _has_module("PyQt6")
-    if has_qt:
-        if os.environ.get("CAT_BROWSER_SUPERVISED_CHILD") != "1":
-            from .supervisor import run_supervisor
-            return run_supervisor(url)
+    if has_qt and backend_pref == "qt":
         return _launch_with_qt(start_browser_url, start_mode, repl)
 
     if _has_module("playwright"):
@@ -461,9 +514,8 @@ def launch_cat_host(
         return launch_playwright_browser(url)
 
     print("\n[CAT Browser] No browser engine found.", file=sys.stderr)
-    print("Install PySide6 or Playwright for real HTML/CSS/JS rendering:", file=sys.stderr)
-    print("  pip install PySide6", file=sys.stderr)
-    print("  or: pip install playwright && playwright install chromium", file=sys.stderr)
+    print("Install wryview for OS-native WebView rendering:", file=sys.stderr)
+    print("  pip install wryview httpx h2", file=sys.stderr)
     return 2
 
 
@@ -540,7 +592,7 @@ def main():
     p.add_argument("--status", action="store_true")
     p.add_argument("--workspace", action="store_true", help="Open CAT Workspace interface")
     p.add_argument("--fatty", action="store_true", help="Open CAT Workspace interface (alias)")
-    p.add_argument("--backend", choices=["auto", "qt", "playwright"], default="auto", help="Browser engine backend")
+    p.add_argument("--backend", choices=["auto", "wryview", "qt", "playwright"], default="auto", help="Browser engine backend")
     p.add_argument("--terminal", action="store_true", help="Open CAT CLI Web Terminal")
     p.add_argument("--fomoji", action="store_true", help="Open Fomoji Portal")
     p.add_argument("--viewer", action="store_true", help="Open Document & Media Viewer")

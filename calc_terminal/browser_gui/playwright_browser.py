@@ -255,14 +255,6 @@ def _generate_start_page_html() -> str:
         </div>
       </a>
 
-      <a class="card" href="http://localhost:8765/viewer.html">
-        <div class="card-icon" style="color: #cba6f7;">📄</div>
-        <div class="card-info">
-          <div class="card-title">Media Viewer</div>
-          <div class="card-desc">Images, PDFs &amp; Docs</div>
-        </div>
-      </a>
-
       <a class="card" href="http://localhost:3000/settings.html">
         <div class="card-icon" style="color: #fab387;">⚙</div>
         <div class="card-info">

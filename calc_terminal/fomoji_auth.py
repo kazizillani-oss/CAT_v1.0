@@ -139,6 +139,12 @@ def _request(
     data = json.dumps(body).encode("utf-8") if body is not None else None
     req = urllib.request.Request(url, data=data, method=method)
     req.add_header("Content-Type", "application/json")
+    try:
+        from .browser_gui.security_guard import fomoji_enclave_headers
+        for hk, hv in fomoji_enclave_headers().items():
+            req.add_header(hk, hv)
+    except Exception:
+        pass
     if auth_token:
         req.add_header("Authorization", f"Bearer {auth_token}")
     try:
@@ -317,6 +323,12 @@ def check_server_reachable(timeout: int = 4) -> bool:
         req.add_header("Accept", "application/json")
         req.add_header("User-Agent", "CAT-Fomoji-Auth-Probe")
         try:
+            from .browser_gui.security_guard import fomoji_enclave_headers
+            for hk, hv in fomoji_enclave_headers().items():
+                req.add_header(hk, hv)
+        except Exception:
+            pass
+        try:
             with urllib.request.urlopen(req, timeout=probe_timeout) as resp:
                 if resp.status == 200:
                     raw = resp.read().decode("utf-8", errors="replace")
@@ -333,6 +345,12 @@ def check_server_reachable(timeout: int = 4) -> bool:
         for fallback_path in ("/index.html", "/"):
             try:
                 fb_req = urllib.request.Request(f"{cand_base}{fallback_path}", method="GET")
+                try:
+                    from .browser_gui.security_guard import fomoji_enclave_headers
+                    for hk, hv in fomoji_enclave_headers().items():
+                        fb_req.add_header(hk, hv)
+                except Exception:
+                    pass
                 with urllib.request.urlopen(fb_req, timeout=probe_timeout) as resp:
                     if resp.status in (200, 302, 304):
                         cookie_hdr = resp.headers.get("Set-Cookie", "")

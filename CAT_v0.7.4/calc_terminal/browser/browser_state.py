@@ -170,6 +170,10 @@ class BrowserState:
         self.downloads: List[DownloadItem] = []
         self.closed_tabs: List[BrowserTab] = []
         self.tab_position: str = "top"  # "top" | "left" | "right" | "bottom"
+        self.tab_style: str = "separate"  # "separate" | "compact" | "vertical"
+        self.theme_mode: str = "system"  # "system" | "dark" | "light"
+        self.glass_tint: int = 22  # 0..100 (Safari 27.3 --glass-tint default 22%)
+        self.adaptive_dark: bool = False
         self.sidebar_width: int = 240
         self._load()
 
@@ -260,6 +264,15 @@ class BrowserState:
                         self.active_tab_id = self.tabs[0].id
                     pos = data.get("tab_position", "top")
                     self.tab_position = pos if pos in ("top", "left", "right", "bottom") else "top"
+                    tstyle = data.get("tab_style", "separate")
+                    self.tab_style = tstyle if tstyle in ("separate", "compact", "vertical") else "separate"
+                    tmode = data.get("theme_mode", "system")
+                    self.theme_mode = tmode if tmode in ("system", "dark", "light") else "system"
+                    try:
+                        self.glass_tint = max(0, min(100, int(data.get("glass_tint", 22))))
+                    except (ValueError, TypeError):
+                        self.glass_tint = 22
+                    self.adaptive_dark = bool(data.get("adaptive_dark", False))
                     sw = data.get("sidebar_width", 240)
                     try:
                         sw_int = int(sw)
@@ -316,6 +329,10 @@ class BrowserState:
             data = {
                 "active_tab_id": self.active_tab_id,
                 "tab_position": self.tab_position,
+                "tab_style": getattr(self, "tab_style", "separate"),
+                "theme_mode": getattr(self, "theme_mode", "system"),
+                "glass_tint": max(0, min(100, int(getattr(self, "glass_tint", 22)))),
+                "adaptive_dark": bool(getattr(self, "adaptive_dark", False)),
                 "sidebar_width": getattr(self, "sidebar_width", 240),
                 "tabs": [
                     {

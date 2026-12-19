@@ -76,7 +76,11 @@ def launch_browser_gui(start_url: str = "about:home", block: bool = True) -> int
 
     Normal code must call:  from calc_terminal.host.launcher import launch_cat_host
     """
-    # Prefer Host embedded (correct architecture) when available
+    # Primary OS-native wryview entrypoint (Edge WebView2 / WKWebView / WebKitGTK).
+    if _has_module("wryview"):
+        from .wry_browser import launch_wry_browser
+        return launch_wry_browser(start_url)
+    # Prefer Host delegate if wryview unavailable
     try:
         from ..host.launcher import can_launch_host, launch_cat_host, get_host_status  # type: ignore
         if can_launch_host():

@@ -6,3 +6,14 @@ python-multipart>=0.0.6
 requests>=2.31.0
 rich>=13.0
 httpx>=0.24.0
+h2>=4.1.0
+
+# CAT Browser (OS-native runtimes only: Edge WebView2 / WKWebView / WebKitGTK 4.1)
+# Zero bundled browsers, zero QtWebEngine/QtWebKit, zero extensions.
+wryview>=0.6.1
+# Optional Android build adapter:
+# pywebview>=6.0
+# Optional macOS AppKit host shell:
+# pyobjc-framework-Cocoa>=10.0; sys_platform == "darwin"
+# Optional Linux GTK host shell:
+# PyGObject>=3.46; sys_platform == "linux"

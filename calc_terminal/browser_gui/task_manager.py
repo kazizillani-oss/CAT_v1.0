@@ -10,9 +10,13 @@ Provides live tab and Chromium child-process visibility with low overhead:
 
 from __future__ import annotations
 
+import gc
 import os
+import time
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlsplit
+
+from .security_guard import format_display_url, is_fomoji_url, mask_fomoji_text
 
 try:
     import psutil  # type: ignore
@@ -61,6 +65,10 @@ def _short_host(url: str) -> str:
     raw = (url or "").strip()
     if not raw or raw in ("about:home", "about:blank"):
         return raw or "about:home"
+    if is_fomoji_url(raw):
+        return "FOMOJI"
+    if raw.startswith("cat://"):
+        return "CAT Browser"
     if raw.startswith("about:"):
         return raw
     try:
@@ -79,24 +87,306 @@ def _classify_process(proc_name: str, cmdline: List[str], is_host: bool) -> str:
     if is_host:
         return "Browser Host"
     joined = " ".join(cmdline or []).lower()
+    low = (proc_name or "").lower()
+    if "fomoji" in joined or ("node" in low and "server.js" in joined):
+        return "FOMOJI Enclave"
     if "--type=renderer" in joined:
-        return "Renderer"
+        return "WebView2 Renderer" if "webview2" in low else "Renderer"
     if "--type=gpu-process" in joined:
-        return "GPU Process"
+        return "WebView2 GPU" if "webview2" in low else "GPU Process"
     if "--type=utility" in joined:
+        prefix = "WebView2 " if "webview2" in low else ""
         if "network" in joined:
-            return "Network Service"
+            return f"{prefix}Network"
         if "audio" in joined:
-            return "Audio Service"
-        return "Utility"
+            return f"{prefix}Audio"
+        if "storage" in joined:
+            return f"{prefix}Storage"
+        return f"{prefix}Utility"
     if "--type=crashpad-handler" in joined:
         return "Crashpad"
     if "--type=" in joined:
-        return "Chromium Worker"
-    low = (proc_name or "").lower()
+        return "WebView2 Worker" if "webview2" in low else "Browser Worker"
+    if "webview2" in low:
+        return "WebView2 Browser"
     if "webengine" in low:
         return "Qt WebEngine"
     return "Child Process"
+
+
+class WryTaskMonitor:
+    """Accurate, real-time OS process/memory/CPU & tab/agent monitor for `CATWryBrowser`.
+
+    Keeps persistent `psutil.Process` handles keyed by PID so `cpu_percent(interval=None)`
+    computes genuine elapsed-interval CPU utilization normalized by logical CPU count
+    (0-100%, matching Windows Task Manager).
+    """
+
+    def __init__(self) -> None:
+        self._proc_cache: Dict[int, Any] = {}
+        self._started_at = time.monotonic()
+        self._cpu_count = max(1, (os.cpu_count() or 1))
+        self._history_ram: List[float] = []
+        self._history_cpu: List[float] = []
+        self._max_history = 30
+        if psutil is not None:
+            try:
+                psutil.cpu_percent(interval=None)
+            except Exception:
+                pass
+
+    def _get_or_prime_proc(self, pid: int) -> Any:
+        proc = self._proc_cache.get(pid)
+        if proc is None:
+            proc = psutil.Process(pid)
+            try:
+                proc.cpu_percent(interval=None)
+            except Exception:
+                pass
+            self._proc_cache[pid] = proc
+        return proc
+
+    def collect(self, browser: Any) -> Dict[str, Any]:
+        host_pid = os.getpid()
+        procs_out: List[Dict[str, Any]] = []
+        seen_pids: set[int] = set()
+        total_rss_mb = 0.0
+        total_uss_mb = 0.0
+        total_cpu = 0.0
+        total_threads = 0
+        sys_ram = {"total_gb": 0.0, "used_gb": 0.0, "avail_gb": 0.0, "percent": 0.0}
+        sys_cpu = 0.0
+
+        if psutil is not None:
+            try:
+                vm = psutil.virtual_memory()
+                sys_ram = {
+                    "total_gb": round(vm.total / (1024 ** 3), 2),
+                    "used_gb": round(vm.used / (1024 ** 3), 2),
+                    "avail_gb": round(vm.available / (1024 ** 3), 2),
+                    "percent": round(float(vm.percent), 1),
+                }
+            except Exception:
+                pass
+            try:
+                sys_cpu = round(float(psutil.cpu_percent(interval=None)), 1)
+            except Exception:
+                pass
+
+            candidates: List[tuple[int, bool]] = [(host_pid, True)]
+            try:
+                host_proc = self._get_or_prime_proc(host_pid)
+                for child in host_proc.children(recursive=True):
+                    candidates.append((child.pid, False))
+            except Exception:
+                pass
+
+            # On Windows, WebView2 shares or detaches its browser/renderer/GPU/utility
+            # tree under our dedicated `data_directory` (e.g. CATBrowser\WebView2Profile).
+            # Match strictly by browser executable name + exact profile path so Task Manager
+            # reports genuine total RAM/CPU without ever including unrelated processes.
+            data_dir = ""
+            try:
+                data_dir = str(getattr(browser, "_data_dir", "") or "").strip().lower()
+                if not data_dir:
+                    from .platform_shell import default_user_data_dir
+                    data_dir = default_user_data_dir().strip().lower()
+            except Exception:
+                data_dir = ""
+            if data_dir:
+                try:
+                    for p in psutil.process_iter(["pid", "name", "cmdline"]):
+                        try:
+                            pname = (p.info.get("name") or "").lower()
+                            if pname not in ("msedgewebview2.exe", "msedgewebview2", "webkitwebprocess", "webkitnetworkprocess"):
+                                continue
+                            cmd = " ".join(p.info.get("cmdline") or []).lower()
+                            if data_dir in cmd:
+                                candidates.append((int(p.info["pid"]), False))
+                        except Exception:
+                            continue
+                except Exception:
+                    pass
+
+            for pid, is_host in candidates:
+                if pid in seen_pids:
+                    continue
+                seen_pids.add(pid)
+                try:
+                    proc = self._get_or_prime_proc(pid)
+                    if not proc.is_running():
+                        continue
+                    with proc.oneshot():
+                        name = proc.name()
+                        try:
+                            mem_full = proc.memory_full_info()
+                            rss_bytes = mem_full.rss
+                            uss_bytes = getattr(mem_full, "uss", rss_bytes)
+                        except Exception:
+                            mi = proc.memory_info()
+                            rss_bytes = mi.rss
+                            uss_bytes = mi.rss
+                        rss_mb = round(rss_bytes / (1024 * 1024), 1)
+                        uss_mb = round(uss_bytes / (1024 * 1024), 1)
+                        raw_cpu = float(proc.cpu_percent(interval=None))
+                        cpu = round(min(100.0, raw_cpu / self._cpu_count), 1)
+                        threads = int(proc.num_threads())
+                        status = str(proc.status())
+                        handles = 0
+                        if hasattr(proc, "num_handles"):
+                            try:
+                                handles = int(proc.num_handles())
+                            except Exception:
+                                handles = 0
+                        elif hasattr(proc, "num_fds"):
+                            try:
+                                handles = int(proc.num_fds())
+                            except Exception:
+                                handles = 0
+                        try:
+                            cmdline = proc.cmdline()
+                        except Exception:
+                            cmdline = []
+                    total_rss_mb += rss_mb
+                    total_uss_mb += uss_mb
+                    total_cpu += cpu
+                    total_threads += threads
+                    procs_out.append(
+                        {
+                            "pid": pid,
+                            "role": _classify_process(name, cmdline, is_host),
+                            "name": name,
+                            "rss_mb": rss_mb,
+                            "uss_mb": uss_mb,
+                            "cpu_percent": cpu,
+                            "threads": threads,
+                            "handles": handles,
+                            "status": status,
+                            "terminable": not is_host,
+                        }
+                    )
+                except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                    self._proc_cache.pop(pid, None)
+                    continue
+
+            # Drop exited PIDs from persistent cache so handles never leak.
+            for dead in [p for p in list(self._proc_cache.keys()) if p not in seen_pids]:
+                self._proc_cache.pop(dead, None)
+        else:
+            procs_out.append(
+                {
+                    "pid": host_pid,
+                    "role": "Browser Host",
+                    "name": "python",
+                    "rss_mb": 0.0,
+                    "uss_mb": 0.0,
+                    "cpu_percent": 0.0,
+                    "threads": 1,
+                    "handles": 0,
+                    "status": "running",
+                    "terminable": False,
+                }
+            )
+
+        procs_out.sort(key=lambda r: (0 if not r["terminable"] else 1, -r["rss_mb"]))
+        total_rss_mb = round(total_rss_mb, 1)
+        total_uss_mb = round(total_uss_mb, 1)
+        total_cpu = round(min(100.0, total_cpu), 1)
+        host_rss_mb = next((p["rss_mb"] for p in procs_out if p["pid"] == host_pid), 0.0)
+
+        self._history_ram.append(total_rss_mb)
+        self._history_cpu.append(total_cpu)
+        if len(self._history_ram) > self._max_history:
+            self._history_ram = self._history_ram[-self._max_history:]
+        if len(self._history_cpu) > self._max_history:
+            self._history_cpu = self._history_cpu[-self._max_history:]
+
+        live_views = getattr(browser, "_live_views", {}) or {}
+        active_id = str(getattr(browser, "active_tab_id", "") or "")
+        tabs_out: List[Dict[str, Any]] = []
+        for idx, t in enumerate(getattr(browser, "tabs", []) or []):
+            is_active = t.id == active_id
+            is_live = t.id in live_views
+            is_ntp = (t.url or "").lower() == "cat://localhost/newtab.html"
+            if is_active and is_ntp:
+                t_status = "Active (Home)"
+            elif is_active:
+                t_status = "Active (Live)"
+            elif is_live:
+                t_status = "Warm (Hidden)"
+            elif is_ntp:
+                t_status = "Idle (Home)"
+            else:
+                t_status = "Dehydrated"
+            tabs_out.append(
+                {
+                    "index": idx,
+                    "id": t.id,
+                    "title": mask_fomoji_text(t.title or "New Tab")[:56],
+                    "host": "New Tab" if is_ntp else _short_host(t.url),
+                    "display_url": format_display_url(t.url),
+                    "status": t_status,
+                    "active": is_active,
+                    "live": is_live,
+                    "scroll_y": int(getattr(t, "scroll_y", 0) or 0),
+                }
+            )
+
+        agents_out: List[Dict[str, Any]] = []
+        mon = getattr(browser, "monitor", None)
+        if mon is not None:
+            try:
+                import json as _json
+                raw_agents = _json.loads(mon.snapshot_json()).get("agents", [])
+                for a in raw_agents:
+                    agents_out.append(
+                        {
+                            "id": a.get("id", ""),
+                            "stage": a.get("stage", ""),
+                            "domain": "FOMOJI" if is_fomoji_url(str(a.get("url") or "")) else str(a.get("auth_domain") or ""),
+                            "elapsed_ms": int(a.get("elapsed_ms", 0) or 0),
+                        }
+                    )
+            except Exception:
+                pass
+
+        return {
+            "ts": round(time.time(), 2),
+            "host_pid": host_pid,
+            "uptime_s": int(time.monotonic() - self._started_at),
+            "host_rss_mb": host_rss_mb,
+            "total_rss_mb": total_rss_mb,
+            "total_uss_mb": total_uss_mb,
+            "total_cpu_percent": total_cpu,
+            "total_threads": total_threads,
+            "process_count": len(procs_out),
+            "live_view_count": len(live_views),
+            "max_live_views": 2,
+            "tab_count": len(tabs_out),
+            "agent_count": len(agents_out),
+            "system_ram": sys_ram,
+            "system_cpu_percent": sys_cpu,
+            "history_ram": list(self._history_ram),
+            "history_cpu": list(self._history_cpu),
+            "processes": procs_out,
+            "tabs": tabs_out,
+            "agents": agents_out,
+            "psutil_available": psutil is not None,
+        }
+
+    @staticmethod
+    def free_idle_memory(browser: Any) -> Dict[str, Any]:
+        """Evict all non-active native WebViews and run Python garbage collection."""
+        before_live = len(getattr(browser, "_live_views", {}) or {})
+        active_id = str(getattr(browser, "active_tab_id", "") or "")
+        destroyed = 0
+        for tid in list((getattr(browser, "_live_views", {}) or {}).keys()):
+            if tid != active_id:
+                browser._destroy_live_view(tid)
+                destroyed += 1
+        gc.collect()
+        after_live = len(getattr(browser, "_live_views", {}) or {})
+        return {"destroyed": destroyed, "before_live": before_live, "after_live": after_live}
 
 
 def _tab_status(owner: Any, index: int, view: Any, tab: Any) -> str:
@@ -285,7 +575,8 @@ def suspend_browser_tab(owner: Any, index: int) -> bool:
 
 
 def terminate_owned_child_process(pid: int) -> tuple[bool, str]:
-    """Terminate a child process only if it belongs to this CAT Browser process tree."""
+    """Terminate a child process only if it belongs to this CAT Browser process tree
+    or is a `--type=...` WebView2 worker scoped to CAT Browser's exact profile directory."""
     if psutil is None:
         return False, "psutil is not installed."
     host_pid = os.getpid()
@@ -294,9 +585,25 @@ def terminate_owned_child_process(pid: int) -> tuple[bool, str]:
     try:
         host = psutil.Process(host_pid)
         child_pids = {c.pid for c in host.children(recursive=True)}
-        if pid not in child_pids:
-            return False, f"PID {pid} is not a child of this browser instance."
         target = psutil.Process(pid)
+        allowed = pid in child_pids
+        if not allowed:
+            try:
+                from .platform_shell import default_user_data_dir
+                data_dir = default_user_data_dir().strip().lower()
+                pname = (target.name() or "").lower()
+                cmd = " ".join(target.cmdline() or []).lower()
+                if (
+                    data_dir
+                    and pname in ("msedgewebview2.exe", "msedgewebview2")
+                    and data_dir in cmd
+                    and "--type=" in cmd
+                ):
+                    allowed = True
+            except Exception:
+                allowed = False
+        if not allowed:
+            return False, f"PID {pid} is not a child of this browser instance."
         target.terminate()
         try:
             target.wait(timeout=1.5)

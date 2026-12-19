@@ -1,0 +1,687 @@
+"""Main wryview-powered CAT Browser entrypoint (OS-native runtimes only, zero QtWebEngine).
+
+Key guarantees:
+- Single shared `wryview.WebContext` / user-data directory across tabs.
+- Zero browser extension APIs, loaders, or folders (`AreBrowserExtensionsEnabled` disabled).
+- Keeps 1 active live content `WebView` (max 2 when actively toggling between two tabs);
+  dehydrates inactive tabs immediately to `{id, title, url, scroll_y}` dicts.
+- Hidden-until-ready tab mounting (`visible=False`, opaque `#0b0e14` background
+  `(11, 14, 20, 255)`, flips `set_visible(True)` on first navigation commit or `250 ms` fallback).
+- Hardware GPU acceleration, hardware video decode, MSE/EME codecs, and WebGL stay ON
+  for visible user tabs (ZERO resource blocking on user tabs, ZERO transparent overlays over video).
+- Strict privacy lockdown (`devtools=False`, `default_context_menus=False`, startup JS blocker,
+  `is_url_allowed()` on every navigation and popup).
+- Dedicated background `AgentResearchPool` + `AgentWorkflowMonitor` flushing compact JSON
+  every `200 ms` to the slide-over `Agent` drawer.
+- Guarded `ProcessFailedGuard` preventing crash-and-reopen loops.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import sys
+import threading
+import time
+import uuid
+from dataclasses import dataclass
+from typing import Dict, List, Optional
+
+from .agent_pool import AgentResearchPool, AgentWorkflowMonitor
+from .platform_shell import (
+    BasePlatformShell,
+    configure_native_runtime_env,
+    create_platform_shell,
+    default_user_data_dir,
+    get_parent_hwnd_kind,
+)
+from .security_guard import (
+    FomojiVaultStore,
+    LOCKDOWN_INIT_SCRIPT,
+    ProcessFailedGuard,
+    ProcessFailedKind,
+    is_url_allowed,
+    normalize_user_input_to_url,
+    render_recovery_card_html,
+)
+from .shell_ui import (
+    AGENT_DRAWER_WIDTH,
+    COMPACT_BOTTOM_HEIGHT,
+    LEFT_RAIL_WIDTH,
+    POPOVER_DOCK_WIDTH,
+    TITLE_BAR_HEIGHT,
+    TOP_STRIP_HEIGHT,
+    make_cat_protocol_handler,
+)
+
+logger = logging.getLogger("cat_browser.wry")
+
+NEWTAB_URL = "cat://localhost/newtab.html"
+SHELL_URL = "cat://localhost/shell.html"
+OPAQUE_BG_RGBA = (11, 14, 20, 255)  # #0b0e14 opaque (A=255, R=11, G=14, B=20)
+MAX_LIVE_CONTENT_VIEWS = 2
+
+
+@dataclass
+class TabRecord:
+    id: str
+    title: str = "New Tab"
+    url: str = NEWTAB_URL
+    scroll_y: int = 0
+    nav_started: bool = False
+
+    def dehydrated(self) -> Dict[str, object]:
+        return {
+            "id": self.id,
+            "title": self.title,
+            "url": self.url,
+            "scroll_y": self.scroll_y,
+        }
+
+
+class CATWryBrowser:
+    """Single-context, extensionless, ultra-lean CAT Browser driven by wryview."""
+
+    def __init__(self, start_url: str = NEWTAB_URL, *, width: int = 1280, height: int = 820):
+        configure_native_runtime_env()
+        import wryview
+
+        self._wryview = wryview
+        self.shell: BasePlatformShell = create_platform_shell("CAT Browser", width=width, height=height)
+        self._data_dir = default_user_data_dir()
+        self._web_context = wryview.WebContext(data_directory=self._data_dir)
+        self._proto_handler = make_cat_protocol_handler()
+        self._hwnd_kind = get_parent_hwnd_kind()
+
+        self.vault = FomojiVaultStore()
+        self.crash_guard = ProcessFailedGuard(browser_restart_cooldown_s=30.0)
+        self.monitor = AgentWorkflowMonitor(flush_callback=self._on_agent_snapshot, min_interval_ms=200)
+        self.agent_pool = AgentResearchPool(monitor=self.monitor, vault=self.vault, max_tier2_concurrency=2)
+
+        self.layout: str = "drawer" if self.shell.is_drawer_mode else "left"  # legacy alias
+        self.tab_style: str = "vertical"  # "separate" | "compact" | "vertical"
+        self.tab_position: str = "left"   # "top" | "bottom" | "left" | "right"
+        self.rail_w: int = 220
+        self.popover_open: bool = False
+        self.agent_open: bool = False
+        self.adaptive_dark: bool = False
+        self.tabs: List[TabRecord] = []
+        self.active_tab_id: str = ""
+        # Dehydrated-first: at most MAX_LIVE_CONTENT_VIEWS (1 active, max 2 toggling) live WebViews.
+        self._live_views: Dict[str, object] = {}
+        self._live_order: List[str] = []
+        self._pending_reveal: Dict[str, float] = {}
+        self._closing = False
+
+        self._shell_view = None
+        self._create_shell_view()
+
+        self.shell.on_resize = self._on_resize
+        self.shell.on_close = self._on_close
+        self.shell.on_tick_200ms = self._on_tick_200ms
+
+        initial = normalize_user_input_to_url(start_url) or NEWTAB_URL
+        self.new_tab(initial, switch=True)
+
+    # ── View creation & bounds ────────────────────────────────────────────
+
+    def _create_shell_view(self) -> None:
+        if self.shell.is_drawer_mode:
+            # Optional Android pywebview v6 path
+            if hasattr(self.shell, "open_url"):
+                self.shell.open_url(SHELL_URL)
+            return
+        w, h = self.shell.client_size()
+        wv = self._wryview.WebView(
+            self.shell.handle,
+            width=w,
+            height=h,
+            url=SHELL_URL,
+            background_color=OPAQUE_BG_RGBA,
+            visible=False,
+            devtools=False,
+            default_context_menus=False,
+            autoplay=True,
+            javascript_enabled=True,
+            hotkeys_zoom=True,
+            initialization_script=LOCKDOWN_INIT_SCRIPT,
+            custom_protocols={"cat": self._proto_handler},
+            web_context=self._web_context,
+            ipc_handler=self._handle_ipc,
+            on_navigation=is_url_allowed,
+            on_new_window=self._on_shell_new_window,
+            on_page_load=self._on_shell_page_load,
+            as_child=True,
+            parent_hwnd_kind=self._hwnd_kind,
+        )
+        wv.set_bounds(0, 0, w, h)
+        wv.set_visible(True)
+        self._shell_view = wv
+
+    def _content_bounds(self) -> tuple[float, float, float, float]:
+        w, h = self.shell.client_size()
+        x = 0.0
+        y = float(TITLE_BAR_HEIGHT)
+        right_inset = 0.0
+        bottom_inset = 0.0
+
+        if not self.shell.is_drawer_mode:
+            if self.tab_position == "left":
+                x = float(LEFT_RAIL_WIDTH)
+            elif self.tab_position == "right":
+                right_inset = float(LEFT_RAIL_WIDTH)
+            elif self.tab_position == "top" and self.tab_style == "separate":
+                y = float(TITLE_BAR_HEIGHT + TOP_STRIP_HEIGHT)
+            elif self.tab_position == "bottom":
+                bottom_inset = float(COMPACT_BOTTOM_HEIGHT if self.tab_style == "compact" else TOP_STRIP_HEIGHT)
+
+        if self.agent_open:
+            right_inset = max(right_inset, float(AGENT_DRAWER_WIDTH))
+        if self.popover_open:
+            right_inset = max(right_inset, float(POPOVER_DOCK_WIDTH))
+
+        cw = max(1.0, float(w) - x - right_inset)
+        ch = max(1.0, float(h) - y - bottom_inset)
+        return x, y, cw, ch
+
+    def _adaptive_dark_js(self, enable: bool) -> str:
+        if enable:
+            css = (
+                "html{filter:invert(0.92) hue-rotate(180deg)!important;background:#11151d!important;}"
+                "img,video,picture,svg,canvas,iframe,[style*='background-image']{filter:invert(1) hue-rotate(180deg)!important;}"
+            )
+            return (
+                "(function(){try{var cs=getComputedStyle(document.documentElement||document.body).backgroundColor;"
+                "var m=cs&&cs.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/);"
+                "if(m){var l=0.299*+m[1]+0.587*+m[2]+0.114*+m[3];if(l>0&&l<95)return;}"
+                "var s=document.getElementById('cat-adaptive-dark');"
+                "if(!s){s=document.createElement('style');s.id='cat-adaptive-dark';"
+                f"s.textContent={json.dumps(css)};"
+                "(document.head||document.documentElement).appendChild(s);}}catch(e){}})();"
+            )
+        return "(function(){try{var s=document.getElementById('cat-adaptive-dark');if(s)s.remove();}catch(e){}})();"
+
+    def _on_shell_page_load(self, event, _url: str) -> None:
+        if event == self._wryview.PageLoadEvent.Finished:
+            self._push_shell_state()
+
+    def _on_shell_new_window(self, url: str):
+        if is_url_allowed(url):
+            self.shell.post_to_main(lambda u=url: self.new_tab(u, switch=True))
+        return self._wryview.NewWindowResponse.Deny
+
+    # ── Tab lifecycle (1 active live WebView, max 2 toggling) ─────────────
+
+    def _get_tab(self, tab_id: str) -> Optional[TabRecord]:
+        for t in self.tabs:
+            if t.id == tab_id:
+                return t
+        return None
+
+    def active_tab(self) -> Optional[TabRecord]:
+        return self._get_tab(self.active_tab_id)
+
+    def new_tab(self, url: str = NEWTAB_URL, switch: bool = True) -> str:
+        safe_url = url if is_url_allowed(url) else NEWTAB_URL
+        tid = uuid.uuid4().hex[:8]
+        title = "New Tab" if safe_url == NEWTAB_URL else safe_url.split("://", 1)[-1][:48]
+        rec = TabRecord(id=tid, title=title, url=safe_url)
+        self.tabs.append(rec)
+        if switch or not self.active_tab_id:
+            self.switch_tab(tid)
+        else:
+            self._push_shell_state()
+        return tid
+
+    def switch_tab(self, tab_id: str) -> None:
+        target = self._get_tab(tab_id)
+        if target is None:
+            return
+        prev_id = self.active_tab_id
+        if prev_id and prev_id != tab_id:
+            self._pause_and_hide_view(prev_id)
+        self.active_tab_id = tab_id
+
+        if target.url == NEWTAB_URL:
+            # New Tab is rendered natively by the gold-wave shell view — zero extra WebView!
+            self._evict_excess_views(keep_active="")
+            self._push_shell_state()
+            return
+
+        wv = self._live_views.get(tab_id)
+        if wv is None:
+            wv = self._mount_content_view(target)
+        else:
+            self._touch_live_order(tab_id)
+            x, y, cw, ch = self._content_bounds()
+            wv.set_bounds(x, y, cw, ch)
+            wv.set_visible(True)
+            try:
+                wv.eval_js("window.__catPauseAnimations && window.__catPauseAnimations(false);")
+            except Exception:
+                pass
+        self._evict_excess_views(keep_active=tab_id)
+        self._push_shell_state()
+
+    def close_tab(self, tab_id: str) -> None:
+        idx = next((i for i, t in enumerate(self.tabs) if t.id == tab_id), -1)
+        if idx < 0:
+            return
+        self._destroy_live_view(tab_id)
+        self.tabs.pop(idx)
+        if not self.tabs:
+            self.active_tab_id = ""
+            self.new_tab(NEWTAB_URL, switch=True)
+            return
+        if self.active_tab_id == tab_id:
+            nxt = self.tabs[min(idx, len(self.tabs) - 1)]
+            self.switch_tab(nxt.id)
+        else:
+            self._push_shell_state()
+
+    def _mount_content_view(self, rec: TabRecord):
+        x, y, cw, ch = self._content_bounds()
+        # Hidden until first navigation commit / DOMContentLoaded (250 ms fallback).
+        wv = self._wryview.WebView(
+            self.shell.handle,
+            width=int(cw),
+            height=int(ch),
+            url=rec.url,
+            background_color=OPAQUE_BG_RGBA,
+            visible=False,
+            devtools=False,
+            default_context_menus=False,
+            autoplay=True,
+            javascript_enabled=True,
+            hotkeys_zoom=True,
+            initialization_script=LOCKDOWN_INIT_SCRIPT,
+            custom_protocols={"cat": self._proto_handler},
+            web_context=self._web_context,
+            ipc_handler=self._handle_ipc,
+            on_navigation=lambda u, tid=rec.id: self._on_content_nav(tid, u),
+            on_page_load=lambda ev, u, tid=rec.id: self._on_content_load(tid, ev, u),
+            on_title_changed=lambda title, tid=rec.id: self._on_content_title(tid, title),
+            on_new_window=self._on_shell_new_window,
+            as_child=True,
+            parent_hwnd_kind=self._hwnd_kind,
+        )
+        wv.set_bounds(x, y, cw, ch)
+        # Apply domain-matched vault cookies strictly from Python memory.
+        for cookie in self.vault.cookies_for_url(rec.url):
+            try:
+                wv.set_cookie(cookie["name"], cookie["value"], cookie.get("domain"), cookie.get("path", "/"))
+            except Exception:
+                pass
+        self._live_views[rec.id] = wv
+        self._touch_live_order(rec.id)
+        # 250 ms reveal safety fallback prevents staying hidden on unusual responses.
+        self._pending_reveal[rec.id] = time.monotonic() + 0.250
+        return wv
+
+    def _reveal_if_active(self, tab_id: str) -> None:
+        self._pending_reveal.pop(tab_id, None)
+        if tab_id != self.active_tab_id:
+            return
+        wv = self._live_views.get(tab_id)
+        if wv is None:
+            return
+        x, y, cw, ch = self._content_bounds()
+        try:
+            wv.set_bounds(x, y, cw, ch)
+            wv.set_visible(True)
+        except Exception:
+            pass
+
+    def _pause_and_hide_view(self, tab_id: str) -> None:
+        wv = self._live_views.get(tab_id)
+        if wv is None:
+            return
+        rec = self._get_tab(tab_id)
+        if rec is not None:
+            try:
+                wv.eval_js_with_callback(
+                    "String(Math.round(window.scrollY||0))",
+                    lambda s, r=rec: setattr(r, "scroll_y", int(s)) if (s or "").isdigit() else None,
+                )
+            except Exception:
+                pass
+        try:
+            wv.eval_js("window.__catPauseAnimations && window.__catPauseAnimations(true);")
+            wv.set_visible(False)
+        except Exception:
+            pass
+
+    def _touch_live_order(self, tab_id: str) -> None:
+        if tab_id in self._live_order:
+            self._live_order.remove(tab_id)
+        self._live_order.append(tab_id)
+
+    def _evict_excess_views(self, *, keep_active: str) -> None:
+        """Keep at most MAX_LIVE_CONTENT_VIEWS (1 active, max 2 when toggling)."""
+        limit = MAX_LIVE_CONTENT_VIEWS if keep_active else 1
+        while len(self._live_order) > limit:
+            victim = self._live_order[0]
+            if victim == keep_active and len(self._live_order) > 1:
+                victim = self._live_order[1]
+            if victim == keep_active:
+                break
+            self._destroy_live_view(victim)
+
+    def _destroy_live_view(self, tab_id: str) -> None:
+        self._pending_reveal.pop(tab_id, None)
+        if tab_id in self._live_order:
+            self._live_order.remove(tab_id)
+        wv = self._live_views.pop(tab_id, None)
+        if wv is not None:
+            try:
+                wv.clear_ipc_handler()
+            except Exception:
+                pass
+            try:
+                wv.close()
+            except Exception:
+                pass
+
+    # ── Content callbacks & guarded ProcessFailed ─────────────────────────
+
+    def _on_content_nav(self, tab_id: str, url: str) -> bool:
+        if not is_url_allowed(url):
+            logger.warning("Blocked disallowed navigation in tab %s: %s", tab_id, url)
+            return False
+        rec = self._get_tab(tab_id)
+        if rec is not None:
+            rec.url = url
+            rec.nav_started = True
+        return True
+
+    def _on_content_load(self, tab_id: str, event, url: str) -> None:
+        rec = self._get_tab(tab_id)
+        if rec is not None and url and is_url_allowed(url):
+            rec.url = url
+            rec.nav_started = True
+        if event == self._wryview.PageLoadEvent.Started:
+            self.shell.post_to_main(lambda tid=tab_id: self._reveal_if_active(tid))
+        elif event == self._wryview.PageLoadEvent.Finished:
+            self.shell.post_to_main(lambda tid=tab_id: self._finish_load_ui(tid))
+
+    def _finish_load_ui(self, tab_id: str) -> None:
+        self._reveal_if_active(tab_id)
+        rec = self._get_tab(tab_id)
+        wv = self._live_views.get(tab_id)
+        if rec is not None and wv is not None and rec.scroll_y > 0:
+            try:
+                wv.eval_js(f"window.scrollTo(0, {int(rec.scroll_y)});")
+            except Exception:
+                pass
+        if wv is not None and self.adaptive_dark:
+            try:
+                wv.eval_js(self._adaptive_dark_js(True))
+            except Exception:
+                pass
+        if rec is not None:
+            self.crash_guard.reset_tab(tab_id, rec.url)
+        self._push_shell_state()
+
+    def _on_content_title(self, tab_id: str, title: str) -> None:
+        rec = self._get_tab(tab_id)
+        if rec is not None and title:
+            rec.title = title[:60]
+            self.shell.post_to_main(self._push_shell_state)
+
+    def handle_process_failed(self, kind: ProcessFailedKind | str, *, tab_id: str = "") -> None:
+        """Single guarded ProcessFailed handler branching by ProcessFailedKind."""
+        tid = tab_id or self.active_tab_id
+        rec = self._get_tab(tid)
+        decision = self.crash_guard.handle(
+            kind,
+            tab_id=tid,
+            url=rec.url if rec else "",
+            nav_started=bool(rec and rec.nav_started),
+            tab_state=rec.dehydrated() if rec else None,
+        )
+        if decision.action == "reload_tab" and tid in self._live_views:
+            try:
+                self._live_views[tid].reload()
+            except Exception:
+                pass
+        elif decision.action == "show_recovery_card" and tid in self._live_views:
+            html_card = render_recovery_card_html(rec.url if rec else "", decision.reason)
+            try:
+                self._live_views[tid].load_html(html_card)
+            except Exception:
+                pass
+        elif decision.action == "restart_browser" and decision.saved_state:
+            # Recover strictly once inside 30s rate limit with saved tab state.
+            self._destroy_live_view(tid)
+            if rec is not None:
+                rec.url = str(decision.saved_state.get("url") or NEWTAB_URL)
+                rec.scroll_y = int(decision.saved_state.get("scroll_y") or 0)
+                self.switch_tab(rec.id)
+
+    # ── Navigation & layout ───────────────────────────────────────────────
+
+    def navigate_active(self, raw_url: str) -> None:
+        url = normalize_user_input_to_url(raw_url)
+        if not url:
+            logger.warning("Rejected blocked URL input: %s", raw_url)
+            return
+        rec = self.active_tab()
+        if rec is None:
+            self.new_tab(url, switch=True)
+            return
+        rec.url = url
+        rec.title = "New Tab" if url == NEWTAB_URL else url.split("://", 1)[-1][:48]
+        rec.scroll_y = 0
+        if url == NEWTAB_URL:
+            self._destroy_live_view(rec.id)
+            self._push_shell_state()
+            return
+        wv = self._live_views.get(rec.id)
+        if wv is None:
+            self._mount_content_view(rec)
+        else:
+            x, y, cw, ch = self._content_bounds()
+            wv.set_bounds(x, y, cw, ch)
+            wv.set_visible(False)
+            self._pending_reveal[rec.id] = time.monotonic() + 0.250
+            wv.load_url(url)
+        self._push_shell_state()
+
+    def toggle_tabs_layout(self) -> None:
+        if self.shell.is_drawer_mode:
+            self.shell.post_to_main(lambda: self._shell_view and self._shell_view.eval_js("document.documentElement.classList.toggle('drawer-open');"))
+            return
+        if self.tab_position in ("left", "right"):
+            self.tab_position = "top"
+            self.tab_style = "separate"
+            self.layout = "top"
+        else:
+            self.tab_position = "left"
+            self.tab_style = "vertical"
+            self.layout = "left"
+        self._resize_active_views()
+        self._push_shell_state()
+
+    def _handle_ipc(self, message: str) -> None:
+        try:
+            data = json.loads(message)
+        except Exception:
+            return
+        cmd = str(data.get("cmd") or "")
+        self.shell.post_to_main(lambda d=data, c=cmd: self._dispatch_ipc(c, d))
+
+    def _dispatch_ipc(self, cmd: str, data: dict) -> None:
+        if cmd == "shell_ready":
+            self._push_shell_state()
+            self.monitor.maybe_flush(force=True)
+        elif cmd == "window_close":
+            self.shell.close()
+        elif cmd == "window_minimize":
+            self.shell.minimize()
+        elif cmd == "window_zoom":
+            self.shell.toggle_maximize()
+        elif cmd == "window_drag":
+            self.shell.start_drag()
+        elif cmd == "navigate":
+            self.navigate_active(str(data.get("url") or ""))
+        elif cmd == "new_tab":
+            self.new_tab(NEWTAB_URL, switch=True)
+        elif cmd == "switch_tab":
+            self.switch_tab(str(data.get("id") or ""))
+        elif cmd == "close_tab":
+            self.close_tab(str(data.get("id") or ""))
+        elif cmd == "layout_sync":
+            ts = str(data.get("tab_style") or self.tab_style)
+            tp = str(data.get("tab_position") or self.tab_position)
+            if ts in ("separate", "compact", "vertical"):
+                self.tab_style = ts
+            if tp in ("top", "bottom", "left", "right"):
+                self.tab_position = tp
+                if not self.shell.is_drawer_mode:
+                    self.layout = tp
+            if "rail_w" in data:
+                try:
+                    self.rail_w = max(48, min(280, int(data["rail_w"])))
+                except Exception:
+                    pass
+            if "popover_open" in data:
+                self.popover_open = bool(data["popover_open"])
+            if "agent_open" in data:
+                self.agent_open = bool(data["agent_open"])
+            if "adaptive_dark" in data:
+                self.adaptive_dark = bool(data["adaptive_dark"])
+            self._resize_active_views()
+        elif cmd == "set_adaptive_dark":
+            self.adaptive_dark = bool(data.get("enabled", False))
+            js = self._adaptive_dark_js(self.adaptive_dark)
+            for v in self._live_views.values():
+                try:
+                    v.eval_js(js)
+                except Exception:
+                    pass
+        elif cmd == "toggle_tabs_layout":
+            self.toggle_tabs_layout()
+        elif cmd == "toggle_agent_drawer":
+            self.agent_open = not self.agent_open
+            self._resize_active_views()
+            self._push_shell_state()
+            self.monitor.maybe_flush(force=True)
+        elif cmd == "back":
+            wv = self._live_views.get(self.active_tab_id)
+            if wv is not None:
+                wv.eval_js("history.back();")
+        elif cmd == "forward":
+            wv = self._live_views.get(self.active_tab_id)
+            if wv is not None:
+                wv.eval_js("history.forward();")
+        elif cmd == "reload":
+            wv = self._live_views.get(self.active_tab_id)
+            if wv is not None:
+                wv.reload()
+        elif cmd == "agent_submit":
+            target = str(data.get("url") or "").strip()
+            if target:
+                self.agent_pool.submit_research(target)
+        elif cmd == "agent_handoff":
+            target = str(data.get("url") or "").strip()
+            if is_url_allowed(target):
+                self.agent_open = False
+                self._resize_active_views()
+                self.new_tab(target, switch=True)
+
+    # ── Periodic sync & teardown ──────────────────────────────────────────
+
+    def _on_agent_snapshot(self, payload_json: str) -> None:
+        if self._shell_view is None or self._closing:
+            return
+        self.shell.post_to_main(
+            lambda js=f"window.__catApplyAgents && window.__catApplyAgents({payload_json});": (
+                self._shell_view.eval_js(js) if self._shell_view and not self._closing else None
+            )
+        )
+
+    def _on_tick_200ms(self) -> None:
+        if self._closing:
+            return
+        now = time.monotonic()
+        for tid, deadline in list(self._pending_reveal.items()):
+            if now >= deadline:
+                self._reveal_if_active(tid)
+        self.monitor.maybe_flush()
+
+    def _push_shell_state(self) -> None:
+        if self._shell_view is None or self._closing:
+            return
+        rec = self.active_tab()
+        show_ntp = (rec is None or rec.url == NEWTAB_URL)
+        payload = {
+            "layout": self.layout,
+            "active_id": self.active_tab_id,
+            "active_url_display": "" if show_ntp else (rec.url if rec else ""),
+            "show_ntp": show_ntp,
+            "agent_open": self.agent_open,
+            "tabs": [t.dehydrated() for t in self.tabs],
+        }
+        try:
+            self._shell_view.eval_js(f"window.__catApplyState && window.__catApplyState({json.dumps(payload)});")
+        except Exception:
+            pass
+
+    def _resize_active_views(self) -> None:
+        w, h = self.shell.client_size()
+        if self._shell_view is not None:
+            try:
+                self._shell_view.set_bounds(0, 0, w, h)
+            except Exception:
+                pass
+        wv = self._live_views.get(self.active_tab_id)
+        if wv is not None:
+            x, y, cw, ch = self._content_bounds()
+            try:
+                wv.set_bounds(x, y, cw, ch)
+            except Exception:
+                pass
+
+    def _on_resize(self, _w: int, _h: int) -> None:
+        self._resize_active_views()
+
+    def _on_close(self) -> None:
+        if self._closing:
+            return
+        self._closing = True
+        self.agent_pool.stop()
+        for tid in list(self._live_views.keys()):
+            self._destroy_live_view(tid)
+        if self._shell_view is not None:
+            try:
+                self._shell_view.clear_ipc_handler()
+            except Exception:
+                pass
+            try:
+                self._shell_view.close()
+            except Exception:
+                pass
+            self._shell_view = None
+
+    def run(self) -> int:
+        return self.shell.run()
+
+
+def launch_wry_browser(start_url: str = NEWTAB_URL) -> int:
+    browser = CATWryBrowser(start_url=start_url)
+    return browser.run()
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    import argparse
+    p = argparse.ArgumentParser(description="CAT Browser (wryview OS-native runtime)")
+    p.add_argument("url_pos", nargs="?", default=None)
+    p.add_argument("--url", default=None)
+    args = p.parse_args(argv)
+    start = args.url or args.url_pos or NEWTAB_URL
+    return launch_wry_browser(start_url=start)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

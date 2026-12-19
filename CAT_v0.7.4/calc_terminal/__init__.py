@@ -71,11 +71,11 @@ __version__ = "1.0.0"
 
 
 def _sync_version():
-    """Keep __version__ in sync with calc_terminal.app.VERSION so package
-    metadata and application version information never drift apart."""
+    """Keep __version__ in sync with calc_terminal.identity.APP_VERSION without
+    eagerly importing the full CLI/scientific stack (saves ~130-190 MB RAM)."""
     try:
-        from .app import VERSION
-        return VERSION
+        from .identity import APP_VERSION
+        return APP_VERSION
     except Exception:
         return __version__
 

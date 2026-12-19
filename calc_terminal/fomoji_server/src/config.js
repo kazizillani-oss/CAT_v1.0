@@ -66,6 +66,28 @@ const CARD_SECRET = process.env.CARD_SECRET || SESSION_SECRET;
 // Gates POST /api/connector/applications/register — a server-to-server secret
 const CONNECTOR_REGISTRATION_SECRET = process.env.CONNECTOR_REGISTRATION_SECRET || '';
 
+// 256-bit secret locking Fomoji exclusively to CAT Browser & CAT CLI.
+// Stored under ~/.fomoji/data/enclave.secret (0600); never exposed in client code.
+let enclaveSecret = process.env.CAT_ENCLAVE_SECRET || '';
+if (enclaveSecret.length < 32) {
+  try {
+    const dataDir = process.env.FOMOJI_DATA_DIR || path.join(os.homedir(), '.fomoji', 'data');
+    if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+    const enclaveFile = path.join(dataDir, 'enclave.secret');
+    if (fs.existsSync(enclaveFile)) {
+      const saved = fs.readFileSync(enclaveFile, 'utf8').trim();
+      if (saved.length >= 32) enclaveSecret = saved;
+    }
+    if (enclaveSecret.length < 32) {
+      enclaveSecret = crypto.randomBytes(32).toString('hex');
+      fs.writeFileSync(enclaveFile, enclaveSecret, { encoding: 'utf8', mode: 0o600 });
+    }
+  } catch (_) {
+    enclaveSecret = crypto.randomBytes(32).toString('hex');
+  }
+}
+const ENCLAVE_SECRET = enclaveSecret;
+
 module.exports = {
   IS_PRODUCTION,
   PORT,
@@ -75,5 +97,6 @@ module.exports = {
   SESSION_SECRET,
   CARD_SECRET,
   CONNECTOR_REGISTRATION_SECRET,
+  ENCLAVE_SECRET,
 };
 

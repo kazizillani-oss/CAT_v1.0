@@ -30,10 +30,16 @@ def _isolate_browser_state(tmp_path, monkeypatch):
 
 
 def test_chromium_flags_keep_network_service_in_process_enabled():
+    import sys
+
     flags = get_optimal_chromium_flags()
     assert "NetworkServiceInProcess2" not in flags
     assert "--disable-features=" in flags
     assert "--disable-gpu-vsync" not in flags
+    if sys.platform == "win32":
+        assert "--use-gl=angle" in flags
+        assert "--use-angle=d3d11" in flags
+        assert "--use-angle=d3d11on12" not in flags
 
 
 def test_loopback_and_cert_host_checks_reject_spoofed_urls():
@@ -220,3 +226,209 @@ def test_popup_close_is_deferred_and_close_event_cleans_up(tmp_path):
     assert not win._sidebar_save_timer.isActive()
     assert len(win._views) == 0
     app.processEvents()
+
+
+def test_helium_tracker_blocker_ua_and_bangs():
+    pytest.importorskip("PySide6")
+    from calc_terminal.browser_gui.qt_browser import (
+        _clean_chromium_user_agent,
+        _is_tracker_host,
+        _resolve_navigation_url,
+    )
+
+    assert _is_tracker_host("googleads.g.doubleclick.net") is True
+    assert _is_tracker_host("pagead2.googlesyndication.com") is True
+    assert _is_tracker_host("www.googletagmanager.com") is True
+    assert _is_tracker_host("localhost") is False
+    assert _is_tracker_host("accounts.google.com") is False
+    assert _is_tracker_host("github.com") is False
+
+    ua = _clean_chromium_user_agent(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) QtWebEngine/6.11.2 Chrome/140.0.0.0 Safari/537.36"
+    )
+    assert "QtWebEngine" not in ua
+    assert "Chrome/140.0.0.0" in ua
+
+    assert _resolve_navigation_url("!gh imputnet/helium") == "https://github.com/search?q=imputnet%2Fhelium"
+    assert _resolve_navigation_url("!py asyncio") == "https://docs.python.org/3/search.html?q=asyncio"
+    assert _resolve_navigation_url("!mdn fetch") == "https://developer.mozilla.org/en-US/search?q=fetch"
+
+    flags = get_optimal_chromium_flags()
+    assert "--disable-background-networking" in flags
+    assert "--disable-unsafe-webgpu" in flags
+    assert "WebGPU" in flags
+
+
+def test_supervisor_handles_late_access_violation_once(tmp_path, monkeypatch):
+    from calc_terminal.host import supervisor
+
+    # Supervisor must NEVER blindly reopen after a long session (>3.0s).
+    monkeypatch.setenv("CAT_BROWSER_BACKEND", "qt")
+    state_path = tmp_path / "fallback.json"
+    log_path = tmp_path / "recovery.log"
+    monkeypatch.setattr(supervisor, "_state_paths", lambda: (state_path, log_path))
+    clock = {"now": 100.0}
+    monkeypatch.setattr(supervisor.time, "time", lambda: clock["now"])
+    calls = []
+    outcomes = iter((0xC0000005, 0))
+
+    def fake_run(_url, compatibility_compositing):
+        calls.append(compatibility_compositing)
+        clock["now"] += 45.0
+        return next(outcomes)
+
+    monkeypatch.setattr(supervisor, "_run_child", fake_run)
+    assert supervisor.run_supervisor("about:home") == 0xC0000005
+    assert calls == [False]
+
+
+def test_traffic_lights_visual_contract_and_two_tap_touch(monkeypatch):
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication, QWidget
+    from calc_terminal.browser_gui.traffic_lights import TrafficLightClusterWidget
+
+    app = QApplication.instance() or QApplication([])
+    bar = QWidget()
+    bar.resize(600, 40)
+    calls = []
+    cluster = TrafficLightClusterWidget(
+        on_close=lambda: calls.append("close"),
+        on_minimize=lambda: calls.append("minimize"),
+        on_zoom=lambda: calls.append("zoom"),
+        parent=bar,
+    )
+    bar.show()
+    app.processEvents()
+
+    assert cluster.accessibleName() == "Window controls"
+    assert cluster.close_btn.accessibleName() == "Close window"
+    assert cluster.min_btn.accessibleName() == "Minimize window"
+    assert cluster.max_btn.accessibleName() == "Zoom window"
+    assert cluster.REST_SIZE == 14
+    assert cluster.REST_GAP == 8
+    assert cluster.HOVER_SCALE == 1.15
+    assert cluster.HOVER_GAP == 10
+    assert cluster.TOUCH_SCALE == 1.35
+    assert cluster.TOUCH_GAP == 12
+    assert cluster.TOUCH_COLLAPSE_MS == 3500
+
+    # Desktop click runs immediately
+    press = QMouseEvent(QMouseEvent.Type.MouseButtonPress, QPointF(6, 6), QPointF(6, 6), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+    rel = QMouseEvent(QMouseEvent.Type.MouseButtonRelease, QPointF(6, 6), QPointF(6, 6), Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+    cluster.max_btn.mousePressEvent(press)
+    cluster.max_btn.mouseReleaseEvent(rel)
+    assert calls == ["zoom"]
+
+    # Touch two-tap: first tap expands only; second tap runs action and collapses
+    calls.clear()
+    monkeypatch.setenv("CAT_BROWSER_TOUCH_MODE", "1")
+    cluster.close_btn.mousePressEvent(press)
+    assert cluster.is_touch_expanded is True
+    assert cluster._collapse_timer.isActive()
+    assert calls == []
+
+    cluster.min_btn.mousePressEvent(press)
+    assert cluster.is_touch_expanded is False
+    assert calls == ["minimize"]
+
+    # Inactive macOS key-window state dims squircles; hover wakes colors back up
+    cluster.set_window_active(False)
+    assert cluster.is_window_active is False
+    assert cluster.effective_colored is False
+    cluster._on_pointer_enter()
+    assert cluster.effective_colored is True
+    cluster._hover_active = False
+    assert cluster.effective_colored is False
+
+    bar.close()
+    app.processEvents()
+
+
+def test_safari27_theme_popover_rail_lazy_profile_and_lightweight_init(tmp_path):
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+    from calc_terminal.browser_gui.appearance_popover import BrowserAppearancePopover
+    from calc_terminal.browser_gui.qt_browser import CATBrowserWindow
+    from calc_terminal.browser_gui.tab_bar import CATBrowserTabs
+    from calc_terminal.browser_gui.theme_tokens import get_browser_tokens, glass_rgba
+
+    # Lightweight launcher flags include scroll-spike fix
+    import sys
+    flags = get_optimal_chromium_flags()
+    if sys.platform == "win32":
+        assert "--disable-gpu-rasterization" in flags
+        assert "--force-gpu-mem-available-mb=128" in flags
+    assert "--num-raster-threads=2" in flags
+
+    # Continuous glass tint token calculation
+    dk = get_browser_tokens("dark")
+    lt = get_browser_tokens("light")
+    assert dk["solid_fallback"] == "#141821"
+    assert lt["solid_fallback"] == "#f4f6fa"
+    assert dk["inactive_fill"] == "#4d515c"
+    assert lt["inactive_fill"] == "#c6cad2"
+    assert glass_rgba(dk, 0) != glass_rgba(dk, 100)
+
+    # Lazy QWebEngineProfile: blank New Tab does not spawn Chromium profile
+    app = QApplication.instance() or QApplication([])
+    win = CATBrowserWindow("about:home")
+    assert win._profile is None
+    win.set_theme_mode("light")
+    assert win.property("data-theme") == "light"
+    win.set_glass_tint(60)
+    assert win.glass_tint == 60
+    win.set_tab_layout("compact", "bottom")
+    assert win.property("data-tab-style") == "compact"
+    assert win.property("data-tab-position") == "bottom"
+    win.set_adaptive_dark(True)
+    assert win.adaptive_dark is True
+    assert win._profile is None  # Still lazy after theme/layout changes!
+
+    # Persistence check across BrowserState reload (isolated file)
+    st = BrowserState(tabs_file=tmp_path / "tabs2.json", history_file=tmp_path / "hist2.json")
+    assert st.theme_mode == "system"
+    assert st.glass_tint == 22
+    st.theme_mode = "light"
+    st.glass_tint = 45
+    st.tab_style = "compact"
+    st.tab_position = "bottom"
+    st.adaptive_dark = True
+    st._save_tabs()
+    st2 = BrowserState(tabs_file=tmp_path / "tabs2.json", history_file=tmp_path / "hist2.json")
+    assert st2.theme_mode == "light"
+    assert st2.glass_tint == 45
+    assert st2.tab_style == "compact"
+    assert st2.tab_position == "bottom"
+    assert st2.adaptive_dark is True
+
+    # Popover switches orientation -> automatically flips Edge top <-> left
+    seen = []
+    pop = BrowserAppearancePopover(tokens=dk)
+    pop.tabLayoutChanged.connect(lambda s, p: seen.append((s, p)))
+    pop.orient_seg._select("vertical")
+    assert seen[-1] == ("vertical", "left")
+    pop.orient_seg._select("horizontal")
+    assert seen[-1] == ("separate", "top")
+    pop.close()
+
+    # Safari 27.3 vertical rail: 48px collapsed -> expands on hover -> collapses on leave
+    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtGui import QEnterEvent
+    tabs = CATBrowserTabs(colors=dk)
+    tabs.set_position("left")
+    tabs.set_rail_mode(True)
+    tabs.addTab("⚡  CAT Docs")
+    assert tabs.minimumWidth() == 48
+    assert tabs.maximumWidth() == 48
+    tabs.enterEvent(QEnterEvent(QPointF(10, 10), QPointF(10, 10), QPointF(10, 10)))
+    assert tabs.minimumWidth() >= 180
+    tabs.leaveEvent(QEvent(QEvent.Type.Leave))
+    assert tabs.minimumWidth() == 48
+    tabs.close()
+
+    win.close()
+    app.processEvents()
+
