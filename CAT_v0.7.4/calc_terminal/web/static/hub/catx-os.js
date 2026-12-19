@@ -202,25 +202,37 @@
       cm.id = "ctx-menu";
       cm.setAttribute("role", "menu");
       cm.innerHTML =
-        '<button type="button" class="cx-ctx-btn" data-act="fw-term"><span>⌘ Open Floating Shell</span><span>OS</span></button>' +
-        '<button type="button" class="cx-ctx-btn" data-act="fw-ascii"><span>◇ 3D ASCII Art Lab</span><span>3D</span></button>' +
-        '<button type="button" class="cx-ctx-btn" data-act="fw-game"><span>🎮 Retro Arcade Cabinet</span><span>PLAY</span></button>' +
-        '<button type="button" class="cx-ctx-btn" data-act="fw-codex"><span>🥚 Easter Egg Codex</span><span>45</span></button>' +
-        '<button type="button" class="cx-ctx-btn" data-act="fw-sys"><span>📊 System Specs</span><span>SYS</span></button>' +
+        '<div class="ctx-bios-hdr"><span>CAT-BIOS MENU</span><span>ESC</span></div>' +
+        '<button type="button" class="cx-ctx-btn" data-act="go-docs"><span>► Documentation (14)</span><span>/docs</span></button>' +
+        '<button type="button" class="cx-ctx-btn" data-act="go-articles"><span>► Engineering Journal</span><span>/blog</span></button>' +
+        '<button type="button" class="cx-ctx-btn" data-act="go-files"><span>► Files &amp; Checksums</span><span>SHA</span></button>' +
+        '<button type="button" class="cx-ctx-btn" data-act="go-arcade"><span>► CAT Arcade</span><span>PLAY</span></button>' +
+        '<button type="button" class="cx-ctx-btn" data-act="bios"><span>► BIOS Museum</span><span>BIOS</span></button>' +
         '<div class="cx-ctx-sep"></div>' +
-        '<button type="button" class="cx-ctx-btn" data-act="search"><span>🔍 Universal Search</span><span>Ctrl+K</span></button>' +
-        '<button type="button" class="cx-ctx-btn" data-act="bios"><span>🖥 BIOS Museum</span><span>BIOS</span></button>' +
-        '<button type="button" class="cx-ctx-btn" data-act="chase"><span>🐈 Cat &amp; Mouse Chase</span><span>EGG</span></button>' +
-        '<button type="button" class="cx-ctx-btn" data-act="matrix"><span>🟢 Toggle Matrix Rain</span><span>FX</span></button>' +
-        '<button type="button" class="cx-ctx-btn" data-act="crt"><span>📺 Toggle CRT Scanlines</span><span>CRT</span></button>' +
-        '<button type="button" class="cx-ctx-btn" data-act="cursor"><span>🐾 Toggle Custom Cursor</span><span>CUR</span></button>';
+        '<button type="button" class="cx-ctx-btn" data-act="copy-curl"><span>► Copy: cat curl cat.cli</span><span>CLIP</span></button>' +
+        '<button type="button" class="cx-ctx-btn" data-act="fw-term"><span>► Floating Terminal</span><span>OS</span></button>' +
+        '<button type="button" class="cx-ctx-btn" data-act="search"><span>► Universal Search</span><span>^K</span></button>' +
+        '<button type="button" class="cx-ctx-btn" data-act="toggle-dock"><span>► Secret OS Dock</span><span>^⇧O</span></button>' +
+        '<div class="cx-ctx-sep"></div>' +
+        '<div class="ctx-ar-row" aria-label="Aspect Ratio Switcher">' +
+          '<button type="button" class="ctx-ar-chip" data-ar="auto">Auto</button>' +
+          '<button type="button" class="ctx-ar-chip" data-ar="16:9">16:9</button>' +
+          '<button type="button" class="ctx-ar-chip" data-ar="16:10">16:10</button>' +
+          '<button type="button" class="ctx-ar-chip" data-ar="4:3">4:3</button>' +
+          '<button type="button" class="ctx-ar-chip" data-ar="21:9">21:9</button>' +
+          '<button type="button" class="ctx-ar-chip" data-ar="1:1">1:1</button>' +
+          '<button type="button" class="ctx-ar-chip" data-ar="9:16">9:16</button>' +
+          '<button type="button" class="ctx-ar-chip" data-ar="tablet">Tab-R</button>' +
+          '<button type="button" class="ctx-ar-chip" data-ar="fold">Fold-L</button>' +
+        '</div>';
       D.body.appendChild(cm);
     }
     if (!D.getElementById("cx-os-dock")) {
       var dk = D.createElement("nav");
       dk.id = "cx-os-dock";
       dk.className = "cx-os-dock";
-      dk.setAttribute("aria-label", "CAT OS Multitasking Dock");
+      dk.setAttribute("aria-label", "CAT OS Multitasking Dock (Secret Key Ctrl+Shift+O)");
+      try { if (localStorage.getItem("cat-dock-open") === "1") dk.classList.add("unlocked"); } catch (e) {}
       dk.innerHTML =
         '<button type="button" class="cx-dock-btn" data-open-fw="fw-term" title="Floating CAT Shell"><span>⌘</span><span class="dk-lbl">Shell</span></button>' +
         '<button type="button" class="cx-dock-btn" data-open-fw="fw-ascii" title="3D ASCII Art Lab"><span>◇</span><span class="dk-lbl">ASCII 3D</span></button>' +
@@ -247,11 +259,12 @@
     win.innerHTML =
       '<div class="fw-head">' +
         '<div class="fw-lights">' +
-          '<button type="button" class="cx-fw-btn close" data-fw-act="close" title="Close">×</button>' +
-          '<button type="button" class="cx-fw-btn min" data-fw-act="min" title="Minimize">−</button>' +
-          '<button type="button" class="cx-fw-btn max" data-fw-act="max" title="Maximize">+</button>' +
+          '<button type="button" class="cx-fw-btn close" data-fw-act="close" title="Close" aria-label="Close window">×</button>' +
+          '<button type="button" class="cx-fw-btn min" data-fw-act="min" title="Minimize" aria-label="Minimize window">−</button>' +
+          '<button type="button" class="cx-fw-btn max" data-fw-act="max" title="Maximize" aria-label="Maximize window">⤢</button>' +
         '</div>' +
-        '<div class="fw-title">' + esc(title) + '</div>' +
+        '<div class="fw-title">⬡ ' + esc(title) + '</div>' +
+        '<button type="button" class="fw-paw-btn" data-fw-act="paw" title="Paw Bounce!" aria-label="Paw Bounce">🐾</button>' +
       '</div>' +
       '<div class="fw-body">' + bodyHtml + '</div>' +
       '<div class="fw-rz fw-rz-n" data-rz="n"></div><div class="fw-rz fw-rz-s" data-rz="s"></div>' +
@@ -263,14 +276,15 @@
 
   function injectFloatingWindows() {
     var vw = Math.max(360, window.innerWidth);
-    makeWindow("fw-term", "CAT OS · Floating Shell (Simulated)", 520, 360, Math.max(20, (vw - 520) / 2), 110,
+    makeWindow("fw-term", "CAT — TERMINAL", 520, 350, Math.max(20, (vw - 520) / 2), 110,
       '<div style="display:flex;flex-direction:column;height:100%;gap:8px">' +
-        '<div class="mono" style="font-size:10.5px;color:var(--accent)">[SIMULATED OS SHELL · try: help, cat curl cat.cli/feed.xml, matrix, chase, 4d, bios, env, ascii]</div>' +
-        '<pre id="fw-term-out" class="cx-term-out" style="margin:0;flex:1;min-height:140px;max-height:none;background:#080b13;color:#dbe2ff;padding:10px;border-radius:6px;border:1px solid var(--border)">CAT OS Shell v1.0.0 ready. Type `help` or `/unlock`.\n</pre>' +
-        '<div style="display:flex;align-items:center;gap:6px;border:1px solid var(--border-hi);border-radius:6px;padding:6px 10px;background:#0c101b">' +
-          '<span style="color:var(--accent);font-weight:700">❯</span>' +
-          '<input id="fw-term-in" class="fw-term-in" type="text" placeholder="Type command (help, snake, matrix, chase, env...)" style="flex:1;background:transparent;border:0;color:#fff;font:600 12px var(--mo);outline:none">' +
+        '<div class="mono" style="font-size:11px;color:#5a4330">CAT v1.0.0 · 206+ AI Providers · type help or unlock</div>' +
+        '<pre id="fw-term-out" class="cx-term-out" style="margin:0;flex:1;min-height:130px;max-height:none;background:#fcf8ef;color:#261b12;padding:10px;border-radius:8px;border:1.5px solid #c9b292">CAT v1.0.0 · Final Completed Release · Simulated Browser Shell\nTry: help · cat curl cat.cli/feed.xml · snake · pong · bohr · dock\n</pre>' +
+        '<div style="display:flex;align-items:center;gap:6px;border:1.5px solid #8a4b22;border-radius:8px;padding:6px 10px;background:#fffaf0">' +
+          '<span style="color:#d96b27;font-weight:800">&gt;</span>' +
+          '<input id="fw-term-in" class="fw-term-in" type="text" placeholder="unlock · help · --doctor · snake · pong · bohr" style="flex:1;background:transparent;border:0;color:#261b12;font:600 12px var(--mo);outline:none">' +
         '</div>' +
+        '<div class="fw-hint-row"><b>&gt;</b><span>unlock · help · --doctor · snake · pong · bohr · dock</span></div>' +
       '</div>'
     );
     makeWindow("fw-ascii", "◇ 3D ASCII Art Lab (Drag to Orbit)", 460, 380, Math.min(vw - 480, 90), 130,
@@ -446,6 +460,14 @@
         if (opName === "close") { fw.classList.remove("open", "minimized", "maximized"); unlockEgg("task-win-close", "Closed Floating Window"); }
         if (opName === "min") { fw.classList.add("minimized"); unlockEgg("task-win-min", "Minimized Floating Window"); }
         if (opName === "max") { fw.classList.toggle("maximized"); unlockEgg("task-win-max", "Maximized Floating Window"); }
+        if (opName === "paw") {
+          act.classList.remove("jelly"); void act.offsetWidth; act.classList.add("jelly");
+          var rPaw = act.getBoundingClientRect();
+          burst(rPaw.left + rPaw.width / 2, rPaw.top + rPaw.height / 2, ["🐾", "✨", "💛"]);
+          playChime(659.25, 0.14, "triangle");
+          petCount++;
+          if (petCount >= 3) unlockEgg("pet-3x", "Petted CAT Mascot 3×");
+        }
         syncDockDots();
       }
     });
@@ -484,7 +506,10 @@
       if (drag.mode === "move") {
         var nl = Math.max(4, Math.min(window.innerWidth - 80, drag.l + dx));
         var nt = Math.max(66, Math.min(window.innerHeight - 80, drag.t + dy));
+        var tilt = Math.max(-4.5, Math.min(4.5, (e.movementX || 0) * 0.25));
         fw.style.left = nl + "px"; fw.style.top = nt + "px";
+        fw.style.setProperty("--fw-rot", tilt.toFixed(2) + "deg");
+        fw.style.setProperty("--fw-sx", "1.01"); fw.style.setProperty("--fw-sy", "0.99");
         if (nl < 18 && nt < 82) unlockEgg("task-corner-snap", "Corner Window Snap");
       } else {
         var d = drag.dir, nw = drag.w, nh = drag.h, nL = drag.l, nT = drag.t;
@@ -497,7 +522,13 @@
       }
     });
     window.addEventListener("pointerup", function () {
-      if (drag) { drag.fw.classList.remove("is-dragging"); drag = null; }
+      if (drag) {
+        drag.fw.classList.remove("is-dragging");
+        drag.fw.style.setProperty("--fw-rot", "0deg");
+        drag.fw.style.setProperty("--fw-sx", "1");
+        drag.fw.style.setProperty("--fw-sy", "1");
+        drag = null;
+      }
     });
   }
 
@@ -515,7 +546,9 @@
       say("❯ " + raw);
       if (cmd === "clear") { out.textContent = ""; return; }
       if (cmd === "help") {
-        say("Commands: cat --version | cat --doctor | cat curl cat.cli/feed.xml | snake | pong | bohr | ascii | bios | codex | env | sha256 | molar | tokens | matrix | 4d | crt | vhs | disco | glitch | zerog | xray | flip | chase | fish | nyan | yarn | magnet | sudo | /unlock");
+        say("Commands: cat --version | cat --doctor | cat curl cat.cli/feed.xml | dock | snake | pong | bohr | ascii | bios | codex | env | sha256 | molar | tokens | matrix | 4d | crt | vhs | disco | glitch | zerog | xray | flip | chase | fish | nyan | yarn | magnet | sudo | /unlock");
+      } else if (cmd === "dock" || cmd === "osbar") {
+        toggleSecretDock(); say("Toggled Secret OS Dock (Ctrl+Shift+O).");
       } else if (cmd === "cat --version") {
         say("CAT v1.0.0 (Final Completed Release · PyPI cct-cli)");
       } else if (cmd === "cat --doctor") {
@@ -964,6 +997,55 @@
     }, { rootMargin: "0px 0px -6% 0px", threshold: 0.05 });
     D.querySelectorAll(".cx-reveal").forEach(function (el) { io.observe(el); });
 
+    /* Kinetic wave characters on kicker (word-safe) */
+    var kick = D.querySelector(".cx-hero-kicker");
+    if (kick && !kick.dataset.waved) {
+      kick.dataset.waved = "1";
+      var words = (kick.textContent || "").trim().split(/\s+/);
+      var ci = 0;
+      kick.innerHTML = words.map(function (w) {
+        var spans = w.split("").map(function (ch) {
+          return '<span class="cw-ch" style="--ci:' + (ci++) + '">' + esc(ch) + "</span>";
+        }).join("");
+        ci++;
+        return '<span style="white-space:nowrap">' + spans + "</span>";
+      }).join(" ");
+    }
+
+    /* 0 -> N KPI count-up */
+    var counters = D.querySelectorAll("[data-count]");
+    if (counters.length) {
+      var cio = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (!en.isIntersecting) return;
+          var el = en.target; cio.unobserve(el);
+          var end = parseInt(el.dataset.count, 10) || 0;
+          var suf = el.dataset.suffix || "";
+          var start = performance.now(), dur = 950;
+          function stepCnt(now) {
+            var p = Math.min(1, (now - start) / dur);
+            var eased = 1 - Math.pow(1 - p, 3);
+            el.textContent = Math.round(end * eased) + suf;
+            if (p < 1) requestAnimationFrame(stepCnt);
+          }
+          requestAnimationFrame(stepCnt);
+        });
+      }, { threshold: 0.25 });
+      counters.forEach(function (c) { cio.observe(c); });
+    }
+
+    /* Subtle 3D tilt hover on .tilt cards */
+    D.querySelectorAll(".tilt").forEach(function (card) {
+      card.addEventListener("pointermove", function (e) {
+        if (RM) return;
+        var r = card.getBoundingClientRect();
+        var px = (e.clientX - r.left) / Math.max(1, r.width) - 0.5;
+        var py = (e.clientY - r.top) / Math.max(1, r.height) - 0.5;
+        card.style.transform = "perspective(700px) rotateX(" + (-py * 7).toFixed(2) + "deg) rotateY(" + (px * 7).toFixed(2) + "deg) translateY(-3px)";
+      });
+      card.addEventListener("pointerleave", function () { card.style.transform = ""; });
+    });
+
     /* Subtle kinetic decoder scramble on hero/main display heading */
     var hero = D.querySelector(".cx-hero-title");
     if (hero && !hero.dataset.scrambled) {
@@ -982,28 +1064,108 @@
     }
   }
 
-  /* Konami Code, Typed Secret Words, Touch Gestures, Right-Click Menu */
+  function toggleSecretDock() {
+    var dk = D.getElementById("cx-os-dock");
+    if (!dk) return;
+    var open = dk.classList.toggle("unlocked");
+    try { localStorage.setItem("cat-dock-open", open ? "1" : "0"); } catch (e) {}
+    toast(open ? "Secret OS Dock unlocked! (Ctrl+Shift+O to hide)" : "Secret OS Dock hidden.", open ? "🔓" : "🔒");
+    playChime(open ? 659.25 : 392.0, 0.14, "square");
+  }
+  window.CATX_TOGGLE_DOCK = toggleSecretDock;
+
+  function applyThemeWithWipe(theme, ev) {
+    var apply = function () {
+      R.dataset.theme = theme;
+      try { localStorage.setItem("cat-theme", theme); } catch (e) {}
+      var sel = D.getElementById("cx-theme-sel");
+      if (sel) sel.value = theme;
+      D.querySelectorAll(".cx-tdot").forEach(function (d) { d.classList.toggle("on", d.dataset.td === theme); });
+    };
+    if (RM || !D.startViewTransition || !ev) { apply(); return; }
+    var tr = D.startViewTransition(apply);
+    tr.ready.then(function () {
+      var x = ev.clientX || window.innerWidth / 2;
+      var y = ev.clientY || 32;
+      var rad = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+      D.documentElement.animate(
+        { clipPath: ["circle(0px at " + x + "px " + y + "px)", "circle(" + rad + "px at " + x + "px " + y + "px)"] },
+        { duration: 420, easing: "cubic-bezier(.22,1,.36,1)", pseudoElement: "::view-transition-new(root)" }
+      );
+    }).catch(function () {});
+  }
+
+  function setAspectRatio(ar) {
+    var val = (ar || "auto").toLowerCase();
+    if (val === "auto") delete R.dataset.aspect;
+    else R.dataset.aspect = val;
+    try { localStorage.setItem("cat-aspect", val); } catch (e) {}
+    D.querySelectorAll("[data-ar]").forEach(function (b) { b.classList.toggle("on", b.dataset.ar === val); });
+    toast("Aspect Ratio Preview: " + val.toUpperCase(), "📐");
+  }
+  window.CATX_SET_ASPECT = setAspectRatio;
+
+  /* Konami Code, Secret Dock Key, Inspection Deterrence, Touch Gestures, BIOS Right-Click Menu */
   function initSecretsAndMenu() {
+    try {
+      var savedAr = localStorage.getItem("cat-aspect");
+      if (savedAr && savedAr !== "auto") R.dataset.aspect = savedAr;
+    } catch (e) {}
+    D.querySelectorAll("[data-ar]").forEach(function (b) {
+      b.classList.toggle("on", (R.dataset.aspect || "auto") === b.dataset.ar);
+    });
+    D.querySelectorAll(".cx-tdot").forEach(function (d) {
+      d.classList.toggle("on", (R.dataset.theme || "tokyo") === d.dataset.td);
+    });
+
     var konami = ["arrowup","arrowup","arrowdown","arrowdown","arrowleft","arrowright","arrowleft","arrowright","b","a"];
     var kIdx = 0, buf = "";
     D.addEventListener("keydown", function (e) {
+      var lk = (e.key || "").toLowerCase();
+      var inField = /INPUT|TEXTAREA|SELECT/.test((D.activeElement || {}).tagName || "");
+
+      /* Best-effort inspection/source shortcut deterrence (keeps normal typing intact) */
+      var isInspectCombo =
+        e.key === "F12" ||
+        (e.ctrlKey && e.shiftKey && (lk === "i" || lk === "j" || lk === "c")) ||
+        (e.metaKey && e.altKey && (lk === "i" || lk === "j" || lk === "c" || lk === "u")) ||
+        ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && lk === "u");
+      if (isInspectCombo) {
+        e.preventDefault();
+        toast("CAT-BIOS: View/Inspect shortcut intercepted.", "▣");
+        return;
+      }
+
+      /* Secret OS Dock Toggle: Ctrl+Shift+O or Alt+O */
+      if ((e.ctrlKey && e.shiftKey && lk === "o") || (e.altKey && !e.ctrlKey && lk === "o")) {
+        e.preventDefault();
+        toggleSecretDock();
+        return;
+      }
+
+      if (e.key === "Escape") {
+        var ctxEsc = D.getElementById("ctx-menu");
+        if (ctxEsc) ctxEsc.classList.remove("open");
+      }
+
       if (window._osSnakeDir && D.getElementById("fw-game").classList.contains("open") && curOsGame === "snake") {
         if (e.key === "ArrowUp" || e.key === "w") window._osSnakeDir(0, -1);
         if (e.key === "ArrowDown" || e.key === "s") window._osSnakeDir(0, 1);
         if (e.key === "ArrowLeft" || e.key === "a") window._osSnakeDir(-1, 0);
         if (e.key === "ArrowRight" || e.key === "d") window._osSnakeDir(1, 0);
       }
-      if (/INPUT|TEXTAREA|SELECT/.test((D.activeElement || {}).tagName || "")) return;
-      var k = (e.key || "").toLowerCase();
-      if (k === konami[kIdx]) {
+      if (inField) return;
+      if (lk === konami[kIdx]) {
         kIdx++;
         if (kIdx === konami.length) {
           kIdx = 0; unlockEgg("konami", "Konami Code Master"); toggleFx("disco"); openFW("fw-codex");
         }
       } else { kIdx = 0; }
-      if (k.length === 1 && /[a-z0-9]/.test(k)) {
-        buf = (buf + k).slice(-14);
+      if (lk.length === 1 && /[a-z0-9]/.test(lk)) {
+        buf = (buf + lk).slice(-14);
         var hits = [
+          ["dock", toggleSecretDock],
+          ["osbar", toggleSecretDock],
           ["matrix", function () { toggleFx("matrix"); }],
           ["chase", function () { toggleFx("chase"); }],
           ["disco", function () { toggleFx("disco"); }],
@@ -1024,7 +1186,7 @@
           ["bohr", function () { curOsGame = "bohr"; openFW("fw-game"); unlockEgg("bohr", "3D Quantum Bohr Orbital"); }],
           ["snake", function () { curOsGame = "snake"; openFW("fw-game"); unlockEgg("snake", "Retro Snake Pilot"); }],
           ["bios", function () { unlockEgg("bios", "BIOS Museum Booted"); location.href = "/museum/"; }],
-          ["unlock", function () { unlockEgg("unlock", "Vault Master Unlock"); openFW("fw-codex"); }],
+          ["unlock", function () { unlockEgg("unlock", "Vault Master Unlock"); openFW("fw-codex"); toggleSecretDock(); }],
           ["magnet", function () { magnetOn = !magnetOn; unlockEgg("feat-magnet", "Gravity Magnet Cursor"); toast("Gravity Magnet: " + (magnetOn ? "ON" : "OFF"), "🧲"); }]
         ];
         hits.forEach(function (h) { if (buf.endsWith(h[0])) { buf = ""; h[1](); } });
@@ -1056,25 +1218,71 @@
       }
     }, { passive: true });
 
-    /* Custom Neo-Brutalist Right-Click Menu */
+    /* Custom Animated Monochrome BIOS Right-Click Menu (viewport clamped) */
     var menu = D.getElementById("ctx-menu");
     D.addEventListener("contextmenu", function (e) {
-      if (e.shiftKey || /INPUT|TEXTAREA|CODE|PRE/.test(e.target.tagName)) return;
       e.preventDefault();
-      menu.style.left = Math.min(window.innerWidth - 225, e.clientX) + "px";
-      menu.style.top = Math.min(window.innerHeight - 310, e.clientY) + "px";
+      if (!menu) return;
+      menu.style.left = "0px";
+      menu.style.top = "0px";
       menu.classList.add("open");
+      var mw = menu.offsetWidth || 275;
+      var mh = menu.offsetHeight || 330;
+      var left = Math.max(8, Math.min(window.innerWidth - mw - 8, e.clientX));
+      var top = Math.max(8, Math.min(window.innerHeight - mh - 8, e.clientY));
+      menu.style.left = left + "px";
+      menu.style.top = top + "px";
     });
+    window.addEventListener("scroll", function () { if (menu) menu.classList.remove("open"); }, { passive: true });
     D.addEventListener("click", function (e) {
+      var arChip = e.target.closest("[data-ar]");
+      if (arChip) {
+        setAspectRatio(arChip.dataset.ar);
+        if (menu && arChip.closest("#ctx-menu")) menu.classList.remove("open");
+        return;
+      }
+      var td = e.target.closest("[data-td]");
+      if (td) { applyThemeWithWipe(td.dataset.td, e); return; }
       var btn = e.target.closest("#ctx-menu [data-act]");
-      if (!btn) { menu.classList.remove("open"); return; }
+      if (!btn) { if (menu && !e.target.closest("#ctx-menu")) menu.classList.remove("open"); return; }
       menu.classList.remove("open");
       var a = btn.dataset.act;
-      if (a.indexOf("fw-") === 0) openFW(a);
-      else if (a === "search" && window.CATX_OPEN_SEARCH) window.CATX_OPEN_SEARCH();
+      if (a === "go-docs") location.href = "/docs/";
+      else if (a === "go-articles") location.href = "/articles/";
+      else if (a === "go-files") location.href = "/files/";
+      else if (a === "go-arcade") location.href = "/arcade/";
       else if (a === "bios") location.href = "/museum/";
-      else if (a === "chase" || a === "matrix" || a === "crt") toggleFx(a);
-      else if (a === "cursor") toggleNativeCursor();
+      else if (a === "copy-curl") {
+        if (navigator.clipboard) navigator.clipboard.writeText("cat curl cat.cli");
+        toast("Copied: cat curl cat.cli", "📋");
+      }
+      else if (a === "toggle-dock") toggleSecretDock();
+      else if (a.indexOf("fw-") === 0) openFW(a);
+      else if (a === "search" && window.CATX_OPEN_SEARCH) window.CATX_OPEN_SEARCH();
+    });
+
+    /* Footer Monument, Monoliths & Warp to Top */
+    D.addEventListener("click", function (e) {
+      if (e.target.closest("#bot-warp-top")) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      if (e.target.closest("#footer-cat-monument")) {
+        playChime(523.25, 0.2, "square");
+        unlockEgg("feat-radio", "Lo-Fi Chiptune Synth");
+        burst(e.clientX || window.innerWidth / 2, e.clientY || window.innerHeight - 140, ["🎵", "⬡", "✨"]);
+        toast("CAT v1.0.0 Chiptune Monument chime!", "📻");
+        return;
+      }
+      var ft = e.target.closest("[data-feat]");
+      if (ft) {
+        var f = ft.dataset.feat;
+        if (f === "bohr") { curOsGame = "bohr"; openFW("fw-game"); startOsGame("bohr"); unlockEgg("bohr", "3D Quantum Bohr Orbital"); }
+        else if (f === "radio") { playChime(440, 0.22, "sawtooth"); unlockEgg("feat-radio", "Lo-Fi Chiptune Synth"); toast("Chiptune Synth Ping!", "📻"); }
+        else if (f === "sha256" || f === "molar" || f === "tokens" || f === "fps") { openFW("fw-sys"); }
+        else if (f === "vault-shake") { unlockEgg("mobile-shake", "Mobile Accelerometer Shake"); toggleFx("chase"); }
+        else if (f === "vault-unlock") { unlockEgg("unlock", "Vault Master Unlock"); openFW("fw-codex"); toggleSecretDock(); }
+      }
     });
 
     /* System controls + FX buttons */

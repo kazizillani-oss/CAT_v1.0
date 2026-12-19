@@ -1,0 +1,54 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║ CAT-BIOS v1.0.0 (C) 2026 KAZI ZILLANI  |  MONOCHROME OFFLINE TERMINAL #00  ║
+║ MODE: PURE B/W (#000000 BG / #FFFFFF FG)  |  CARRIER: LOST  |  TLS: IDLE   ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+  ██████╗ █████╗ ████████╗     ██████╗██╗     ██╗
+ ██╔════╝██╔══██╗╚══██╔══╝    ██╔════╝██║     ██║
+ ██║     ███████║   ██║       ██║     ██║     ██║
+ ██║     ██╔══██║   ██║       ██║     ██║     ██║
+ ╚██████╗██║  ██║   ██║   ██╗ ╚██████╗███████╗██║
+  ╚═════╝╚═╝  ╚═╝   ╚═╝   ╚═╝  ╚═════╝╚══════╝╚═╝
+   ▒▒▒▒▒▒░▒░▒▒▒▒░▒░░░▒░░░▒▒░   ▒▒▒▒▒▒░▒▒▒▒▒▒░▒▒░
+
+╔════════════════════════════════════════════════════════════════════════════╗
+║  BIOS POST DIAGNOSTICS  [POWER-ON SELF-TEST — OFFLINE FALLBACK CONSOLE]    ║
+╠════════════════════════════════════════════════════════════════════════════╣
+║  [OK] CPU BUS ............ CAT CODING AGENT TERMINAL v1.0.0 (FINAL)       ║
+║  [OK] MEMORY BANK ........ PYTHON STDLIB CORE · ZERO REMOTE EXEC          ║
+║  [OK] ALIAS TABLE ........ cat.cli -> https://catx.vercel.app (LOCKED)    ║
+║  [OK] TLS GUARD .......... TLSv1.2+ STRICT · NO DOWNGRADE · 5 MB CAP      ║
+║  [OK] PROVIDER ROM ....... 206+ CATALOG / LOCAL OLLAMA READY              ║
+║  [OK] AGENT ROM .......... QALA · SAGE · MIRA · ARIA · DEX · NOVA         ║
+║  [OK] FORMULA ROM ........ 40 SYMBOLIC FORMULAS · 36 ELEMENTS             ║
+║  [OK] INTEGRITY CHECK .... SHA-256 VERIFIED MONOCHROME ASSET              ║
+║  [--] NETWORK CARRIER .... NO LINK TO https://catx.vercel.app             ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│  OFFLINE NOTICE: cat.cli could not be reached.                             │
+│  Remote host lookup, connection, timeout, TLS handshake, or HTTP 5xx       │
+│  interrupted the transfer. No remote data was executed or cached.          │
+└────────────────────────────────────────────────────────────────────────────┘
+
+  LOCAL COMMAND HINTS
+  -------------------
+    cat                     Launch CAT CLI in the current project directory
+    cat --version           Print installed CAT CLI v1.0.0 version info
+    cat --doctor            Run local runtime, path, and provider diagnostics
+    cat curl --help         Display built-in HTTP client flags and options
+    ollama list             Inspect local offline LLM models if installed
+
+  INTERACTIVE BIOS EASTER EGG CONSOLE
+  -----------------------------------
+  Enter a secret BIOS command at the prompt below to unlock hidden 3D ASCII
+  art, retro diagnostic notes, or jump directly into the offline game arcade:
+
+    MEOW     -> Hidden 3D ASCII kitten guardian banner
+    QALA     -> Notebook mode & scientific chemistry ROM readout
+    1984     -> Classic monochrome BIOS phosphor echo banner
+    IDDQD    -> Retro safe-mode integrity status trophy
+    ARCADE   -> Launch the 22-game offline monochrome terminal arcade
+    KONAMI   -> Prompt: UP UP DOWN DOWN LEFT RIGHT LEFT RIGHT B A
+
+  [ESC / Q] Exit offline BIOS screen     [HELP] Repeat available BIOS keys

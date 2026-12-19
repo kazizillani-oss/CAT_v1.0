@@ -1,4 +1,4 @@
-const CACHE_NAME = 'catx-hub-v1.0.1';
+const CACHE_NAME = 'catx-hub-v1.0.2';
 const ASSETS = [
   '/', '/index.html', '/hub/catx.css', '/hub/catx-sprites.css', '/hub/catx-cursors.css',
   '/hub/catx.js', '/hub/catx-os.js', '/hub/search-index.json', '/hub/files-manifest.json',

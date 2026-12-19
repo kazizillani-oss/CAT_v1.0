@@ -5,7 +5,7 @@ import html
 import json
 import re
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 from .articles_content import ARTICLES_DATA
 from .data import (
@@ -242,6 +242,13 @@ def render_header(active_nav: str, has_sidebar: bool = False) -> str:
         '        <span>🔍</span><span class="cx-search-lbl">Search</span><kbd>Ctrl+K</kbd>\n'
         "      </button>\n"
         '      <button type="button" class="cx-icon-btn" id="tb-light-toggle" title="Toggle Dark / Light Theme" aria-label="Toggle Light/Dark theme">☾</button>\n'
+        '      <div class="cx-theme-dots" role="group" aria-label="Theme color dots">'
+        '<button type="button" class="cx-tdot" data-td="tokyo" title="Tokyo Night"></button>'
+        '<button type="button" class="cx-tdot" data-td="day" title="Editorial Light"></button>'
+        '<button type="button" class="cx-tdot" data-td="amber" title="Amber CRT"></button>'
+        '<button type="button" class="cx-tdot" data-td="green" title="Phosphor Green"></button>'
+        '<button type="button" class="cx-tdot" data-td="synth" title="Synthwave"></button>'
+        '</div>\n'
         '      <select id="cx-theme-sel" class="cx-theme-select" aria-label="Select theme preset">\n'
         '        <option value="tokyo">Tokyo</option>\n'
         '        <option value="day">Light</option>\n'
@@ -254,24 +261,67 @@ def render_header(active_nav: str, has_sidebar: bool = False) -> str:
         "    </div>\n"
         "  </div>\n"
         "</header>\n"
-        '<div class="cx-status-strip">\n'
-        '  <div class="cx-ticker" aria-label="Project Status Ticker"><div class="cx-ticker-track">'
-        '<span><strong>CAT CLI v1.0.0 — FINAL COMPLETED RELEASE</strong> · No further feature releases planned</span>'
-        '<span>✦ Try <code>cat curl cat.cli/feed.xml</code> · Right-click anywhere for CAT OS menu · Press <code>Ctrl+K</code> to search</span>'
-        '<span>🥚 Secret quests restored: Konami code, pet mascot 3×, type <code>matrix</code> / <code>chase</code> / <code>4d</code> / <code>bios</code></span>'
-        '<span><a href="/releases/">Explore v1.0.0 Archive →</a></span>'
-        '<span><strong>CAT CLI v1.0.0 — FINAL COMPLETED RELEASE</strong> · No further feature releases planned</span>'
-        '<span>✦ Try <code>cat curl cat.cli/feed.xml</code> · Right-click anywhere for CAT OS menu · Press <code>Ctrl+K</code> to search</span>'
-        '<span>🥚 Secret quests restored: Konami code, pet mascot 3×, type <code>matrix</code> / <code>chase</code> / <code>4d</code> / <code>bios</code></span>'
-        '<span><a href="/releases/">Explore v1.0.0 Archive →</a></span>'
+        '<div class="cx-mq-wrap" aria-label="Project Status Marquee">\n'
+        '  <div class="cx-mq-row top"><div class="cx-mq-track">'
+        '<span>CAT CLI v1.0.0 · FINAL RELEASE</span><span>✦</span>'
+        '<span>206+ AI PROVIDERS</span><span>✦</span>'
+        '<span>6 SPECIALIZED KITTIES</span><span>✦</span>'
+        '<span>40 SYMBOLIC FORMULAS</span><span>✦</span>'
+        '<span>CAT CURL CAT.CLI</span><span>✦</span>'
+        '<span>CAT CLI v1.0.0 · FINAL RELEASE</span><span>✦</span>'
+        '<span>206+ AI PROVIDERS</span><span>✦</span>'
+        '<span>6 SPECIALIZED KITTIES</span><span>✦</span>'
+        '<span>40 SYMBOLIC FORMULAS</span><span>✦</span>'
+        '<span>CAT CURL CAT.CLI</span><span>✦</span>'
         '</div></div>\n'
-        "</div>\n"
+        '  <div class="cx-mq-row bot"><div class="cx-mq-track">'
+        '<span>RIGHT-CLICK FOR BIOS MENU</span><span>◇</span>'
+        '<span>CTRL+SHIFT+O SECRET OS DOCK</span><span>◇</span>'
+        '<span>CTRL+K UNIVERSAL SEARCH</span><span>◇</span>'
+        '<span>OFFLINE MONOCHROME ARCADE</span><span>◇</span>'
+        '<span>RIGHT-CLICK FOR BIOS MENU</span><span>◇</span>'
+        '<span>CTRL+SHIFT+O SECRET OS DOCK</span><span>◇</span>'
+        '<span>CTRL+K UNIVERSAL SEARCH</span><span>◇</span>'
+        '<span>OFFLINE MONOCHROME ARCADE</span><span>◇</span>'
+        '</div></div>\n'
+        '</div>\n'
+        '<div class="cx-status-strip" style="display:flex;justify-content:flex-end;margin-top:8px">\n'
+        '  <div class="cx-aspect-bar" role="group" aria-label="Aspect ratio viewport preview">\n'
+        '    <span style="color:var(--accent);padding:0 4px">ASPECT:</span>'
+        '<button type="button" class="cx-ar-btn on" data-ar="auto">Auto</button>'
+        '<button type="button" class="cx-ar-btn" data-ar="16:9">16:9</button>'
+        '<button type="button" class="cx-ar-btn" data-ar="16:10">16:10</button>'
+        '<button type="button" class="cx-ar-btn" data-ar="4:3">4:3</button>'
+        '<button type="button" class="cx-ar-btn" data-ar="21:9">21:9</button>'
+        '<button type="button" class="cx-ar-btn" data-ar="1:1">1:1</button>'
+        '<button type="button" class="cx-ar-btn" data-ar="9:16">9:16</button>'
+        '<button type="button" class="cx-ar-btn" data-ar="tablet" title="Preview Tablet Right Navbar">Tab-R</button>'
+        '<button type="button" class="cx-ar-btn" data-ar="fold" title="Preview Foldable Left Navbar">Fold-L</button>'
+        '  </div>\n'
+        '</div>\n'
     )
 
 
 def render_footer() -> str:
     return (
-        '<footer class="cx-ftr">\n'
+        '<footer class="cx-ftr" id="bot-footer">\n'
+        '  <div class="bot-parallax-stage" id="bot-parallax-stage">\n'
+        '    <div class="bot-sun" aria-hidden="true"></div>\n'
+        '    <div class="bot-grid-floor" aria-hidden="true"></div>\n'
+        '    <button type="button" class="bot-monolith m1" data-feat="fps" title="Open System Specs & Live FPS">SYS: v1.0.0 · FINAL</button>\n'
+        '    <button type="button" class="bot-monolith m2" data-feat="tokens" title="206+ AI Provider Catalog">206+ AI PROVIDERS · LIVE</button>\n'
+        '    <button type="button" class="bot-monolith m3" data-feat="sha256" title="SHA-256 Verified Installers">SHA-256 · 3 INSTALLERS</button>\n'
+        '    <button type="button" class="bot-monolith m4" data-feat="molar" title="40 Symbolic Chemistry Formulas">40 SYMBOLIC FORMULAS</button>\n'
+        '    <div class="bot-center-wrap">\n'
+        '      <button type="button" class="ft-monument" id="footer-cat-monument" title="Click for Chiptune Synth Chime!">CAT ⬡ v1.0.0</button>\n'
+        '      <div class="bot-telemetry">\n'
+        '        <button type="button" class="bot-pill" data-feat="bohr">3D Quantum Orbital</button>\n'
+        '        <button type="button" class="bot-pill" data-feat="radio">Chiptune Synth</button>\n'
+        '        <a class="bot-pill" href="/museum/">BIOS Museum</a>\n'
+        '        <button type="button" class="bot-pill" id="bot-warp-top">Warp to Top ↑</button>\n'
+        '      </div>\n'
+        '    </div>\n'
+        '  </div>\n'
         '  <div class="cx-ftr-in">\n'
         "    <div>\n"
         '      <h4>CAT CLI · Coding Agent Terminal</h4>\n'
@@ -789,14 +839,21 @@ def render_home_page(mascot_vars_css: str) -> str:
     """Build the streamlined, high-clarity Homepage (`/`), preserving required legacy IDs/sprites
     while separating Arcade minigames cleanly to `/arcade/`."""
     kitties_cards = "".join(
-        f'<div class="cx-card"><h3>{esc(name)} <span class="cx-pill">{esc(cmd)}</span></h3><p>{esc(desc)}</p></div>'
+        f'<div class="cx-card tilt"><h3>{esc(name)} <span class="cx-pill">{esc(cmd)}</span></h3><p>{esc(desc)}</p></div>'
         for name, _, cmd, desc in KITTIES_DATA
     )
-    metrics_cards = "".join(
-        f'<div class="cx-card"><div class="mono" style="font-size:24px;font-weight:800;color:var(--accent)">{esc(num)}</div>'
-        f'<h3>{esc(lbl)}</h3><p>{esc(sub)}</p></div>'
-        for num, lbl, sub in VERIFIED_METRICS
-    )
+    metric_parts: List[str] = []
+    for num, lbl, sub in VERIFIED_METRICS:
+        m = re.search(r"\d+", num)
+        cnt_attr = ""
+        if m:
+            suf = "+" if "+" in num else ""
+            cnt_attr = f' data-count="{m.group(0)}" data-suffix="{suf}"'
+        metric_parts.append(
+            f'<div class="cx-card tilt"><div class="mono" style="font-size:24px;font-weight:800;color:var(--accent)"{cnt_attr}>{esc(num)}</div>'
+            f'<h3>{esc(lbl)}</h3><p>{esc(sub)}</p></div>'
+        )
+    metrics_cards = "".join(metric_parts)
     cmd_rows = "".join(
         f"<tr><td><code>{esc(c)}</code></td><td>{esc(p)}</td><td><span class=\"cx-pill\">{esc(s)}</span></td></tr>"
         for c, p, s in CLI_COMMANDS_DATA[:9]
@@ -866,6 +923,28 @@ def render_home_page(mascot_vars_css: str) -> str:
         + '          <button class="nav-cat" id="nav-cat" type="button" title="Cycle CAT companion pose"><span class="nav-cat-face" id="nav-cat-face"></span><span id="nav-cat-mood">READY</span></button>\n'
         + "        </div>\n"
         + '        <div class="cx-hero-kicker">CODING AGENT TERMINAL · RETRO OS EDITION</div>\n'
+        + '        <div class="cx-hero-svg-wrap" aria-hidden="true">'
+        + '<svg class="cx-cat-svg" viewBox="0 0 436 168" xmlns="http://www.w3.org/2000/svg">'
+        + '<defs><linearGradient id="heroCatGrad" x1="0" y1="0" x2="0" y2="1">'
+        + '<stop offset="0%" stop-color="var(--accent)"/><stop offset="100%" stop-color="var(--accent-2)"/>'
+        + '</linearGradient></defs>'
+        + '<g id="cat-wire-2" fill="none" stroke="var(--accent-3)" stroke-width="2.2" opacity="0.72">'
+        + '<path d="M 10 8 H 118 V 42 H 48 V 112 H 118 V 146 H 10 Z"/>'
+        + '<path fill-rule="evenodd" d="M 158 8 H 268 V 146 H 230 V 98 H 196 V 146 H 158 Z M 196 40 V 66 H 230 V 40 Z"/>'
+        + '<path d="M 306 8 H 418 V 42 H 381 V 146 H 343 V 42 H 306 Z"/></g>'
+        + '<g id="cat-wire-1" fill="none" stroke="var(--accent)" stroke-width="2.4" opacity="0.92">'
+        + '<path d="M 10 8 H 118 V 42 H 48 V 112 H 118 V 146 H 10 Z"/>'
+        + '<path fill-rule="evenodd" d="M 158 8 H 268 V 146 H 230 V 98 H 196 V 146 H 158 Z M 196 40 V 66 H 230 V 40 Z"/>'
+        + '<path d="M 306 8 H 418 V 42 H 381 V 146 H 343 V 42 H 306 Z"/></g>'
+        + '<g id="cat-extrude" fill="#2c1d11">'
+        + '<path d="M 10 8 H 118 V 42 H 48 V 112 H 118 V 146 H 10 Z"/>'
+        + '<path fill-rule="evenodd" d="M 158 8 H 268 V 146 H 230 V 98 H 196 V 146 H 158 Z M 196 40 V 66 H 230 V 40 Z"/>'
+        + '<path d="M 306 8 H 418 V 42 H 381 V 146 H 343 V 42 H 306 Z"/></g>'
+        + '<g fill="url(#heroCatGrad)">'
+        + '<path d="M 10 8 H 118 V 42 H 48 V 112 H 118 V 146 H 10 Z"/>'
+        + '<path fill-rule="evenodd" d="M 158 8 H 268 V 146 H 230 V 98 H 196 V 146 H 158 Z M 196 40 V 66 H 230 V 40 Z"/>'
+        + '<path d="M 306 8 H 418 V 42 H 381 V 146 H 343 V 42 H 306 Z"/></g>'
+        + '</svg></div>\n'
         + '        <h1 class="cx-hero-title">CAT — Coding Agent Terminal <span style="color:var(--accent)">v1.0.0</span></h1>\n'
         + '        <p class="cx-lead">An autonomous AI coding and scientific computation CLI by solo developer <strong>Kazi Zillani</strong>. Launch directly inside any project folder on Windows, macOS, or Linux across <strong>206+ AI providers</strong>, Six Specialized Kitties, MCP tools, and native CLI utilities.</p>\n'
         + render_code_block("bash", "python -m pip install cct-cli\ncd /your/project\ncatx --version   # CAT v1.0.0 (Final Release)")
@@ -913,9 +992,19 @@ def render_home_page(mascot_vars_css: str) -> str:
         + '</div></div>\n'
         + '      <pre id="hero-ascii-pre" class="cx-ascii-stage"></pre>\n'
         + '    </div>\n'
+        + '    <div class="cx-vault-card" aria-label="Easter Egg Vault Quest">\n'
+        + '      <div class="cx-vault-head"><span>🔒 EASTER EGG VAULT &amp; SECRET OS DOCK</span><span>PRESS CTRL+SHIFT+O</span></div>\n'
+        + '      <div class="cx-vault-grid">\n'
+        + '        <button type="button" class="cx-vault-step" data-feat="vault-shake"><span>1. Shake / Chase Sprint</span><span>TRY →</span></button>\n'
+        + '        <button type="button" class="cx-vault-step" data-open-fw="fw-term"><span>2. Floating CAT Terminal</span><span>OPEN →</span></button>\n'
+        + '        <button type="button" class="cx-vault-step" data-open-fw="fw-ascii"><span>3. 3D ASCII Art Lab</span><span>ORBIT →</span></button>\n'
+        + '        <button type="button" class="cx-vault-step" data-feat="vault-unlock"><span>4. Unlock Codex &amp; Dock</span><span>/UNLOCK</span></button>\n'
+        + '      </div>\n'
+        + '    </div>\n'
         + "  </section>\n"
         # VERIFIED METRICS & FEATURES
         + '  <section id="features" class="cx-content" style="margin-bottom:26px">\n'
+        + '    <span class="cx-sec-num" aria-hidden="true">01</span>\n'
         + '    <h2 style="margin-top:0">Verified Architecture &amp; Capabilities</h2>\n'
         + '    <p class="cx-lead">Every figure below is verified directly against <code>calc_terminal/</code> source modules in <code>kazizillani-oss/CAT_v1.0</code>.</p>\n'
         + f'    <div class="cx-grid-3">{metrics_cards}</div>\n'
@@ -924,6 +1013,7 @@ def render_home_page(mascot_vars_css: str) -> str:
         + "  </section>\n"
         # DOCS & ARCHITECTURE TEASER
         + '  <section id="docs" class="cx-content" style="margin-bottom:26px">\n'
+        + '    <span class="cx-sec-num" aria-hidden="true">02</span>\n'
         + '    <h2 style="margin-top:0">Documentation &amp; Architecture Explorer</h2>\n'
         + '    <p>Explore 14 structured technical guides covering CWD launching, 206+ providers, MCP servers, 40 bundled skills, AST sandboxing, and troubleshooting.</p>\n'
         + render_arch_explorer()
@@ -936,6 +1026,7 @@ def render_home_page(mascot_vars_css: str) -> str:
         + "  </section>\n"
         # INSTALL SECTION
         + '  <section id="install" class="cx-content" style="margin-bottom:26px">\n'
+        + '    <span class="cx-sec-num" aria-hidden="true">03</span>\n'
         + '    <h2 style="margin-top:0">Install Channels</h2>\n'
         + '    <div class="cx-grid-2">\n'
         + f'      <div><h3>Windows Setup &amp; PowerShell</h3>{render_code_block("powershell", "irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 | iex")}<a href="{RELEASE_V10_DL}/CAT-Setup.exe" target="_blank" rel="noopener">Download CAT-Setup.exe (v1.0 Release)</a></div>\n'
@@ -944,12 +1035,14 @@ def render_home_page(mascot_vars_css: str) -> str:
         + "  </section>\n"
         # CLI COMMANDS SUMMARY
         + '  <section id="commands" class="cx-content" style="margin-bottom:26px">\n'
+        + '    <span class="cx-sec-num" aria-hidden="true">04</span>\n'
         + '    <h2 style="margin-top:0">Core CLI Commands</h2>\n'
         + f'    <div class="cx-table-wrap"><table class="cx-table"><thead><tr><th>Command</th><th>Purpose</th><th>Safety</th></tr></thead><tbody>{cmd_rows}</tbody></table></div>\n'
         + '    <a class="cx-btn" href="/docs/cli-commands/">Full CLI Commands Reference →</a>\n'
         + "  </section>\n"
         # ENGINEERING JOURNAL TEASER
         + '  <section id="articles" class="cx-content" style="margin-bottom:26px">\n'
+        + '    <span class="cx-sec-num" aria-hidden="true">05</span>\n'
         + '    <h2 style="margin-top:0">Engineering Journal &amp; Story</h2>\n'
         + '    <p class="cx-lead">Ten standalone articles documenting CAT from early Chemistry Calc Terminal code through the final v1.0.0 release.</p>\n'
         + f'    <div class="cx-grid-3">{article_cards}</div>\n'
@@ -957,6 +1050,7 @@ def render_home_page(mascot_vars_css: str) -> str:
         + "  </section>\n"
         # DISTRIBUTION / MILESTONES / SECURITY / LICENSE
         + '  <section id="distribution" class="cx-content" style="margin-bottom:26px">\n'
+        + '    <span class="cx-sec-num" aria-hidden="true">06</span>\n'
         + '    <h2 style="margin-top:0">Milestones, Files &amp; Completion Archive</h2>\n'
         + '    <div class="cx-grid-3">\n'
         + '      <a class="cx-card" href="/files/"><h3>Official Downloads (3 Installers)</h3><p>Download only the 3 verified installers: CAT-Setup.exe, install.ps1, and install.sh with SHA-256 checksums.</p></a>\n'

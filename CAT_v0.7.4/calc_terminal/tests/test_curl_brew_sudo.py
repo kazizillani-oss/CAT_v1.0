@@ -67,7 +67,7 @@ class TestCatCurl(unittest.TestCase):
         mock_resp.status = 200
         mock_resp.getcode.return_value = 200
         mock_resp.headers = {"Content-Type": "application/json"}
-        mock_resp.read.return_value = b'{"status": "ok"}'
+        mock_resp.read.side_effect = [b'{"status": "ok"}', b""]
         mock_resp.__enter__.return_value = mock_resp
         mock_resp.__exit__.return_value = None
 
@@ -85,7 +85,7 @@ class TestCatCurl(unittest.TestCase):
         mock_resp.status = 200
         mock_resp.getcode.return_value = 200
         mock_resp.headers = {"Content-Type": "text/plain", "Server": "CAT"}
-        mock_resp.read.return_value = b"Hello World"
+        mock_resp.read.side_effect = [b"Hello World", b""]
         mock_resp.__enter__.return_value = mock_resp
         mock_resp.__exit__.return_value = None
 
@@ -111,7 +111,8 @@ class TestCatCurl(unittest.TestCase):
         self.assertEqual(resolve_url_alias("https://example.com/api"), "https://example.com/api")
         self.assertEqual(resolve_url_alias("https://cat.cli.example.com"), "https://cat.cli.example.com")
         self.assertEqual(resolve_url_alias("cat.cli.example.com"), "cat.cli.example.com")
-        self.assertEqual(resolve_url_alias("ftp://cat.cli/file"), "ftp://cat.cli/file")
+        with self.assertRaises(ValueError):
+            resolve_url_alias("ftp://cat.cli/file")
 
     @patch("urllib.request.build_opener")
     def test_alias_rewrite_across_http_methods(self, mock_opener_builder):
@@ -129,6 +130,7 @@ class TestCatCurl(unittest.TestCase):
 
         for method in ("GET", "POST", "PUT", "DELETE", "PATCH"):
             mock_opener.open.reset_mock()
+            mock_resp.read.side_effect = [b"ok", b""]
             code, _, _ = self.curl.run(
                 ["curl", "-X", method, "http://CAT.CLI/atom.xml?ref=cli#top"],
                 capture_output=True,

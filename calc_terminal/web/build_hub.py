@@ -100,7 +100,7 @@ def main() -> int:
     _write(static_dir / "robots.txt", f"User-agent: *\nAllow: /\nSitemap: {SITE_BASE}/sitemap.xml\n")
 
     sw_code = (
-        "const CACHE_NAME = 'catx-hub-v1.0.1';\n"
+        "const CACHE_NAME = 'catx-hub-v1.0.2';\n"
         "const ASSETS = [\n"
         "  '/', '/index.html', '/hub/catx.css', '/hub/catx-sprites.css', '/hub/catx-cursors.css',\n"
         "  '/hub/catx.js', '/hub/catx-os.js', '/hub/search-index.json', '/hub/files-manifest.json',\n"
@@ -122,6 +122,10 @@ def main() -> int:
         "});\n"
     )
     _write(static_dir / "sw.js", sw_code)
+
+    # Guarantee zero production source maps ship in static output
+    for leftover_map in static_dir.rglob("*.map"):
+        leftover_map.unlink()
 
     print(
         f"Built CATX v1.0.0 static hub: {len(urls)} pages, "

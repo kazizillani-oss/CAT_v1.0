@@ -50,6 +50,7 @@
         <span>🔍</span><span class="cx-search-lbl">Search</span><kbd>Ctrl+K</kbd>
       </button>
       <button type="button" class="cx-icon-btn" id="tb-light-toggle" title="Toggle Dark / Light Theme" aria-label="Toggle Light/Dark theme">☾</button>
+      <div class="cx-theme-dots" role="group" aria-label="Theme color dots"><button type="button" class="cx-tdot" data-td="tokyo" title="Tokyo Night"></button><button type="button" class="cx-tdot" data-td="day" title="Editorial Light"></button><button type="button" class="cx-tdot" data-td="amber" title="Amber CRT"></button><button type="button" class="cx-tdot" data-td="green" title="Phosphor Green"></button><button type="button" class="cx-tdot" data-td="synth" title="Synthwave"></button></div>
       <select id="cx-theme-sel" class="cx-theme-select" aria-label="Select theme preset">
         <option value="tokyo">Tokyo</option>
         <option value="day">Light</option>
@@ -62,8 +63,13 @@
     </div>
   </div>
 </header>
-<div class="cx-status-strip">
-  <div class="cx-ticker" aria-label="Project Status Ticker"><div class="cx-ticker-track"><span><strong>CAT CLI v1.0.0 — FINAL COMPLETED RELEASE</strong> · No further feature releases planned</span><span>✦ Try <code>cat curl cat.cli/feed.xml</code> · Right-click anywhere for CAT OS menu · Press <code>Ctrl+K</code> to search</span><span>🥚 Secret quests restored: Konami code, pet mascot 3×, type <code>matrix</code> / <code>chase</code> / <code>4d</code> / <code>bios</code></span><span><a href="/releases/">Explore v1.0.0 Archive →</a></span><span><strong>CAT CLI v1.0.0 — FINAL COMPLETED RELEASE</strong> · No further feature releases planned</span><span>✦ Try <code>cat curl cat.cli/feed.xml</code> · Right-click anywhere for CAT OS menu · Press <code>Ctrl+K</code> to search</span><span>🥚 Secret quests restored: Konami code, pet mascot 3×, type <code>matrix</code> / <code>chase</code> / <code>4d</code> / <code>bios</code></span><span><a href="/releases/">Explore v1.0.0 Archive →</a></span></div></div>
+<div class="cx-mq-wrap" aria-label="Project Status Marquee">
+  <div class="cx-mq-row top"><div class="cx-mq-track"><span>CAT CLI v1.0.0 · FINAL RELEASE</span><span>✦</span><span>206+ AI PROVIDERS</span><span>✦</span><span>6 SPECIALIZED KITTIES</span><span>✦</span><span>40 SYMBOLIC FORMULAS</span><span>✦</span><span>CAT CURL CAT.CLI</span><span>✦</span><span>CAT CLI v1.0.0 · FINAL RELEASE</span><span>✦</span><span>206+ AI PROVIDERS</span><span>✦</span><span>6 SPECIALIZED KITTIES</span><span>✦</span><span>40 SYMBOLIC FORMULAS</span><span>✦</span><span>CAT CURL CAT.CLI</span><span>✦</span></div></div>
+  <div class="cx-mq-row bot"><div class="cx-mq-track"><span>RIGHT-CLICK FOR BIOS MENU</span><span>◇</span><span>CTRL+SHIFT+O SECRET OS DOCK</span><span>◇</span><span>CTRL+K UNIVERSAL SEARCH</span><span>◇</span><span>OFFLINE MONOCHROME ARCADE</span><span>◇</span><span>RIGHT-CLICK FOR BIOS MENU</span><span>◇</span><span>CTRL+SHIFT+O SECRET OS DOCK</span><span>◇</span><span>CTRL+K UNIVERSAL SEARCH</span><span>◇</span><span>OFFLINE MONOCHROME ARCADE</span><span>◇</span></div></div>
+</div>
+<div class="cx-status-strip" style="display:flex;justify-content:flex-end;margin-top:8px">
+  <div class="cx-aspect-bar" role="group" aria-label="Aspect ratio viewport preview">
+    <span style="color:var(--accent);padding:0 4px">ASPECT:</span><button type="button" class="cx-ar-btn on" data-ar="auto">Auto</button><button type="button" class="cx-ar-btn" data-ar="16:9">16:9</button><button type="button" class="cx-ar-btn" data-ar="16:10">16:10</button><button type="button" class="cx-ar-btn" data-ar="4:3">4:3</button><button type="button" class="cx-ar-btn" data-ar="21:9">21:9</button><button type="button" class="cx-ar-btn" data-ar="1:1">1:1</button><button type="button" class="cx-ar-btn" data-ar="9:16">9:16</button><button type="button" class="cx-ar-btn" data-ar="tablet" title="Preview Tablet Right Navbar">Tab-R</button><button type="button" class="cx-ar-btn" data-ar="fold" title="Preview Foldable Left Navbar">Fold-L</button>  </div>
 </div>
 <main id="main-content" class="cx-wrap">
   <section class="cx-content">
@@ -78,7 +84,24 @@
     <div id="cx-files-host"><p class="mono" style="color:var(--muted)">Loading verified SHA-256 installer inventory…</p></div>
   </section>
 </main>
-<footer class="cx-ftr">
+<footer class="cx-ftr" id="bot-footer">
+  <div class="bot-parallax-stage" id="bot-parallax-stage">
+    <div class="bot-sun" aria-hidden="true"></div>
+    <div class="bot-grid-floor" aria-hidden="true"></div>
+    <button type="button" class="bot-monolith m1" data-feat="fps" title="Open System Specs & Live FPS">SYS: v1.0.0 · FINAL</button>
+    <button type="button" class="bot-monolith m2" data-feat="tokens" title="206+ AI Provider Catalog">206+ AI PROVIDERS · LIVE</button>
+    <button type="button" class="bot-monolith m3" data-feat="sha256" title="SHA-256 Verified Installers">SHA-256 · 3 INSTALLERS</button>
+    <button type="button" class="bot-monolith m4" data-feat="molar" title="40 Symbolic Chemistry Formulas">40 SYMBOLIC FORMULAS</button>
+    <div class="bot-center-wrap">
+      <button type="button" class="ft-monument" id="footer-cat-monument" title="Click for Chiptune Synth Chime!">CAT ⬡ v1.0.0</button>
+      <div class="bot-telemetry">
+        <button type="button" class="bot-pill" data-feat="bohr">3D Quantum Orbital</button>
+        <button type="button" class="bot-pill" data-feat="radio">Chiptune Synth</button>
+        <a class="bot-pill" href="/museum/">BIOS Museum</a>
+        <button type="button" class="bot-pill" id="bot-warp-top">Warp to Top ↑</button>
+      </div>
+    </div>
+  </div>
   <div class="cx-ftr-in">
     <div>
       <h4>CAT CLI · Coding Agent Terminal</h4>
