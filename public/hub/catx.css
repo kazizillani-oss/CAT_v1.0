@@ -2015,3 +2015,286 @@ html[data-aspect="mobile"] .cx-nav#cx-main-nav .nav-lbl-mob { display: block !im
 @media (prefers-reduced-motion: reduce) {
   .fw.fw-zoom-anim { transition: none !important; }
 }
+
+/* ============================================================================
+   CATX v1.0.4:
+   - macOS / iPadOS 27-style traffic-light pill controls (#f0e7d1 cream bar,
+     #3b2112 1.8px borders, 24px #ef6f5b / #f3c63f / #29cf59 circles, ↗ glyph,
+     overflow visible so expanded cluster never clips)
+   - Two-tap expansion on touch (pointer: coarse) + hover scale on desktop
+   - Body-collapse minimize, 98vw zoom, and floating mode on screenshots & terms
+   - Offline-ONLY pure black-and-white retro BIOS theme (html.is-offline)
+   ============================================================================ */
+
+.fw, .fw-head, .cx-term, .cx-term-bar, .cx-shot, .cx-shot-bar {
+  overflow: visible !important;
+}
+.fw-head, .cx-term-bar, .cx-shot-bar {
+  background: #f0e7d1 !important;
+  border-bottom: 1.8px solid #3b2112 !important;
+  border-radius: 13px 13px 0 0;
+}
+.fw.collapsed .fw-head,
+.cx-term.collapsed .cx-term-bar,
+.cx-shot.collapsed .cx-shot-bar,
+.bios-shot.collapsed .cx-shot-bar {
+  border-bottom: 0 !important;
+  border-radius: 13px !important;
+}
+.fw-title, .cx-term-title, .cx-shot-title {
+  color: #3b2112 !important;
+}
+.fw-body { border-radius: 0 0 13px 13px; overflow: auto !important; }
+.cx-shot-media, .cx-shot figcaption, .cx-term-in-row { border-radius: 0 0 12px 12px; }
+
+/* Traffic-Light Pill Cluster */
+.fw-lights {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 4px 6px;
+  border-radius: 999px;
+  transform-origin: left center;
+  touch-action: manipulation;
+  position: relative;
+  z-index: 12;
+  transition: transform 180ms ease-out, gap 180ms ease-out, padding 180ms ease-out,
+              background-color 180ms ease-out, box-shadow 180ms ease-out;
+}
+.cx-fw-btn {
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 50% !important;
+  border: 1.8px solid #3b2112 !important;
+  box-shadow: 0 1px 0 rgba(59, 33, 18, 0.35) !important;
+  color: #2b180c !important;
+  font: 800 13px/1 var(--mo) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 0 1px 0 !important;
+  cursor: pointer;
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+.cx-fw-btn.close { background: #ef6f5b !important; }
+.cx-fw-btn.min { background: #f3c63f !important; }
+.cx-fw-btn.max { background: #29cf59 !important; }
+.cx-fw-btn:focus-visible { outline: 2.5px solid #3b2112; outline-offset: 2px; }
+
+/* Desktop hover expansion (1.14 scale, 12px gap) */
+@media (hover: hover) and (pointer: fine) {
+  .fw-lights:hover {
+    transform: scale(1.14);
+    gap: 12px !important;
+    background: rgba(240, 231, 209, 0.94);
+    box-shadow: 0 6px 18px rgba(59, 33, 18, 0.2);
+  }
+}
+
+/* iPadOS 27 two-tap expansion on touch devices */
+.fw-lights.tl-expanded {
+  transform: scale(1.22);
+  gap: 14px !important;
+  padding: 8px 12px !important;
+  background: rgba(240, 231, 209, 0.94) !important;
+  box-shadow: 0 6px 18px rgba(59, 33, 18, 0.2) !important;
+}
+
+/* Collapse body while keeping title bar visible */
+.fw.collapsed .fw-body,
+.fw.collapsed .fw-rz,
+.cx-term.collapsed .cx-term-meta,
+.cx-term.collapsed .cx-term-chips,
+.cx-term.collapsed .cx-term-out,
+.cx-term.collapsed .cx-term-in-row,
+.cx-shot.collapsed .cx-shot-media,
+.cx-shot.collapsed figcaption,
+.bios-shot.collapsed .cx-shot-media {
+  display: none !important;
+}
+.fw.collapsed {
+  height: auto !important;
+  min-height: 0 !important;
+}
+
+/* Popped-out / Floated Screenshot or Inline Terminal */
+.cx-floated {
+  position: fixed !important;
+  z-index: 480;
+  margin: 0 !important;
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.62), 6px 7px 0 var(--fw-shade) !important;
+  max-height: calc(100vh - 48px);
+}
+.cx-shot.zoomed, .bios-shot.zoomed, .cx-term.zoomed {
+  position: fixed !important;
+  z-index: 580 !important;
+  margin: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+.cx-shot.zoomed .cx-shot-media, .bios-shot.zoomed .cx-shot-media {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.cx-shot.zoomed .cx-shot-media img, .bios-shot.zoomed .cx-shot-media img {
+  max-height: calc(100vh - 130px);
+  width: auto;
+  max-width: 100%;
+}
+.cx-term.zoomed .cx-term-out {
+  flex: 1 1 auto;
+  max-height: none;
+}
+.cx-restore-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; margin: 6px 0; border-radius: 99px;
+  background: var(--bg-card); color: var(--accent);
+  border: 1.5px solid var(--accent); font: 700 11.5px var(--mo); cursor: pointer;
+}
+
+/* Offline Banner (hidden strictly when online!) */
+#cx-offline-banner { display: none; }
+
+/* ============================================================================
+   OFFLINE-ONLY PURE BLACK & WHITE RETRO BIOS THEME
+   Triggered exclusively by html.is-offline when navigator.onLine === false.
+   Never exposed or selectable while online.
+   ============================================================================ */
+html.is-offline {
+  --bg: #000000 !important;
+  --bg-elev: #000000 !important;
+  --bg-card: #000000 !important;
+  --bg-soft: #000000 !important;
+  --bg-glass: #000000 !important;
+  --ink: #ffffff !important;
+  --muted: #e5e5e5 !important;
+  --dim: #cfcfcf !important;
+  --accent: #ffffff !important;
+  --accent-2: #ffffff !important;
+  --accent-3: #ffffff !important;
+  --accent-ink: #000000 !important;
+  --green: #ffffff !important;
+  --red: #ffffff !important;
+  --cyan: #ffffff !important;
+  --border: #ffffff !important;
+  --border-hi: #ffffff !important;
+  --shadow: #000000 !important;
+  --code-bg: #000000 !important;
+  --fw-bg: #000000 !important;
+  --fw-hdr: #000000 !important;
+  --fw-ink: #ffffff !important;
+  --fw-muted: #e0e0e0 !important;
+  --fw-edge: #ffffff !important;
+  --fw-edge-soft: #ffffff !important;
+  --fw-shade: #000000 !important;
+  --fw-title: #ffffff !important;
+  --fw-term-bg: #000000 !important;
+  --fw-term-ink: #ffffff !important;
+  --fw-input-bg: #000000 !important;
+}
+html.is-offline #cx-offline-banner {
+  display: block !important;
+  background: #ffffff !important;
+  color: #000000 !important;
+  font: 700 11px/1.4 var(--mo) !important;
+  text-align: center !important;
+  padding: 5px 10px !important;
+  border-bottom: 3px double #000000 !important;
+  letter-spacing: 0.05em !important;
+}
+html.is-offline,
+html.is-offline body {
+  background: #000000 !important;
+  color: #ffffff !important;
+  font-family: var(--mo) !important;
+}
+html.is-offline .cx-bg-aurora,
+html.is-offline .cx-cubes,
+html.is-offline .bot-sun,
+html.is-offline .cx-theme-dots,
+html.is-offline .cx-theme-select,
+html.is-offline #tb-light-toggle {
+  display: none !important;
+}
+html.is-offline .cx-bg-grid,
+html.is-offline .bot-parallax-stage,
+html.is-offline .bot-grid-floor {
+  background: #000000 !important;
+  animation: none !important;
+}
+html.is-offline .cx-content,
+html.is-offline .cx-card,
+html.is-offline .cx-hdr-in,
+html.is-offline .cx-mq-row,
+html.is-offline .cx-term,
+html.is-offline .cx-shot,
+html.is-offline .fw,
+html.is-offline .bios-shell {
+  background: #000000 !important;
+  color: #ffffff !important;
+  border: 3px double #ffffff !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+}
+html.is-offline .fw-head,
+html.is-offline .cx-term-bar,
+html.is-offline .cx-shot-bar {
+  background: #000000 !important;
+  border-bottom: 2px solid #ffffff !important;
+  border-radius: 0 !important;
+}
+html.is-offline .fw-title,
+html.is-offline .cx-term-title,
+html.is-offline .cx-shot-title {
+  color: #ffffff !important;
+}
+html.is-offline .cx-fw-btn,
+html.is-offline .fw-paw-btn {
+  background: #000000 !important;
+  color: #ffffff !important;
+  border: 1.5px solid #ffffff !important;
+}
+html.is-offline .cx-mq-row.top,
+html.is-offline .cx-mq-row.bot {
+  background: #000000 !important;
+  color: #ffffff !important;
+  -webkit-text-stroke: 0 !important;
+}
+html.is-offline img,
+html.is-offline svg {
+  filter: grayscale(1) contrast(1.15) !important;
+}
+html.is-offline .cx-term-meta,
+html.is-offline .cx-term-chips,
+html.is-offline .cx-term-chip,
+html.is-offline .cx-term-out,
+html.is-offline .cx-term-in-row,
+html.is-offline .cx-term-sim-badge,
+html.is-offline .cx-code,
+html.is-offline .cx-code-head,
+html.is-offline .cx-code pre,
+html.is-offline .cx-code pre span,
+html.is-offline .cx-copy-btn,
+html.is-offline .cx-pill,
+html.is-offline .cx-os-dock {
+  background: #000000 !important;
+  color: #ffffff !important;
+  border-color: #ffffff !important;
+  box-shadow: none !important;
+}
+html.is-offline .cx-btn.primary,
+html.is-offline .cx-nav a[aria-current="page"],
+html.is-offline .cx-ar-btn.on {
+  background: #ffffff !important;
+  color: #000000 !important;
+}
+html.is-offline .cx-hero-title span,
+html.is-offline a { color: #ffffff !important; }
+html.is-offline .cx-nav-pill { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fw-lights, .cx-fw-btn, .fw.fw-zoom-anim { transition: none !important; }
+}

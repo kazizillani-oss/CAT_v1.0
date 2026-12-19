@@ -143,11 +143,13 @@ def render_terminal_widget(prompt_title: str = "cat — simulated browser previe
     return (
         '<div class="cx-term" data-cat-term role="region" aria-label="Simulated CAT CLI Terminal">'
         '<div class="cx-term-bar">'
-        '<div class="fw-lights" aria-hidden="true">'
-        '<span class="cx-fw-dot close">×</span><span class="cx-fw-dot min">−</span><span class="cx-fw-dot max">⤢</span>'
+        '<div class="fw-lights" role="group" aria-label="Window controls">'
+        '<button type="button" class="cx-fw-btn close" data-win-act="close" aria-label="Close window" title="Close">×</button>'
+        '<button type="button" class="cx-fw-btn min" data-win-act="min" aria-label="Minimize window" title="Minimize">−</button>'
+        '<button type="button" class="cx-fw-btn max" data-win-act="max" aria-label="Zoom window" aria-pressed="false" title="Zoom">↗</button>'
         "</div>"
         f'<span class="cx-term-title">⬡ {esc(prompt_title)}</span>'
-        f'<span class="cx-term-paw" aria-hidden="true">{UI_SVG_PAW}</span>'
+        f'<button type="button" class="fw-paw-btn cx-term-paw" data-win-act="float" aria-label="Float window" title="Float / Dock window">{UI_SVG_PAW}</button>'
         "</div>"
         '<div class="cx-term-meta"><span class="cx-term-sim-badge">SIMULATED PREVIEW · NO OS EXECUTION</span></div>'
         f'<div class="cx-term-chips">{chip_html}</div>'
@@ -643,9 +645,16 @@ def render_releases_page() -> str:
     for rel in RELEASE_ARCHIVE:
         hl = "".join(f"<li>{inline_md(h)}</li>" for h in rel["highlights"])
         shots = "".join(
-            f'<figure class="cx-shot">'
-            f'<div class="cx-shot-bar" aria-hidden="true"><div class="fw-lights"><span class="cx-fw-dot close">×</span><span class="cx-fw-dot min">−</span><span class="cx-fw-dot max">⤢</span></div>'
-            f'<span class="cx-shot-title">⬡ {esc(s.split("/")[-1])}</span><span class="cx-term-paw">{UI_SVG_PAW}</span></div>'
+            f'<figure class="cx-shot" data-shot-title="{esc(s.split("/")[-1])}">'
+            f'<div class="cx-shot-bar">'
+            f'<div class="fw-lights" role="group" aria-label="Window controls">'
+            f'<button type="button" class="cx-fw-btn close" data-win-act="close" aria-label="Close window" title="Close">×</button>'
+            f'<button type="button" class="cx-fw-btn min" data-win-act="min" aria-label="Minimize window" title="Minimize">−</button>'
+            f'<button type="button" class="cx-fw-btn max" data-win-act="max" aria-label="Zoom window" aria-pressed="false" title="Zoom">↗</button>'
+            f'</div>'
+            f'<span class="cx-shot-title">⬡ {esc(s.split("/")[-1])}</span>'
+            f'<button type="button" class="fw-paw-btn cx-term-paw" data-win-act="float" aria-label="Float window" title="Float / Dock window">{UI_SVG_PAW}</button>'
+            f'</div>'
             f'<div class="cx-shot-media"><img loading="lazy" src="{esc(s)}" alt="{esc(rel["version"])} screenshot"></div>'
             f'<figcaption>{esc(s.split("/")[-1])} · Historical Archive Asset</figcaption></figure>'
             for s in rel["screenshots"]

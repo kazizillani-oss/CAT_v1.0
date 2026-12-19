@@ -118,7 +118,7 @@ def main() -> int:
     precache = list(dict.fromkeys(precache))
     precache_json = json.dumps(precache, indent=2)
 
-    sw_code = f"""const CACHE_NAME = 'catx-hub-v1.0.3';
+    sw_code = f"""const CACHE_NAME = 'catx-hub-v1.0.4';
 const PRECACHE_URLS = {precache_json};
 
 const OFFLINE_BIOS_HTML = `<!DOCTYPE html>

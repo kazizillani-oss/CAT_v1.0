@@ -252,10 +252,10 @@
     win.style.top = top + "px";
     win.innerHTML =
       '<div class="fw-head">' +
-        '<div class="fw-lights">' +
+        '<div class="fw-lights" role="group" aria-label="Window controls">' +
           '<button type="button" class="cx-fw-btn close" data-fw-act="close" title="Close" aria-label="Close window">×</button>' +
           '<button type="button" class="cx-fw-btn min" data-fw-act="min" title="Minimize" aria-label="Minimize window">−</button>' +
-          '<button type="button" class="cx-fw-btn max" data-fw-act="max" title="Zoom" aria-label="Zoom window" aria-pressed="false">⤢</button>' +
+          '<button type="button" class="cx-fw-btn max" data-fw-act="max" title="Zoom" aria-label="Zoom window" aria-pressed="false">↗</button>' +
         '</div>' +
         '<div class="fw-title">⬡ ' + esc(title) + '</div>' +
         '<button type="button" class="fw-paw-btn" data-fw-act="paw" title="Paw Bounce!" aria-label="Paw Bounce">' +
@@ -436,15 +436,31 @@
   }
   window.CATX_TOGGLE_FX = toggleFx;
 
-  /* Floating window dragging, 8-direction resizing & hover-to-zoom (180ms/260ms) */
+  /* Floating window manager: NO auto-fullscreen hover, iPadOS 27 two-tap traffic-light pill,
+     98vw Zoom toggle, body-collapse Minimize, Close/Restore, and Float mode on shots & terminals */
   function initWindowManager() {
-    var hoverCapable = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)");
     var coarsePtr = window.matchMedia && window.matchMedia("(pointer: coarse)");
     var snapshots = new WeakMap();
-    var hoverInTimers = new WeakMap();
-    var hoverOutTimers = new WeakMap();
-    var pointerInside = new WeakMap();
+    var pillTimers = new WeakMap();
+    var restorePlaceholders = new WeakMap();
+    var portalOrigins = new WeakMap();
     var drag = null;
+
+    function portalToBody(win) {
+      if (win.parentNode === D.body || portalOrigins.has(win)) return;
+      var marker = D.createComment("catx-portal");
+      win.parentNode.insertBefore(marker, win);
+      portalOrigins.set(win, marker);
+      D.body.appendChild(win);
+    }
+
+    function unportalFromBody(win) {
+      var marker = portalOrigins.get(win);
+      if (!marker || !marker.parentNode) return;
+      marker.parentNode.insertBefore(win, marker);
+      marker.parentNode.removeChild(marker);
+      portalOrigins.delete(win);
+    }
 
     function getSafeInsets() {
       var probe = D.getElementById("cx-safe-probe");
@@ -458,167 +474,233 @@
       };
     }
 
-    function syncZoomBtn(fw, isZoomed) {
-      var btn = fw.querySelector(".cx-fw-btn.max");
+    function isTouchMode() {
+      return !!(coarsePtr && coarsePtr.matches);
+    }
+
+    function collapsePill(pill) {
+      if (!pill) return;
+      pill.classList.remove("tl-expanded");
+      clearTimeout(pillTimers.get(pill));
+    }
+
+    function collapseAllPills(except) {
+      D.querySelectorAll(".fw-lights.tl-expanded").forEach(function (p) {
+        if (p !== except) collapsePill(p);
+      });
+    }
+
+    function resetPillTimer(pill) {
+      clearTimeout(pillTimers.get(pill));
+      pillTimers.set(pill, setTimeout(function () { collapsePill(pill); }, 3500));
+    }
+
+    function syncZoomBtn(win, isZoomed) {
+      var btn = win.querySelector(".cx-fw-btn.max");
       if (!btn) return;
       btn.setAttribute("aria-pressed", isZoomed ? "true" : "false");
       btn.setAttribute("aria-label", "Zoom window");
       btn.setAttribute("title", isZoomed ? "Restore size" : "Zoom");
     }
 
-    function clearTimers(fw) {
-      clearTimeout(hoverInTimers.get(fw));
-      clearTimeout(hoverOutTimers.get(fw));
-    }
-
-    function saveSnapshot(fw) {
-      var cs = getComputedStyle(fw);
-      snapshots.set(fw, {
-        left: fw.style.left || cs.left,
-        top: fw.style.top || cs.top,
-        width: fw.style.width || cs.width,
-        height: fw.style.height || cs.height,
-        tx: fw.style.getPropertyValue("--fw-tx") || "",
-        ty: fw.style.getPropertyValue("--fw-ty") || "",
-        rot: fw.style.getPropertyValue("--fw-rot") || "",
-        sx: fw.style.getPropertyValue("--fw-sx") || "",
-        sy: fw.style.getPropertyValue("--fw-sy") || ""
+    function saveSnapshot(win) {
+      var cs = getComputedStyle(win);
+      snapshots.set(win, {
+        left: win.style.left || cs.left,
+        top: win.style.top || cs.top,
+        width: win.style.width || cs.width,
+        height: win.style.height || cs.height,
+        tx: win.style.getPropertyValue("--fw-tx") || "",
+        ty: win.style.getPropertyValue("--fw-ty") || "",
+        rot: win.style.getPropertyValue("--fw-rot") || "",
+        sx: win.style.getPropertyValue("--fw-sx") || "",
+        sy: win.style.getPropertyValue("--fw-sy") || ""
       });
     }
 
-    function expandWindow(fw, pinned) {
-      if (!fw || !fw.classList.contains("open")) return;
-      if (fw.dataset.zoomed !== "1") saveSnapshot(fw);
+    function toggleZoom(win) {
+      if (!win) return;
+      if (win.dataset.zoomed === "1") {
+        var snap = snapshots.get(win);
+        win.classList.add("fw-zoom-anim");
+        win.classList.remove("zoomed");
+        delete win.dataset.zoomed;
+        if (win.classList.contains("fw") && snap) {
+          win.style.left = snap.left;
+          win.style.top = snap.top;
+          win.style.width = snap.width;
+          win.style.height = snap.height;
+          if (snap.tx) win.style.setProperty("--fw-tx", snap.tx); else win.style.removeProperty("--fw-tx");
+          if (snap.ty) win.style.setProperty("--fw-ty", snap.ty); else win.style.removeProperty("--fw-ty");
+          if (snap.rot) win.style.setProperty("--fw-rot", snap.rot); else win.style.removeProperty("--fw-rot");
+          if (snap.sx) win.style.setProperty("--fw-sx", snap.sx); else win.style.removeProperty("--fw-sx");
+          if (snap.sy) win.style.setProperty("--fw-sy", snap.sy); else win.style.removeProperty("--fw-sy");
+        } else {
+          win.style.left = "";
+          win.style.top = "";
+          win.style.width = "";
+          win.style.height = "";
+          if (!win.classList.contains("cx-floated")) unportalFromBody(win);
+        }
+        syncZoomBtn(win, false);
+        return;
+      }
+      win.classList.remove("collapsed", "minimized");
+      if (win.classList.contains("fw")) saveSnapshot(win);
+      else portalToBody(win);
       var ins = getSafeInsets();
-      var margin = 12;
-      var left = margin + ins.l;
-      var top = margin + ins.t;
-      var width = Math.max(280, window.innerWidth - margin * 2 - ins.l - ins.r);
-      var height = Math.max(200, window.innerHeight - margin * 2 - ins.t - ins.b);
-      fw.classList.add("fw-zoom-anim");
-      fw.style.setProperty("--fw-tx", "0px");
-      fw.style.setProperty("--fw-ty", "0px");
-      fw.style.setProperty("--fw-rot", "0deg");
-      fw.style.setProperty("--fw-sx", "1");
-      fw.style.setProperty("--fw-sy", "1");
-      fw.style.left = left + "px";
-      fw.style.top = top + "px";
-      fw.style.width = width + "px";
-      fw.style.height = height + "px";
-      fw.dataset.zoomed = "1";
-      fw.classList.add("zoomed");
-      if (pinned) fw.dataset.zoomPinned = "1";
-      syncZoomBtn(fw, true);
+      var vw = window.innerWidth;
+      var vh = window.innerHeight;
+      var w = Math.max(280, Math.round(vw * 0.98) - ins.l - ins.r);
+      var h = Math.max(220, vh - 24 - ins.t - ins.b);
+      var l = Math.max(4, Math.round((vw - w) / 2));
+      var t = Math.max(12 + ins.t, Math.round((vh - h) / 2));
+      win.classList.add("fw-zoom-anim");
+      win.style.setProperty("--fw-tx", "0px");
+      win.style.setProperty("--fw-ty", "0px");
+      win.style.setProperty("--fw-rot", "0deg");
+      win.style.setProperty("--fw-sx", "1");
+      win.style.setProperty("--fw-sy", "1");
+      win.style.left = l + "px";
+      win.style.top = t + "px";
+      win.style.width = w + "px";
+      win.style.height = h + "px";
+      win.dataset.zoomed = "1";
+      win.classList.add("zoomed");
+      win.style.zIndex = ++topZ;
+      syncZoomBtn(win, true);
       unlockEgg("task-win-max", "Maximized Floating Window");
     }
 
-    function restoreWindow(fw, unpin) {
-      if (!fw) return;
-      if (unpin) delete fw.dataset.zoomPinned;
-      if (fw.dataset.zoomed !== "1") { syncZoomBtn(fw, false); return; }
-      var snap = snapshots.get(fw);
-      fw.classList.add("fw-zoom-anim");
-      if (snap) {
-        fw.style.left = snap.left;
-        fw.style.top = snap.top;
-        fw.style.width = snap.width;
-        fw.style.height = snap.height;
-        if (snap.tx) fw.style.setProperty("--fw-tx", snap.tx); else fw.style.removeProperty("--fw-tx");
-        if (snap.ty) fw.style.setProperty("--fw-ty", snap.ty); else fw.style.removeProperty("--fw-ty");
-        if (snap.rot) fw.style.setProperty("--fw-rot", snap.rot); else fw.style.removeProperty("--fw-rot");
-        if (snap.sx) fw.style.setProperty("--fw-sx", snap.sx); else fw.style.removeProperty("--fw-sx");
-        if (snap.sy) fw.style.setProperty("--fw-sy", snap.sy); else fw.style.removeProperty("--fw-sy");
-      }
-      delete fw.dataset.zoomed;
-      fw.classList.remove("zoomed");
-      syncZoomBtn(fw, false);
+    function toggleCollapse(win) {
+      if (!win) return;
+      if (win.dataset.zoomed === "1") toggleZoom(win);
+      var isCol = win.classList.toggle("collapsed");
+      win.classList.remove("minimized");
+      if (isCol) unlockEgg("task-win-min", "Minimized Floating Window");
     }
 
-    function togglePinZoom(fw) {
-      if (!fw) return;
-      clearTimers(fw);
-      if (fw.dataset.zoomPinned === "1") {
-        restoreWindow(fw, true);
+    function closeCardWithRestore(card) {
+      if (!card) return;
+      if (card.dataset.zoomed === "1") toggleZoom(card);
+      card.classList.remove("cx-floated");
+      card.style.left = ""; card.style.top = ""; card.style.width = ""; card.style.height = "";
+      unportalFromBody(card);
+      card.hidden = true;
+      var existing = restorePlaceholders.get(card);
+      if (existing) { existing.hidden = false; return; }
+      var titleEl = card.querySelector(".cx-shot-title, .cx-term-title");
+      var lbl = (titleEl ? titleEl.textContent.replace("⬡", "").trim() : "Panel");
+      var btn = D.createElement("button");
+      btn.type = "button";
+      btn.className = "cx-restore-chip";
+      btn.textContent = "↺ Restore " + lbl;
+      btn.addEventListener("click", function () {
+        card.hidden = false;
+        btn.hidden = true;
+      });
+      if (card.parentNode) card.parentNode.insertBefore(btn, card);
+      restorePlaceholders.set(card, btn);
+    }
+
+    function toggleFloatCard(card) {
+      if (!card) return;
+      var on = card.classList.toggle("cx-floated");
+      if (on) {
+        card.classList.remove("collapsed");
+        portalToBody(card);
+        var vw = window.innerWidth;
+        var w = Math.min(640, vw - 24);
+        card.style.width = w + "px";
+        card.style.left = Math.max(12, Math.round((vw - w) / 2)) + "px";
+        card.style.top = "86px";
+        card.style.zIndex = ++topZ;
       } else {
-        expandWindow(fw, true);
+        if (card.dataset.zoomed === "1") toggleZoom(card);
+        card.style.left = ""; card.style.top = ""; card.style.width = ""; card.style.height = "";
+        card.style.zIndex = "";
+        unportalFromBody(card);
       }
     }
 
-    function isInputFocused(fw) {
-      var ae = D.activeElement;
-      return !!(ae && fw.contains(ae) && /INPUT|TEXTAREA/.test(ae.tagName));
-    }
+    /* Stop pointerdown propagation on traffic-light pill so tapping controls never drags */
+    D.addEventListener("pointerdown", function (e) {
+      var pill = e.target.closest(".fw-lights");
+      if (pill) {
+        e.stopPropagation();
+        return;
+      }
+      collapseAllPills(null);
 
-    D.querySelectorAll(".fw").forEach(function (fw) {
-      fw.addEventListener("mouseenter", function () {
-        pointerInside.set(fw, true);
-        clearTimeout(hoverOutTimers.get(fw));
-        if (!(hoverCapable && hoverCapable.matches)) return;
-        if (drag || fw.dataset.zoomPinned === "1" || fw.dataset.zoomed === "1") return;
-        clearTimeout(hoverInTimers.get(fw));
-        hoverInTimers.set(fw, setTimeout(function () {
-          if (pointerInside.get(fw) && !drag && fw.classList.contains("open") && fw.dataset.zoomPinned !== "1") {
-            expandWindow(fw, false);
-          }
-        }, 180));
-      });
-      fw.addEventListener("mouseleave", function () {
-        pointerInside.set(fw, false);
-        clearTimeout(hoverInTimers.get(fw));
-        if (!(hoverCapable && hoverCapable.matches)) return;
-        if (fw.dataset.zoomPinned === "1" || drag || isInputFocused(fw)) return;
-        clearTimeout(hoverOutTimers.get(fw));
-        hoverOutTimers.set(fw, setTimeout(function () {
-          if (!pointerInside.get(fw) && fw.dataset.zoomPinned !== "1" && !drag && !isInputFocused(fw)) {
-            restoreWindow(fw, false);
-          }
-        }, 260));
-      });
-      fw.addEventListener("focusout", function () {
-        if (!(hoverCapable && hoverCapable.matches)) return;
-        setTimeout(function () {
-          if (!pointerInside.get(fw) && fw.dataset.zoomPinned !== "1" && !drag && !isInputFocused(fw) && fw.dataset.zoomed === "1") {
-            clearTimeout(hoverOutTimers.get(fw));
-            hoverOutTimers.set(fw, setTimeout(function () {
-              if (!pointerInside.get(fw) && !isInputFocused(fw) && fw.dataset.zoomPinned !== "1") {
-                restoreWindow(fw, false);
-              }
-            }, 260));
-          }
-        }, 10);
-      });
-    });
+      var win = e.target.closest(".fw, .cx-floated");
+      if (win) win.style.zIndex = ++topZ;
+      var rz = e.target.closest(".fw-rz");
+      if (rz && win && win.dataset.zoomed !== "1") {
+        e.preventDefault();
+        win.classList.remove("fw-zoom-anim");
+        var rect = win.getBoundingClientRect();
+        drag = { mode: "rz", dir: rz.dataset.rz, fw: win, sx: e.clientX, sy: e.clientY, l: rect.left, t: rect.top, w: rect.width, h: rect.height };
+        win.classList.add("is-dragging");
+        return;
+      }
+      var hd = e.target.closest(".fw-head, .cx-floated > .cx-shot-bar, .cx-floated > .cx-term-bar");
+      if (hd && !e.target.closest("button") && win && win.dataset.zoomed !== "1") {
+        e.preventDefault();
+        win.classList.remove("fw-zoom-anim");
+        var r2 = win.getBoundingClientRect();
+        drag = { mode: "move", fw: win, sx: e.clientX, sy: e.clientY, l: r2.left, t: r2.top };
+        win.classList.add("is-dragging");
+      }
+    }, true);
 
     D.addEventListener("click", function (e) {
+      /* iPadOS 27 two-tap expansion for coarse pointers inside .fw-lights */
+      var pill = e.target.closest(".fw-lights");
+      if (pill && e.detail !== 0 && isTouchMode()) {
+        if (!pill.classList.contains("tl-expanded")) {
+          e.preventDefault();
+          e.stopPropagation();
+          collapseAllPills(pill);
+          pill.classList.add("tl-expanded");
+          resetPillTimer(pill);
+          return;
+        }
+        /* Already expanded: let the tapped button execute, then collapse */
+        var btnInPill = e.target.closest("button");
+        if (!btnInPill) {
+          e.preventDefault();
+          e.stopPropagation();
+          resetPillTimer(pill);
+          return;
+        }
+        setTimeout(function () { collapsePill(pill); }, 30);
+      }
+
       var op = e.target.closest("[data-open-fw]");
       if (op) {
         var w = D.getElementById(op.dataset.openFw);
         if (w && w.classList.contains("open") && !w.classList.contains("minimized") && Number(w.style.zIndex) === topZ) {
-          w.classList.add("minimized"); syncDockDots();
+          w.classList.toggle("collapsed"); syncDockDots();
         } else {
+          if (w) w.classList.remove("collapsed");
           openFW(op.dataset.openFw);
         }
         return;
       }
+
       var act = e.target.closest("[data-fw-act]");
       if (act) {
         var fw = act.closest(".fw");
         var opName = act.dataset.fwAct;
         if (opName === "close") {
-          clearTimers(fw);
-          restoreWindow(fw, true);
-          fw.classList.remove("open", "minimized", "zoomed");
+          if (fw.dataset.zoomed === "1") toggleZoom(fw);
+          fw.classList.remove("open", "minimized", "collapsed", "zoomed");
           unlockEgg("task-win-close", "Closed Floating Window");
-        }
-        if (opName === "min") {
-          clearTimers(fw);
-          fw.classList.add("minimized");
-          unlockEgg("task-win-min", "Minimized Floating Window");
-        }
-        if (opName === "max") {
-          togglePinZoom(fw);
-        }
-        if (opName === "paw") {
+        } else if (opName === "min") {
+          toggleCollapse(fw);
+        } else if (opName === "max") {
+          toggleZoom(fw);
+        } else if (opName === "paw") {
           act.classList.remove("jelly"); void act.offsetWidth; act.classList.add("jelly");
           var rPaw = act.getBoundingClientRect();
           burst(rPaw.left + rPaw.width / 2, rPaw.top + rPaw.height / 2, ["✦", "⬡", "★"]);
@@ -627,48 +709,28 @@
           if (petCount >= 3) unlockEgg("pet-3x", "Petted CAT Mascot 3×");
         }
         syncDockDots();
+        return;
+      }
+
+      var wact = e.target.closest("[data-win-act]");
+      if (wact) {
+        var card = wact.closest(".cx-shot, .bios-shot, .cx-term");
+        var wop = wact.dataset.winAct;
+        if (!card) return;
+        if (wop === "close") closeCardWithRestore(card);
+        else if (wop === "min") toggleCollapse(card);
+        else if (wop === "max") toggleZoom(card);
+        else if (wop === "float") toggleFloatCard(card);
       }
     });
 
-    var lastTitleTap = 0;
-    D.addEventListener("pointerdown", function (e) {
-      var fw = e.target.closest(".fw");
-      if (fw) fw.style.zIndex = ++topZ;
-      var rz = e.target.closest(".fw-rz");
-      if (rz && fw && fw.dataset.zoomed !== "1") {
-        e.preventDefault();
-        clearTimers(fw);
-        fw.classList.remove("fw-zoom-anim");
-        var rect = fw.getBoundingClientRect();
-        drag = { mode: "rz", dir: rz.dataset.rz, fw: fw, sx: e.clientX, sy: e.clientY, l: rect.left, t: rect.top, w: rect.width, h: rect.height };
-        fw.classList.add("is-dragging");
-        return;
-      }
-      var hd = e.target.closest(".fw-head");
-      if (hd && !e.target.closest("button") && fw) {
-        /* Touch double-tap fallback on empty title bar */
-        if ((e.pointerType === "touch" || (coarsePtr && coarsePtr.matches)) && Date.now() - lastTitleTap < 320) {
-          lastTitleTap = 0;
-          e.preventDefault();
-          togglePinZoom(fw);
-          return;
-        }
-        lastTitleTap = Date.now();
-        if (fw.dataset.zoomed === "1") return;
-        e.preventDefault();
-        clearTimers(fw);
-        fw.classList.remove("fw-zoom-anim");
-        var r2 = fw.getBoundingClientRect();
-        drag = { mode: "move", fw: fw, sx: e.clientX, sy: e.clientY, l: r2.left, t: r2.top };
-        fw.classList.add("is-dragging");
-      }
-    });
     D.addEventListener("dblclick", function (e) {
-      var hd = e.target.closest(".fw-head");
+      var hd = e.target.closest(".fw-head, .cx-shot-bar, .cx-term-bar");
       if (hd && !e.target.closest("button")) {
-        togglePinZoom(hd.closest(".fw"));
+        toggleZoom(hd.closest(".fw, .cx-shot, .bios-shot, .cx-term"));
       }
     });
+
     window.addEventListener("pointermove", function (e) {
       if (!drag) return;
       var dx = e.clientX - drag.sx, dy = e.clientY - drag.sy, fw = drag.fw;
@@ -1515,7 +1577,22 @@
       pane.querySelectorAll(".bios-item").forEach(function (x) { x.classList.toggle("on", x === btn); });
       var help = root.querySelector("#bios-inspector");
       if (!help) return;
-      var img = btn.dataset.img ? '<figure class="bios-shot"><img src="' + esc(btn.dataset.img) + '" alt="' + esc(btn.dataset.title || "") + '"></figure>' : "";
+      var img = btn.dataset.img
+        ? '<figure class="bios-shot" data-shot-title="' + esc(btn.dataset.title || "Screenshot") + '">' +
+            '<div class="cx-shot-bar">' +
+              '<div class="fw-lights" role="group" aria-label="Window controls">' +
+                '<button type="button" class="cx-fw-btn close" data-win-act="close" aria-label="Close window" title="Close">×</button>' +
+                '<button type="button" class="cx-fw-btn min" data-win-act="min" aria-label="Minimize window" title="Minimize">−</button>' +
+                '<button type="button" class="cx-fw-btn max" data-win-act="max" aria-label="Zoom window" aria-pressed="false" title="Zoom">↗</button>' +
+              '</div>' +
+              '<span class="cx-shot-title">⬡ ' + esc(btn.dataset.title || "Screenshot") + '</span>' +
+              '<button type="button" class="fw-paw-btn cx-term-paw" data-win-act="float" aria-label="Float window" title="Float / Dock window">' +
+                '<svg class="cx-ic-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="7" cy="9.5" r="2.1"/><circle cx="12" cy="6.8" r="2.2"/><circle cx="17" cy="9.5" r="2.1"/><path d="M12 11.8c-3.1 0-5.4 2.1-5.4 4.5 0 1.8 1.4 3 3.2 3 1 0 1.6-.4 2.2-.4s1.2.4 2.2.4c1.8 0 3.2-1.2 3.2-3 0-2.4-2.3-4.5-5.4-4.5z"/></svg>' +
+              '</button>' +
+            '</div>' +
+            '<div class="cx-shot-media"><img src="' + esc(btn.dataset.img) + '" alt="' + esc(btn.dataset.title || "") + '"></div>' +
+          '</figure>'
+        : "";
       help.innerHTML =
         '<div style="color:#ffff55;font-weight:800;margin-bottom:6px">▸ ' + esc(btn.dataset.title || "") + '</div>' +
         '<div style="color:#55ffff;font-size:11.5px;margin-bottom:10px">' + esc(btn.dataset.meta || "") + '</div>' +
@@ -1568,7 +1645,30 @@
     requestAnimationFrame(loop);
   }
 
+  /* OFFLINE-ONLY Monochrome Black & White Retro BIOS Theme (never selectable online) */
+  function initOfflineBiosTheme() {
+    var banner = D.getElementById("cx-offline-banner");
+    if (!banner) {
+      banner = D.createElement("div");
+      banner.id = "cx-offline-banner";
+      banner.setAttribute("role", "status");
+      banner.setAttribute("aria-live", "polite");
+      banner.textContent = "CAT-BIOS v1.0.0 // OFFLINE MONOCHROME MODE — NETWORK DISCONNECTED";
+      D.body.insertBefore(banner, D.body.firstChild);
+    }
+    function syncOnline() {
+      var off = navigator.onLine === false;
+      R.classList.toggle("is-offline", off);
+      if (off) R.dataset.offline = "1";
+      else delete R.dataset.offline;
+    }
+    window.addEventListener("offline", syncOnline);
+    window.addEventListener("online", syncOnline);
+    syncOnline();
+  }
+
   D.addEventListener("DOMContentLoaded", function () {
+    initOfflineBiosTheme();
     injectShell();
     initWindowManager();
     initFloatingShell();
