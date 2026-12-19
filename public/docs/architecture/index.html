@@ -8,6 +8,9 @@
 <meta name="author" content="Kazi Zillani">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0c0e16" id="cx-meta-theme">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="cat.cli">
 <link rel="canonical" href="https://catx.vercel.app/docs/architecture/">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
@@ -20,17 +23,17 @@
 <meta name="twitter:title" content="Interactive Architecture Explorer · CAT CLI v1.0.0 Docs">
 <meta name="twitter:description" content="Explore every layer of CAT CLI v1.0.0 interactively—from CWD entry and Six Kitties to providers, safety sandboxes, and MCP.">
 
-<script>try{var t=localStorage.getItem("cat-theme")||"tokyo";document.documentElement.dataset.theme=t;var mc={tokyo:"#0c0e16",day:"#f4f3ee",amber:"#120d06",green:"#06110a",synth:"#140826"};var mt=document.getElementById("cx-meta-theme");if(mt)mt.content=navigator.onLine===false?"#000000":(mc[t]||"#0c0e16");}catch(e){}if("serviceWorker" in navigator){var swR=false;navigator.serviceWorker.addEventListener("controllerchange",function(){if(!swR&&sessionStorage.getItem("cat-sw-v")!=="1.0.5"){swR=true;sessionStorage.setItem("cat-sw-v","1.0.5");location.reload();}});window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js",{scope:"/"}).then(function(r){r.update().catch(function(){});}).catch(function(){});});}</script>
+<script>try{var t=localStorage.getItem("cat-theme")||"tokyo";document.documentElement.dataset.theme=t;var mc={tokyo:"#0c0e16",day:"#f4f3ee",amber:"#120d06",green:"#06110a",synth:"#140826"};var mt=document.getElementById("cx-meta-theme");if(mt)mt.content=navigator.onLine===false?"#000000":(mc[t]||"#0c0e16");}catch(e){}if("serviceWorker" in navigator){var swR=false;navigator.serviceWorker.addEventListener("controllerchange",function(){if(!swR&&sessionStorage.getItem("cat-sw-v")!=="1.0.6"){swR=true;sessionStorage.setItem("cat-sw-v","1.0.6");location.reload();}});window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js",{scope:"/"}).then(function(r){r.update().catch(function(){});}).catch(function(){});});}</script>
 <style id="cx-boot-critical">#cx-boot-loader{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg,#0c0e16);color:var(--ink,#ecf0ff);font:700 11px/1.4 ui-monospace,Consolas,monospace;transition:opacity .38s ease,transform .42s cubic-bezier(.22,1,.36,1)}html[data-theme="day"] #cx-boot-loader{background:#f4f3ee;color:#161822}html.is-offline #cx-boot-loader{background:#000!important;color:#fff!important}#cx-boot-loader.done{opacity:0;transform:scale(1.04);pointer-events:none}</style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@500;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700;800&family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/hub/catx-sprites.css?v=1.0.5">
-<link rel="stylesheet" href="/hub/catx.css?v=1.0.5">
-<link rel="stylesheet" href="/hub/catx-cursors.css?v=1.0.5">
+<link rel="stylesheet" href="/hub/catx-sprites.css?v=1.0.6">
+<link rel="stylesheet" href="/hub/catx.css?v=1.0.6">
+<link rel="stylesheet" href="/hub/catx-cursors.css?v=1.0.6">
 </head>
 <body>
-<div id="cx-boot-loader" role="status" aria-live="polite" aria-label="Loading CATX"><div class="cx-bl-grid" aria-hidden="true"></div><div class="cx-bl-aurora" aria-hidden="true"></div><div class="cx-bl-cubes" aria-hidden="true"><span>⬡</span><span>#</span><span>&gt;_</span></div><div class="cx-bl-core"><div class="cx-bl-mark">CATX</div><div class="cx-bl-bar"><i id="cx-bl-fill"></i></div><div class="cx-bl-lbl" id="cx-bl-lbl">BOOTING KERNEL · v1.0.0</div></div></div>
+<div id="cx-boot-loader" role="status" aria-live="polite" aria-label="Loading CATX"><div class="cx-bl-grid" aria-hidden="true"></div><div class="cx-bl-aurora" aria-hidden="true"></div><div class="cx-bl-cubes" aria-hidden="true"><span>⬡</span><span>#</span><span>&gt;_</span></div><div class="cx-bl-core"><div class="cx-bl-mark">CATX</div><div class="cx-bl-bar"><i id="cx-bl-fill"></i></div><div class="cx-bl-meta"><span class="cx-bl-lbl" id="cx-bl-lbl">BOOTING KERNEL · v1.0.0</span><span class="cx-bl-pct" id="cx-bl-pct">0%</span></div></div></div>
 <div id="cx-ptr-top" aria-hidden="true"><div class="cx-ptr-grid"></div><div class="cx-ptr-glow"></div><div class="cx-ptr-core"><svg class="cx-ptr-ring" viewBox="0 0 36 36"><circle class="bg" cx="18" cy="18" r="14"/><circle class="fg" cx="18" cy="18" r="14"/></svg><span class="cx-ptr-glyph">⬡</span><span class="cx-ptr-lbl">PULL TO REFRESH</span></div></div>
 <div id="cx-ptr-bot" aria-hidden="true"><div class="cx-ptr-grid"></div><div class="cx-ptr-glow"></div><div class="cx-ptr-core"><svg class="cx-ptr-ring" viewBox="0 0 36 36"><circle class="bg" cx="18" cy="18" r="14"/><circle class="fg" cx="18" cy="18" r="14"/></svg><span class="cx-ptr-glyph">⬡</span><span class="cx-ptr-lbl">PULL UP TO REFRESH</span></div></div>
 <a class="skip-link" href="#main-content">Skip to content</a>
@@ -75,7 +78,7 @@
 </div>
 <main id="main-content" class="cx-wrap">
   <div class="cx-docs-layout">
-<aside class="cx-sidebar" id="cx-sidebar" aria-label="Documentation Navigation"><div class="cx-side-group"><p class="cx-side-title">Start Here</p><div class="cx-side-links"><a href="/docs/getting-started/"><span>Getting Started</span></a><a href="/docs/installation/"><span>Installation</span></a><a href="/docs/first-launch/"><span>First Launch</span></a><a href="/docs/cli-commands/"><span>CLI Commands</span></a></div></div><div class="cx-side-group"><p class="cx-side-title">Core System</p><div class="cx-side-links"><a href="/docs/configuration/"><span>Configuration</span></a><a href="/docs/providers/"><span>AI Providers</span></a><a href="/docs/agent-modes/"><span>Agent Modes</span></a><a href="/docs/kitties/"><span>Kitties &amp; Agents</span></a></div></div><div class="cx-side-group"><p class="cx-side-title">Ecosystem</p><div class="cx-side-links"><a href="/docs/mcp/"><span>MCP Integration</span></a><a href="/docs/extensions/"><span>Extensions &amp; Skills</span></a><a href="/docs/architecture/" aria-current="page"><span>Architecture</span></a></div></div><div class="cx-side-group"><p class="cx-side-title">Safety &amp; Help</p><div class="cx-side-links"><a href="/docs/security/"><span>Security &amp; Privacy</span></a><a href="/docs/troubleshooting/"><span>Troubleshooting</span></a><a href="/docs/faq/"><span>FAQ</span></a></div></div></aside>    <div class="cx-article-layout" style="grid-template-columns:minmax(0,1fr) 220px">
+<aside class="cx-sidebar" id="cx-sidebar" aria-label="Documentation Navigation"><div class="cx-side-group"><p class="cx-side-title">Start Here</p><div class="cx-side-links"><a href="/docs/getting-started/"><span>Getting Started</span></a><a href="/docs/installation/"><span>Installation</span></a><a href="/docs/first-launch/"><span>First Launch</span></a><a href="/docs/cli-commands/"><span>CLI Commands</span></a></div></div><div class="cx-side-group"><p class="cx-side-title">Core System</p><div class="cx-side-links"><a href="/docs/configuration/"><span>Configuration</span></a><a href="/docs/providers/"><span>AI Providers</span></a><a href="/docs/agent-modes/"><span>Agent Modes</span></a><a href="/docs/kitties/"><span>Kitties &amp; Agents</span></a></div></div><div class="cx-side-group"><p class="cx-side-title">Ecosystem</p><div class="cx-side-links"><a href="/docs/mcp/"><span>MCP Integration</span></a><a href="/docs/extensions/"><span>Extensions &amp; Skills</span></a><a href="/docs/architecture/" aria-current="page"><span>Architecture</span></a></div></div><div class="cx-side-group"><p class="cx-side-title">Safety &amp; Help</p><div class="cx-side-links"><a href="/docs/security/"><span>Security &amp; Privacy</span></a><a href="/docs/troubleshooting/"><span>Troubleshooting</span></a><a href="/docs/faq/"><span>FAQ</span></a></div></div></aside>    <div class="cx-doc-inner">
       <article class="cx-content">
         <div class="cx-crumbs"><a href="/">Home</a><span>/</span><a href="/docs/">Docs</a><span>/</span><span>Architecture</span></div>
         <h1>Interactive Architecture Explorer</h1>
@@ -90,6 +93,7 @@ Type `help`, `cat --doctor`, `/mode qala`, or click any command chip above.
   </div>
 </main>
 <footer class="cx-ftr" id="bot-footer">
+  <div class="cx-ftr-curve" aria-hidden="true"><svg viewBox="0 0 1440 64" preserveAspectRatio="none"><path d="M0,48 C360,0 1080,0 1440,48 L1440,64 L0,64 Z" fill="currentColor"/></svg></div>
   <div class="bot-parallax-stage" id="bot-parallax-stage">
     <div class="bot-sun" aria-hidden="true"></div>
     <div class="bot-grid-floor" aria-hidden="true"></div>
@@ -144,7 +148,7 @@ Type `help`, `cat --doctor`, `/mode qala`, or click any command chip above.
   </div>
 </footer>
 <div id="cx-safe-probe" aria-hidden="true"></div>
-<script defer src="/hub/catx.js?v=1.0.5"></script>
-<script defer src="/hub/catx-os.js?v=1.0.5"></script>
+<script defer src="/hub/catx.js?v=1.0.6"></script>
+<script defer src="/hub/catx-os.js?v=1.0.6"></script>
 </body>
 </html>

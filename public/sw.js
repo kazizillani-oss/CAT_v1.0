@@ -1,4 +1,4 @@
-const CACHE_NAME = 'catx-hub-v1.0.5';
+const CACHE_NAME = 'catx-hub-v1.0.6';
 const PRECACHE_URLS = [
   "/",
   "/docs/",
@@ -34,11 +34,11 @@ const PRECACHE_URLS = [
   "/arcade/",
   "/index.html",
   "/404.html",
-  "/hub/catx.css?v=1.0.5",
-  "/hub/catx-sprites.css?v=1.0.5",
-  "/hub/catx-cursors.css?v=1.0.5",
-  "/hub/catx.js?v=1.0.5",
-  "/hub/catx-os.js?v=1.0.5",
+  "/hub/catx.css?v=1.0.6",
+  "/hub/catx-sprites.css?v=1.0.6",
+  "/hub/catx-cursors.css?v=1.0.6",
+  "/hub/catx.js?v=1.0.6",
+  "/hub/catx-os.js?v=1.0.6",
   "/hub/catx.css",
   "/hub/catx-sprites.css",
   "/hub/catx-cursors.css",
@@ -110,6 +110,7 @@ self.addEventListener('fetch', (event) => {
       const cache = await caches.open(CACHE_NAME);
       try {
         const fresh = await fetch(req);
+        if (fresh && fresh.status === 404) return fresh;
         if (fresh && fresh.ok) {
           cache.put(req, fresh.clone());
           return fresh;
@@ -122,6 +123,8 @@ self.addEventListener('fetch', (event) => {
       if (bySlash) return bySlash;
       const byIdx = await cache.match(slashPath + 'index.html', { ignoreSearch: true });
       if (byIdx) return byIdx;
+      const p404 = await cache.match('/404.html');
+      if (p404 && url.pathname !== '/' && url.pathname !== '/index.html') return p404;
       const home = (await cache.match('/')) || (await cache.match('/index.html'));
       if (home) return home;
       return new Response(OFFLINE_BIOS_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
@@ -129,12 +132,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  /* Network-first for CSS/JS/JSON/images so fixes always apply immediately when online,
-     falling back cleanly to offline cache when disconnected. */
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     try {
       const fresh = await fetch(req);
+      if (fresh && fresh.status === 404) return fresh;
       if (fresh && fresh.ok) {
         cache.put(req, fresh.clone());
         return fresh;

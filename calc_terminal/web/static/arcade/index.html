@@ -7,14 +7,22 @@
 <meta name="description" content="Dedicated CAT CLI v1.0.0 Arcade: play Paw Runner 3D, Box Stack 3D, Command Match, and unlock the Retro Cabinet &amp; Easter Egg Vault separately from official documentation.">
 <link rel="canonical" href="https://catx.vercel.app/arcade/">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231e1e24'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-weight='bold' font-size='18' fill='%23e0af68'%3E%E2%AC%A1%3C/text%3E%3C/svg%3E">
-<script>try{var t=localStorage.getItem("cat-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+<meta name="theme-color" content="#0c0e16" id="cx-meta-theme">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="cat.cli">
+<script>try{var t=localStorage.getItem("cat-theme")||"tokyo";document.documentElement.dataset.theme=t;var mc={tokyo:"#0c0e16",day:"#f4f3ee",amber:"#120d06",green:"#06110a",synth:"#140826"};var mt=document.getElementById("cx-meta-theme");if(mt)mt.content=navigator.onLine===false?"#000000":(mc[t]||"#0c0e16");}catch(e){}if("serviceWorker" in navigator){var swR=false;navigator.serviceWorker.addEventListener("controllerchange",function(){if(!swR&&sessionStorage.getItem("cat-sw-v")!=="1.0.6"){swR=true;sessionStorage.setItem("cat-sw-v","1.0.6");location.reload();}});window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js",{scope:"/"}).then(function(r){r.update().catch(function(){});}).catch(function(){});});}</script>
+<style id="cx-boot-critical">#cx-boot-loader{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg,#0c0e16);color:var(--ink,#ecf0ff);font:700 11px/1.4 ui-monospace,Consolas,monospace;transition:opacity .38s ease,transform .42s cubic-bezier(.22,1,.36,1)}html[data-theme="day"] #cx-boot-loader{background:#f4f3ee;color:#161822}html.is-offline #cx-boot-loader{background:#000!important;color:#fff!important}#cx-boot-loader.done{opacity:0;transform:scale(1.04);pointer-events:none}</style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@500;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700;800&family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/hub/catx-sprites.css">
-<link rel="stylesheet" href="/hub/catx.css">
-<link rel="stylesheet" href="/hub/catx-cursors.css">
+<link rel="stylesheet" href="/hub/catx-sprites.css?v=1.0.6">
+<link rel="stylesheet" href="/hub/catx.css?v=1.0.6">
+<link rel="stylesheet" href="/hub/catx-cursors.css?v=1.0.6">
 <style>
-  .arc-shell{max-width:860px;margin:0 auto;padding:24px 16px 56px}
+  .arc-shell{max-width:860px;margin:0 auto;padding:24px 44px 104px 16px}
+  @media (min-width:768px) and (max-width:1080px){.arc-shell{padding:24px 72px 104px 18px}}
+  @media (horizontal-viewport-segments:2),(min-width:580px) and (max-width:767px) and (min-aspect-ratio:4/5) and (max-aspect-ratio:5/4){.arc-shell{padding:18px 20px 104px 72px}}
+  @media (max-width:767px){.arc-shell{padding:14px 18px 98px 10px}.arc-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.arc-tabs button{padding:8px 8px;font-size:11.5px}.vault-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .arc-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1.5px solid var(--border);padding-bottom:12px;margin-bottom:16px}
   .arc-top h1{margin:0;font:800 20px var(--mo);color:var(--accent)}
   .arc-tabs{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 18px}
@@ -43,20 +51,34 @@
   .dpad{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px}
   .dpad button{font:700 13px var(--mo);padding:8px 14px;border-radius:6px;border:1.5px solid var(--border-hi);background:var(--bg-card);color:var(--ink);cursor:pointer}
   section[hidden]{display:none}
+  @media (min-width:768px) and (max-width:1080px){.arc-shell{padding:24px 86px 104px 18px}}
+  @media (horizontal-viewport-segments:2),(min-width:580px) and (max-width:767px) and (min-aspect-ratio:4/5) and (max-aspect-ratio:5/4){.arc-shell{padding:18px 20px 104px 72px}}
+  @media (max-width:767px){.arc-shell{padding:14px 18px 98px 10px}.arc-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.arc-tabs button{padding:9px 8px;font-size:11.5px;min-width:0;text-align:center}.vault-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
+<div id="cx-boot-loader" role="status" aria-live="polite" aria-label="Loading CAT Arcade"><div class="cx-bl-grid" aria-hidden="true"></div><div class="cx-bl-aurora" aria-hidden="true"></div><div class="cx-bl-cubes" aria-hidden="true"><span>⬡</span><span>#</span><span>&gt;_</span></div><div class="cx-bl-core"><div class="cx-bl-mark">CATX</div><div class="cx-bl-bar"><i id="cx-bl-fill"></i></div><div class="cx-bl-meta"><span class="cx-bl-lbl" id="cx-bl-lbl">LOADING ARCADE · v1.0.0</span><span class="cx-bl-pct" id="cx-bl-pct">0%</span></div></div></div>
+<div id="cx-ptr-top" aria-hidden="true"><div class="cx-ptr-grid"></div><div class="cx-ptr-glow"></div><div class="cx-ptr-core"><svg class="cx-ptr-ring" viewBox="0 0 36 36"><circle class="bg" cx="18" cy="18" r="14"/><circle class="fg" cx="18" cy="18" r="14"/></svg><span class="cx-ptr-glyph">⬡</span><span class="cx-ptr-lbl">PULL TO REFRESH</span></div></div>
+<div id="cx-ptr-bot" aria-hidden="true"><div class="cx-ptr-grid"></div><div class="cx-ptr-glow"></div><div class="cx-ptr-core"><svg class="cx-ptr-ring" viewBox="0 0 36 36"><circle class="bg" cx="18" cy="18" r="14"/><circle class="fg" cx="18" cy="18" r="14"/></svg><span class="cx-ptr-glyph">⬡</span><span class="cx-ptr-lbl">PULL UP TO REFRESH</span></div></div>
 <a class="skip-link" href="#main-content">Skip to arcade</a>
 <header class="cx-hdr">
   <div class="cx-hdr-in">
     <a class="cx-brand" href="/"><span class="cx-brand-dot" aria-hidden="true"></span><span>CATX</span><span class="cx-badge-v1">v1.0.0 FINAL</span></a>
     <nav class="cx-nav" id="cx-main-nav" aria-label="Primary">
-      <a href="/">Home</a><a href="/docs/">Docs</a><a href="/articles/">Articles</a><a href="/files/">Files</a>
-      <a href="/releases/">Releases</a><a href="/museum/">Museum</a><a href="/about/">About</a><a href="/arcade/" aria-current="page">Arcade</a>
+      <a href="/" title="Home"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9.5 21v-6h5v6"/></svg><span class="nav-lbl-full">Home</span><span class="nav-lbl-mob">Home</span></a>
+      <a href="/docs/" title="Docs"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span class="nav-lbl-full">Docs</span><span class="nav-lbl-mob">Docs</span></a>
+      <a href="/articles/" title="Articles"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12v16H4z"/><path d="M16 8h4v10a2 2 0 0 1-2 2h-2"/><path d="M8 8h4M8 12h4M8 16h2"/></svg><span class="nav-lbl-full">Articles</span><span class="nav-lbl-mob">Blog</span></a>
+      <a href="/files/" title="Files"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></svg><span class="nav-lbl-full">Files</span><span class="nav-lbl-mob">Files</span></a>
+      <a href="/releases/" title="Releases"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="nav-lbl-full">Releases</span><span class="nav-lbl-mob">Log</span></a>
+      <a href="/museum/" title="Museum"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="m7 9 2 2-2 2M11 13h4"/></svg><span class="nav-lbl-full">Museum</span><span class="nav-lbl-mob">BIOS</span></a>
+      <a href="/about/" title="About"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg><span class="nav-lbl-full">About</span><span class="nav-lbl-mob">About</span></a>
+      <a href="/arcade/" aria-current="page" title="Arcade"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M7 12h4M9 10v4M15.5 11h.01M17.5 13h.01"/></svg><span class="nav-lbl-full">Arcade</span><span class="nav-lbl-mob">Play</span></a>
     </nav>
     <div class="cx-hdr-actions">
-      <button type="button" class="cx-btn-search" id="cx-search-btn" data-open-search aria-label="Universal Search"><span>🔍</span><span class="cx-search-lbl">Search</span><kbd>Ctrl+K</kbd></button>
-      <button type="button" class="cx-icon-btn" id="tb-light-toggle" title="Toggle Dark / Light Theme">☾</button>
+      <button type="button" class="cx-btn-search" id="cx-search-btn" data-open-search aria-label="Universal Search (Ctrl+K)"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><kbd>Ctrl+K</kbd></button>
+      <button type="button" class="cx-icon-btn" id="tb-light-toggle" title="Toggle Dark / Light Theme" aria-label="Toggle Light/Dark theme"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+      <div class="cx-theme-dots" role="group" aria-label="Theme color dots"><button type="button" class="cx-tdot" data-td="tokyo" title="Tokyo Night"></button><button type="button" class="cx-tdot" data-td="day" title="Editorial Light"></button><button type="button" class="cx-tdot" data-td="amber" title="Amber CRT"></button><button type="button" class="cx-tdot" data-td="green" title="Phosphor Green"></button><button type="button" class="cx-tdot" data-td="synth" title="Synthwave"></button></div>
+      <select id="cx-theme-sel" class="cx-theme-select" aria-label="Select theme preset"><option value="tokyo">Tokyo</option><option value="day">Light</option><option value="amber">Amber</option><option value="green">CRT</option><option value="synth">Synth</option></select>
       <button type="button" class="cx-icon-btn cx-mob-toggle" id="cx-mob-nav-btn" aria-label="Toggle site navigation" aria-expanded="false">≡</button>
     </div>
   </div>
@@ -470,7 +492,8 @@ requestAnimationFrame(function loop(t){
   requestAnimationFrame(loop);
 });
 </script>
-<script defer src="/hub/catx.js"></script>
-<script defer src="/hub/catx-os.js"></script>
+<div id="cx-safe-probe" aria-hidden="true"></div>
+<script defer src="/hub/catx.js?v=1.0.6"></script>
+<script defer src="/hub/catx-os.js?v=1.0.6"></script>
 </body>
 </html>

@@ -1677,18 +1677,25 @@
     var bl = D.getElementById("cx-boot-loader");
     var fill = D.getElementById("cx-bl-fill");
     var lbl = D.getElementById("cx-bl-lbl");
+    var pctEl = D.getElementById("cx-bl-pct");
+    function setPct(n) {
+      var v = Math.max(0, Math.min(100, Math.round(n)));
+      if (fill) fill.style.width = v + "%";
+      if (pctEl) pctEl.textContent = v + "%";
+    }
     function hideLoader() {
       if (!bl || bl.classList.contains("done")) return;
-      if (fill) fill.style.width = "100%";
+      setPct(100);
       if (lbl) lbl.textContent = navigator.onLine === false ? "CAT-BIOS READY · OFFLINE" : "READY";
       setTimeout(function () { bl.classList.add("done"); }, RM ? 10 : 180);
     }
     if (bl) {
       var phases = ["BOOTING KERNEL · v1.0.0", "LOADING MODULES", "SYNCING PARALLAX UI", "READY"];
       var pIdx = 0;
+      setPct(18);
       var pTimer = setInterval(function () {
         pIdx++;
-        if (fill) fill.style.width = Math.min(92, pIdx * 32) + "%";
+        setPct(Math.min(94, 18 + pIdx * 26));
         if (lbl && phases[pIdx]) lbl.textContent = phases[pIdx];
         if (pIdx >= 3) clearInterval(pTimer);
       }, RM ? 10 : 140);
@@ -1805,9 +1812,51 @@
     }, { passive: true });
   }
 
+  /* Custom Animated Text Selection Highlight Pill */
+  function initSelectionPill() {
+    if (D.getElementById("cx-sel-pill")) return;
+    var pill = D.createElement("button");
+    pill.type = "button";
+    pill.id = "cx-sel-pill";
+    pill.setAttribute("aria-label", "Copy selected text");
+    pill.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>COPY</span>';
+    D.body.appendChild(pill);
+
+    function hide() { pill.classList.remove("show"); }
+    function check() {
+      var sel = window.getSelection ? window.getSelection() : null;
+      var txt = sel ? sel.toString().trim() : "";
+      if (!txt || txt.length < 2 || /INPUT|TEXTAREA/.test((D.activeElement || {}).tagName || "")) {
+        hide();
+        return;
+      }
+      try {
+        var r = sel.getRangeAt(0).getBoundingClientRect();
+        if (!r || (!r.width && !r.height)) { hide(); return; }
+        var left = Math.max(12, Math.min(window.innerWidth - 94, r.left + r.width / 2 - 42));
+        var top = Math.max(10, r.top - 40);
+        pill.style.left = left + "px";
+        pill.style.top = top + "px";
+        pill.dataset.txt = txt;
+        pill.classList.add("show");
+      } catch (e) { hide(); }
+    }
+    pill.addEventListener("pointerdown", function (e) { e.preventDefault(); });
+    pill.addEventListener("click", function () {
+      var txt = pill.dataset.txt || "";
+      if (txt && navigator.clipboard) navigator.clipboard.writeText(txt).catch(function () {});
+      toast("Copied selection!", "📋");
+      hide();
+    });
+    D.addEventListener("selectionchange", function () { clearTimeout(pill._t); pill._t = setTimeout(check, 90); });
+    window.addEventListener("scroll", hide, { passive: true });
+    D.addEventListener("keydown", function (e) { if (e.key === "Escape") hide(); });
+  }
+
   D.addEventListener("DOMContentLoaded", function () {
     initOfflineBiosTheme();
     initBootAndPullRefresh();
+    initSelectionPill();
     injectShell();
     initWindowManager();
     initFloatingShell();
