@@ -6,7 +6,7 @@ import urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-BASE = "https://cat-v0-7-9.vercel.app"
+BASE = "https://catx.vercel.app"
 OUT = Path(__file__).resolve().parent / "shot_live_vercel.png"
 OUT_DOCS = Path(__file__).resolve().parent / "shot_live_docs.png"
 
