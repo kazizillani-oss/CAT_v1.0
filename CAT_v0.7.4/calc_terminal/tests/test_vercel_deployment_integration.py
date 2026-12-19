@@ -97,10 +97,16 @@ def test_vercel_api_entrypoint_and_routes():
     assert client.get("/feed.xml").status_code == 200
     assert client.get("/atom.xml").status_code == 200
     assert client.get("/hub/catx.css").status_code == 200
+    assert client.get("/hub/catx-sprites.css").status_code == 200
+    assert client.get("/hub/catx-cursors.css").status_code == 200
     assert client.get("/hub/catx.js").status_code == 200
-    assert len(client.get("/hub/search-index.json").json()) >= 70
+    assert client.get("/hub/catx-os.js").status_code == 200
+    assert len(client.get("/hub/search-index.json").json()) >= 40
     files_manifest = client.get("/hub/files-manifest.json").json()
-    assert len(files_manifest) >= 25
+    assert len(files_manifest) == 3
+    assert {r["name"] for r in files_manifest} == {"CAT-Setup.exe", "install.ps1", "install.sh"}
+    media_files = {p.name for p in (root / "calc_terminal" / "web" / "static" / "hub" / "media").rglob("*") if p.is_file()}
+    assert media_files == {"install.ps1", "install.sh"}
     for row in files_manifest:
         assert len(row["sha256"]) == 64
         p = root / row["repoPath"]

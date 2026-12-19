@@ -1,8 +1,9 @@
-const CACHE_NAME = 'catx-hub-v1.0.0';
+const CACHE_NAME = 'catx-hub-v1.0.1';
 const ASSETS = [
-  '/', '/index.html', '/hub/catx.css', '/hub/catx.js', '/hub/search-index.json',
-  '/hub/files-manifest.json', '/docs/', '/articles/', '/files/', '/releases/',
-  '/museum/', '/about/', '/arcade/', '/manifest.json', '/icons/icon-192.png'
+  '/', '/index.html', '/hub/catx.css', '/hub/catx-sprites.css', '/hub/catx-cursors.css',
+  '/hub/catx.js', '/hub/catx-os.js', '/hub/search-index.json', '/hub/files-manifest.json',
+  '/docs/', '/articles/', '/files/', '/releases/', '/museum/', '/about/', '/arcade/',
+  '/manifest.json', '/icons/icon-192.png'
 ];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)).catch(() => null));

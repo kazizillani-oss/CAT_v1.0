@@ -100,11 +100,12 @@ def main() -> int:
     _write(static_dir / "robots.txt", f"User-agent: *\nAllow: /\nSitemap: {SITE_BASE}/sitemap.xml\n")
 
     sw_code = (
-        "const CACHE_NAME = 'catx-hub-v1.0.0';\n"
+        "const CACHE_NAME = 'catx-hub-v1.0.1';\n"
         "const ASSETS = [\n"
-        "  '/', '/index.html', '/hub/catx.css', '/hub/catx.js', '/hub/search-index.json',\n"
-        "  '/hub/files-manifest.json', '/docs/', '/articles/', '/files/', '/releases/',\n"
-        "  '/museum/', '/about/', '/arcade/', '/manifest.json', '/icons/icon-192.png'\n"
+        "  '/', '/index.html', '/hub/catx.css', '/hub/catx-sprites.css', '/hub/catx-cursors.css',\n"
+        "  '/hub/catx.js', '/hub/catx-os.js', '/hub/search-index.json', '/hub/files-manifest.json',\n"
+        "  '/docs/', '/articles/', '/files/', '/releases/', '/museum/', '/about/', '/arcade/',\n"
+        "  '/manifest.json', '/icons/icon-192.png'\n"
         "];\n"
         "self.addEventListener('install', (e) => {\n"
         "  e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)).catch(() => null));\n"

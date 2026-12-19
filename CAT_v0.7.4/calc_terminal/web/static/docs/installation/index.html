@@ -25,8 +25,10 @@
 <script>try{var t=localStorage.getItem("cat-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@500;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700;800&family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/hub/catx-sprites.css">
 <link rel="stylesheet" href="/hub/catx.css">
+<link rel="stylesheet" href="/hub/catx-cursors.css">
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to content</a>
@@ -34,13 +36,16 @@
 <header class="cx-hdr">
   <div class="cx-hdr-in">
     <button type="button" class="cx-icon-btn cx-mob-toggle" id="cx-side-toggle" aria-label="Toggle chapter sidebar" aria-expanded="false">☰</button>
-    <a class="cx-brand" href="/">
+    <a class="cx-brand" href="/" title="CATX · Click 3x or Hold for Easter Egg">
+      <span class="cx-brand-avatar" id="cx-brand-cat"><span id="cx-brand-cat-sp"></span></span>
       <span class="cx-brand-dot" aria-hidden="true"></span>
       <span>CATX</span>
       <span class="cx-badge-v1">v1.0.0 FINAL</span>
     </a>
     <nav class="cx-nav" id="cx-main-nav" aria-label="Primary"><a href="/">Home</a><a href="/docs/" aria-current="page">Docs</a><a href="/articles/">Articles</a><a href="/files/">Files</a><a href="/releases/">Releases</a><a href="/museum/">Museum</a><a href="/about/">About</a><a href="/arcade/">Arcade</a></nav>
     <div class="cx-hdr-actions">
+      <button type="button" class="cx-icon-btn cx-eggs-badge" data-open-fw="fw-codex" title="Open Easter Egg Codex" aria-label="Easter Egg Codex">🥚 <span id="cx-eggs-cnt">0</span></button>
+      <button type="button" class="cx-icon-btn" data-open-fw="fw-term" title="Open Floating CAT OS Shell" aria-label="Floating OS Shell">⌘OS</button>
       <button type="button" class="cx-btn-search" id="cx-search-btn" data-open-search aria-label="Universal Search (Ctrl+K)">
         <span>🔍</span><span class="cx-search-lbl">Search</span><kbd>Ctrl+K</kbd>
       </button>
@@ -58,7 +63,7 @@
   </div>
 </header>
 <div class="cx-status-strip">
-  <strong>CAT CLI v1.0.0 — Completed Final Release.</strong> No further CAT CLI feature releases are planned. <a href="/releases/">Explore v1.0.0 Release Archive →</a>
+  <div class="cx-ticker" aria-label="Project Status Ticker"><div class="cx-ticker-track"><span><strong>CAT CLI v1.0.0 — FINAL COMPLETED RELEASE</strong> · No further feature releases planned</span><span>✦ Try <code>cat curl cat.cli/feed.xml</code> · Right-click anywhere for CAT OS menu · Press <code>Ctrl+K</code> to search</span><span>🥚 Secret quests restored: Konami code, pet mascot 3×, type <code>matrix</code> / <code>chase</code> / <code>4d</code> / <code>bios</code></span><span><a href="/releases/">Explore v1.0.0 Archive →</a></span><span><strong>CAT CLI v1.0.0 — FINAL COMPLETED RELEASE</strong> · No further feature releases planned</span><span>✦ Try <code>cat curl cat.cli/feed.xml</code> · Right-click anywhere for CAT OS menu · Press <code>Ctrl+K</code> to search</span><span>🥚 Secret quests restored: Konami code, pet mascot 3×, type <code>matrix</code> / <code>chase</code> / <code>4d</code> / <code>bios</code></span><span><a href="/releases/">Explore v1.0.0 Archive →</a></span></div></div>
 </div>
 <main id="main-content" class="cx-wrap">
   <div class="cx-docs-layout">
@@ -140,5 +145,6 @@ cd CAT_v1.0
   </div>
 </footer>
 <script defer src="/hub/catx.js"></script>
+<script defer src="/hub/catx-os.js"></script>
 </body>
 </html>

@@ -60,7 +60,7 @@ CLI_COMMANDS_DATA = [
     ("cat web / mascot", "Launch the local CAT Web documentation server / interactive mascot view.", "Local Server"),
 ]
 
-# Authentic files present in the CAT_v1.0 repository & GitHub v1.0 Release
+# Strictly limited to the 3 official installer files shared for download on CATX
 _CURATED_FILES_SPEC = [
     {
         "src": "CAT-Setup.exe",
@@ -86,287 +86,37 @@ _CURATED_FILES_SPEC = [
         "download_url": f"{RAW_MAIN}/install.sh",
         "preview": True,
     },
-    {
-        "src": "packages/cat-cli/cat-cli-0.9.0.tgz",
-        "category": "Installers & Packages",
-        "version": "0.9.0",
-        "description": "Minimal Node.js / npm @cat/cli thin wrapper tarball (~4 KB) decoupling public launcher from core runtime.",
-        "download_url": f"{RAW_MAIN}/packages/cat-cli/cat-cli-0.9.0.tgz",
-        "preview": False,
-    },
-    {
-        "src": "packaging/paru/PKGBUILD",
-        "category": "Installers & Packages",
-        "version": "v1.0.0",
-        "description": "Arch Linux / AUR PKGBUILD packaging definition for paru and makepkg.",
-        "download_url": f"{RAW_MAIN}/packaging/paru/PKGBUILD",
-        "preview": True,
-    },
-    {
-        "src": "cat-cli-0.7.9.vsix",
-        "category": "VS Code Extension",
-        "version": "0.7.9 (archive)",
-        "description": "Tracked VS Code extension VSIX archive package for offline sideloading (`code --install-extension`).",
-        "download_url": f"{RAW_MAIN}/cat-cli-0.7.9.vsix",
-        "preview": False,
-    },
-    {
-        "src": "cat-cli/package.json",
-        "category": "VS Code Extension",
-        "version": "1.0.0",
-        "description": "VS Code extension manifest for `KaziZillani.cat-cli` (v1.0.0), activation commands, and metadata.",
-        "download_url": f"{RAW_MAIN}/cat-cli/package.json",
-        "preview": True,
-    },
-    {
-        "src": "assets/release/screens/home.png",
-        "category": "Screenshots",
-        "version": "v1.0.0",
-        "description": "Official CAT v1.0.0 home workspace screenshot showing Explorer tree, Aria Build mode, and Ask Every Time permission pill.",
-        "download_url": f"{RAW_MAIN}/assets/release/screens/home.png",
-        "preview": True,
-    },
-    {
-        "src": "assets/release/screens/commands.png",
-        "category": "Screenshots",
-        "version": "v1.0.0",
-        "description": "CAT v1.0.0 slash command palette screenshot highlighting /calculator, /solve, /formulas, /derive, and /bloch.",
-        "download_url": f"{RAW_MAIN}/assets/release/screens/commands.png",
-        "preview": True,
-    },
-    {
-        "src": "assets/release/screens/modes-tour.gif",
-        "category": "Screenshots",
-        "version": "v1.0.0",
-        "description": "Animated GIF tour switching across CAT's six specialized modes and Kitties in real time.",
-        "download_url": f"{RAW_MAIN}/assets/release/screens/modes-tour.gif",
-        "preview": True,
-        "external_preview": True,
-    },
-    {
-        "src": "assets/readme/screenshot.png",
-        "category": "Screenshots",
-        "version": "v1.0.0",
-        "description": "CAT CLI v1.0.0 running on local Ollama deepseek-r1:latest with PAWS card in Windows Terminal.",
-        "download_url": f"{RAW_MAIN}/assets/readme/screenshot.png",
-        "preview": True,
-    },
-    {
-        "src": "assets/readme/screenshot-3d.webp",
-        "category": "Screenshots",
-        "version": "v1.0.0",
-        "description": "High-resolution 3D-framed showcase render of CAT CLI v1.0.0 home screen.",
-        "download_url": f"{RAW_MAIN}/assets/readme/screenshot-3d.webp",
-        "preview": True,
-        "external_preview": True,
-    },
-    {
-        "src": "assets/readme/hero.svg",
-        "category": "Logos & Badges",
-        "version": "v1.0.0",
-        "description": "Primary CAT — Coding Agent Terminal vector SVG hero artwork.",
-        "download_url": f"{RAW_MAIN}/assets/readme/hero.svg",
-        "preview": True,
-    },
-    {
-        "src": "assets/release/hero-v2.svg",
-        "category": "Logos & Badges",
-        "version": "v1.0.0",
-        "description": "Final Release v1.0.0 (13 Dec 2026) commemorative SVG hero artwork.",
-        "download_url": f"{RAW_MAIN}/assets/release/hero-v2.svg",
-        "preview": True,
-    },
-    {
-        "src": "assets/release/themes.svg",
-        "category": "Logos & Badges",
-        "version": "v1.0.0",
-        "description": "Vector showcase card featuring CAT CLI's 61 handcrafted terminal palettes.",
-        "download_url": f"{RAW_MAIN}/assets/release/themes.svg",
-        "preview": True,
-    },
-    {
-        "src": "assets/release/journey.svg",
-        "category": "Logos & Badges",
-        "version": "v1.0.0",
-        "description": "Release timeline SVG illustrating milestones from v0.5.8 Kero Edition through v1.0.0 Final.",
-        "download_url": f"{RAW_MAIN}/assets/release/journey.svg",
-        "preview": True,
-    },
-    {
-        "src": "assets/release/install-terminal.svg",
-        "category": "Logos & Badges",
-        "version": "v1.0.0",
-        "description": "Animated SVG terminal preview demonstrating install and startup sequence.",
-        "download_url": f"{RAW_MAIN}/assets/release/install-terminal.svg",
-        "preview": True,
-    },
-    {
-        "src": "badge-mini.svg",
-        "category": "Logos & Badges",
-        "version": "v1.0.0",
-        "description": "Lightweight compact CAT SVG badge for markdown READMEs and dashboards.",
-        "download_url": f"{RAW_MAIN}/badge-mini.svg",
-        "preview": True,
-    },
-    {
-        "src": "public/icons/icon.svg",
-        "category": "Logos & Badges",
-        "version": "v1.0.0",
-        "description": "Square CAT CLI icon SVG used across web manifest and desktop launchers.",
-        "download_url": f"{RAW_MAIN}/public/icons/icon.svg",
-        "preview": True,
-    },
-    {
-        "src": "assets/release/agents/aria.svg",
-        "category": "Logos & Badges",
-        "version": "v1.0.0",
-        "description": "Agent card SVG for Aria (Build Mode · /mode build).",
-        "download_url": f"{RAW_MAIN}/assets/release/agents/aria.svg",
-        "preview": True,
-    },
-    {
-        "src": "assets/release/agents/qala.svg",
-        "category": "Logos & Badges",
-        "version": "v1.0.0",
-        "description": "Agent card SVG for Qala (Notebook & Scientific Computing Mode).",
-        "download_url": f"{RAW_MAIN}/assets/release/agents/qala.svg",
-        "preview": True,
-    },
-    {
-        "src": "assets/release/agents/sage.svg",
-        "category": "Logos & Badges",
-        "version": "v1.0.0",
-        "description": "Agent card SVG for Sage (Research Mode · /mode research).",
-        "download_url": f"{RAW_MAIN}/assets/release/agents/sage.svg",
-        "preview": True,
-    },
-    {
-        "src": "assets/release/agents/mira.svg",
-        "category": "Logos & Badges",
-        "version": "v1.0.0",
-        "description": "Agent card SVG for Mira (Plan Mode · /mode plan).",
-        "download_url": f"{RAW_MAIN}/assets/release/agents/mira.svg",
-        "preview": True,
-    },
-    {
-        "src": "assets/release/agents/dex.svg",
-        "category": "Logos & Badges",
-        "version": "v1.0.0",
-        "description": "Agent card SVG for Dex (Debugger Mode · /mode debugger).",
-        "download_url": f"{RAW_MAIN}/assets/release/agents/dex.svg",
-        "preview": True,
-    },
-    {
-        "src": "assets/release/agents/nova.svg",
-        "category": "Logos & Badges",
-        "version": "v1.0.0",
-        "description": "Agent card SVG for Nova (Autonomous Agent Mode · /mode agent).",
-        "download_url": f"{RAW_MAIN}/assets/release/agents/nova.svg",
-        "preview": True,
-    },
-    {
-        "src": "simulations/bloch_sphere.png",
-        "category": "Diagrams & Science",
-        "version": "v0.6.13+",
-        "description": "Single-qubit Bloch sphere render with Born-rule measurement probabilities from calc_terminal/sim3d.py & scires.py.",
-        "download_url": f"{RAW_MAIN}/simulations/bloch_sphere.png",
-        "preview": True,
-    },
-    {
-        "src": "graphs/bonding_furan.png",
-        "category": "Diagrams & Science",
-        "version": "v0.6.x+",
-        "description": "Furan stylized Electron Localization Function (ELF) bonding density plot generated by CAT's graph engine.",
-        "download_url": f"{RAW_MAIN}/graphs/bonding_furan.png",
-        "preview": True,
-    },
-    {
-        "src": "cat_project_graph.html",
-        "category": "Diagrams & Science",
-        "version": "v1.0.0",
-        "description": "Interactive HTML project architecture graph mapping CAT modules and dependencies.",
-        "download_url": f"{RAW_MAIN}/cat_project_graph.html",
-        "preview": True,
-    },
-    {
-        "src": "README.md",
-        "category": "Docs & Changelogs",
-        "version": "v1.0.0",
-        "description": "Main repository documentation covering installation, SSL repair, commands, tools, security, and license.",
-        "download_url": f"{RAW_MAIN}/README.md",
-        "preview": True,
-    },
-    {
-        "src": "ATTRIBUTIONS.md",
-        "category": "Docs & Changelogs",
-        "version": "v1.0.0",
-        "description": "Third-party acknowledgements for all 16 bundled upstream skill ecosystems and 24 CAT-native skills.",
-        "download_url": f"{RAW_MAIN}/ATTRIBUTIONS.md",
-        "preview": True,
-    },
-    {
-        "src": "LICENSE",
-        "category": "Docs & Changelogs",
-        "version": "v1.0.0",
-        "description": "MIT License text (Copyright 2026 Kazi Zillani).",
-        "download_url": f"{RAW_MAIN}/LICENSE",
-        "preview": True,
-    },
-    {
-        "src": "CAT_v0.7.4/ARCHITECTURE_REVIEW_v0.7.4.md",
-        "category": "Docs & Changelogs",
-        "version": "v0.7.4",
-        "description": "Candid engineering architecture audit reviewing dual AI layers, god-classes, and safety mechanisms.",
-        "download_url": f"{RAW_MAIN}/CAT_v0.7.4/ARCHITECTURE_REVIEW_v0.7.4.md",
-        "preview": True,
-    },
-    {
-        "src": "CAT_v0.7.4/DESIGN_multi_agent_collaboration.md",
-        "category": "Docs & Changelogs",
-        "version": "v0.7.2",
-        "description": "Design memo comparing sequential agent handoff vs parallel multi-agent workspace locking.",
-        "download_url": f"{RAW_MAIN}/CAT_v0.7.4/DESIGN_multi_agent_collaboration.md",
-        "preview": True,
-    },
-    {
-        "src": "CAT_v0.7.4/CHANGELOG_v0.5.8.md",
-        "category": "Docs & Changelogs",
-        "version": "v0.5.8",
-        "description": "Kero Edition changelog detailing Gaussian stoichiometry, RK4 kinetics, AST scanner, setrlimit, and Textual TUI.",
-        "download_url": f"{RAW_MAIN}/CAT_v0.7.4/CHANGELOG_v0.5.8.md",
-        "preview": True,
-    },
-    {
-        "src": "CAT_v0.7.4/CHANGELOG_v0.7.9.md",
-        "category": "Docs & Changelogs",
-        "version": "v0.7.9",
-        "description": "CCT-to-CAT rebrand changelog detailing OSC-0 title owner, goodbye wrap-proof renderer, and split layout.",
-        "download_url": f"{RAW_MAIN}/CAT_v0.7.4/CHANGELOG_v0.7.9.md",
-        "preview": True,
-    },
-    {
-        "src": "CAT_v0.7.4/CHANGELOG_v0.7.10.md",
-        "category": "Docs & Changelogs",
-        "version": "v0.7.10",
-        "description": "3-pane WorkspaceShell & Playwright live preview changelog.",
-        "download_url": f"{RAW_MAIN}/CAT_v0.7.4/CHANGELOG_v0.7.10.md",
-        "preview": True,
-    },
-    {
-        "src": "release/manifest/releases.json",
-        "category": "Docs & Changelogs",
-        "version": "v1.0.0",
-        "description": "Release manifest schema instance tracking Windows, Linux, and macOS target artifacts.",
-        "download_url": f"{RAW_MAIN}/release/manifest/releases.json",
-        "preview": True,
-    },
 ]
+
+# Inline display-only images rendered inside Museum / Releases pages (not listed in /files/)
+_DISPLAY_IMAGES = (
+    "simulations/bloch_sphere.png",
+    "graphs/bonding_furan.png",
+    "assets/release/screens/commands.png",
+    "assets/release/screens/home.png",
+    "assets/readme/screenshot.png",
+)
 
 
 def build_files_manifest(repo_root: Path, static_dir: Path) -> List[Dict[str, object]]:
-    """Verify every real file on disk, compute SHA-256, copy previewables to hub/media/, and return manifest rows."""
+    """Verify the 3 official installers on disk, compute SHA-256, keep hub/media/ strictly to
+    install.ps1 + install.sh, and place inline display images under hub/img/."""
     media_root = static_dir / "hub" / "media"
+    if media_root.exists():
+        shutil.rmtree(media_root)
     media_root.mkdir(parents=True, exist_ok=True)
+
+    img_root = static_dir / "hub" / "img"
+    if img_root.exists():
+        shutil.rmtree(img_root)
+    img_root.mkdir(parents=True, exist_ok=True)
+    for rel in _DISPLAY_IMAGES:
+        src_img = repo_root / rel
+        if src_img.is_file():
+            dst_img = img_root / rel
+            dst_img.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_img, dst_img)
+
     rows: List[Dict[str, object]] = []
     for item in _CURATED_FILES_SPEC:
         src_path = repo_root / item["src"]
@@ -424,7 +174,7 @@ RELEASE_ARCHIVE = [
             "Official Windows installer `CAT-Setup.exe` (138,752 B, SHA-256 `315c484f...`) uploaded to GitHub Release `v1.0`, PyPI package `cct-cli` `1.0.0` (11.38 MB wheel), and VS Code extension `KaziZillani.cat-cli` v1.0.0.",
             "No further feature releases are planned; CATX preserves the complete documentation, files, history, and tools permanently.",
         ],
-        "screenshots": ["/hub/media/assets/release/screens/home.png", "/hub/media/assets/release/screens/commands.png"],
+        "screenshots": ["/hub/img/assets/release/screens/home.png", "/hub/img/assets/release/screens/commands.png"],
     },
     {
         "version": "v0.8.0b1",
@@ -436,7 +186,7 @@ RELEASE_ARCHIVE = [
             "Cross-platform built-in subcommands `cat curl`, `cat brew`, and `cat sudo` with read-only vs state-changing safety contracts.",
             "Auto-healing SSL hints and installer scripts (`install.ps1` / `install.sh`) plus collision handling for PowerShell's built-in `cat -> Get-Content` alias and GNU coreutils.",
         ],
-        "screenshots": ["/hub/media/assets/readme/screenshot.png"],
+        "screenshots": ["/hub/img/assets/readme/screenshot.png"],
     },
     {
         "version": "v0.7.9 – v0.7.10",
@@ -472,7 +222,7 @@ RELEASE_ARCHIVE = [
             "Added exact single-qubit Bloch sphere Born-rule probabilities (`bloch_state_probs`, `simulations/bloch_sphere.png`) and Electron Localization plots (`graphs/bonding_furan.png`).",
             "Shipped staged AI thinking animations (`ui/thinking.py`) and error recovery cards (`errors.py`).",
         ],
-        "screenshots": ["/hub/media/simulations/bloch_sphere.png", "/hub/media/graphs/bonding_furan.png"],
+        "screenshots": ["/hub/img/simulations/bloch_sphere.png", "/hub/img/graphs/bonding_furan.png"],
     },
     {
         "version": "v0.5.8",
@@ -494,14 +244,14 @@ MUSEUM_EXHIBITS = [
         "title": "Chemistry Calc Terminal (CCT): Exact Math Before Hype",
         "body": "CAT began as **CCT (Chemistry Calc Terminal)** built by Kazi Zillani — a terminal companion focused on symbolic formulas, reaction balancing, and step-by-step derivations. Instead of faking calculations with animations, modules like `calc_terminal/reactionsim.py` solved stoichiometry using exact rational Gaussian elimination (`fractions.Fraction`), integrated kinetics ODEs with 4th-order Runge-Kutta (`RK4`), and plotted Born-rule quantum state probabilities on the Bloch sphere.",
         "artifact": "Verified code: `solver.FORMULA_LIBRARY` (40 formulas), `atomsim.ELEMENTS` (36 elements), `simulations/bloch_sphere.png`, `graphs/bonding_furan.png`.",
-        "image": "/hub/media/simulations/bloch_sphere.png",
+        "image": "/hub/img/simulations/bloch_sphere.png",
     },
     {
         "era": "Era 02 · Early Terminal UI",
         "title": "Wrap-Proof ANSI Art, Oscillating Spinners & Textual Split Panes",
         "body": "Transitioning from a script REPL into a rich terminal application exposed subtle terminal emulator edge cases. As documented in `CHANGELOG_v0.7.9.md`, relative cursor-up ANSI clears corrupted shutdown artwork whenever narrow terminals wrapped center-padded lines. The fix enforced a strict <=34-column indent, pre-render width budgeting, and xterm title-stack push/pop (`ESC[22t`/`23t`).",
         "artifact": "Verified code: `calc_terminal/goodbye.py`, `calc_terminal/terminal_identity.py`, `calc_terminal/ui/` (68 files).",
-        "image": "/hub/media/graphs/bonding_furan.png",
+        "image": "/hub/img/graphs/bonding_furan.png",
     },
     {
         "era": "Era 03 · Honest Engineering Audits",
@@ -515,21 +265,21 @@ MUSEUM_EXHIBITS = [
         "title": "From Single Prompt to Six Mode Personas & Permission Boundaries",
         "body": "`DESIGN_multi_agent_collaboration.md` intentionally rejected fragile simultaneous file-writing swarms in favor of explicit sequential handoffs (`Qala -> Sage -> Mira -> Aria -> Dex -> Nova`) backed by immutable `Turn.mode_snapshot` metadata, AST code scanning (`security_scanner.py`), `AGENTS.md` override sanitization (`project_rules.py`), and three transparent permission states (`ask`, `restricted`, `full`).",
         "artifact": "Verified modules: `ai_modes.py`, `permissions.py`, `project_rules.py`, `agents/` (22 `AgentSpec`s).",
-        "image": "/hub/media/assets/release/screens/commands.png",
+        "image": "/hub/img/assets/release/screens/commands.png",
     },
     {
         "era": "Era 05 · Ecosystem & Standalone CLI",
         "title": "PyPI (`cct-cli`), VS Code Extension, MCP & Native System Tools",
         "body": "To feel like a true standalone developer CLI anywhere on Windows, macOS, or Linux, CAT added CWD-first launching (`cat`), collision aliases (`catx`, `cct`), native cross-platform `cat curl`, `cat brew`, and `cat sudo`, 6 JSON-RPC 2.0 MCP server presets (`mcp.py`), 40 bundled skills, and the `KaziZillani.cat-cli` VS Code companion.",
         "artifact": "Verified assets: `CAT-Setup.exe`, `cat-cli/`, `packaging/paru/PKGBUILD`, `packages/cat-cli/`.",
-        "image": "/hub/media/assets/release/screens/home.png",
+        "image": "/hub/img/assets/release/screens/home.png",
     },
     {
         "era": "Era 06 · Completion & Permanent Archive",
         "title": "v1.0.0 — Final Release & Living Digital Knowledge Hub",
         "body": "On 13–14 December 2026, CAT reached **v1.0.0** across GitHub Releases and PyPI. Rather than leaving users with sparse beta changelogs or scattered docs, CATX preserves the complete documentation, engineering journal, verified downloads, release timeline, and even the retro CAT Arcade in one clean MIT-licensed permanent archive.",
         "artifact": "Status: Completed Project · MIT License · Repository `kazizillani-oss/CAT_v1.0`.",
-        "image": "/hub/media/assets/readme/screenshot.png",
+        "image": "/hub/img/assets/readme/screenshot.png",
     },
 ]
 

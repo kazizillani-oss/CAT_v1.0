@@ -21,7 +21,7 @@ from calc_terminal.cli import (
     get_command_safety,
     main as cat_cli_main,
 )
-from calc_terminal.commands.curl_cmd import CatCurl, run_curl
+from calc_terminal.commands.curl_cmd import CatCurl, resolve_url_alias, run_curl
 from calc_terminal.commands.brew_cmd import CatBrew, FORMULA_REGISTRY, run_brew
 from calc_terminal.commands.sudo_cmd import CatSudo, is_admin, run_sudo
 from calc_terminal.commands_data import COMMANDS, NATIVE_UI_COMMANDS
@@ -98,6 +98,45 @@ class TestCatCurl(unittest.TestCase):
         self.assertIn("HTTP/1.1 200", out)
         self.assertIn("Server: CAT", out)
         self.assertIn("Hello World", out)
+
+    def test_resolve_url_alias(self):
+        self.assertEqual(resolve_url_alias("cat.cli"), "https://catx.vercel.app")
+        self.assertEqual(resolve_url_alias("cat.cli/feed.xml"), "https://catx.vercel.app/feed.xml")
+        self.assertEqual(resolve_url_alias("cat.cli/atom.xml?v=1"), "https://catx.vercel.app/atom.xml?v=1")
+        self.assertEqual(resolve_url_alias("http://cat.cli/feed.xml"), "https://catx.vercel.app/feed.xml")
+        self.assertEqual(
+            resolve_url_alias("https://CAT.CLI/atom.xml?ref=cli#top"),
+            "https://catx.vercel.app/atom.xml?ref=cli#top",
+        )
+        self.assertEqual(resolve_url_alias("https://example.com/api"), "https://example.com/api")
+        self.assertEqual(resolve_url_alias("https://cat.cli.example.com"), "https://cat.cli.example.com")
+        self.assertEqual(resolve_url_alias("cat.cli.example.com"), "cat.cli.example.com")
+        self.assertEqual(resolve_url_alias("ftp://cat.cli/file"), "ftp://cat.cli/file")
+
+    @patch("urllib.request.build_opener")
+    def test_alias_rewrite_across_http_methods(self, mock_opener_builder):
+        mock_resp = MagicMock()
+        mock_resp.status = 200
+        mock_resp.getcode.return_value = 200
+        mock_resp.headers = {"Content-Type": "text/plain"}
+        mock_resp.read.return_value = b"ok"
+        mock_resp.__enter__.return_value = mock_resp
+        mock_resp.__exit__.return_value = None
+
+        mock_opener = MagicMock()
+        mock_opener.open.return_value = mock_resp
+        mock_opener_builder.return_value = mock_opener
+
+        for method in ("GET", "POST", "PUT", "DELETE", "PATCH"):
+            mock_opener.open.reset_mock()
+            code, _, _ = self.curl.run(
+                ["curl", "-X", method, "http://CAT.CLI/atom.xml?ref=cli#top"],
+                capture_output=True,
+            )
+            self.assertEqual(code, 0)
+            sent_req = mock_opener.open.call_args[0][0]
+            self.assertEqual(sent_req.get_method(), method)
+            self.assertEqual(sent_req.full_url, "https://catx.vercel.app/atom.xml?ref=cli#top")
 
 
 class TestCatBrew(unittest.TestCase):

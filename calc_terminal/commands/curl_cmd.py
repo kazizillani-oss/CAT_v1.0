@@ -36,6 +36,26 @@ from typing import Any, Dict, List, Optional, Tuple
 
 CAT_CURL_VERSION = "CAT curl 0.8.0 (python-urllib/requests) OpenSSL/zlib"
 
+URL_ALIASES: Dict[str, str] = {
+    "cat.cli": "catx.vercel.app",
+}
+
+
+def resolve_url_alias(url: str) -> str:
+    """Rewrite configured hostname aliases (e.g. cat.cli) to their HTTPS target."""
+    if not url:
+        return url
+    candidate = url.strip()
+    has_scheme = bool(re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", candidate))
+    parts = urllib.parse.urlsplit(candidate if has_scheme else f"https://{candidate}")
+    if parts.scheme.lower() not in ("http", "https"):
+        return url
+    hostname = (parts.hostname or "").lower()
+    target_host = URL_ALIASES.get(hostname)
+    if not target_host:
+        return url
+    return urllib.parse.urlunsplit(("https", target_host, parts.path, parts.query, parts.fragment))
+
 
 class CatCurl:
     """Core execution engine for CAT Curl."""
@@ -132,6 +152,7 @@ class CatCurl:
                 print(err, file=sys.stderr)
             return 2, "", err
 
+        url = resolve_url_alias(url)
         if not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", url):
             url = "http://" + url
 

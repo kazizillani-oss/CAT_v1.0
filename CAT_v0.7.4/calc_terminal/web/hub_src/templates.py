@@ -107,7 +107,7 @@ def render_terminal_widget(prompt_title: str = "cat — simulated browser previe
         ("/mode qala", "/mode qala"),
         ("/providers", "/providers"),
         ("/skills", "/skills"),
-        ("cat curl", "cat curl https://api.github.com/zen"),
+        ("cat curl cat.cli", "cat curl cat.cli/feed.xml"),
         ("cat brew doctor", "cat brew doctor"),
         ("help", "help"),
     ]
@@ -201,8 +201,10 @@ def render_head(
         '<script>try{var t=localStorage.getItem("cat-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>\n'
         '<link rel="preconnect" href="https://fonts.googleapis.com">\n'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
-        '<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">\n'
+        '<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@500;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700;800&family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">\n'
+        '<link rel="stylesheet" href="/hub/catx-sprites.css">\n'
         '<link rel="stylesheet" href="/hub/catx.css">\n'
+        '<link rel="stylesheet" href="/hub/catx-cursors.css">\n'
         f"{extra_css}"
         "</head>\n"
     )
@@ -226,13 +228,16 @@ def render_header(active_nav: str, has_sidebar: bool = False) -> str:
         '<header class="cx-hdr">\n'
         '  <div class="cx-hdr-in">\n'
         f"    {side_btn}\n"
-        '    <a class="cx-brand" href="/">\n'
+        '    <a class="cx-brand" href="/" title="CATX · Click 3x or Hold for Easter Egg">\n'
+        '      <span class="cx-brand-avatar" id="cx-brand-cat"><span id="cx-brand-cat-sp"></span></span>\n'
         '      <span class="cx-brand-dot" aria-hidden="true"></span>\n'
         '      <span>CATX</span>\n'
         '      <span class="cx-badge-v1">v1.0.0 FINAL</span>\n'
         "    </a>\n"
         f'    <nav class="cx-nav" id="cx-main-nav" aria-label="Primary">{nav_links}</nav>\n'
         '    <div class="cx-hdr-actions">\n'
+        '      <button type="button" class="cx-icon-btn cx-eggs-badge" data-open-fw="fw-codex" title="Open Easter Egg Codex" aria-label="Easter Egg Codex">🥚 <span id="cx-eggs-cnt">0</span></button>\n'
+        '      <button type="button" class="cx-icon-btn" data-open-fw="fw-term" title="Open Floating CAT OS Shell" aria-label="Floating OS Shell">⌘OS</button>\n'
         '      <button type="button" class="cx-btn-search" id="cx-search-btn" data-open-search aria-label="Universal Search (Ctrl+K)">\n'
         '        <span>🔍</span><span class="cx-search-lbl">Search</span><kbd>Ctrl+K</kbd>\n'
         "      </button>\n"
@@ -250,8 +255,16 @@ def render_header(active_nav: str, has_sidebar: bool = False) -> str:
         "  </div>\n"
         "</header>\n"
         '<div class="cx-status-strip">\n'
-        '  <strong>CAT CLI v1.0.0 — Completed Final Release.</strong> No further CAT CLI feature releases are planned. '
-        '<a href="/releases/">Explore v1.0.0 Release Archive →</a>\n'
+        '  <div class="cx-ticker" aria-label="Project Status Ticker"><div class="cx-ticker-track">'
+        '<span><strong>CAT CLI v1.0.0 — FINAL COMPLETED RELEASE</strong> · No further feature releases planned</span>'
+        '<span>✦ Try <code>cat curl cat.cli/feed.xml</code> · Right-click anywhere for CAT OS menu · Press <code>Ctrl+K</code> to search</span>'
+        '<span>🥚 Secret quests restored: Konami code, pet mascot 3×, type <code>matrix</code> / <code>chase</code> / <code>4d</code> / <code>bios</code></span>'
+        '<span><a href="/releases/">Explore v1.0.0 Archive →</a></span>'
+        '<span><strong>CAT CLI v1.0.0 — FINAL COMPLETED RELEASE</strong> · No further feature releases planned</span>'
+        '<span>✦ Try <code>cat curl cat.cli/feed.xml</code> · Right-click anywhere for CAT OS menu · Press <code>Ctrl+K</code> to search</span>'
+        '<span>🥚 Secret quests restored: Konami code, pet mascot 3×, type <code>matrix</code> / <code>chase</code> / <code>4d</code> / <code>bios</code></span>'
+        '<span><a href="/releases/">Explore v1.0.0 Archive →</a></span>'
+        '</div></div>\n'
         "</div>\n"
     )
 
@@ -297,6 +310,7 @@ def render_footer() -> str:
         "  </div>\n"
         "</footer>\n"
         '<script defer src="/hub/catx.js"></script>\n'
+        '<script defer src="/hub/catx-os.js"></script>\n'
         "</body>\n</html>\n"
     )
 
@@ -520,29 +534,25 @@ def render_articles_index() -> str:
 
 
 def render_files_page(manifest_rows: List[dict]) -> str:
-    cats = sorted({r["category"] for r in manifest_rows})
-    cat_btns = '<button type="button" class="cx-modal-tab on" data-fcat="all">All (' + str(len(manifest_rows)) + ")</button>" + "".join(
-        f'<button type="button" class="cx-modal-tab" data-fcat="{esc(c)}">{esc(c)}</button>' for c in cats
-    )
     return (
         render_head(
-            "Official Files Library · Verified Checksums & Smart Preview · CATX",
-            "Searchable downloadable archive of verified CAT CLI v1.0.0 installers, SVGs, screenshots, VSIX, scientific plots, and markdown docs with SHA-256 checksums.",
+            "Official Downloads · CAT-Setup.exe, install.ps1 & install.sh · CATX",
+            "Official CAT CLI v1.0.0 downloads strictly limited to CAT-Setup.exe, install.ps1, and install.sh with verified SHA-256 checksums.",
             "/files/",
         )
         + "<body>\n"
         + render_header("files")
         + '<main id="main-content" class="cx-wrap">\n'
         + '  <section class="cx-content">\n'
-        + '    <div class="cx-crumbs"><a href="/">Home</a><span>/</span><span>Files Library</span></div>\n'
-        + '    <h1>Official Downloadable Files Library</h1>\n'
-        + f'    <p class="cx-lead">Every item below is a verified file from <code>kazizillani-oss/CAT_v1.0</code> or GitHub Release <code>v1.0</code>, hashed dynamically with real SHA-256 checksums. Use <strong>Preview</strong> for instant inspection of SVGs, PNG/GIF/WebP, Markdown, JSON, HTML graphs, and install scripts.</p>\n'
-        + '    <div class="cx-callout"><strong>Honesty Note on PDF / Slides:</strong> No standalone <code>.pdf</code> or presentation file ships inside the repository, so none is fabricated here. Every documentation page and article includes print-to-PDF support (<code>Ctrl+P</code> / Print button).</div>\n'
+        + '    <div class="cx-crumbs"><a href="/">Home</a><span>/</span><span>Official Downloads</span></div>\n'
+        + '    <h1>Official CAT CLI v1.0.0 Downloads</h1>\n'
+        + '    <p class="cx-lead">Only the <strong>3 official installer files</strong> are hosted and shared for download on CATX: <code>CAT-Setup.exe</code> (Windows installer on GitHub Release v1.0), <code>install.ps1</code> (PowerShell script), and <code>install.sh</code> (macOS/Linux script). Each includes its real SHA-256 checksum.</p>\n'
+        + '    <div class="cx-callout done"><strong>Scoped Downloads Policy:</strong> No other repository files, archives, specs, or asset bundles are shared for download on this site.</div>\n'
         + '    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:18px 0 12px">\n'
-        + '      <input id="cx-files-q" type="search" aria-label="Search files library" placeholder="Filter by filename, format (SVG, PNG, EXE, VSIX, MD), or description…" style="flex:1;min-width:220px;padding:9px 12px;border-radius:6px;border:1.5px solid var(--border);background:var(--bg-card);color:var(--ink);font:500 13px var(--mo)">\n'
+        + '      <input id="cx-files-q" type="search" aria-label="Filter official downloads" placeholder="Filter CAT-Setup.exe, install.ps1, or install.sh…" style="flex:1;min-width:220px;padding:9px 12px;border-radius:6px;border:1.5px solid var(--border);background:var(--bg-card);color:var(--ink);font:500 13px var(--mo)">\n'
         + "    </div>\n"
-        + f'    <div class="cx-modal-tabs" id="cx-files-cats" style="padding:0 0 14px;border:0">{cat_btns}</div>\n'
-        + '    <div id="cx-files-host"><p class="mono" style="color:var(--muted)">Loading verified SHA-256 inventory…</p></div>\n'
+        + '    <div class="cx-modal-tabs" id="cx-files-cats" style="padding:0 0 14px;border:0"><button type="button" class="cx-modal-tab on" data-fcat="all">All (' + str(len(manifest_rows)) + ')</button></div>\n'
+        + '    <div id="cx-files-host"><p class="mono" style="color:var(--muted)">Loading verified SHA-256 installer inventory…</p></div>\n'
         + "  </section>\n"
         + "</main>\n"
         + render_footer()
@@ -590,40 +600,99 @@ def render_releases_page() -> str:
 
 
 def render_museum_page() -> str:
-    exhibits: List[str] = []
-    for ex in MUSEUM_EXHIBITS:
-        fig = (
-            f'<figure class="cx-shot"><img loading="lazy" src="{esc(ex["image"])}" alt="{esc(ex["title"])}"><figcaption>{esc(ex["era"])} · Verified Artifact</figcaption></figure>'
-            if ex["image"]
-            else ""
-        )
-        exhibits.append(
-            '<article class="cx-card" style="margin-bottom:20px">'
-            f'<span class="cx-pill" style="align-self:flex-start">{esc(ex["era"])}</span>'
-            f'<h2 style="margin:4px 0 8px;border:0;padding:0">{esc(ex["title"])}</h2>'
-            f'<p>{inline_md(ex["body"])}</p>'
-            f'<div class="mono" style="font-size:12px;color:var(--accent-2)">{inline_md(ex["artifact"])}</div>'
-            f"{fig}</article>"
-        )
+    hist_btns = "".join(
+        f'<button type="button" class="bios-item" data-title="{esc(ex["title"])}" '
+        f'data-meta="{esc(ex["era"])}" data-desc="{esc(re.sub(r"[*`]", "", ex["body"]))}" '
+        f'data-artifact="{esc(re.sub(r"[*`]", "", ex["artifact"]))}" '
+        f'data-img="{esc(ex["image"] or "")}">'
+        f'<span>{esc(ex["era"])}</span><span class="bios-val">[ENTER]</span></button>'
+        for ex in MUSEUM_EXHIBITS
+    )
+    arch_btns = "".join(
+        f'<button type="button" class="bios-item" data-title="{esc(name)} ({esc(cmd)})" '
+        f'data-meta="CAT Specialized Kitty · {esc(mode)}" data-desc="{esc(desc)}" '
+        f'data-artifact="Module: calc_terminal/ai_modes.py · 22 Built-in AgentSpecs">'
+        f'<span>{esc(name)} · {esc(mode)}</span><span class="bios-val">[{esc(cmd)}]</span></button>'
+        for name, mode, cmd, desc in KITTIES_DATA
+    )
+    shot_btns = "".join(
+        f'<button type="button" class="bios-item" data-title="{esc(t)}" '
+        f'data-meta="{esc(m)}" data-desc="{esc(d)}" data-img="{esc(img)}">'
+        f'<span>{esc(t)}</span><span class="bios-val">[VIEW]</span></button>'
+        for t, m, d, img in [
+            ("Bloch Sphere Born-Rule Render", "simulations/bloch_sphere.png · v0.6.x", "Exact single-qubit Bloch sphere visualization generated by CAT's quantum module.", "/hub/img/simulations/bloch_sphere.png"),
+            ("Furan ELF Bonding Plot", "graphs/bonding_furan.png · v0.6.x", "Stylized Electron Localization Function plot from CAT's chemistry graph engine.", "/hub/img/graphs/bonding_furan.png"),
+            ("CAT v1.0.0 Home Workspace", "assets/release/screens/home.png · v1.0.0", "Workspace view showing Explorer tree, Aria Build mode, and Ask Every Time pill.", "/hub/img/assets/release/screens/home.png"),
+            ("CAT Slash Commands Palette", "assets/release/screens/commands.png · v1.0.0", "Palette showing /calculator, /solve, /formulas, /derive, and /bloch.", "/hub/img/assets/release/screens/commands.png"),
+            ("CAT + Local Ollama Terminal", "assets/readme/screenshot.png · v1.0.0", "Running completely offline with local Ollama deepseek-r1:latest in Windows Terminal.", "/hub/img/assets/readme/screenshot.png"),
+        ]
+    )
     return (
         render_head(
-            "CAT Digital Museum · Evolution From Calculator to Coding Agent",
-            "Interactive engineering museum chronicling CAT CLI's journey from Chemistry Calc Terminal (CCT) to Coding Agent Terminal v1.0.0.",
+            "CAT BIOS Setup Utility · Digital Museum v1.0.0 · CATX",
+            "Retro BIOS Setup Utility museum chronicling CAT CLI's evolution from Chemistry Calc Terminal (CCT) to Coding Agent Terminal v1.0.0.",
             "/museum/",
         )
         + "<body>\n"
         + render_header("museum")
         + '<main id="main-content" class="cx-wrap">\n'
-        + '  <section class="cx-content">\n'
-        + '    <div class="cx-crumbs"><a href="/">Home</a><span>/</span><span>CAT Digital Museum</span></div>\n'
-        + '    <h1>CAT Digital Museum &amp; Interactive Explorer</h1>\n'
-        + '    <p class="cx-lead">Explore how a student scientific calculator project grew across 2026 into an autonomous multi-agent coding environment before reaching intentional completion at v1.0.0.</p>\n'
-        + "".join(exhibits)
-        + '    <h2 id="interactive-architecture">Interactive Architecture Explorer</h2>\n'
+        + '  <div class="cx-crumbs"><a href="/">Home</a><span>/</span><span>CAT BIOS Museum</span></div>\n'
+        + '  <section class="bios-shell" data-bios-root aria-label="CAT BIOS Setup Utility Digital Museum">\n'
+        + '    <div class="bios-banner">CAT CMOS SETUP UTILITY v1.0.0 — © 2026 Kazi Zillani · Digital Museum Archive</div>\n'
+        + '    <div class="bios-post" id="bios-post">'
+        + 'CAT-BIOS v1.0.0 (C) 2026 Kazi Zillani Solo Engineering<br>'
+        + 'Checking AI Provider Bus ............ 207 CONFIGS [OK]<br>'
+        + 'Initializing Six Kitties .......... QALA SAGE MIRA ARIA DEX NOVA [OK]<br>'
+        + 'Loading Symbolic Formulas ......... 40 FORMULAS · 36 ELEMENTS [OK]<br>'
+        + 'Verifying Bundled Skill ROM ....... 40 SKILL.MD [OK]<br>'
+        + 'Status: FINAL RELEASE (Dec 2026) — Entering CMOS Archive... '
+        + '<button type="button" class="ascii-btn" id="bios-skip-post" style="margin-left:8px">SKIP</button>'
+        + '</div>\n'
+        + '    <nav class="bios-tabs" aria-label="BIOS Museum Tabs">\n'
+        + '      <button type="button" class="bios-tab on" data-bios-tab="main">Main</button>\n'
+        + '      <button type="button" class="bios-tab" data-bios-tab="history">History</button>\n'
+        + '      <button type="button" class="bios-tab" data-bios-tab="arch">Architecture</button>\n'
+        + '      <button type="button" class="bios-tab" data-bios-tab="lab">Quantum Lab</button>\n'
+        + '      <button type="button" class="bios-tab" data-bios-tab="shots">Screenshots</button>\n'
+        + '      <button type="button" class="bios-tab" data-bios-tab="exit">Exit</button>\n'
+        + '    </nav>\n'
+        + '    <div class="bios-grid">\n'
+        + '      <div class="bios-left">\n'
+        + '        <div data-bios-pane="main">\n'
+        + '          <div class="bios-kv"><span>BIOS Version</span><b>CAT CLI v1.0.0 (FINAL)</b></div>\n'
+        + '          <div class="bios-kv"><span>Creator / Maintainer</span><b>Kazi Zillani (@kazizillani-oss)</b></div>\n'
+        + '          <div class="bios-kv"><span>Origin Concept</span><b>Chemistry Calc Terminal (CCT)</b></div>\n'
+        + '          <div class="bios-kv"><span>AI Provider Registry</span><b>207 aicore / 206 catalog</b></div>\n'
+        + '          <div class="bios-kv"><span>Built-in Themes</span><b>61 Terminal Palettes</b></div>\n'
+        + '          <div class="bios-kv"><span>License</span><b>MIT Open Source</b></div>\n'
+        + '          <div style="margin-top:12px">\n'
+        + '            <button type="button" class="bios-item on" data-title="CAT Digital Museum BIOS" data-meta="Interactive CMOS Archive · Keyboard Enabled" data-desc="Welcome to the CAT CLI v1.0.0 BIOS Museum. Use Left/Right arrows or tabs above to browse History, Architecture, Quantum Lab, and verified Screenshots. Use Up/Down arrows to inspect entries."><span>► Welcome / Boot Diagnostics</span><span class="bios-val">[ACTIVE]</span></button>\n'
+        + '            <button type="button" class="bios-item" data-title="Official Completion Notice" data-meta="December 2026 · Final Release" data-desc="Version v1.0.0 is the final completed release of CAT CLI. No further feature development releases are planned. All docs, releases, and this BIOS Museum remain archived permanently."><span>► Release Status: Final v1.0.0</span><span class="bios-val">[LOCKED]</span></button>\n'
+        + '            <button type="button" class="bios-item" data-title="CWD-First Launch Contract" data-meta="calc_terminal/first_run.py" data-desc="CAT separates its install folder from your active working directory (CWD) and isolates caches inside OS app-data (%LOCALAPPDATA%\\CCT, ~/.config/cct)."><span>► Workspace Isolation Spec</span><span class="bios-val">[ENABLED]</span></button>\n'
+        + '          </div>\n'
+        + '        </div>\n'
+        + f'        <div data-bios-pane="history" hidden>{hist_btns}</div>\n'
+        + f'        <div data-bios-pane="arch" hidden>{arch_btns}</div>\n'
+        + '        <div data-bios-pane="lab" hidden>\n'
+        + '          <button type="button" class="bios-item" data-title="Single-Qubit Bloch Sphere" data-meta="calc_terminal/sim3d.py · Born Rule" data-desc="Interactive scientific origin of CAT: exact single-qubit probability projection across Z/X/Y measurement bases." data-img="/hub/img/simulations/bloch_sphere.png"><span>Bloch Sphere Born-Rule Lab</span><span class="bios-val">[IMG]</span></button>\n'
+        + '          <button type="button" class="bios-item" data-title="Furan Electron Localization" data-meta="graphs/bonding_furan.png" data-desc="Stylized chemical bonding density visualization showcasing CAT’s chemistry plotting roots." data-img="/hub/img/graphs/bonding_furan.png"><span>Furan ELF Bonding Density</span><span class="bios-val">[IMG]</span></button>\n'
+        + '          <button type="button" class="bios-item" data-title="Reaction Null-Space Balancer" data-meta="calc_terminal/reactionsim.py" data-desc="Solves exact stoichiometry using rational Gaussian elimination (fractions.Fraction) plus RK4 rate-law ODE integration."><span>Gaussian Balancer &amp; RK4 Solver</span><span class="bios-val">[EXACT]</span></button>\n'
+        + '        </div>\n'
+        + f'        <div data-bios-pane="shots" hidden>{shot_btns}</div>\n'
+        + '      </div>\n'
+        + '      <div class="bios-right" id="bios-inspector" aria-live="polite"></div>\n'
+        + '    </div>\n'
+        + '    <div class="bios-footer">\n'
+        + '      <span><b>←/→</b>: Menu &nbsp; <b>↑/↓</b>: Select &nbsp; <b>Enter</b>: Inspect &nbsp; <b>F2</b>: Replay POST</span>'
+        + '      <button type="button" class="ascii-btn" id="bios-replay-post">F2 · Replay POST</button>\n'
+        + '    </div>\n'
+        + '  </section>\n'
+        + '  <section class="cx-content" style="margin-top:20px">\n'
+        + '    <h2 id="interactive-architecture" style="margin-top:0">Interactive Architecture Explorer</h2>\n'
         + render_arch_explorer()
         + '    <h2 id="museum-terminal">Interactive Museum Terminal Simulation</h2>\n'
         + render_terminal_widget("cat — museum archive simulator")
-        + "  </section>\n"
+        + '  </section>\n'
         + "</main>\n"
         + render_footer()
     )
@@ -678,7 +747,7 @@ def render_about_page(repo_root: Path) -> str:
         + f'      <a class="cx-btn" href="{RELEASE_V10_DL}/CAT-Setup.exe" target="_blank" rel="noopener">GitHub Release v1.0</a>\n'
         + "    </div>\n"
         + '    <h2 id="attributions">Credits &amp; Third-Party Skill Attributions</h2>\n'
-        + '    <p>In addition to 24 CAT-native core skills, CAT CLI bundles 16 upstream open-source skill packages attributed in <a href="/files/">ATTRIBUTIONS.md</a>:</p>\n'
+        + '    <p>In addition to 24 CAT-native core skills, CAT CLI bundles 16 upstream open-source skill packages attributed in <a href="https://github.com/kazizillani-oss/CAT_v1.0/blob/main/ATTRIBUTIONS.md" target="_blank" rel="noopener">ATTRIBUTIONS.md</a>:</p>\n'
         + '    <div class="cx-table-wrap"><table class="cx-table"><thead><tr><th>CAT Skill ID(s)</th><th>Upstream Creator</th><th>License</th></tr></thead>'
         + f'<tbody>{rows_html}</tbody></table></div>\n'
         + '    <h2 id="license">MIT License</h2>\n'
@@ -752,7 +821,9 @@ def render_home_page(mascot_vars_css: str) -> str:
         ".nav-cat{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg-elev);color:var(--ink);font:700 11px var(--mo);cursor:pointer}\n"
         ".nav-cat-face{width:18px;height:18px;border-radius:4px;background-image:var(--sp-pose);background-size:300% 300%;background-position:50% 0%}\n"
         ".expr-pill{display:flex;gap:4px;flex-wrap:wrap}\n"
-        ".expr-btn{width:26px;height:26px;border-radius:5px;border:1px solid var(--border);background:var(--bg-elev);cursor:pointer;font-size:13px;padding:0;display:grid;place-items:center}\n"
+        ".eb{width:26px;height:26px;border-radius:5px;border:1px solid var(--border);background:var(--bg-elev);font-size:13px;padding:0;display:grid;place-items:center}\n"
+        ".eb.on,.eb:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 20%,var(--bg-elev))}\n"
+        ".hero-speech{font:700 10.5px var(--mo);color:var(--accent);min-height:14px;opacity:.9}\n"
         "@media (min-width:768px) and (max-width:1080px){.home-hero-grid{grid-template-columns:minmax(0,1fr)}}\n"
         "@media (max-width:767px){.home-hero-grid{grid-template-columns:minmax(0,1fr);padding-top:env(safe-area-inset-top,0px)}}\n"
         "@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}\n"
@@ -794,6 +865,7 @@ def render_home_page(mascot_vars_css: str) -> str:
         + '          <span class="cx-pill">MIT Open Source</span>\n'
         + '          <button class="nav-cat" id="nav-cat" type="button" title="Cycle CAT companion pose"><span class="nav-cat-face" id="nav-cat-face"></span><span id="nav-cat-mood">READY</span></button>\n'
         + "        </div>\n"
+        + '        <div class="cx-hero-kicker">CODING AGENT TERMINAL · RETRO OS EDITION</div>\n'
         + '        <h1 class="cx-hero-title">CAT — Coding Agent Terminal <span style="color:var(--accent)">v1.0.0</span></h1>\n'
         + '        <p class="cx-lead">An autonomous AI coding and scientific computation CLI by solo developer <strong>Kazi Zillani</strong>. Launch directly inside any project folder on Windows, macOS, or Linux across <strong>206+ AI providers</strong>, Six Specialized Kitties, MCP tools, and native CLI utilities.</p>\n'
         + render_code_block("bash", "python -m pip install cct-cli\ncd /your/project\ncatx --version   # CAT v1.0.0 (Final Release)")
@@ -808,21 +880,39 @@ def render_home_page(mascot_vars_css: str) -> str:
         + "      <div>\n"
         + render_terminal_widget("cat — interactive CLI preview")
         + '        <div class="companion-dock">\n'
-        + '          <button class="mascot-hero" id="mascot-hero" type="button" aria-label="CAT Hero Companion"><span class="mascot-hero-sp" id="mascot-hero-sp"></span></button>\n'
+        + '          <button class="mascot-hero" id="mascot-hero" type="button" aria-label="CAT Hero Companion (Pet 3x to unlock!)"><span class="mascot-hero-sp" id="mascot-hero-sp"></span></button>\n'
         + '          <button class="mascot-perch" id="mascot" type="button" aria-label="Cycle CAT Companion Expression"><span class="mascot-sprite" id="mascot-sp"></span></button>\n'
         + '          <div style="flex:1;min-width:0">\n'
-        + '            <div class="mono" style="font-size:12px;font-weight:700;color:var(--accent)">CAT v1.0.0 Companion</div>\n'
-        + '            <div style="font-size:11.5px;color:var(--muted);margin-bottom:6px">Standalone games &amp; secrets live in <a href="/arcade/">CAT Arcade</a>.</div>\n'
+        + '            <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="mono" style="font-size:12px;font-weight:700;color:var(--accent)">CAT v1.0.0 Companion</span><span id="hero-gaze-lbl" class="mono" style="font-size:10px;color:var(--cyan)">GAZE: CENTER</span></div>\n'
+        + '            <div class="hero-speech" id="hero-speech">Move cursor to track · Pet 3× to unlock secrets!</div>\n'
         + '            <div class="expr-pill" id="expr-pill" role="toolbar" aria-label="Companion expressions">\n'
-        + '              <button type="button" class="expr-btn" data-pose="50% 0%" title="Center">😺</button>\n'
-        + '              <button type="button" class="expr-btn" data-pose="0% 50%" title="Focus">⚡</button>\n'
-        + '              <button type="button" class="expr-btn" data-pose="100% 50%" title="Build">🛠</button>\n'
-        + '              <button type="button" class="expr-btn" data-pose="50% 100%" title="Happy">✨</button>\n'
+        + '              <button type="button" class="eb on" data-e="0" title="Happy Smile">😊</button>\n'
+        + '              <button type="button" class="eb" data-e="1" title="Love Heart">❤️</button>\n'
+        + '              <button type="button" class="eb" data-e="2" title="Sparkle Magic">✨</button>\n'
+        + '              <button type="button" class="eb" data-e="3" title="Surprised Ooh">😮</button>\n'
+        + '              <button type="button" class="eb" data-e="4" title="Star-Struck">🤩</button>\n'
+        + '              <button type="button" class="eb" data-e="5" title="Blushing Cute">🥰</button>\n'
+        + '              <button type="button" class="eb" data-e="6" title="Sleepy Zzz">😴</button>\n'
+        + '              <button type="button" class="eb" data-e="7" title="Dizzy Coding">😵‍💫</button>\n'
+        + '              <button type="button" class="eb" data-e="8" title="Super Joy">😄</button>\n'
         + "            </div>\n"
         + "          </div>\n"
         + "        </div>\n"
         + "      </div>\n"
         + "    </div>\n"
+        + '    <div class="cx-ascii-box" style="margin-top:20px">\n'
+        + '      <div class="cx-ascii-bar">'
+        + '<span>◇ INTERACTIVE 3D ASCII ART LAB · drag canvas to orbit</span>'
+        + '<div style="display:flex;gap:5px;flex-wrap:wrap">'
+        + '<button type="button" class="ascii-btn on" data-hero-shape="cube">CAT Cube</button>'
+        + '<button type="button" class="ascii-btn" data-hero-shape="torus">Torus</button>'
+        + '<button type="button" class="ascii-btn" data-hero-shape="sphere">Bloch Sphere</button>'
+        + '<button type="button" class="ascii-btn" data-hero-shape="octa">Octahedron</button>'
+        + '<button type="button" class="ascii-btn" id="hero-ascii-copy">Copy</button>'
+        + '<button type="button" class="ascii-btn" data-open-fw="fw-ascii">Float ↗</button>'
+        + '</div></div>\n'
+        + '      <pre id="hero-ascii-pre" class="cx-ascii-stage"></pre>\n'
+        + '    </div>\n'
         + "  </section>\n"
         # VERIFIED METRICS & FEATURES
         + '  <section id="features" class="cx-content" style="margin-bottom:26px">\n'
@@ -869,7 +959,7 @@ def render_home_page(mascot_vars_css: str) -> str:
         + '  <section id="distribution" class="cx-content" style="margin-bottom:26px">\n'
         + '    <h2 style="margin-top:0">Milestones, Files &amp; Completion Archive</h2>\n'
         + '    <div class="cx-grid-3">\n'
-        + '      <a class="cx-card" href="/files/"><h3>Official Files Library</h3><p>Download verified installers, SVGs, screenshots, VSIX, scientific plots, and markdown specs with real SHA-256 checksums.</p></a>\n'
+        + '      <a class="cx-card" href="/files/"><h3>Official Downloads (3 Installers)</h3><p>Download only the 3 verified installers: CAT-Setup.exe, install.ps1, and install.sh with SHA-256 checksums.</p></a>\n'
         + '      <a class="cx-card" href="/releases/"><h3>Permanent Release Archive</h3><p>v0.5.8 Kero Edition → v0.6 Science → v0.7 Permissions &amp; MCP → Public PyPI Beta → v1.0.0 Final Release (Dec 2026).</p></a>\n'
         + '      <a class="cx-card" href="/museum/"><h3>CAT Digital Museum</h3><p>Explore original reaction solvers, Bloch sphere visualizations, historical screenshots, and architecture notes.</p></a>\n'
         + "    </div>\n"

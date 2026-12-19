@@ -504,7 +504,7 @@
       var stage = D.getElementById("cx-pv-stage");
       D.getElementById("cx-pv-title").textContent = f.name + " (" + f.format + " · " + fmtSize(f.size) + ")";
       var dl = D.getElementById("cx-pv-dl");
-      dl.href = f.downloadUrl;
+      dl.href = f.previewUrl || f.downloadUrl;
       dl.setAttribute("download", f.name);
       stage.innerHTML = '<p class="mono" style="color:var(--muted)">Loading preview…</p>';
       pBack.classList.add("open");
@@ -569,7 +569,7 @@
           '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:6px">' +
             '<button type="button" class="cx-btn" data-pv="' + f._idx + '" style="padding:6px 10px;font-size:11.5px">Preview</button>' +
             '<button type="button" class="cx-copy-btn" data-copy-text="' + esc(f.sha256) + '">Copy SHA-256</button>' +
-            '<a class="cx-btn primary" href="' + esc(f.downloadUrl) + '" download style="padding:6px 10px;font-size:11.5px">↓ Download</a>' +
+            '<a class="cx-btn primary" href="' + esc(f.previewUrl || f.downloadUrl) + '" download="' + esc(f.name) + '" style="padding:6px 10px;font-size:11.5px">↓ Download</a>' +
           '</div>' +
         '</article>';
       }).join("") + '</div>';

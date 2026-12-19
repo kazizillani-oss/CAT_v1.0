@@ -3,7 +3,7 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 30,
-      "excludeFiles": "{public/**,calc_terminal/*.png,calc_terminal/*.ico,calc_terminal/web/static/icons/**,calc_terminal/web/static/hub/media/**}"
+      "excludeFiles": "{public/**,calc_terminal/*.png,calc_terminal/*.ico,calc_terminal/web/static/icons/**,calc_terminal/web/static/hub/media/**,calc_terminal/web/static/hub/img/**}"
     }
   },
   "rewrites": [
