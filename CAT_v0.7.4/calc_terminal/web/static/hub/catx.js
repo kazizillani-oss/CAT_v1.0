@@ -10,6 +10,11 @@
     if (THEMES.indexOf(t) < 0) t = "tokyo";
     R.dataset.theme = t;
     try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+    var mt = D.getElementById("cx-meta-theme");
+    if (mt) {
+      var mc = { tokyo: "#0c0e16", day: "#f4f3ee", amber: "#120d06", green: "#06110a", synth: "#140826" };
+      mt.content = navigator.onLine === false ? "#000000" : (mc[t] || "#0c0e16");
+    }
     var sel = D.getElementById("cx-theme-sel");
     if (sel) sel.value = t;
     var tbtn = D.getElementById("tb-light-toggle");

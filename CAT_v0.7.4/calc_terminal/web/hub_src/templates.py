@@ -211,7 +211,7 @@ def render_head(
         f'<meta name="description" content="{esc(description)}">\n'
         '<meta name="author" content="Kazi Zillani">\n'
         '<meta name="robots" content="index, follow">\n'
-        '<meta name="theme-color" content="#0f111a">\n'
+        '<meta name="theme-color" content="#0c0e16" id="cx-meta-theme">\n'
         f'<link rel="canonical" href="{esc(canon)}">\n'
         '<link rel="manifest" href="/manifest.json">\n'
         '<link rel="icon" type="image/png" href="/icons/icon-192.png">\n'
@@ -224,13 +224,14 @@ def render_head(
         f'<meta name="twitter:title" content="{esc(title)}">\n'
         f'<meta name="twitter:description" content="{esc(description)}">\n'
         f"{ld_html}\n"
-        '<script>try{var t=localStorage.getItem("cat-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(function(){});});}</script>\n'
+        '<script>try{var t=localStorage.getItem("cat-theme")||"tokyo";document.documentElement.dataset.theme=t;var mc={tokyo:"#0c0e16",day:"#f4f3ee",amber:"#120d06",green:"#06110a",synth:"#140826"};var mt=document.getElementById("cx-meta-theme");if(mt)mt.content=navigator.onLine===false?"#000000":(mc[t]||"#0c0e16");}catch(e){}if("serviceWorker" in navigator){var swR=false;navigator.serviceWorker.addEventListener("controllerchange",function(){if(!swR&&sessionStorage.getItem("cat-sw-v")!=="1.0.5"){swR=true;sessionStorage.setItem("cat-sw-v","1.0.5");location.reload();}});window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js",{scope:"/"}).then(function(r){r.update().catch(function(){});}).catch(function(){});});}</script>\n'
+        '<style id="cx-boot-critical">#cx-boot-loader{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg,#0c0e16);color:var(--ink,#ecf0ff);font:700 11px/1.4 ui-monospace,Consolas,monospace;transition:opacity .38s ease,transform .42s cubic-bezier(.22,1,.36,1)}html[data-theme="day"] #cx-boot-loader{background:#f4f3ee;color:#161822}html.is-offline #cx-boot-loader{background:#000!important;color:#fff!important}#cx-boot-loader.done{opacity:0;transform:scale(1.04);pointer-events:none}</style>\n'
         '<link rel="preconnect" href="https://fonts.googleapis.com">\n'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
         '<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@500;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700;800&family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">\n'
-        '<link rel="stylesheet" href="/hub/catx-sprites.css">\n'
-        '<link rel="stylesheet" href="/hub/catx.css">\n'
-        '<link rel="stylesheet" href="/hub/catx-cursors.css">\n'
+        '<link rel="stylesheet" href="/hub/catx-sprites.css?v=1.0.5">\n'
+        '<link rel="stylesheet" href="/hub/catx.css?v=1.0.5">\n'
+        '<link rel="stylesheet" href="/hub/catx-cursors.css?v=1.0.5">\n'
         f"{extra_css}"
         "</head>\n"
     )
@@ -254,6 +255,17 @@ def render_header(active_nav: str, has_sidebar: bool = False) -> str:
         else ""
     )
     return (
+        '<div id="cx-boot-loader" role="status" aria-live="polite" aria-label="Loading CATX">'
+        '<div class="cx-bl-grid" aria-hidden="true"></div>'
+        '<div class="cx-bl-aurora" aria-hidden="true"></div>'
+        '<div class="cx-bl-cubes" aria-hidden="true"><span>⬡</span><span>#</span><span>&gt;_</span></div>'
+        '<div class="cx-bl-core">'
+        '<div class="cx-bl-mark">CATX</div>'
+        '<div class="cx-bl-bar"><i id="cx-bl-fill"></i></div>'
+        '<div class="cx-bl-lbl" id="cx-bl-lbl">BOOTING KERNEL · v1.0.0</div>'
+        '</div></div>\n'
+        '<div id="cx-ptr-top" aria-hidden="true"><div class="cx-ptr-grid"></div><div class="cx-ptr-glow"></div><div class="cx-ptr-core"><svg class="cx-ptr-ring" viewBox="0 0 36 36"><circle class="bg" cx="18" cy="18" r="14"/><circle class="fg" cx="18" cy="18" r="14"/></svg><span class="cx-ptr-glyph">⬡</span><span class="cx-ptr-lbl">PULL TO REFRESH</span></div></div>\n'
+        '<div id="cx-ptr-bot" aria-hidden="true"><div class="cx-ptr-grid"></div><div class="cx-ptr-glow"></div><div class="cx-ptr-core"><svg class="cx-ptr-ring" viewBox="0 0 36 36"><circle class="bg" cx="18" cy="18" r="14"/><circle class="fg" cx="18" cy="18" r="14"/></svg><span class="cx-ptr-glyph">⬡</span><span class="cx-ptr-lbl">PULL UP TO REFRESH</span></div></div>\n'
         '<a class="skip-link" href="#main-content">Skip to content</a>\n'
         '<div id="read-progress" aria-hidden="true"></div>\n'
         '<header class="cx-hdr">\n'
@@ -390,8 +402,8 @@ def render_footer() -> str:
         "  </div>\n"
         "</footer>\n"
         '<div id="cx-safe-probe" aria-hidden="true"></div>\n'
-        '<script defer src="/hub/catx.js"></script>\n'
-        '<script defer src="/hub/catx-os.js"></script>\n'
+        '<script defer src="/hub/catx.js?v=1.0.5"></script>\n'
+        '<script defer src="/hub/catx-os.js?v=1.0.5"></script>\n'
         "</body>\n</html>\n"
     )
 

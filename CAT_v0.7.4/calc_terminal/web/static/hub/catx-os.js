@@ -1661,14 +1661,153 @@
       R.classList.toggle("is-offline", off);
       if (off) R.dataset.offline = "1";
       else delete R.dataset.offline;
+      var mt = D.getElementById("cx-meta-theme");
+      if (mt) {
+        var mc = { tokyo: "#0c0e16", day: "#f4f3ee", amber: "#120d06", green: "#06110a", synth: "#140826" };
+        mt.content = off ? "#000000" : (mc[R.dataset.theme || "tokyo"] || "#0c0e16");
+      }
     }
     window.addEventListener("offline", syncOnline);
     window.addEventListener("online", syncOnline);
     syncOnline();
   }
 
+  /* Custom Dynamic Parallax Boot Loader & Top/Bottom Pull-to-Refresh */
+  function initBootAndPullRefresh() {
+    var bl = D.getElementById("cx-boot-loader");
+    var fill = D.getElementById("cx-bl-fill");
+    var lbl = D.getElementById("cx-bl-lbl");
+    function hideLoader() {
+      if (!bl || bl.classList.contains("done")) return;
+      if (fill) fill.style.width = "100%";
+      if (lbl) lbl.textContent = navigator.onLine === false ? "CAT-BIOS READY · OFFLINE" : "READY";
+      setTimeout(function () { bl.classList.add("done"); }, RM ? 10 : 180);
+    }
+    if (bl) {
+      var phases = ["BOOTING KERNEL · v1.0.0", "LOADING MODULES", "SYNCING PARALLAX UI", "READY"];
+      var pIdx = 0;
+      var pTimer = setInterval(function () {
+        pIdx++;
+        if (fill) fill.style.width = Math.min(92, pIdx * 32) + "%";
+        if (lbl && phases[pIdx]) lbl.textContent = phases[pIdx];
+        if (pIdx >= 3) clearInterval(pTimer);
+      }, RM ? 10 : 140);
+      window.addEventListener("pointermove", function (e) {
+        if (bl.classList.contains("done")) return;
+        bl.style.setProperty("--lx", ((e.clientX / Math.max(1, window.innerWidth)) * 2 - 1).toFixed(3));
+        bl.style.setProperty("--ly", ((e.clientY / Math.max(1, window.innerHeight)) * 2 - 1).toFixed(3));
+      }, { passive: true });
+      if (D.readyState === "complete") hideLoader();
+      else {
+        window.addEventListener("load", hideLoader, { once: true });
+        setTimeout(hideLoader, 900);
+      }
+    }
+
+    var ptrTop = D.getElementById("cx-ptr-top");
+    var ptrBot = D.getElementById("cx-ptr-bot");
+    if (!ptrTop || !ptrBot) return;
+
+    var THRESH = 78, MAX_PULL = 136;
+    var active = null, startY = 0, startX = 0, pullDist = 0, reloading = false;
+    var ringLen = 88;
+
+    function updatePtr(el, dist, isTop) {
+      var ratio = Math.max(0, Math.min(1, dist / THRESH));
+      el.style.setProperty("--pull", dist.toFixed(1) + "px");
+      el.style.setProperty("--prog", ratio.toFixed(3));
+      el.style.height = dist.toFixed(1) + "px";
+      el.classList.toggle("active", dist > 6);
+      el.classList.toggle("armed", ratio >= 1);
+      var fg = el.querySelector(".cx-ptr-ring .fg");
+      if (fg) fg.style.strokeDashoffset = String(ringLen * (1 - ratio));
+      var l = el.querySelector(".cx-ptr-lbl");
+      if (l) {
+        if (reloading) l.textContent = "RELOADING CATX...";
+        else if (ratio >= 1) l.textContent = "RELEASE TO RELOAD";
+        else l.textContent = isTop ? "PULL TO REFRESH" : "PULL UP TO REFRESH";
+      }
+    }
+
+    function resetPtr() {
+      active = null; pullDist = 0;
+      [ptrTop, ptrBot].forEach(function (el) {
+        el.classList.remove("active", "armed");
+        el.style.height = "0px";
+        el.style.setProperty("--pull", "0px");
+        el.style.setProperty("--prog", "0");
+      });
+    }
+
+    function triggerReload() {
+      if (reloading) return;
+      reloading = true;
+      if (bl) {
+        bl.classList.remove("done");
+        if (fill) fill.style.width = "62%";
+        if (lbl) lbl.textContent = "RELOADING CATX...";
+      }
+      setTimeout(function () { location.reload(); }, RM ? 40 : 280);
+    }
+
+    D.addEventListener("touchstart", function (e) {
+      if (reloading || e.touches.length !== 1) return;
+      if (D.querySelector(".fw.is-dragging, .cx-floated.is-dragging")) return;
+      startY = e.touches[0].clientY;
+      startX = e.touches[0].clientX;
+      pullDist = 0;
+      active = null;
+    }, { passive: true });
+
+    D.addEventListener("touchmove", function (e) {
+      if (reloading || e.touches.length !== 1) return;
+      var dy = e.touches[0].clientY - startY;
+      var dx = Math.abs(e.touches[0].clientX - startX);
+      if (dx > Math.abs(dy) + 12 && !active) return;
+      var maxScroll = Math.max(0, D.documentElement.scrollHeight - window.innerHeight);
+      if (!active) {
+        if (window.scrollY <= 1 && dy > 10) active = "top";
+        else if (window.scrollY >= maxScroll - 2 && dy < -10) active = "bot";
+      }
+      if (!active) return;
+      var raw = active === "top" ? Math.max(0, dy) : Math.max(0, -dy);
+      pullDist = Math.min(MAX_PULL, raw * 0.58);
+      if (active === "top") updatePtr(ptrTop, pullDist, true);
+      else updatePtr(ptrBot, pullDist, false);
+    }, { passive: true });
+
+    D.addEventListener("touchend", function () {
+      if (!active) return;
+      if (pullDist >= THRESH) {
+        updatePtr(active === "top" ? ptrTop : ptrBot, THRESH + 14, active === "top");
+        triggerReload();
+      } else {
+        resetPtr();
+      }
+    }, { passive: true });
+
+    /* Also expose subtle desktop wheel-overscroll trigger at exact top/bottom edges */
+    var wheelAcc = 0, wheelT = null;
+    window.addEventListener("wheel", function (e) {
+      if (reloading || D.querySelector(".cx-modal-back.open")) return;
+      var maxScroll = Math.max(0, D.documentElement.scrollHeight - window.innerHeight);
+      var atTop = window.scrollY <= 0 && e.deltaY < 0;
+      var atBot = window.scrollY >= maxScroll - 1 && e.deltaY > 0;
+      if (!atTop && !atBot) { wheelAcc = 0; return; }
+      wheelAcc = Math.min(MAX_PULL, wheelAcc + Math.min(34, Math.abs(e.deltaY) * 0.35));
+      if (atTop) updatePtr(ptrTop, wheelAcc, true);
+      else updatePtr(ptrBot, wheelAcc, false);
+      clearTimeout(wheelT);
+      wheelT = setTimeout(function () {
+        if (wheelAcc >= THRESH) triggerReload();
+        else { wheelAcc = 0; resetPtr(); }
+      }, 220);
+    }, { passive: true });
+  }
+
   D.addEventListener("DOMContentLoaded", function () {
     initOfflineBiosTheme();
+    initBootAndPullRefresh();
     injectShell();
     initWindowManager();
     initFloatingShell();

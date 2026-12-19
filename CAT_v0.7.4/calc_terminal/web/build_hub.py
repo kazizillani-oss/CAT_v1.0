@@ -102,6 +102,11 @@ def main() -> int:
         *urls,
         "/index.html",
         "/404.html",
+        "/hub/catx.css?v=1.0.5",
+        "/hub/catx-sprites.css?v=1.0.5",
+        "/hub/catx-cursors.css?v=1.0.5",
+        "/hub/catx.js?v=1.0.5",
+        "/hub/catx-os.js?v=1.0.5",
         "/hub/catx.css",
         "/hub/catx-sprites.css",
         "/hub/catx-cursors.css",
@@ -118,7 +123,7 @@ def main() -> int:
     precache = list(dict.fromkeys(precache))
     precache_json = json.dumps(precache, indent=2)
 
-    sw_code = f"""const CACHE_NAME = 'catx-hub-v1.0.4';
+    sw_code = f"""const CACHE_NAME = 'catx-hub-v1.0.5';
 const PRECACHE_URLS = {precache_json};
 
 const OFFLINE_BIOS_HTML = `<!DOCTYPE html>
@@ -189,19 +194,19 @@ self.addEventListener('fetch', (event) => {{
     return;
   }}
 
+  /* Network-first for CSS/JS/JSON/images so fixes always apply immediately when online,
+     falling back cleanly to offline cache when disconnected. */
   event.respondWith((async () => {{
     const cache = await caches.open(CACHE_NAME);
-    const cached = await cache.match(req, {{ ignoreSearch: true }});
-    const fetchPromise = fetch(req).then((res) => {{
-      if (res && res.ok) cache.put(req, res.clone());
-      return res;
-    }}).catch(() => null);
-    if (cached) {{
-      event.waitUntil(fetchPromise);
-      return cached;
-    }}
-    const fresh = await fetchPromise;
-    if (fresh) return fresh;
+    try {{
+      const fresh = await fetch(req);
+      if (fresh && fresh.ok) {{
+        cache.put(req, fresh.clone());
+        return fresh;
+      }}
+    }} catch (_) {{}}
+    const cached = (await cache.match(req)) || (await cache.match(req, {{ ignoreSearch: true }}));
+    if (cached) return cached;
     return new Response('', {{ status: 503, statusText: 'Offline' }});
   }})());
 }});

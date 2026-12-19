@@ -2298,3 +2298,237 @@ html.is-offline .cx-nav-pill { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .fw-lights, .cx-fw-btn, .fw.fw-zoom-anim { transition: none !important; }
 }
+
+/* ============================================================================
+   CATX v1.0.5:
+   - Custom Dynamic Parallax Boot Loader (#cx-boot-loader)
+   - Top & Bottom Pull-to-Refresh Parallax Drawers (#cx-ptr-top / #cx-ptr-bot)
+   - Mobile Safari theme-color seamless background & refined scrollbar bounds
+   ============================================================================ */
+
+html { background: var(--bg); overscroll-behavior-y: contain; }
+html.is-offline { background: #000000 !important; }
+
+/* Dynamic Parallax Boot / Reload Overlay */
+#cx-boot-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  transition: opacity .36s ease, transform .42s var(--sp);
+}
+#cx-boot-loader.done {
+  opacity: 0;
+  transform: scale(1.04);
+  pointer-events: none;
+}
+.cx-bl-grid {
+  position: absolute;
+  inset: -40px;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--accent-2) 28%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 26%, transparent) 1px, transparent 1px);
+  background-size: 40px 40px;
+  transform: translate3d(calc(var(--lx, 0) * -22px), calc(var(--ly, 0) * -18px), 0);
+  animation: cxPtrGrid 4s linear infinite;
+}
+.cx-bl-aurora {
+  position: absolute;
+  width: min(76vw, 520px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 32%, transparent) 0%, color-mix(in srgb, var(--accent-2) 20%, transparent) 45%, transparent 72%);
+  transform: translate3d(calc(var(--lx, 0) * 30px), calc(var(--ly, 0) * 24px), 0);
+  pointer-events: none;
+}
+.cx-bl-cubes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cx-bl-cubes span {
+  position: absolute;
+  font: 800 18px var(--mo);
+  color: var(--accent);
+  border: 2px solid color-mix(in srgb, var(--accent-2) 70%, transparent);
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg-card) 68%, transparent);
+  transform: translate3d(calc(var(--lx, 0) * -36px), calc(var(--ly, 0) * -24px), 0);
+  animation: cxBlFloat 2.4s ease-in-out infinite alternate;
+}
+.cx-bl-cubes span:nth-child(1) { left: 14%; top: 24%; }
+.cx-bl-cubes span:nth-child(2) { right: 14%; top: 28%; animation-delay: .4s; }
+.cx-bl-cubes span:nth-child(3) { left: 20%; bottom: 24%; animation-delay: .8s; }
+@keyframes cxBlFloat {
+  from { transform: translate3d(calc(var(--lx, 0) * -28px), -8px, 0) rotate(-4deg); }
+  to { transform: translate3d(calc(var(--lx, 0) * 28px), 8px, 0) rotate(5deg); }
+}
+.cx-bl-core {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 22px 28px;
+  border-radius: 16px;
+  border: 2px solid var(--border-hi);
+  background: color-mix(in srgb, var(--bg-elev) 88%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.36), 6px 7px 0 var(--shadow);
+  transform: translate3d(calc(var(--lx, 0) * 14px), calc(var(--ly, 0) * 10px), 0);
+}
+.cx-bl-mark {
+  font: 700 clamp(22px, 5vw, 32px)/1 var(--px);
+  color: var(--accent);
+  letter-spacing: 0.08em;
+  text-shadow: 3px 3px 0 var(--shadow);
+}
+.cx-bl-bar {
+  width: min(220px, 60vw);
+  height: 7px;
+  border-radius: 99px;
+  overflow: hidden;
+  border: 1px solid var(--border-hi);
+  background: var(--bg-card);
+}
+.cx-bl-bar i {
+  display: block;
+  height: 100%;
+  width: 24%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--accent-2), var(--accent-3), var(--accent));
+  transition: width 220ms ease-out;
+}
+.cx-bl-lbl {
+  font: 700 10px/1.3 var(--mo);
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+/* Top & Bottom Pull-to-Refresh Parallax Drawers */
+#cx-ptr-top, #cx-ptr-bot {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 0;
+  overflow: hidden;
+  z-index: 950;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-elev);
+  transition: height 180ms ease-out;
+}
+#cx-ptr-top {
+  top: 0;
+  border-bottom: 0 solid var(--accent);
+}
+#cx-ptr-top.active { border-bottom-width: 2px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34); }
+#cx-ptr-bot {
+  bottom: 0;
+  border-top: 0 solid var(--accent);
+}
+#cx-ptr-bot.active { border-top-width: 2px; box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.34); }
+.cx-ptr-grid {
+  position: absolute;
+  inset: -24px;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--accent) 26%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--accent-2) 26%, transparent) 1px, transparent 1px);
+  background-size: 28px 28px;
+  transform: translate3d(0, calc(var(--pull, 0px) * -0.45), 0);
+  animation: cxPtrGrid 2.8s linear infinite;
+}
+@keyframes cxPtrGrid {
+  from { background-position: 0 0; }
+  to { background-position: 28px 28px; }
+}
+.cx-ptr-glow {
+  position: absolute;
+  width: 260px;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 42%, transparent), transparent 70%);
+  transform: scale(calc(0.5 + var(--prog, 0) * 0.8));
+}
+.cx-ptr-core {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--bg-card) 92%, transparent);
+  border: 1.5px solid var(--accent);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+  transform: scale(calc(0.76 + var(--prog, 0) * 0.24));
+}
+.cx-ptr-ring { width: 26px; height: 26px; transform: rotate(-90deg); }
+.cx-ptr-ring circle { fill: none; stroke-width: 3; }
+.cx-ptr-ring .bg { stroke: var(--border-hi); }
+.cx-ptr-ring .fg {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-dasharray: 88;
+  stroke-dashoffset: 88;
+  transition: stroke-dashoffset 80ms linear;
+}
+.cx-ptr-glyph {
+  position: absolute;
+  left: 20px;
+  font: 800 12px var(--mo);
+  color: var(--accent);
+  transform: rotate(calc(var(--prog, 0) * 180deg));
+}
+.cx-ptr-lbl {
+  font: 700 9.5px/1.2 var(--px);
+  letter-spacing: 0.05em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+#cx-ptr-top.armed .cx-ptr-lbl, #cx-ptr-bot.armed .cx-ptr-lbl { color: var(--accent); }
+
+/* Mobile Safari Scrollbar Bounds & Light Theme Refinement */
+@media (max-width: 767px) {
+  #sc-rail {
+    top: 112px !important;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+    background: color-mix(in srgb, var(--bg-elev) 48%, transparent) !important;
+    border-color: color-mix(in srgb, var(--border-hi) 42%, transparent) !important;
+  }
+}
+
+/* Offline Monochrome Styling for Loader & Pull Drawers */
+html.is-offline #cx-boot-loader,
+html.is-offline #cx-ptr-top,
+html.is-offline #cx-ptr-bot,
+html.is-offline .cx-bl-core,
+html.is-offline .cx-ptr-core {
+  background: #000000 !important;
+  color: #ffffff !important;
+  border-color: #ffffff !important;
+  box-shadow: none !important;
+}
+html.is-offline .cx-bl-aurora,
+html.is-offline .cx-ptr-glow { display: none !important; }
+html.is-offline .cx-bl-mark,
+html.is-offline .cx-ptr-lbl,
+html.is-offline .cx-ptr-glyph,
+html.is-offline .cx-bl-cubes span { color: #ffffff !important; }
+html.is-offline .cx-bl-bar i { background: #ffffff !important; }
+html.is-offline .cx-ptr-ring .fg { stroke: #ffffff !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cx-bl-grid, .cx-ptr-grid, .cx-bl-cubes span { animation: none !important; }
+  #cx-boot-loader, #cx-ptr-top, #cx-ptr-bot { transition: none !important; }
+}
