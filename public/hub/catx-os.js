@@ -156,12 +156,6 @@
         '<div class="cx-cube" style="right:5%;top:42%;animation-duration:18s"><i>C</i><i>A</i><i>T</i><i>⬡</i><i>v1</i><i>λ</i></div>';
       D.body.insertBefore(cb, D.body.firstChild);
     }
-    if (!D.getElementById("cat-cursor-fx")) {
-      var cfx = D.createElement("div");
-      cfx.id = "cat-cursor-fx";
-      cfx.setAttribute("aria-hidden", "true");
-      D.body.appendChild(cfx);
-    }
     if (!D.getElementById("sc-rail")) {
       var rail = D.createElement("aside");
       rail.id = "sc-rail";
@@ -261,10 +255,12 @@
         '<div class="fw-lights">' +
           '<button type="button" class="cx-fw-btn close" data-fw-act="close" title="Close" aria-label="Close window">×</button>' +
           '<button type="button" class="cx-fw-btn min" data-fw-act="min" title="Minimize" aria-label="Minimize window">−</button>' +
-          '<button type="button" class="cx-fw-btn max" data-fw-act="max" title="Maximize" aria-label="Maximize window">⤢</button>' +
+          '<button type="button" class="cx-fw-btn max" data-fw-act="max" title="Zoom" aria-label="Zoom window" aria-pressed="false">⤢</button>' +
         '</div>' +
         '<div class="fw-title">⬡ ' + esc(title) + '</div>' +
-        '<button type="button" class="fw-paw-btn" data-fw-act="paw" title="Paw Bounce!" aria-label="Paw Bounce">🐾</button>' +
+        '<button type="button" class="fw-paw-btn" data-fw-act="paw" title="Paw Bounce!" aria-label="Paw Bounce">' +
+          '<svg class="cx-ic-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="7" cy="9.5" r="2.1"/><circle cx="12" cy="6.8" r="2.2"/><circle cx="17" cy="9.5" r="2.1"/><path d="M12 11.8c-3.1 0-5.4 2.1-5.4 4.5 0 1.8 1.4 3 3.2 3 1 0 1.6-.4 2.2-.4s1.2.4 2.2.4c1.8 0 3.2-1.2 3.2-3 0-2.4-2.3-4.5-5.4-4.5z"/></svg>' +
+        '</button>' +
       '</div>' +
       '<div class="fw-body">' + bodyHtml + '</div>' +
       '<div class="fw-rz fw-rz-n" data-rz="n"></div><div class="fw-rz fw-rz-s" data-rz="s"></div>' +
@@ -278,11 +274,11 @@
     var vw = Math.max(360, window.innerWidth);
     makeWindow("fw-term", "CAT — TERMINAL", 520, 350, Math.max(20, (vw - 520) / 2), 110,
       '<div style="display:flex;flex-direction:column;height:100%;gap:8px">' +
-        '<div class="mono" style="font-size:11px;color:#5a4330">CAT v1.0.0 · 206+ AI Providers · type help or unlock</div>' +
-        '<pre id="fw-term-out" class="cx-term-out" style="margin:0;flex:1;min-height:130px;max-height:none;background:#fcf8ef;color:#261b12;padding:10px;border-radius:8px;border:1.5px solid #c9b292">CAT v1.0.0 · Final Completed Release · Simulated Browser Shell\nTry: help · cat curl cat.cli/feed.xml · snake · pong · bohr · dock\n</pre>' +
-        '<div style="display:flex;align-items:center;gap:6px;border:1.5px solid #8a4b22;border-radius:8px;padding:6px 10px;background:#fffaf0">' +
-          '<span style="color:#d96b27;font-weight:800">&gt;</span>' +
-          '<input id="fw-term-in" class="fw-term-in" type="text" placeholder="unlock · help · --doctor · snake · pong · bohr" style="flex:1;background:transparent;border:0;color:#261b12;font:600 12px var(--mo);outline:none">' +
+        '<div class="mono" style="font-size:11px;color:var(--fw-muted)">CAT v1.0.0 · 206+ AI Providers · type help or unlock</div>' +
+        '<pre id="fw-term-out" class="cx-term-out" style="margin:0;flex:1;min-height:130px;max-height:none;background:var(--fw-term-bg);color:var(--fw-term-ink);padding:10px;border-radius:8px;border:1.5px solid var(--fw-edge-soft)">CAT v1.0.0 · Final Completed Release · Simulated Browser Shell\nTry: help · cat curl cat.cli · snake · pong · bohr · dock\n</pre>' +
+        '<div style="display:flex;align-items:center;gap:6px;border:1.5px solid var(--fw-edge);border-radius:8px;padding:6px 10px;background:var(--fw-input-bg)">' +
+          '<span style="color:var(--fw-title);font-weight:800">&gt;</span>' +
+          '<input id="fw-term-in" class="fw-term-in" type="text" placeholder="unlock · help · --doctor · snake · pong · bohr" style="flex:1;background:transparent;border:0;color:var(--fw-ink);font:600 12px var(--mo);outline:none">' +
         '</div>' +
         '<div class="fw-hint-row"><b>&gt;</b><span>unlock · help · --doctor · snake · pong · bohr · dock</span></div>' +
       '</div>'
@@ -440,8 +436,159 @@
   }
   window.CATX_TOGGLE_FX = toggleFx;
 
-  /* Floating window dragging & 8-direction resizing */
+  /* Floating window dragging, 8-direction resizing & hover-to-zoom (180ms/260ms) */
   function initWindowManager() {
+    var hoverCapable = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)");
+    var coarsePtr = window.matchMedia && window.matchMedia("(pointer: coarse)");
+    var snapshots = new WeakMap();
+    var hoverInTimers = new WeakMap();
+    var hoverOutTimers = new WeakMap();
+    var pointerInside = new WeakMap();
+    var drag = null;
+
+    function getSafeInsets() {
+      var probe = D.getElementById("cx-safe-probe");
+      if (!probe) return { t: 0, r: 0, b: 0, l: 0 };
+      var cs = getComputedStyle(probe);
+      return {
+        t: parseFloat(cs.paddingTop) || 0,
+        r: parseFloat(cs.paddingRight) || 0,
+        b: parseFloat(cs.paddingBottom) || 0,
+        l: parseFloat(cs.paddingLeft) || 0
+      };
+    }
+
+    function syncZoomBtn(fw, isZoomed) {
+      var btn = fw.querySelector(".cx-fw-btn.max");
+      if (!btn) return;
+      btn.setAttribute("aria-pressed", isZoomed ? "true" : "false");
+      btn.setAttribute("aria-label", "Zoom window");
+      btn.setAttribute("title", isZoomed ? "Restore size" : "Zoom");
+    }
+
+    function clearTimers(fw) {
+      clearTimeout(hoverInTimers.get(fw));
+      clearTimeout(hoverOutTimers.get(fw));
+    }
+
+    function saveSnapshot(fw) {
+      var cs = getComputedStyle(fw);
+      snapshots.set(fw, {
+        left: fw.style.left || cs.left,
+        top: fw.style.top || cs.top,
+        width: fw.style.width || cs.width,
+        height: fw.style.height || cs.height,
+        tx: fw.style.getPropertyValue("--fw-tx") || "",
+        ty: fw.style.getPropertyValue("--fw-ty") || "",
+        rot: fw.style.getPropertyValue("--fw-rot") || "",
+        sx: fw.style.getPropertyValue("--fw-sx") || "",
+        sy: fw.style.getPropertyValue("--fw-sy") || ""
+      });
+    }
+
+    function expandWindow(fw, pinned) {
+      if (!fw || !fw.classList.contains("open")) return;
+      if (fw.dataset.zoomed !== "1") saveSnapshot(fw);
+      var ins = getSafeInsets();
+      var margin = 12;
+      var left = margin + ins.l;
+      var top = margin + ins.t;
+      var width = Math.max(280, window.innerWidth - margin * 2 - ins.l - ins.r);
+      var height = Math.max(200, window.innerHeight - margin * 2 - ins.t - ins.b);
+      fw.classList.add("fw-zoom-anim");
+      fw.style.setProperty("--fw-tx", "0px");
+      fw.style.setProperty("--fw-ty", "0px");
+      fw.style.setProperty("--fw-rot", "0deg");
+      fw.style.setProperty("--fw-sx", "1");
+      fw.style.setProperty("--fw-sy", "1");
+      fw.style.left = left + "px";
+      fw.style.top = top + "px";
+      fw.style.width = width + "px";
+      fw.style.height = height + "px";
+      fw.dataset.zoomed = "1";
+      fw.classList.add("zoomed");
+      if (pinned) fw.dataset.zoomPinned = "1";
+      syncZoomBtn(fw, true);
+      unlockEgg("task-win-max", "Maximized Floating Window");
+    }
+
+    function restoreWindow(fw, unpin) {
+      if (!fw) return;
+      if (unpin) delete fw.dataset.zoomPinned;
+      if (fw.dataset.zoomed !== "1") { syncZoomBtn(fw, false); return; }
+      var snap = snapshots.get(fw);
+      fw.classList.add("fw-zoom-anim");
+      if (snap) {
+        fw.style.left = snap.left;
+        fw.style.top = snap.top;
+        fw.style.width = snap.width;
+        fw.style.height = snap.height;
+        if (snap.tx) fw.style.setProperty("--fw-tx", snap.tx); else fw.style.removeProperty("--fw-tx");
+        if (snap.ty) fw.style.setProperty("--fw-ty", snap.ty); else fw.style.removeProperty("--fw-ty");
+        if (snap.rot) fw.style.setProperty("--fw-rot", snap.rot); else fw.style.removeProperty("--fw-rot");
+        if (snap.sx) fw.style.setProperty("--fw-sx", snap.sx); else fw.style.removeProperty("--fw-sx");
+        if (snap.sy) fw.style.setProperty("--fw-sy", snap.sy); else fw.style.removeProperty("--fw-sy");
+      }
+      delete fw.dataset.zoomed;
+      fw.classList.remove("zoomed");
+      syncZoomBtn(fw, false);
+    }
+
+    function togglePinZoom(fw) {
+      if (!fw) return;
+      clearTimers(fw);
+      if (fw.dataset.zoomPinned === "1") {
+        restoreWindow(fw, true);
+      } else {
+        expandWindow(fw, true);
+      }
+    }
+
+    function isInputFocused(fw) {
+      var ae = D.activeElement;
+      return !!(ae && fw.contains(ae) && /INPUT|TEXTAREA/.test(ae.tagName));
+    }
+
+    D.querySelectorAll(".fw").forEach(function (fw) {
+      fw.addEventListener("mouseenter", function () {
+        pointerInside.set(fw, true);
+        clearTimeout(hoverOutTimers.get(fw));
+        if (!(hoverCapable && hoverCapable.matches)) return;
+        if (drag || fw.dataset.zoomPinned === "1" || fw.dataset.zoomed === "1") return;
+        clearTimeout(hoverInTimers.get(fw));
+        hoverInTimers.set(fw, setTimeout(function () {
+          if (pointerInside.get(fw) && !drag && fw.classList.contains("open") && fw.dataset.zoomPinned !== "1") {
+            expandWindow(fw, false);
+          }
+        }, 180));
+      });
+      fw.addEventListener("mouseleave", function () {
+        pointerInside.set(fw, false);
+        clearTimeout(hoverInTimers.get(fw));
+        if (!(hoverCapable && hoverCapable.matches)) return;
+        if (fw.dataset.zoomPinned === "1" || drag || isInputFocused(fw)) return;
+        clearTimeout(hoverOutTimers.get(fw));
+        hoverOutTimers.set(fw, setTimeout(function () {
+          if (!pointerInside.get(fw) && fw.dataset.zoomPinned !== "1" && !drag && !isInputFocused(fw)) {
+            restoreWindow(fw, false);
+          }
+        }, 260));
+      });
+      fw.addEventListener("focusout", function () {
+        if (!(hoverCapable && hoverCapable.matches)) return;
+        setTimeout(function () {
+          if (!pointerInside.get(fw) && fw.dataset.zoomPinned !== "1" && !drag && !isInputFocused(fw) && fw.dataset.zoomed === "1") {
+            clearTimeout(hoverOutTimers.get(fw));
+            hoverOutTimers.set(fw, setTimeout(function () {
+              if (!pointerInside.get(fw) && !isInputFocused(fw) && fw.dataset.zoomPinned !== "1") {
+                restoreWindow(fw, false);
+              }
+            }, 260));
+          }
+        }, 10);
+      });
+    });
+
     D.addEventListener("click", function (e) {
       var op = e.target.closest("[data-open-fw]");
       if (op) {
@@ -457,13 +604,24 @@
       if (act) {
         var fw = act.closest(".fw");
         var opName = act.dataset.fwAct;
-        if (opName === "close") { fw.classList.remove("open", "minimized", "maximized"); unlockEgg("task-win-close", "Closed Floating Window"); }
-        if (opName === "min") { fw.classList.add("minimized"); unlockEgg("task-win-min", "Minimized Floating Window"); }
-        if (opName === "max") { fw.classList.toggle("maximized"); unlockEgg("task-win-max", "Maximized Floating Window"); }
+        if (opName === "close") {
+          clearTimers(fw);
+          restoreWindow(fw, true);
+          fw.classList.remove("open", "minimized", "zoomed");
+          unlockEgg("task-win-close", "Closed Floating Window");
+        }
+        if (opName === "min") {
+          clearTimers(fw);
+          fw.classList.add("minimized");
+          unlockEgg("task-win-min", "Minimized Floating Window");
+        }
+        if (opName === "max") {
+          togglePinZoom(fw);
+        }
         if (opName === "paw") {
           act.classList.remove("jelly"); void act.offsetWidth; act.classList.add("jelly");
           var rPaw = act.getBoundingClientRect();
-          burst(rPaw.left + rPaw.width / 2, rPaw.top + rPaw.height / 2, ["🐾", "✨", "💛"]);
+          burst(rPaw.left + rPaw.width / 2, rPaw.top + rPaw.height / 2, ["✦", "⬡", "★"]);
           playChime(659.25, 0.14, "triangle");
           petCount++;
           if (petCount >= 3) unlockEgg("pet-3x", "Petted CAT Mascot 3×");
@@ -472,21 +630,34 @@
       }
     });
 
-    var drag = null;
+    var lastTitleTap = 0;
     D.addEventListener("pointerdown", function (e) {
       var fw = e.target.closest(".fw");
       if (fw) fw.style.zIndex = ++topZ;
       var rz = e.target.closest(".fw-rz");
-      if (rz && fw && !fw.classList.contains("maximized")) {
+      if (rz && fw && fw.dataset.zoomed !== "1") {
         e.preventDefault();
+        clearTimers(fw);
+        fw.classList.remove("fw-zoom-anim");
         var rect = fw.getBoundingClientRect();
         drag = { mode: "rz", dir: rz.dataset.rz, fw: fw, sx: e.clientX, sy: e.clientY, l: rect.left, t: rect.top, w: rect.width, h: rect.height };
         fw.classList.add("is-dragging");
         return;
       }
       var hd = e.target.closest(".fw-head");
-      if (hd && !e.target.closest("button") && fw && !fw.classList.contains("maximized")) {
+      if (hd && !e.target.closest("button") && fw) {
+        /* Touch double-tap fallback on empty title bar */
+        if ((e.pointerType === "touch" || (coarsePtr && coarsePtr.matches)) && Date.now() - lastTitleTap < 320) {
+          lastTitleTap = 0;
+          e.preventDefault();
+          togglePinZoom(fw);
+          return;
+        }
+        lastTitleTap = Date.now();
+        if (fw.dataset.zoomed === "1") return;
         e.preventDefault();
+        clearTimers(fw);
+        fw.classList.remove("fw-zoom-anim");
         var r2 = fw.getBoundingClientRect();
         drag = { mode: "move", fw: fw, sx: e.clientX, sy: e.clientY, l: r2.left, t: r2.top };
         fw.classList.add("is-dragging");
@@ -495,9 +666,7 @@
     D.addEventListener("dblclick", function (e) {
       var hd = e.target.closest(".fw-head");
       if (hd && !e.target.closest("button")) {
-        var fw = hd.closest(".fw");
-        fw.classList.toggle("maximized");
-        unlockEgg("task-win-max", "Maximized Floating Window");
+        togglePinZoom(hd.closest(".fw"));
       }
     });
     window.addEventListener("pointermove", function (e) {
@@ -505,7 +674,7 @@
       var dx = e.clientX - drag.sx, dy = e.clientY - drag.sy, fw = drag.fw;
       if (drag.mode === "move") {
         var nl = Math.max(4, Math.min(window.innerWidth - 80, drag.l + dx));
-        var nt = Math.max(66, Math.min(window.innerHeight - 80, drag.t + dy));
+        var nt = Math.max(12, Math.min(window.innerHeight - 60, drag.t + dy));
         var tilt = Math.max(-4.5, Math.min(4.5, (e.movementX || 0) * 0.25));
         fw.style.left = nl + "px"; fw.style.top = nt + "px";
         fw.style.setProperty("--fw-rot", tilt.toFixed(2) + "deg");
@@ -546,7 +715,7 @@
       say("❯ " + raw);
       if (cmd === "clear") { out.textContent = ""; return; }
       if (cmd === "help") {
-        say("Commands: cat --version | cat --doctor | cat curl cat.cli/feed.xml | dock | snake | pong | bohr | ascii | bios | codex | env | sha256 | molar | tokens | matrix | 4d | crt | vhs | disco | glitch | zerog | xray | flip | chase | fish | nyan | yarn | magnet | sudo | /unlock");
+        say("Commands: cat --version | cat --doctor | cat curl cat.cli | dock | snake | pong | bohr | ascii | bios | codex | env | sha256 | molar | tokens | matrix | 4d | crt | vhs | disco | glitch | zerog | xray | flip | chase | fish | nyan | yarn | magnet | sudo | /unlock");
       } else if (cmd === "dock" || cmd === "osbar") {
         toggleSecretDock(); say("Toggled Secret OS Dock (Ctrl+Shift+O).");
       } else if (cmd === "cat --version") {
@@ -554,7 +723,7 @@
       } else if (cmd === "cat --doctor") {
         say("[OK] 207 provider configs · 6 Kitties · 40 skills · 61 themes · CWD preserved.");
       } else if (cmd.indexOf("cat curl") === 0) {
-        var u = raw.slice(8).trim() || "cat.cli/feed.xml";
+        var u = raw.slice(8).trim() || "cat.cli";
         var resolved = u.replace(/^(https?:\/\/)?cat\.cli(?=\/|\?|#|$)/i, "https://catx.vercel.app");
         say("[SIMULATED] Alias resolved: " + u + " -> " + resolved + "\nHTTP/1.1 200 OK · TLS Verified");
       } else if (cmd === "/unlock" || cmd === "unlock") {
@@ -758,10 +927,8 @@
 
   var magnetOn = false;
   var mx = window.innerWidth / 2, my = window.innerHeight / 2;
-  var fxX = mx, fxY = my;
 
   function initMascotsAndCursor() {
-    var cfx = D.getElementById("cat-cursor-fx");
     var lastX = mx, shakeScore = 0, shakeT = 0;
     var exprTimer = null, exprActive = false;
 
@@ -857,7 +1024,6 @@
       mx = e.clientX; my = e.clientY;
       R.style.setProperty("--mx", ((mx / Math.max(1, window.innerWidth)) * 2 - 1).toFixed(3));
       R.style.setProperty("--my", ((my / Math.max(1, window.innerHeight)) * 2 - 1).toFixed(3));
-      if (cfx) cfx.classList.add("on");
       updateGaze();
       if (e.shiftKey && Date.now() - pawCd > 120) {
         pawCd = Date.now();
@@ -880,24 +1046,12 @@
 
     window.addEventListener("pointerdown", function () {
       R.dataset.curBurst = "click";
-      if (cfx) cfx.classList.add("pop");
-      setTimeout(function () { if (R.dataset.curBurst === "click") delete R.dataset.curBurst; if (cfx) cfx.classList.remove("pop"); }, 140);
+      setTimeout(function () { if (R.dataset.curBurst === "click") delete R.dataset.curBurst; }, 140);
     });
     window.addEventListener("dblclick", function () {
       R.dataset.curBurst = "dblclick";
       setTimeout(function () { if (R.dataset.curBurst === "dblclick") delete R.dataset.curBurst; }, 220);
     });
-
-    /* Smooth spring-lagged cursor follower loop */
-    if (!RM) {
-      function tickFx() {
-        fxX += (mx - fxX) * 0.22;
-        fxY += (my - fxY) * 0.22;
-        if (cfx) cfx.style.transform = "translate3d(" + fxX.toFixed(1) + "px," + fxY.toFixed(1) + "px,0)";
-        requestAnimationFrame(tickFx);
-      }
-      requestAnimationFrame(tickFx);
-    }
   }
 
   /* Dynamic Animated CAT Emoji Scrollbar (#sc-rail) + Spring Velocity Parallax */

@@ -14,7 +14,9 @@
     if (sel) sel.value = t;
     var tbtn = D.getElementById("tb-light-toggle");
     if (tbtn) {
-      tbtn.textContent = t === "day" ? "☀" : "☾";
+      tbtn.innerHTML = t === "day"
+        ? '<svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+        : '<svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
       tbtn.setAttribute("aria-pressed", String(t === "day"));
     }
   }
@@ -65,7 +67,14 @@
     initSimTerminals();
     initArchExplorer();
     initFilesLibrary();
+    registerOfflineSW();
   });
+
+  function registerOfflineSW() {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {});
+    }
+  }
 
   function esc(s) {
     return String(s || "")
@@ -514,13 +523,10 @@
       if (fmt === "PNG" || fmt === "WEBP" || fmt === "GIF" || fmt === "ICO") {
         stage.innerHTML = '<img src="' + esc(url) + '" alt="' + esc(f.name) + '">';
       } else if (fmt === "SVG") {
-        stage.innerHTML = '<div style="margin-bottom:12px;background:#141826;padding:16px;border-radius:6px"><img src="' + esc(url) + '" alt="' + esc(f.name) + '"></div><details><summary class="mono" style="cursor:pointer;color:var(--accent-2)">Inspect SVG Source</summary><pre id="cx-svg-src" style="margin-top:8px">Loading…</pre></details>';
-        fetch(url).then(function (r) { return r.text(); }).then(function (t) {
-          var el = D.getElementById("cx-svg-src"); if (el) el.textContent = t;
-        }).catch(function () {});
+        stage.innerHTML = '<div style="margin-bottom:12px;background:#141826;padding:16px;border-radius:6px"><img src="' + esc(url) + '" alt="' + esc(f.name) + '"></div>';
       } else if (fmt === "PDF") {
         stage.innerHTML = '<object data="' + esc(url) + '" type="application/pdf" style="width:100%;height:56vh;border:1px solid var(--border)"><p>Inline PDF preview unavailable. <a href="' + esc(f.downloadUrl) + '">Download PDF</a></p></object>';
-      } else if ((fmt === "MD" || fmt === "JSON" || fmt === "TXT" || fmt === "PS1" || fmt === "SH" || fmt === "TOML" || fmt === "PY") && f.previewUrl) {
+      } else if ((fmt === "MD" || fmt === "JSON" || fmt === "TXT") && f.previewUrl) {
         fetch(f.previewUrl).then(function (r) { return r.text(); }).then(function (txt) {
           if (fmt === "JSON") {
             try { txt = JSON.stringify(JSON.parse(txt), null, 2); } catch (e) {}
@@ -533,13 +539,11 @@
         }).catch(function () {
           stage.innerHTML = '<div class="cx-callout warn">Preview unavailable offline. Use Download above.</div>';
         });
-      } else if (fmt === "HTML" && f.previewUrl) {
-        stage.innerHTML = '<iframe src="' + esc(f.previewUrl) + '" sandbox="allow-scripts" title="' + esc(f.name) + '" style="width:100%;height:56vh;border:1px solid var(--border);border-radius:6px;background:#fff"></iframe>';
       } else {
         stage.innerHTML =
           '<div class="cx-callout">' +
-            '<h3 style="margin-top:0">Binary / Package Archive Fallback Preview</h3>' +
-            '<p>Format <strong>' + esc(fmt) + '</strong> cannot be safely executed or parsed inside the browser.</p>' +
+            '<h3 style="margin-top:0">Installer / Binary Verification Info</h3>' +
+            '<p>Raw script/program source preview is disabled on-site for <strong>' + esc(fmt) + '</strong> files. Use Download above to fetch the official installer.</p>' +
             '<p class="mono" style="font-size:12px"><strong>SHA-256:</strong> ' + esc(f.sha256) + '</p>' +
             '<p class="mono" style="font-size:12px">Verify locally (PowerShell): <code>Get-FileHash ' + esc(f.name) + ' -Algorithm SHA256</code></p>' +
           '</div>';

@@ -12,10 +12,9 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from calc_terminal.web.hub_src.articles_content import ARTICLES_DATA
-from calc_terminal.web.hub_src.data import SITE_BASE, build_files_manifest
+from calc_terminal.web.hub_src.data import build_files_manifest
 from calc_terminal.web.hub_src.docs_content import DOCS_PAGES
 from calc_terminal.web.hub_src.templates import (
-    build_rss_and_atom,
     build_search_index,
     render_404_page,
     render_about_page,
@@ -69,10 +68,11 @@ def main() -> int:
     _write(static_dir / "about" / "index.html", render_about_page(REPO_ROOT))
     _write(static_dir / "404.html", render_404_page())
 
-    # Feeds & Sitemap & SW
-    rss, atom = build_rss_and_atom()
-    _write(static_dir / "feed.xml", rss)
-    _write(static_dir / "atom.xml", atom)
+    # Remove legacy XML files so none are served or exposed on-site
+    for xml_name in ("feed.xml", "atom.xml", "sitemap.xml"):
+        xml_path = static_dir / xml_name
+        if xml_path.exists():
+            xml_path.unlink()
 
     urls = [
         "/",
@@ -86,41 +86,126 @@ def main() -> int:
         "/about/",
         "/arcade/",
     ]
-    sm_nodes = "\n".join(
-        f"  <url>\n    <loc>{SITE_BASE}{u}</loc>\n    <changefreq>monthly</changefreq>\n    <priority>{'1.0' if u == '/' else '0.85'}</priority>\n  </url>"
-        for u in urls
-    )
-    _write(
-        static_dir / "sitemap.xml",
-        '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        + sm_nodes
-        + "\n</urlset>\n",
-    )
-    _write(static_dir / "robots.txt", f"User-agent: *\nAllow: /\nSitemap: {SITE_BASE}/sitemap.xml\n")
+    _write(static_dir / "robots.txt", "User-agent: *\nAllow: /\n")
 
-    sw_code = (
-        "const CACHE_NAME = 'catx-hub-v1.0.2';\n"
-        "const ASSETS = [\n"
-        "  '/', '/index.html', '/hub/catx.css', '/hub/catx-sprites.css', '/hub/catx-cursors.css',\n"
-        "  '/hub/catx.js', '/hub/catx-os.js', '/hub/search-index.json', '/hub/files-manifest.json',\n"
-        "  '/docs/', '/articles/', '/files/', '/releases/', '/museum/', '/about/', '/arcade/',\n"
-        "  '/manifest.json', '/icons/icon-192.png'\n"
-        "];\n"
-        "self.addEventListener('install', (e) => {\n"
-        "  e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)).catch(() => null));\n"
-        "  self.skipWaiting();\n"
-        "});\n"
-        "self.addEventListener('activate', (e) => {\n"
-        "  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))));\n"
-        "  self.clients.claim();\n"
-        "});\n"
-        "self.addEventListener('fetch', (e) => {\n"
-        "  if (e.request.method !== 'GET' || !e.request.url.startsWith(self.location.origin)) return;\n"
-        "  if (e.request.url.includes('/api/')) return;\n"
-        "  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));\n"
-        "});\n"
-    )
+    img_assets = sorted(
+        "/" + p.relative_to(static_dir).as_posix()
+        for p in (static_dir / "hub" / "img").rglob("*")
+        if p.is_file()
+    ) if (static_dir / "hub" / "img").is_dir() else []
+    icon_assets = sorted(
+        "/" + p.relative_to(static_dir).as_posix()
+        for p in (static_dir / "icons").glob("*.png")
+        if p.is_file()
+    ) if (static_dir / "icons").is_dir() else []
+    precache = [
+        *urls,
+        "/index.html",
+        "/404.html",
+        "/hub/catx.css",
+        "/hub/catx-sprites.css",
+        "/hub/catx-cursors.css",
+        "/hub/catx.js",
+        "/hub/catx-os.js",
+        "/hub/search-index.json",
+        "/hub/files-manifest.json",
+        "/manifest.json",
+        "/icons/icon.svg",
+        *img_assets,
+        *icon_assets[:6],
+    ]
+    # Deduplicate while preserving order
+    precache = list(dict.fromkeys(precache))
+    precache_json = json.dumps(precache, indent=2)
+
+    sw_code = f"""const CACHE_NAME = 'catx-hub-v1.0.3';
+const PRECACHE_URLS = {precache_json};
+
+const OFFLINE_BIOS_HTML = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CAT-BIOS v1.0.0 — Offline Mode</title>
+<style>
+body{{margin:0;background:#000;color:#fff;font:14px/1.6 ui-monospace,Consolas,monospace;padding:20px}}
+.box{{max-width:720px;margin:24px auto;border:3px double #fff;padding:18px}}
+a{{color:#fff;text-decoration:underline;margin-right:14px}}
+</style></head><body><div class="box">
+<h1>CAT-BIOS v1.0.0 // OFFLINE CACHE</h1>
+<p>Network link is offline. Cached pages remain available below:</p>
+<p><a href="/">Home</a><a href="/docs/">Docs</a><a href="/articles/">Articles</a><a href="/files/">Files</a><a href="/releases/">Releases</a><a href="/museum/">Museum</a><a href="/arcade/">Arcade</a></p>
+</div></body></html>`;
+
+self.addEventListener('install', (event) => {{
+  event.waitUntil((async () => {{
+    const cache = await caches.open(CACHE_NAME);
+    await Promise.allSettled(
+      PRECACHE_URLS.map(async (url) => {{
+        try {{
+          const res = await fetch(url, {{ cache: 'reload' }});
+          if (res && res.ok) await cache.put(url, res.clone());
+        }} catch (_) {{}}
+      }})
+    );
+  }})());
+  self.skipWaiting();
+}});
+
+self.addEventListener('activate', (event) => {{
+  event.waitUntil((async () => {{
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
+    await self.clients.claim();
+  }})());
+}});
+
+self.addEventListener('fetch', (event) => {{
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
+  if (url.pathname.endsWith('.xml') || url.pathname.endsWith('.map')) return;
+
+  if (req.mode === 'navigate') {{
+    event.respondWith((async () => {{
+      const cache = await caches.open(CACHE_NAME);
+      try {{
+        const fresh = await fetch(req);
+        if (fresh && fresh.ok) {{
+          cache.put(req, fresh.clone());
+          return fresh;
+        }}
+      }} catch (_) {{}}
+      const exact = await cache.match(req, {{ ignoreSearch: true }});
+      if (exact) return exact;
+      const slashPath = url.pathname.endsWith('/') ? url.pathname : url.pathname + '/';
+      const bySlash = await cache.match(slashPath, {{ ignoreSearch: true }});
+      if (bySlash) return bySlash;
+      const byIdx = await cache.match(slashPath + 'index.html', {{ ignoreSearch: true }});
+      if (byIdx) return byIdx;
+      const home = (await cache.match('/')) || (await cache.match('/index.html'));
+      if (home) return home;
+      return new Response(OFFLINE_BIOS_HTML, {{ headers: {{ 'Content-Type': 'text/html; charset=utf-8' }} }});
+    }})());
+    return;
+  }}
+
+  event.respondWith((async () => {{
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(req, {{ ignoreSearch: true }});
+    const fetchPromise = fetch(req).then((res) => {{
+      if (res && res.ok) cache.put(req, res.clone());
+      return res;
+    }}).catch(() => null);
+    if (cached) {{
+      event.waitUntil(fetchPromise);
+      return cached;
+    }}
+    const fresh = await fetchPromise;
+    if (fresh) return fresh;
+    return new Response('', {{ status: 503, statusText: 'Offline' }});
+  }})());
+}});
+"""
     _write(static_dir / "sw.js", sw_code)
 
     # Guarantee zero production source maps ship in static output

@@ -92,10 +92,11 @@ def test_vercel_api_entrypoint_and_routes():
         assert "Command Match" in arc_res.text
 
     assert client.get("/robots.txt").status_code == 200
-    assert client.get("/sitemap.xml").status_code == 200
+    assert client.get("/sitemap.xml").status_code == 404
     assert client.get("/manifest.json").status_code == 200
-    assert client.get("/feed.xml").status_code == 200
-    assert client.get("/atom.xml").status_code == 200
+    assert client.get("/feed.xml").status_code == 404
+    assert client.get("/atom.xml").status_code == 404
+    assert client.get("/sw.js").status_code == 200
     assert client.get("/hub/catx.css").status_code == 200
     assert client.get("/hub/catx-sprites.css").status_code == 200
     assert client.get("/hub/catx-cursors.css").status_code == 200

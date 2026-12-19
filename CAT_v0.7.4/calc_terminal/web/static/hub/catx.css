@@ -297,8 +297,8 @@ code, pre, kbd, .mono { font-family: var(--mo); }
 }
 .cx-hdr-in {
   position: relative;
-  max-width: 1320px; min-height: 54px; margin: 0 auto;
-  padding: 6px 10px 6px 12px; display: flex; align-items: center; gap: 10px;
+  max-width: 1390px; min-height: 54px; margin: 0 auto;
+  padding: 6px 10px 6px 10px; display: flex; align-items: center; gap: 8px;
   background: var(--bg-glass);
   border: 1.5px solid var(--border-hi);
   border-radius: 14px;
@@ -1728,3 +1728,290 @@ html[data-aspect="9:16"] .bot-monolith.m3,
 html[data-aspect="9:16"] .bot-monolith.m4 { display: none; }
 html[data-aspect="1:1"] .bot-monolith.m3,
 html[data-aspect="1:1"] .bot-monolith.m4 { display: none; }
+
+/* ============================================================================
+   CATX v1.0.3 POLISH LAYER:
+   - Remove circle cursor follower (#cat-cursor-fx)
+   - Theme & shaded floating windows (.fw) across all 5 themes + smooth
+     180ms ease-out hover-to-zoom transitions (reduced-motion safe)
+   - Unified single-line retro title bar on inline terminals & screenshots
+   - Zero-stretch responsive media (img / svg) across all aspect ratios
+   - Crisp inline SVG nav icons + compact mobile scrollbar + zero-clip tabs
+   ============================================================================ */
+
+#cat-cursor-fx { display: none !important; }
+#cx-safe-probe {
+  position: fixed; top: 0; left: 0; width: 0; height: 0; pointer-events: none; visibility: hidden;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+
+/* Inline SVG Icon Helpers */
+.cx-ic { width: 13px; height: 13px; flex-shrink: 0; display: inline-block; vertical-align: middle; }
+.cx-ic-sm { width: 14px; height: 14px; display: block; }
+.cx-nav a { display: inline-flex; align-items: center; justify-content: center; gap: 3px; padding: 6px 6px; font-size: 11px; }
+.cx-btn-search .cx-search-lbl { display: none; }
+.cx-badge-v1 { padding: 2px 5px; font-size: 8.5px; }
+.cx-hdr-actions { gap: 4px; }
+.nav-lbl-mob { display: none; }
+
+/* Theme & Shade Tokens for Floating Windows & Retro Frames */
+:root {
+  --fw-bg: #171c2b;
+  --fw-hdr: #222940;
+  --fw-ink: #ecf0ff;
+  --fw-muted: #a6b2d6;
+  --fw-edge: #ffb067;
+  --fw-edge-soft: #3a4469;
+  --fw-shade: #070910;
+  --fw-title: #ffb067;
+  --fw-term-bg: #0c101b;
+  --fw-term-ink: #e2e8ff;
+  --fw-input-bg: #111626;
+}
+html[data-theme="day"] {
+  --fw-bg: #f3ecdd;
+  --fw-hdr: #f0d7b5;
+  --fw-ink: #261b12;
+  --fw-muted: #6b533e;
+  --fw-edge: #3d2817;
+  --fw-edge-soft: #c9b292;
+  --fw-shade: #592f12;
+  --fw-title: #d96b27;
+  --fw-term-bg: #fcf8ef;
+  --fw-term-ink: #261b12;
+  --fw-input-bg: #fffaf0;
+}
+html[data-theme="amber"] {
+  --fw-bg: #22170b;
+  --fw-hdr: #332210;
+  --fw-ink: #ffe5bd;
+  --fw-muted: #d6b27a;
+  --fw-edge: #ffad33;
+  --fw-edge-soft: #5c401d;
+  --fw-shade: #080502;
+  --fw-title: #ffcf6e;
+  --fw-term-bg: #110b04;
+  --fw-term-ink: #ffe5bd;
+  --fw-input-bg: #1a1207;
+}
+html[data-theme="green"] {
+  --fw-bg: #0d2114;
+  --fw-hdr: #14331f;
+  --fw-ink: #d4ffe0;
+  --fw-muted: #84d69d;
+  --fw-edge: #52ff8b;
+  --fw-edge-soft: #265936;
+  --fw-shade: #020804;
+  --fw-title: #52ff8b;
+  --fw-term-bg: #050f08;
+  --fw-term-ink: #c6ffd7;
+  --fw-input-bg: #08170d;
+}
+html[data-theme="synth"] {
+  --fw-bg: #241042;
+  --fw-hdr: #361861;
+  --fw-ink: #f8ecff;
+  --fw-muted: #d4b0f0;
+  --fw-edge: #ff6ec7;
+  --fw-edge-soft: #632ea8;
+  --fw-shade: #090312;
+  --fw-title: #3cf2ff;
+  --fw-term-bg: #120624;
+  --fw-term-ink: #f8ecff;
+  --fw-input-bg: #1b0b34;
+}
+
+/* Floating Windows with Theme Shades + 180ms ease-out Hover-to-Zoom */
+.fw,
+html[data-theme="tokyo"] .fw,
+html[data-theme="green"] .fw,
+html[data-theme="synth"] .fw,
+html[data-theme="amber"] .fw {
+  background: var(--fw-bg);
+  color: var(--fw-ink);
+  border: 2.5px solid var(--fw-edge);
+  border-radius: 16px;
+  box-shadow: 0 24px 62px rgba(0, 0, 0, 0.56), 6px 7px 0 var(--fw-shade), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.fw.fw-zoom-anim {
+  transition: left 180ms ease-out, top 180ms ease-out, width 180ms ease-out, height 180ms ease-out,
+              box-shadow 180ms ease-out, border-color 180ms ease-out;
+}
+.fw.zoomed {
+  z-index: 560 !important;
+  box-shadow: 0 32px 84px rgba(0, 0, 0, 0.68), 8px 9px 0 var(--fw-shade), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.fw-head {
+  background: var(--fw-hdr);
+  border-bottom: 2.5px solid var(--fw-edge);
+}
+.fw-title { color: var(--fw-title); }
+.fw-body { background: var(--fw-bg); color: var(--fw-ink); }
+.fw-body .ascii-btn {
+  background: var(--fw-hdr);
+  color: var(--fw-ink);
+  border: 1.5px solid var(--fw-edge-soft);
+}
+.fw-body .ascii-btn.on, .fw-body .ascii-btn:hover {
+  background: var(--fw-title);
+  color: #16100a;
+  border-color: var(--fw-edge);
+}
+.fw-body .codex-item {
+  background: var(--fw-term-bg);
+  color: var(--fw-ink);
+  border-color: var(--fw-edge-soft);
+}
+.fw-body .bios-kv { border-color: var(--fw-edge-soft); color: var(--fw-muted); }
+.fw-body .bios-kv b { color: var(--fw-title); }
+.fw-hint-row { border-top-color: var(--fw-edge-soft); color: var(--fw-muted); }
+.fw-hint-row b { color: var(--fw-title); }
+.fw-paw-btn {
+  background: var(--fw-title);
+  color: #1a1108;
+  border: 1.5px solid #2b1d12;
+  box-shadow: 1.5px 2px 0 #2b1d12;
+}
+
+/* Unified Retro Title Bar for Inline Terminals & Screenshots */
+.cx-fw-dot {
+  width: 20px; height: 20px; border-radius: 50%;
+  border: 1.5px solid #2b1d12; box-shadow: 1px 1.5px 0 #2b1d12;
+  display: inline-flex; align-items: center; justify-content: center;
+  font: 800 11px/1 var(--mo); color: #24160b; padding: 0 0 1px 0;
+}
+.cx-fw-dot.close { background: #ff5f57; }
+.cx-fw-dot.min { background: #febc2e; }
+.cx-fw-dot.max { background: #28c840; }
+.cx-term {
+  border: 2.5px solid var(--fw-edge);
+  border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36), 5px 6px 0 var(--fw-shade);
+}
+.cx-term-bar, .cx-shot-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--fw-hdr);
+  border-bottom: 2px solid var(--fw-edge);
+  flex-wrap: nowrap;
+}
+.cx-term-title, .cx-shot-title {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font: 700 9.5px/1.2 var(--px);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fw-title);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cx-term-paw {
+  width: 26px; height: 22px; border-radius: 6px;
+  background: var(--fw-title); color: #1a1108;
+  border: 1.5px solid #2b1d12; box-shadow: 1px 1.5px 0 #2b1d12;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.cx-term-meta {
+  display: flex; justify-content: flex-end; align-items: center;
+  padding: 5px 12px; background: var(--fw-bg); border-bottom: 1px solid var(--fw-edge-soft);
+}
+
+/* Zero-Stretch Responsive Media Across Every Aspect Ratio */
+.cx-shot {
+  border: 2.5px solid var(--fw-edge);
+  border-radius: 14px;
+  box-shadow: 5px 6px 0 var(--fw-shade);
+  overflow: hidden;
+  background: var(--fw-bg);
+}
+.cx-shot-media { padding: 10px; background: var(--fw-term-bg); display: grid; place-items: center; }
+.cx-shot img, .cx-shot-media img, .bios-shot img, .cx-preview-stage img {
+  display: block;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  margin: 0 auto;
+  border-radius: 6px;
+}
+.cx-cat-svg { max-width: 100%; height: auto; aspect-ratio: 436 / 168; }
+
+/* Ultra-Stable Compact Mobile Scrollbar & Zero-Clip SVG Bottom Tab Bar */
+@media (max-width: 767px) {
+  #sc-rail {
+    width: 12px !important;
+    right: 2px !important;
+    top: 66px !important;
+    bottom: 68px !important;
+    padding: 2px 0 !important;
+    opacity: 0.85;
+  }
+  #sc-rail:hover, #sc-rail.dragging, #sc-rail.scrolling { width: 15px !important; }
+  .sc-cap { width: 10px !important; height: 12px !important; font-size: 7px !important; }
+  #sc-track::before, #sc-fill { width: 2.5px !important; }
+  #sc-cat { width: 16px !important; height: 16px !important; border-width: 1.5px !important; }
+  #sc-cat-sp { width: 13px !important; height: 13px !important; }
+  #sc-tip { right: 20px !important; font-size: 9px !important; padding: 2px 6px !important; }
+
+  .cx-nav#cx-main-nav {
+    display: grid !important;
+    grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+    gap: 1px !important;
+    padding: 4px 3px !important;
+    overflow: hidden !important;
+    left: 4px !important;
+    right: 4px !important;
+    bottom: calc(4px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .cx-nav#cx-main-nav a {
+    flex-direction: column !important;
+    gap: 2px !important;
+    padding: 5px 1px !important;
+    min-width: 0 !important;
+    border-radius: 9px !important;
+    text-align: center !important;
+  }
+  .cx-nav#cx-main-nav a .cx-ic { width: 15px; height: 15px; }
+  .cx-nav#cx-main-nav .nav-lbl-full { display: none !important; }
+  .cx-nav#cx-main-nav .nav-lbl-mob {
+    display: block !important;
+    font: 700 8.5px/1 var(--mo);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: clip;
+    max-width: 100%;
+  }
+  .cx-wrap { padding-right: 18px !important; padding-left: 10px !important; }
+  .cx-os-dock.unlocked { bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important; z-index: 330 !important; }
+  .cx-term-title { font-size: 8px; }
+  .cx-fw-dot { width: 16px; height: 16px; font-size: 9.5px; }
+}
+
+html[data-aspect="9:16"] .cx-nav#cx-main-nav,
+html[data-aspect="mobile"] .cx-nav#cx-main-nav {
+  display: grid !important;
+  grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+  gap: 1px !important;
+  padding: 4px 3px !important;
+  overflow: hidden !important;
+}
+html[data-aspect="9:16"] .cx-nav#cx-main-nav a,
+html[data-aspect="mobile"] .cx-nav#cx-main-nav a {
+  flex-direction: column !important;
+  gap: 2px !important;
+  padding: 5px 1px !important;
+  min-width: 0 !important;
+}
+html[data-aspect="9:16"] .cx-nav#cx-main-nav .nav-lbl-full,
+html[data-aspect="mobile"] .cx-nav#cx-main-nav .nav-lbl-full { display: none !important; }
+html[data-aspect="9:16"] .cx-nav#cx-main-nav .nav-lbl-mob,
+html[data-aspect="mobile"] .cx-nav#cx-main-nav .nav-lbl-mob { display: block !important; font: 700 8.5px/1 var(--mo); }
+
+@media (prefers-reduced-motion: reduce) {
+  .fw.fw-zoom-anim { transition: none !important; }
+}

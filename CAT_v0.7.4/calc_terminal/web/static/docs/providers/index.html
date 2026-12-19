@@ -11,8 +11,6 @@
 <link rel="canonical" href="https://catx.vercel.app/docs/providers/">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
-<link rel="alternate" type="application/rss+xml" title="CATX Engineering Journal RSS" href="/feed.xml">
-<link rel="alternate" type="application/atom+xml" title="CATX Engineering Journal Atom" href="/atom.xml">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="CATX · CAT CLI v1.0.0 Knowledge Hub">
 <meta property="og:title" content="AI Providers, Timeout Controls &amp; Offline Ollama · CAT CLI v1.0.0 Docs">
@@ -22,7 +20,7 @@
 <meta name="twitter:title" content="AI Providers, Timeout Controls &amp; Offline Ollama · CAT CLI v1.0.0 Docs">
 <meta name="twitter:description" content="How CAT integrates 206+ AI providers, handles failover cooldowns, prevents hung streams, and runs locally with Ollama.">
 
-<script>try{var t=localStorage.getItem("cat-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+<script>try{var t=localStorage.getItem("cat-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(function(){});});}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@500;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700;800&family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
@@ -42,14 +40,14 @@
       <span>CATX</span>
       <span class="cx-badge-v1">v1.0.0 FINAL</span>
     </a>
-    <nav class="cx-nav" id="cx-main-nav" aria-label="Primary"><a href="/">Home</a><a href="/docs/" aria-current="page">Docs</a><a href="/articles/">Articles</a><a href="/files/">Files</a><a href="/releases/">Releases</a><a href="/museum/">Museum</a><a href="/about/">About</a><a href="/arcade/">Arcade</a></nav>
+    <nav class="cx-nav" id="cx-main-nav" aria-label="Primary"><a href="/" title="Home"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9.5 21v-6h5v6"/></svg><span class="nav-lbl-full">Home</span><span class="nav-lbl-mob">Home</span></a><a href="/docs/" aria-current="page" title="Docs"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span class="nav-lbl-full">Docs</span><span class="nav-lbl-mob">Docs</span></a><a href="/articles/" title="Articles"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12v16H4z"/><path d="M16 8h4v10a2 2 0 0 1-2 2h-2"/><path d="M8 8h4M8 12h4M8 16h2"/></svg><span class="nav-lbl-full">Articles</span><span class="nav-lbl-mob">Blog</span></a><a href="/files/" title="Files"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></svg><span class="nav-lbl-full">Files</span><span class="nav-lbl-mob">Files</span></a><a href="/releases/" title="Releases"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="nav-lbl-full">Releases</span><span class="nav-lbl-mob">Log</span></a><a href="/museum/" title="Museum"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="m7 9 2 2-2 2M11 13h4"/></svg><span class="nav-lbl-full">Museum</span><span class="nav-lbl-mob">BIOS</span></a><a href="/about/" title="About"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg><span class="nav-lbl-full">About</span><span class="nav-lbl-mob">About</span></a><a href="/arcade/" title="Arcade"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M7 12h4M9 10v4M15.5 11h.01M17.5 13h.01"/></svg><span class="nav-lbl-full">Arcade</span><span class="nav-lbl-mob">Play</span></a></nav>
     <div class="cx-hdr-actions">
-      <button type="button" class="cx-icon-btn cx-eggs-badge" data-open-fw="fw-codex" title="Open Easter Egg Codex" aria-label="Easter Egg Codex">🥚 <span id="cx-eggs-cnt">0</span></button>
+      <button type="button" class="cx-icon-btn cx-eggs-badge" data-open-fw="fw-codex" title="Open Easter Egg Codex" aria-label="Easter Egg Codex"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3c-3.8 0-7 6.2-7 11a7 7 0 0 0 14 0c0-4.8-3.2-11-7-11z"/></svg><span id="cx-eggs-cnt">0</span></button>
       <button type="button" class="cx-icon-btn" data-open-fw="fw-term" title="Open Floating CAT OS Shell" aria-label="Floating OS Shell">⌘OS</button>
       <button type="button" class="cx-btn-search" id="cx-search-btn" data-open-search aria-label="Universal Search (Ctrl+K)">
-        <span>🔍</span><span class="cx-search-lbl">Search</span><kbd>Ctrl+K</kbd>
+        <svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="cx-search-lbl">Search</span><kbd>Ctrl+K</kbd>
       </button>
-      <button type="button" class="cx-icon-btn" id="tb-light-toggle" title="Toggle Dark / Light Theme" aria-label="Toggle Light/Dark theme">☾</button>
+      <button type="button" class="cx-icon-btn" id="tb-light-toggle" title="Toggle Dark / Light Theme" aria-label="Toggle Light/Dark theme"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
       <div class="cx-theme-dots" role="group" aria-label="Theme color dots"><button type="button" class="cx-tdot" data-td="tokyo" title="Tokyo Night"></button><button type="button" class="cx-tdot" data-td="day" title="Editorial Light"></button><button type="button" class="cx-tdot" data-td="amber" title="Amber CRT"></button><button type="button" class="cx-tdot" data-td="green" title="Phosphor Green"></button><button type="button" class="cx-tdot" data-td="synth" title="Synthwave"></button></div>
       <select id="cx-theme-sel" class="cx-theme-select" aria-label="Select theme preset">
         <option value="tokyo">Tokyo</option>
@@ -141,13 +139,13 @@
       <ul>
         <li><a href="/about/">About &amp; Attributions</a></li>
         <li><a href="/arcade/">CAT Arcade &amp; Vault</a></li>
-        <li><a href="/feed.xml">RSS Feed (feed.xml)</a></li>
-        <li><a href="/atom.xml">Atom Feed (atom.xml)</a></li>
-        <li><a href="/sitemap.xml">Sitemap</a></li>
+        <li><a href="/docs/">Documentation Index</a></li>
+        <li><a href="/museum/">CAT Digital Museum</a></li>
       </ul>
     </div>
   </div>
 </footer>
+<div id="cx-safe-probe" aria-hidden="true"></div>
 <script defer src="/hub/catx.js"></script>
 <script defer src="/hub/catx-os.js"></script>
 </body>

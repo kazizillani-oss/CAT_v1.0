@@ -26,6 +26,31 @@ from .docs_content import DOCS_GROUPS, DOCS_PAGES
 
 DOCS_BY_SLUG = {d["slug"]: d for d in DOCS_PAGES}
 
+NAV_ICONS = {
+    "home": '<svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9.5 21v-6h5v6"/></svg>',
+    "docs": '<svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
+    "articles": '<svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12v16H4z"/><path d="M16 8h4v10a2 2 0 0 1-2 2h-2"/><path d="M8 8h4M8 12h4M8 16h2"/></svg>',
+    "files": '<svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></svg>',
+    "releases": '<svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    "museum": '<svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="m7 9 2 2-2 2M11 13h4"/></svg>',
+    "about": '<svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>',
+    "arcade": '<svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M7 12h4M9 10v4M15.5 11h.01M17.5 13h.01"/></svg>',
+}
+NAV_SHORT = {
+    "home": "Home",
+    "docs": "Docs",
+    "articles": "Blog",
+    "files": "Files",
+    "releases": "Log",
+    "museum": "BIOS",
+    "about": "About",
+    "arcade": "Play",
+}
+UI_SVG_SEARCH = '<svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'
+UI_SVG_MOON = '<svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'
+UI_SVG_PAW = '<svg class="cx-ic-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="7" cy="9.5" r="2.1"/><circle cx="12" cy="6.8" r="2.2"/><circle cx="17" cy="9.5" r="2.1"/><path d="M12 11.8c-3.1 0-5.4 2.1-5.4 4.5 0 1.8 1.4 3 3.2 3 1 0 1.6-.4 2.2-.4s1.2.4 2.2.4c1.8 0 3.2-1.2 3.2-3 0-2.4-2.3-4.5-5.4-4.5z"/></svg>'
+UI_SVG_EGG = '<svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3c-3.8 0-7 6.2-7 11a7 7 0 0 0 14 0c0-4.8-3.2-11-7-11z"/></svg>'
+
 
 def esc(s: str) -> str:
     return html.escape(str(s), quote=True)
@@ -107,7 +132,7 @@ def render_terminal_widget(prompt_title: str = "cat — simulated browser previe
         ("/mode qala", "/mode qala"),
         ("/providers", "/providers"),
         ("/skills", "/skills"),
-        ("cat curl cat.cli", "cat curl cat.cli/feed.xml"),
+        ("cat curl cat.cli", "cat curl cat.cli"),
         ("cat brew doctor", "cat brew doctor"),
         ("help", "help"),
     ]
@@ -118,12 +143,13 @@ def render_terminal_widget(prompt_title: str = "cat — simulated browser previe
     return (
         '<div class="cx-term" data-cat-term role="region" aria-label="Simulated CAT CLI Terminal">'
         '<div class="cx-term-bar">'
-        '<div class="cx-term-dots">'
-        '<i style="background:#f7768e"></i><i style="background:#e0af68"></i><i style="background:#9ece6a"></i>'
-        f'<span style="margin-left:6px">{esc(prompt_title)}</span>'
+        '<div class="fw-lights" aria-hidden="true">'
+        '<span class="cx-fw-dot close">×</span><span class="cx-fw-dot min">−</span><span class="cx-fw-dot max">⤢</span>'
         "</div>"
-        '<span class="cx-term-sim-badge">SIMULATED PREVIEW · NO OS EXECUTION</span>'
+        f'<span class="cx-term-title">⬡ {esc(prompt_title)}</span>'
+        f'<span class="cx-term-paw" aria-hidden="true">{UI_SVG_PAW}</span>'
         "</div>"
+        '<div class="cx-term-meta"><span class="cx-term-sim-badge">SIMULATED PREVIEW · NO OS EXECUTION</span></div>'
         f'<div class="cx-term-chips">{chip_html}</div>'
         '<pre class="cx-term-out">[SIMULATED BROWSER PREVIEW — safe demo; does not execute local shell commands]\n'
         "⬡ CAT CLI v1.0.0 · Coding Agent Terminal (Final Completed Release)\n"
@@ -187,8 +213,6 @@ def render_head(
         f'<link rel="canonical" href="{esc(canon)}">\n'
         '<link rel="manifest" href="/manifest.json">\n'
         '<link rel="icon" type="image/png" href="/icons/icon-192.png">\n'
-        '<link rel="alternate" type="application/rss+xml" title="CATX Engineering Journal RSS" href="/feed.xml">\n'
-        '<link rel="alternate" type="application/atom+xml" title="CATX Engineering Journal Atom" href="/atom.xml">\n'
         f'<meta property="og:type" content="{esc(og_type)}">\n'
         '<meta property="og:site_name" content="CATX · CAT CLI v1.0.0 Knowledge Hub">\n'
         f'<meta property="og:title" content="{esc(title)}">\n'
@@ -198,7 +222,7 @@ def render_head(
         f'<meta name="twitter:title" content="{esc(title)}">\n'
         f'<meta name="twitter:description" content="{esc(description)}">\n'
         f"{ld_html}\n"
-        '<script>try{var t=localStorage.getItem("cat-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>\n'
+        '<script>try{var t=localStorage.getItem("cat-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(function(){});});}</script>\n'
         '<link rel="preconnect" href="https://fonts.googleapis.com">\n'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
         '<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@500;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700;800&family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">\n'
@@ -214,7 +238,12 @@ def render_header(active_nav: str, has_sidebar: bool = False) -> str:
     nav_parts = []
     for lbl, href, key in PRIMARY_NAV:
         cur = ' aria-current="page"' if key == active_nav else ""
-        nav_parts.append(f'<a href="{esc(href)}"{cur}>{esc(lbl)}</a>')
+        icon_svg = NAV_ICONS.get(key, "")
+        short_lbl = NAV_SHORT.get(key, lbl)
+        nav_parts.append(
+            f'<a href="{esc(href)}"{cur} title="{esc(lbl)}">'
+            f'{icon_svg}<span class="nav-lbl-full">{esc(lbl)}</span><span class="nav-lbl-mob">{esc(short_lbl)}</span></a>'
+        )
     nav_links = "".join(nav_parts)
     side_btn = (
         '<button type="button" class="cx-icon-btn cx-mob-toggle" id="cx-side-toggle" '
@@ -236,12 +265,12 @@ def render_header(active_nav: str, has_sidebar: bool = False) -> str:
         "    </a>\n"
         f'    <nav class="cx-nav" id="cx-main-nav" aria-label="Primary">{nav_links}</nav>\n'
         '    <div class="cx-hdr-actions">\n'
-        '      <button type="button" class="cx-icon-btn cx-eggs-badge" data-open-fw="fw-codex" title="Open Easter Egg Codex" aria-label="Easter Egg Codex">🥚 <span id="cx-eggs-cnt">0</span></button>\n'
+        f'      <button type="button" class="cx-icon-btn cx-eggs-badge" data-open-fw="fw-codex" title="Open Easter Egg Codex" aria-label="Easter Egg Codex">{UI_SVG_EGG}<span id="cx-eggs-cnt">0</span></button>\n'
         '      <button type="button" class="cx-icon-btn" data-open-fw="fw-term" title="Open Floating CAT OS Shell" aria-label="Floating OS Shell">⌘OS</button>\n'
         '      <button type="button" class="cx-btn-search" id="cx-search-btn" data-open-search aria-label="Universal Search (Ctrl+K)">\n'
-        '        <span>🔍</span><span class="cx-search-lbl">Search</span><kbd>Ctrl+K</kbd>\n'
+        f'        {UI_SVG_SEARCH}<span class="cx-search-lbl">Search</span><kbd>Ctrl+K</kbd>\n'
         "      </button>\n"
-        '      <button type="button" class="cx-icon-btn" id="tb-light-toggle" title="Toggle Dark / Light Theme" aria-label="Toggle Light/Dark theme">☾</button>\n'
+        f'      <button type="button" class="cx-icon-btn" id="tb-light-toggle" title="Toggle Dark / Light Theme" aria-label="Toggle Light/Dark theme">{UI_SVG_MOON}</button>\n'
         '      <div class="cx-theme-dots" role="group" aria-label="Theme color dots">'
         '<button type="button" class="cx-tdot" data-td="tokyo" title="Tokyo Night"></button>'
         '<button type="button" class="cx-tdot" data-td="day" title="Editorial Light"></button>'
@@ -348,17 +377,17 @@ def render_footer() -> str:
         "      </ul>\n"
         "    </div>\n"
         "    <div>\n"
-        "      <h4>Feeds &amp; Extras</h4>\n"
-        "      <ul>\n"
+        '      <h4>Feeds &amp; Extras</h4>\n'
+        '      <ul>\n'
         '        <li><a href="/about/">About &amp; Attributions</a></li>\n'
         '        <li><a href="/arcade/">CAT Arcade &amp; Vault</a></li>\n'
-        '        <li><a href="/feed.xml">RSS Feed (feed.xml)</a></li>\n'
-        '        <li><a href="/atom.xml">Atom Feed (atom.xml)</a></li>\n'
-        '        <li><a href="/sitemap.xml">Sitemap</a></li>\n'
+        '        <li><a href="/docs/">Documentation Index</a></li>\n'
+        '        <li><a href="/museum/">CAT Digital Museum</a></li>\n'
         "      </ul>\n"
         "    </div>\n"
         "  </div>\n"
         "</footer>\n"
+        '<div id="cx-safe-probe" aria-hidden="true"></div>\n'
         '<script defer src="/hub/catx.js"></script>\n'
         '<script defer src="/hub/catx-os.js"></script>\n'
         "</body>\n</html>\n"
@@ -575,7 +604,7 @@ def render_articles_index() -> str:
         + '  <section class="cx-content">\n'
         + '    <div class="cx-crumbs"><a href="/">Home</a><span>/</span><span>Engineering Journal</span></div>\n'
         + '    <h1>Engineering Journal</h1>\n'
-        + '    <p class="cx-lead">Ten standalone deep-dives written directly from verified source files, internal architecture audits, design memos, and changelog history. <a href="/feed.xml">Subscribe via RSS</a> or <a href="/atom.xml">Atom</a>.</p>\n'
+        + '    <p class="cx-lead">Ten standalone deep-dives written directly from verified source files, internal architecture audits, design memos, and changelog history.</p>\n'
         + f'    <div class="cx-grid-2">{"".join(cards)}</div>\n'
         + "  </section>\n"
         + "</main>\n"
@@ -614,7 +643,11 @@ def render_releases_page() -> str:
     for rel in RELEASE_ARCHIVE:
         hl = "".join(f"<li>{inline_md(h)}</li>" for h in rel["highlights"])
         shots = "".join(
-            f'<figure class="cx-shot"><img loading="lazy" src="{esc(s)}" alt="{esc(rel["version"])} screenshot"><figcaption>{esc(s.split("/")[-1])} · Historical Archive Asset</figcaption></figure>'
+            f'<figure class="cx-shot">'
+            f'<div class="cx-shot-bar" aria-hidden="true"><div class="fw-lights"><span class="cx-fw-dot close">×</span><span class="cx-fw-dot min">−</span><span class="cx-fw-dot max">⤢</span></div>'
+            f'<span class="cx-shot-title">⬡ {esc(s.split("/")[-1])}</span><span class="cx-term-paw">{UI_SVG_PAW}</span></div>'
+            f'<div class="cx-shot-media"><img loading="lazy" src="{esc(s)}" alt="{esc(rel["version"])} screenshot"></div>'
+            f'<figcaption>{esc(s.split("/")[-1])} · Historical Archive Asset</figcaption></figure>'
             for s in rel["screenshots"]
         )
         shots_grid = f'<div class="cx-grid-2">{shots}</div>' if shots else ""
