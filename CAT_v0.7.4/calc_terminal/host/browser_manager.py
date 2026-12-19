@@ -173,6 +173,38 @@ class BrowserManager:
         # For now return empty; hook point for AI integration.
         return []
 
+    def listTabs(self) -> list:
+        """Return structured metadata of all open tabs for AI agents."""
+        try:
+            snap = self.getTaskSummary()
+            return list(snap.get("tabs", []))
+        except Exception:
+            return []
+
+    def suspendTab(self, index: int) -> bool:
+        """Safely pause or suspend a background tab to free memory."""
+        try:
+            from ..browser_gui.task_manager import suspend_browser_tab
+            return suspend_browser_tab(self.pane, int(index))
+        except Exception:
+            return False
+
+    def reloadTab(self, index: int) -> bool:
+        """Reload a specific tab by index."""
+        try:
+            views = getattr(self.pane, "_views", [])
+            if 0 <= index < len(views) and hasattr(views[index], "reload"):
+                views[index].reload()
+                return True
+        except Exception:
+            pass
+        return False
+
+    def getTaskSummary(self) -> dict:
+        """Return live tab and process memory/CPU snapshot for agents and UI."""
+        from ..browser_gui.task_manager import collect_task_snapshot
+        return collect_task_snapshot(self.pane)
+
     def screenshot(self, path: str) -> bool:
         """For AI analysis — capture viewport to file (not used for rendering)."""
         try:

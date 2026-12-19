@@ -90,7 +90,9 @@ def get_optimal_chromium_flags() -> str:
     flags = [
         "--no-default-browser-check",
         "--disable-dev-shm-usage",
-        "--disable-features=CalculateNativeWinOcclusion,Translate,OptimizationHints,NetworkServiceInProcess2",
+        # Keep NetworkServiceInProcess2 enabled: QtWebEngine 6.11 warns that disabling it
+        # can break QtWebEngine, and every 2026-12-19 crash exited 0xC0000005 after it.
+        "--disable-features=CalculateNativeWinOcclusion,Translate,OptimizationHints",
         "--disable-logging",
         "--disable-blink-features=AutomationControlled",
     ]

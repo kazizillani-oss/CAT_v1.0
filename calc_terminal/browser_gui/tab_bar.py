@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -543,22 +544,30 @@ class CATBrowserTabs(QWidget):
                     delta = (lx - start_lx) if self._position == "left" else (start_lx - lx)
 
                 new_w = max(140, min(int(self._initial_w + delta), 480))
-                self.set_sidebar_width(new_w)
-                self.sidebarResized.emit(new_w)
-                self.update()
+                if new_w != self._sidebar_width:
+                    self.set_sidebar_width(new_w)
+                    now = time.monotonic()
+                    if now - getattr(self, "_last_resize_emit_ts", 0.0) >= 0.016:
+                        self._last_resize_emit_ts = now
+                        self.sidebarResized.emit(new_w)
                 event.accept()
                 return
-            elif self._is_on_resize_handle(lx):
-                self.setCursor(Qt.CursorShape.SizeHorCursor)
+            on_handle = self._is_on_resize_handle(lx)
+            want_shape = "hresize" if on_handle else "arrow"
+            if getattr(self, "_last_cursor_shape", None) != want_shape:
+                self._last_cursor_shape = want_shape
+                self.setCursor(
+                    Qt.CursorShape.SizeHorCursor if on_handle else Qt.CursorShape.ArrowCursor
+                )
+            if on_handle:
                 event.accept()
                 return
-            else:
-                self.setCursor(Qt.CursorShape.ArrowCursor)
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent):
         if getattr(self, "_is_resizing_sidebar", False):
             self._is_resizing_sidebar = False
+            self._last_cursor_shape = "arrow"
             self.setCursor(Qt.CursorShape.ArrowCursor)
             self.sidebarResized.emit(self._sidebar_width)
             self.update()

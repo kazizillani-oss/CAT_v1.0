@@ -269,25 +269,45 @@ class BrowserState:
         except Exception:
             pass
 
+    def _atomic_write_json(self, path: Path, payload: Any, *, indent: Optional[int] = None) -> None:
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        try:
+            text = (
+                json.dumps(payload, indent=indent, ensure_ascii=False)
+                if indent is not None
+                else json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+            )
+            tmp.write_text(text, encoding="utf-8")
+            os.replace(tmp, path)
+        except Exception:
+            try:
+                tmp.unlink(missing_ok=True)
+            except Exception:
+                pass
+            try:
+                path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            except Exception:
+                pass
+
     def _save_bookmarks(self):
         try:
             data = [asdict(b) for b in self.bookmarks]
-            _BOOKMARKS_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            self._atomic_write_json(_BOOKMARKS_PATH, data, indent=2)
         except Exception:
             pass
 
     def _save_history(self):
         try:
-            # Keep last 500
+            # Compact atomic JSON avoids ~400 KB pretty-print stalls on every navigation event.
             data = [asdict(h) for h in self.history[-500:]]
-            self._history_file.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            self._atomic_write_json(self._history_file, data)
         except Exception:
             pass
 
     def _save_downloads(self):
         try:
             data = [asdict(d) for d in self.downloads]
-            _DOWNLOADS_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            self._atomic_write_json(_DOWNLOADS_PATH, data, indent=2)
         except Exception:
             pass
 
@@ -309,7 +329,7 @@ class BrowserState:
                     for t in self.tabs
                 ],
             }
-            self._tabs_file.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            self._atomic_write_json(self._tabs_file, data, indent=2)
         except Exception:
             pass
 
@@ -391,15 +411,21 @@ class BrowserState:
             return None
 
         now = time.time()
-        # Deduplicate: if last visit entry is same URL within 20s, update it
+        # Deduplicate: if last visit entry is same URL within 20s, update it.
+        # Skip disk rewrites when title/tab metadata are unchanged within 2s to
+        # avoid blocking the Qt UI thread during rapid redirect/title bursts.
         for existing in reversed(self.history[-10:]):
             if existing.entry_type == "visit" and existing.url == url:
-                if (now - existing.timestamp) < 20.0:
-                    existing.title = title or existing.title
+                elapsed = now - existing.timestamp
+                if elapsed < 20.0:
+                    new_title = title or existing.title
+                    changed = (new_title != existing.title) or (bool(tab_id) and tab_id != existing.tab_id)
+                    existing.title = new_title
                     existing.timestamp = now
                     if tab_id:
                         existing.tab_id = tab_id
-                    self._save_history()
+                    if changed or elapsed >= 2.0:
+                        self._save_history()
                     return existing
 
         entry = HistoryEntry(

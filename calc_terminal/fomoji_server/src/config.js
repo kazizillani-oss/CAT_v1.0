@@ -9,6 +9,9 @@ require('dotenv').config();
 // every ceremony will correctly fail (that's WebAuthn doing its job, not
 // a bug).
 const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 const PORT = parseInt(process.env.PORT, 10) || 3000;
@@ -35,10 +38,25 @@ if (IS_PRODUCTION) {
   }
 }
 
-// In development, if unset, generate an ephemeral, cryptographically secure random key.
+// In development, persist a cryptographically secure random key under the user's
+// shared Fomoji data directory so browser session cookies remain valid across restarts.
 let sessionSecret = process.env.SESSION_SECRET;
 if (!sessionSecret) {
-  sessionSecret = crypto.randomBytes(32).toString('hex');
+  try {
+    const dataDir = process.env.FOMOJI_DATA_DIR || path.join(os.homedir(), '.fomoji', 'data');
+    if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+    const secretFile = path.join(dataDir, 'session.secret');
+    if (fs.existsSync(secretFile)) {
+      const saved = fs.readFileSync(secretFile, 'utf8').trim();
+      if (saved.length >= 32) sessionSecret = saved;
+    }
+    if (!sessionSecret) {
+      sessionSecret = crypto.randomBytes(32).toString('hex');
+      fs.writeFileSync(secretFile, sessionSecret, { encoding: 'utf8', mode: 0o600 });
+    }
+  } catch (_) {
+    sessionSecret = crypto.randomBytes(32).toString('hex');
+  }
 }
 const SESSION_SECRET = sessionSecret;
 

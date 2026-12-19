@@ -18,12 +18,46 @@
 // that needs to change — auth.js, webauthn.js, and oauth.js are untouched.
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { DatabaseSync } = require('node:sqlite');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
+// Store Fomoji's SQLite DB in a single stable user-data directory so switching
+// between editable checkouts, site-packages, and packaged installs never resets
+// authenticated users or forces CAT CLI to re-open CAT Browser.
+const DATA_DIR = process.env.FOMOJI_DATA_DIR || path.join(os.homedir(), '.fomoji', 'data');
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 
-const raw = new DatabaseSync(path.join(DATA_DIR, 'fomoji.sqlite'));
+const DB_PATH = path.join(DATA_DIR, 'fomoji.sqlite');
+const LEGACY_DB_PATH = path.join(__dirname, '..', 'data', 'fomoji.sqlite');
+
+function _migrateLegacyDbIfNeeded() {
+  try {
+    if (fs.existsSync(DB_PATH)) return;
+    if (!fs.existsSync(LEGACY_DB_PATH)) return;
+    const legacy = new DatabaseSync(LEGACY_DB_PATH, { readOnly: true });
+    let userCount = 0;
+    try {
+      const row = legacy.prepare('SELECT COUNT(*) AS c FROM users').get();
+      userCount = Number(row && row.c) || 0;
+    } catch (_) {
+      userCount = 0;
+    } finally {
+      try { legacy.close(); } catch (_) {}
+    }
+    if (userCount > 0) {
+      fs.copyFileSync(LEGACY_DB_PATH, DB_PATH);
+      for (const suffix of ['-wal', '-shm']) {
+        if (fs.existsSync(LEGACY_DB_PATH + suffix)) {
+          fs.copyFileSync(LEGACY_DB_PATH + suffix, DB_PATH + suffix);
+        }
+      }
+    }
+  } catch (_) {}
+}
+
+_migrateLegacyDbIfNeeded();
+
+const raw = new DatabaseSync(DB_PATH);
 
 // Thin compatibility layer so every other file's `db.pragma(...)`,
 // `db.prepare(...).run/get/all(...)`, and `db.transaction(fn)()` calls

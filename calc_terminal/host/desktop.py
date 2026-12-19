@@ -125,11 +125,52 @@ if _QT_AVAILABLE:
         pass
     try:
         if _QT_BINDING == "PySide6":
-            from PySide6.QtWebEngineCore import QWebEngineSettings
+            from PySide6.QtWebEngineCore import QWebEngineSettings, QWebEngineScript, QWebEngineUrlRequestInterceptor
+            from PySide6.QtCore import QEvent
+            from PySide6.QtWidgets import QInputDialog
         else:
-            from PyQt6.QtWebEngineCore import QWebEngineSettings
+            from PyQt6.QtWebEngineCore import QWebEngineSettings, QWebEngineScript, QWebEngineUrlRequestInterceptor  # type: ignore
+            from PyQt6.QtCore import QEvent  # type: ignore
+            from PyQt6.QtWidgets import QInputDialog  # type: ignore
     except Exception:
         QWebEngineSettings = None
+        QWebEngineScript = None
+        QWebEngineUrlRequestInterceptor = None
+        QEvent = None
+        QInputDialog = None
+
+    try:
+        from ..browser_gui.qt_browser import (
+            _is_loopback_host,
+            _is_trusted_local_cert_host,
+            _load_cached_vault_token,
+            _is_win11_or_later,
+            _build_scrollbar_script,
+        )
+    except Exception:
+        _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+        def _is_loopback_host(url_str: str) -> bool:
+            try:
+                return (urllib.parse.urlsplit(url_str).hostname or "").lower() in _LOOPBACK_HOSTS
+            except Exception:
+                return False
+
+        def _is_trusted_local_cert_host(url_str: str) -> bool:
+            try:
+                host = (urllib.parse.urlsplit(url_str).hostname or "").lower()
+                return host in _LOOPBACK_HOSTS or host == "0.0.0.0" or host.startswith("192.168.")
+            except Exception:
+                return False
+
+        def _load_cached_vault_token() -> bytes:
+            return b"cat-browser-vault-authorized-token-v1"
+
+        def _is_win11_or_later() -> bool:
+            return sys.platform == "win32" and getattr(sys.getwindowsversion(), "build", 0) >= 22000
+
+        def _build_scrollbar_script(name: str = "cat_custom_scrollbar_engine"):
+            return None
 
     _CAT_BROWSER_WALLPAPER = None
 
@@ -189,6 +230,47 @@ if _QT_AVAILABLE:
                 self.loadFinished.connect(self._on_load_finished)
             except Exception:
                 pass
+            try:
+                self.authenticationRequired.connect(self._on_authentication_required)
+            except Exception:
+                pass
+            try:
+                self.proxyAuthenticationRequired.connect(self._on_proxy_authentication_required)
+            except Exception:
+                pass
+
+        def _on_authentication_required(self, requestUrl, authenticator):
+            try:
+                if QInputDialog is None or os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+                    return
+                host = requestUrl.host() if requestUrl else "this site"
+                parent = self.view() if hasattr(self, "view") else None
+                user, ok_u = QInputDialog.getText(parent, "Sign In Required", f"Username for {host}:")
+                if not ok_u:
+                    return
+                pw, ok_p = QInputDialog.getText(parent, "Sign In Required", f"Password for {host}:", QLineEdit.EchoMode.Password)
+                if not ok_p:
+                    return
+                authenticator.setUser(user)
+                authenticator.setPassword(pw)
+            except Exception:
+                pass
+
+        def _on_proxy_authentication_required(self, requestUrl, authenticator, proxyHost):
+            try:
+                if QInputDialog is None or os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+                    return
+                parent = self.view() if hasattr(self, "view") else None
+                user, ok_u = QInputDialog.getText(parent, "Proxy Sign In", f"Username for proxy {proxyHost}:")
+                if not ok_u:
+                    return
+                pw, ok_p = QInputDialog.getText(parent, "Proxy Sign In", f"Password for proxy {proxyHost}:", QLineEdit.EchoMode.Password)
+                if not ok_p:
+                    return
+                authenticator.setUser(user)
+                authenticator.setPassword(pw)
+            except Exception:
+                pass
 
         def _on_url_changed(self, url):
             try:
@@ -242,14 +324,8 @@ if _QT_AVAILABLE:
                         s.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls, True)
                 except Exception:
                     pass
-            try:
-                prof = self.profile()
-                if prof:
-                    current_ua = prof.httpUserAgent()
-                    if "CATBrowser" not in current_ua:
-                        prof.setHttpUserAgent(f"{current_ua} CATBrowser/0.7.9")
-            except Exception:
-                pass
+            # Leave profile User-Agent untouched on external origins (Google/GitHub/Cloudflare
+            # OAuth reject non-standard UA strings; loopback Fomoji headers are set by interceptor).
 
         def setLifecycleState(self, state):
             self._explicit_lifecycle_state = state
@@ -330,7 +406,7 @@ if _QT_AVAILABLE:
                         except Exception:
                             log_exception("renderer_page_recovery_failed", tab_id=expected_tab_id)
 
-                    QTimer.singleShot(delay, _recover_if_tab_is_live)
+                    QTimer.singleShot(delay, self, _recover_if_tab_is_live)
                 else:
                     safe_url = curr_url.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                     fallback_html = f"""
@@ -403,7 +479,7 @@ if _QT_AVAILABLE:
         def certificateError(self, certificateError):
             try:
                 url = certificateError.url().toString()
-                if any(h in url for h in ("localhost", "127.0.0.1", "0.0.0.0", "192.168.")):
+                if _is_trusted_local_cert_host(url):
                     certificateError.acceptCertificate()
                     return True
             except Exception:
@@ -434,8 +510,11 @@ if _QT_AVAILABLE:
             super().triggerAction(action, checked)
 
     class SecureWebEngineView(QWebEngineView):
-        """Custom view with inspect code disabled, custom ultra-smooth scrollbars,
-        debounced zoom rate limiting (anti-crash), and automatic render recovery."""
+        """Custom view with inspect code disabled and debounced zoom rate limiting.
+
+        Renderer crash recovery lives solely on SecureWebEnginePage so one crash
+        never spawns competing reload loops or GUI-thread gc.collect() stalls.
+        """
 
         def __init__(self, parent=None):
             super().__init__(parent)
@@ -443,56 +522,6 @@ if _QT_AVAILABLE:
             self._zoom_timer = None
             try:
                 self.page().setBackgroundColor(QColor(13, 18, 27))
-            except Exception:
-                pass
-            # Automatic render process recovery if GPU drops context during rapid zoom or heavy graphics
-            try:
-                self.renderProcessTerminated.connect(self._on_render_process_terminated)
-            except Exception:
-                pass
-            # Inject custom ultra-smooth glassmorphic scrollbar
-            self._inject_custom_scrollbar()
-
-        def _inject_custom_scrollbar(self):
-            try:
-                from PySide6.QtWebEngineCore import QWebEngineScript
-                script = QWebEngineScript()
-                script.setName("cat_custom_scrollbar_engine")
-                script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
-                script.setWorldId(QWebEngineScript.ScriptWorldId.ApplicationWorld)
-                script.setRunsOnSubFrames(True)
-                css = (
-                    "::-webkit-scrollbar { width: 8px !important; height: 8px !important; }"
-                    "::-webkit-scrollbar-track { background: rgba(15, 17, 26, 0.45) !important; border-radius: 4px !important; }"
-                    "::-webkit-scrollbar-thumb { background: rgba(137, 180, 250, 0.38) !important; border-radius: 4px !important; border: 2px solid transparent !important; background-clip: content-box !important; }"
-                    "::-webkit-scrollbar-thumb:hover { background: rgba(137, 180, 250, 0.78) !important; background-clip: content-box !important; }"
-                    "html { scroll-behavior: smooth !important; }"
-                )
-                js = f"(function(){{ try {{ let s = document.createElement('style'); s.id = 'cat-browser-scrollbar'; s.textContent = `{css}`; (document.head || document.documentElement).appendChild(s); }} catch(e){{}} }})();"
-                script.setSourceCode(js)
-                self.page().scripts().insert(script)
-            except Exception:
-                pass
-
-        def _on_render_process_terminated(self, status, exit_code):
-            """Never crash CAT Browser on Chromium memory or GPU faults; break infinite reload loops."""
-            try:
-                import time, gc
-                gc.collect()
-                now = time.monotonic()
-                history = getattr(self, "_crash_history", [])
-                history = [t for t in history if now - t < 10.0]
-                history.append(now)
-                self._crash_history = history
-                if len(history) >= 3:
-                    # More than 2 crashes within 10s: prevent infinite loop, load clean lightweight home tab
-                    log_event("render_process_crash_loop_prevented", exit_code=exit_code)
-                    from PySide6.QtCore import QTimer, QUrl
-                    QTimer.singleShot(200, lambda: self.setUrl(QUrl("about:home")))
-                    return
-
-                from PySide6.QtCore import QTimer
-                QTimer.singleShot(350, lambda: self.reload())
             except Exception:
                 pass
 
@@ -507,7 +536,6 @@ if _QT_AVAILABLE:
             self._target_zoom = max(0.25, min(3.0, round(cur + step, 2)))
             if self._zoom_timer is None:
                 try:
-                    from PySide6.QtCore import QTimer
                     self._zoom_timer = QTimer(self)
                     self._zoom_timer.setSingleShot(True)
                     self._zoom_timer.setInterval(45)
@@ -539,7 +567,7 @@ if _QT_AVAILABLE:
         def contextMenuEvent(self, event):
             try:
                 curr_url = self.url().toString().lower() if self.url() else ""
-                if "3000" in curr_url or "fomoji" in curr_url:
+                if _is_loopback_host(curr_url) and (":3000" in curr_url or "fomoji" in curr_url):
                     # Fomoji security guarantee: context menu completely disabled
                     event.accept()
                     return
@@ -869,48 +897,58 @@ if _QT_AVAILABLE:
                     )
                 except Exception:
                     pass
-                # Cryptographic Vault Interceptor: inject exclusive hardware tokens for Fomoji auth (isolated to loopback)
+                # Cryptographic Vault Interceptor: inject exclusive hardware tokens strictly
+                # for loopback services using a pre-cached token (safe on Chromium IO thread).
                 try:
-                    from PySide6.QtWebEngineCore import QWebEngineUrlRequestInterceptor
-                    class _CATDesktopVaultInterceptor(QWebEngineUrlRequestInterceptor):
-                        def interceptRequest(self, info):
-                            try:
-                                url_str = info.requestUrl().toString()
-                                if "3000" in url_str or "localhost" in url_str or "127.0.0.1" in url_str or "fomoji" in url_str:
-                                    info.setHttpHeader(b"X-CAT-Browser", b"1")
-                                    info.setHttpHeader(b"User-Agent", b"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 CATBrowser/0.8.4")
-                                    try:
-                                        from ..fomoji_manager import read_vault_token
-                                        v_tok = (read_vault_token() or "cat-browser-vault-authorized-token-v1").encode("utf-8")
-                                    except Exception:
-                                        v_tok = b"cat-browser-vault-authorized-token-v1"
-                                    info.setHttpHeader(b"X-CAT-Vault-Token", v_tok)
-                            except Exception:
-                                pass
-                    self._desktop_interceptor = _CATDesktopVaultInterceptor(self)
-                    self.profile.setUrlRequestInterceptor(self._desktop_interceptor)
+                    if QWebEngineUrlRequestInterceptor is not None:
+                        cached_vault_token = _load_cached_vault_token()
+
+                        class _CATDesktopVaultInterceptor(QWebEngineUrlRequestInterceptor):
+                            def __init__(self, token: bytes, parent=None):
+                                super().__init__(parent)
+                                self._token = token
+
+                            def interceptRequest(self, info):
+                                try:
+                                    url_str = info.requestUrl().toString()
+                                    if _is_loopback_host(url_str):
+                                        info.setHttpHeader(b"X-CAT-Browser", b"1")
+                                        info.setHttpHeader(
+                                            b"User-Agent",
+                                            b"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                                            b"(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 CATBrowser/1.0.0",
+                                        )
+                                        info.setHttpHeader(b"X-CAT-Vault-Token", self._token)
+                                except Exception:
+                                    pass
+
+                        self._desktop_interceptor = _CATDesktopVaultInterceptor(cached_vault_token, self)
+                        self.profile.setUrlRequestInterceptor(self._desktop_interceptor)
+                except Exception:
+                    pass
+                # Install lightweight scrollbar script once on the profile (not per-view/subframe)
+                try:
+                    sb_script = _build_scrollbar_script("cat_custom_scrollbar_engine")
+                    if sb_script is not None:
+                        self.profile.scripts().insert(sb_script)
                 except Exception:
                     pass
                 # Anti-bot / stealth injection: eliminates Cloudflare & Google automated CAPTCHA triggers
                 try:
-                    from PySide6.QtWebEngineCore import QWebEngineScript
-                    stealth_script = QWebEngineScript()
-                    stealth_script.setName("cat_stealth_anti_captcha")
-                    stealth_script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
-                    stealth_script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
-                    stealth_script.setRunsOnSubFrames(True)
-                    stealth_js = """
-                    (function() {
-                        try {
-                            Object.defineProperty(navigator, 'webdriver', { get: () => undefined, configurable: true });
-                            if (!window.chrome) {
-                                window.chrome = { runtime: {}, loadTimes: function() {}, csi: function() {}, app: {} };
-                            }
-                        } catch(e) {}
-                    })();
-                    """
-                    stealth_script.setSourceCode(stealth_js)
-                    self.profile.scripts().insert(stealth_script)
+                    if QWebEngineScript is not None:
+                        stealth_script = QWebEngineScript()
+                        stealth_script.setName("cat_stealth_anti_captcha")
+                        stealth_script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+                        stealth_script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+                        stealth_script.setRunsOnSubFrames(False)
+                        stealth_js = (
+                            "(function(){try{"
+                            "Object.defineProperty(navigator,'webdriver',{get:()=>undefined,configurable:true});"
+                            "if(!window.chrome){window.chrome={runtime:{},loadTimes:function(){},csi:function(){},app:{}};}"
+                            "}catch(e){}})();"
+                        )
+                        stealth_script.setSourceCode(stealth_js)
+                        self.profile.scripts().insert(stealth_script)
                 except Exception:
                     pass
             except Exception:
@@ -918,9 +956,13 @@ if _QT_AVAILABLE:
 
             self._views: list[QWidget] = []
             self._view_index_map: dict[int, int] = {}  # id(view) -> index for O(1) lookup
+            self._sidebar_save_timer = QTimer(self)
+            self._sidebar_save_timer.setSingleShot(True)
+            self._sidebar_save_timer.setInterval(250)
+            self._sidebar_save_timer.timeout.connect(self._flush_tabs_state)
             self._setup_ui()
-            # Initial tab — defer so window paints first
-            QTimer.singleShot(0, lambda: self._ensure_initial_tab())
+            # Bound context ensures this single-shot never fires after widget deletion.
+            QTimer.singleShot(0, self, self._ensure_initial_tab)
 
         def paintEvent(self, event):
             """Paint the CAT wallpaper beneath translucent browser chrome."""
@@ -1348,13 +1390,19 @@ if _QT_AVAILABLE:
             # Apply initial layout (Top, Left, Right, Bottom)
             self._apply_layout()
 
-        def _on_sidebar_resized(self, w: int):
+        def _flush_tabs_state(self):
             if self.state:
                 try:
-                    self.state.sidebar_width = w
                     self.state._save_tabs()
                 except Exception:
                     pass
+
+        def _on_sidebar_resized(self, w: int):
+            if self.state:
+                self.state.sidebar_width = w
+                timer = getattr(self, "_sidebar_save_timer", None)
+                if timer is not None:
+                    timer.start()
             if hasattr(self, "splitter") and self.splitter.isVisible():
                 total_w = self.width() or 1280
                 vp_w = max(400, total_w - w)
@@ -1373,11 +1421,10 @@ if _QT_AVAILABLE:
                     if hasattr(self.tab_bar, "set_sidebar_width"):
                         self.tab_bar.set_sidebar_width(new_sb)
                     if self.state:
-                        try:
-                            self.state.sidebar_width = new_sb
-                            self.state._save_tabs()
-                        except Exception:
-                            pass
+                        self.state.sidebar_width = new_sb
+                        timer = getattr(self, "_sidebar_save_timer", None)
+                        if timer is not None:
+                            timer.start()
 
         def _safari_close(self):
             w = self.window()
@@ -1473,7 +1520,7 @@ if _QT_AVAILABLE:
                     pass
             w = self.window()
             if w and hasattr(w, "restart_browser"):
-                QTimer.singleShot(20, w.restart_browser)
+                QTimer.singleShot(20, w, w.restart_browser)
             else:
                 self._apply_layout()
 
@@ -1866,7 +1913,7 @@ if _QT_AVAILABLE:
             vw.addWidget(foot)
 
             v.addWidget(wrap)
-            QTimer.singleShot(80, lambda: search_input.setFocus())
+            QTimer.singleShot(80, search_input, search_input.setFocus)
             w.setObjectName("newtab")
             return w
 
@@ -1975,7 +2022,9 @@ if _QT_AVAILABLE:
                     self.state.new_tab(url)
                 if _restore_existing and isinstance(view, QWebEngineView):
                     view._pending_url = url
-                elif not _restore_existing and isinstance(view, QWebEngineView):
+                elif not _restore_existing and not is_popup and isinstance(view, QWebEngineView):
+                    # Avoid racing an explicit about:blank load against request.openIn(view.page())
+                    # when creating OAuth / window.open() popup tabs.
                     try:
                         view.load(QUrl(url))
                     except Exception:
@@ -2592,16 +2641,27 @@ if _QT_AVAILABLE:
                 log_exception("foreground_tab_resume_failed", tab_id=self._tab_id_for_view(view))
 
         def _on_window_close_requested(self, view):
-            """Web scripts (OAuth, popups, window.close) must NEVER close main browsing tabs."""
+            """Web scripts (OAuth, popups, window.close) must NEVER close main browsing tabs.
+
+            Close script popups asynchronously so QtWebEngine finishes unwinding
+            its signal stack before tearing down the view/page.
+            """
             try:
                 idx = self._view_index(view)
-                if idx >= 0:
-                    is_popup = getattr(view, "_is_script_popup", False)
-                    if is_popup and self.tab_bar.count() > 1:
-                        self._close_tab(idx)
-                    else:
-                        # Ignore window.close() on standard user tabs to prevent unwanted tab closures
-                        pass
+                if idx >= 0 and getattr(view, "_is_script_popup", False) and self.tab_bar.count() > 1:
+                    def _deferred_close(target=view):
+                        try:
+                            cur_idx = self._view_index(target)
+                            if (
+                                cur_idx >= 0
+                                and getattr(target, "_is_script_popup", False)
+                                and self.tab_bar.count() > 1
+                            ):
+                                self._close_tab(cur_idx)
+                        except RuntimeError:
+                            pass
+
+                    QTimer.singleShot(0, self, _deferred_close)
             except Exception:
                 pass
 
@@ -2628,6 +2688,7 @@ if _QT_AVAILABLE:
                     view._suspended_url = None
                     QTimer.singleShot(
                         0,
+                        self,
                         lambda v=view, t=tab_id, u=suspended_url:
                             self._resume_suspended_page(v, t, u),
                     )
@@ -2809,6 +2870,7 @@ if _QT_AVAILABLE:
             _add("Launch CAT CLI (Terminal)", lambda: self._launch_native_cli())
             _add("CAT CLI Manual & Reference", lambda: self.navigate("http://localhost:3000/cat-manual.html"))
             _add("", sep=True)
+            _add("Task Manager (Shift+Esc)", lambda: self.show_task_manager())
             _add("Developer Tools", lambda: self._show_devtools())
             menu.exec(self.menu_btn.mapToGlobal(self.menu_btn.rect().bottomLeft()))
 
@@ -2940,6 +3002,71 @@ if _QT_AVAILABLE:
             lay.addWidget(btns)
             dlg.exec()
 
+        def show_task_manager(self):
+            from ..browser_gui.task_manager import BrowserTaskManagerDialog
+            dlg = getattr(self, "_task_manager_dialog", None)
+            if dlg is None:
+                dlg = BrowserTaskManagerDialog(self, colors=_cat_colors(), parent=self)
+                self._task_manager_dialog = dlg
+            dlg.show()
+            dlg.raise_()
+            dlg.activateWindow()
+            dlg.refresh()
+
+        def shutdown(self):
+            """Stop timers, detach interceptor, and delete views before profile release."""
+            if getattr(self, "_is_shut_down", False):
+                return
+            self._is_shut_down = True
+            timer = getattr(self, "_sidebar_save_timer", None)
+            if timer is not None:
+                try:
+                    timer.stop()
+                except Exception:
+                    pass
+            tm = getattr(self, "_task_manager_dialog", None)
+            if tm is not None:
+                try:
+                    tm.close()
+                except Exception:
+                    pass
+            self._flush_tabs_state()
+            try:
+                if getattr(self, "profile", None) is not None:
+                    self.profile.setUrlRequestInterceptor(None)
+            except Exception:
+                pass
+            for v in list(getattr(self, "_views", [])):
+                try:
+                    dt = getattr(v, "_cat_discard_timer", None)
+                    if dt is not None:
+                        dt.stop()
+                    zt = getattr(v, "_zoom_timer", None)
+                    if zt is not None:
+                        zt.stop()
+                    if hasattr(v, "stop"):
+                        v.stop()
+                    if hasattr(v, "page") and v.page() is not None:
+                        rt = getattr(v.page(), "_crash_retry_reset_timer", None)
+                        if rt is not None:
+                            rt.stop()
+                    self.viewport_stack.removeWidget(v)
+                    v.setParent(None)
+                    v.deleteLater()
+                except Exception:
+                    pass
+            self._views.clear()
+            self._view_index_map.clear()
+            try:
+                if QEvent is not None:
+                    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            except Exception:
+                pass
+
+        def closeEvent(self, event):
+            self.shutdown()
+            event.accept()
+
         def _show_devtools(self):
             try:
                 from PySide6.QtWidgets import QDialog, QVBoxLayout, QLabel, QDialogButtonBox
@@ -2995,10 +3122,15 @@ if _QT_AVAILABLE:
             self._pending_browser_url = start_browser_url or "about:home"
             self.setWindowTitle("CAT Browser")
             self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
-            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+            # Keep the top-level window opaque: WA_TranslucentBackground over Chromium's
+            # D3D11/ANGLE HWND causes flicker, tearing, and 0xC0000005 swap-chain crashes.
             self.resize(1280, 860)
             self.setMinimumSize(960, 640)
             self.setMouseTracking(True)
+            self._last_move_ts = 0.0
+            self._last_edge_val = 0
+            self._last_window_style_state = None
+            self._last_mask_key = None
 
             if sys.platform == "win32":
                 try:
@@ -3032,16 +3164,16 @@ if _QT_AVAILABLE:
             self._update_window_mask()
             self._setup_shortcuts()
             if start_browser_url and start_browser_url not in ("about:home", "about:blank"):
-                QTimer.singleShot(150, lambda: self.navigate(start_browser_url))
+                QTimer.singleShot(150, self, lambda u=start_browser_url: self.navigate(u))
 
             # Recurring heartbeat and IPC check for real-time pop-up and URL redirects
             self._last_hb_ts = 0.0
             self._pending_timer = QTimer(self)
-            self._pending_timer.setInterval(350)
+            self._pending_timer.setInterval(500)
             self._pending_timer.timeout.connect(self._check_pending_url)
             self._pending_timer.start()
-            QTimer.singleShot(100, self._check_pending_url)
-            QTimer.singleShot(250, self._bring_to_front)
+            QTimer.singleShot(100, self, self._check_pending_url)
+            QTimer.singleShot(250, self, self._bring_to_front)
 
         def _center_on_screen(self):
             try:
@@ -3064,6 +3196,9 @@ if _QT_AVAILABLE:
             w = widget or self.centralWidget()
             if not w:
                 return
+            if getattr(self, "_last_window_style_state", None) == bool(is_maximized):
+                return
+            self._last_window_style_state = bool(is_maximized)
             c = getattr(self, "_colors", _cat_colors())
             if is_maximized:
                 w.setStyleSheet(f"""
@@ -3077,50 +3212,60 @@ if _QT_AVAILABLE:
                 w.setStyleSheet(f"""
                     QWidget#cat_central_widget {{
                         background: {c['bg']};
-                        border: 1.5px solid rgba(137, 180, 250, 0.45);
-                        border-radius: 12px;
+                        border: 1px solid rgba(137, 180, 250, 0.35);
+                        border-radius: 8px;
                     }}
                 """)
-            try:
-                self.setStyleSheet(f"""
-                    QMainWindow {{ background: {c['bg']}; }}
-                    QScrollBar:vertical {{
-                        border: none;
-                        background: rgba(15, 18, 28, 0.45);
-                        width: 8px;
-                        margin: 0px;
-                        border-radius: 4px;
-                    }}
-                    QScrollBar::handle:vertical {{
-                        background: rgba(137, 180, 250, 0.38);
-                        min-height: 24px;
-                        border-radius: 4px;
-                    }}
-                    QScrollBar::handle:vertical:hover {{
-                        background: rgba(137, 180, 250, 0.78);
-                    }}
-                    QScrollBar:horizontal {{
-                        border: none;
-                        background: rgba(15, 18, 28, 0.45);
-                        height: 8px;
-                        margin: 0px;
-                        border-radius: 4px;
-                    }}
-                    QScrollBar::handle:horizontal {{
-                        background: rgba(137, 180, 250, 0.38);
-                        min-width: 24px;
-                        border-radius: 4px;
-                    }}
-                    QScrollBar::handle:horizontal:hover {{
-                        background: rgba(137, 180, 250, 0.78);
-                    }}
-                """)
-            except Exception:
-                pass
+            if not getattr(self, "_main_window_qss_applied", False):
+                self._main_window_qss_applied = True
+                try:
+                    self.setStyleSheet(f"""
+                        QMainWindow {{ background: {c['bg']}; }}
+                        QScrollBar:vertical {{
+                            border: none;
+                            background: rgba(15, 18, 28, 0.45);
+                            width: 8px;
+                            margin: 0px;
+                            border-radius: 4px;
+                        }}
+                        QScrollBar::handle:vertical {{
+                            background: rgba(137, 180, 250, 0.38);
+                            min-height: 24px;
+                            border-radius: 4px;
+                        }}
+                        QScrollBar::handle:vertical:hover {{
+                            background: rgba(137, 180, 250, 0.78);
+                        }}
+                        QScrollBar:horizontal {{
+                            border: none;
+                            background: rgba(15, 18, 28, 0.45);
+                            height: 8px;
+                            margin: 0px;
+                            border-radius: 4px;
+                        }}
+                        QScrollBar::handle:horizontal {{
+                            background: rgba(137, 180, 250, 0.38);
+                            min-width: 24px;
+                            border-radius: 4px;
+                        }}
+                        QScrollBar::handle:horizontal:hover {{
+                            background: rgba(137, 180, 250, 0.78);
+                        }}
+                    """)
+                except Exception:
+                    pass
 
         def _update_window_mask(self):
-            """Enforce hardware-level 12px rounded corner clipping uniformly across all tabs, webviews, and sizes."""
-            if self.isMaximized() or self.isFullScreen():
+            """Update window chrome state without flickering Chromium's native swap-chain."""
+            is_max = bool(self.isMaximized() or self.isFullScreen())
+            w = self.width()
+            h = self.height()
+            mask_key = (w, h, is_max)
+            if getattr(self, "_last_mask_key", None) == mask_key:
+                return
+            self._last_mask_key = mask_key
+
+            if is_max:
                 self.clearMask()
                 self._update_central_style(is_maximized=True)
                 if sys.platform == "win32":
@@ -3147,6 +3292,9 @@ if _QT_AVAILABLE:
                 except Exception:
                     pass
 
+            if _is_win11_or_later():
+                return
+
             try:
                 from PySide6.QtCore import QRectF
                 from PySide6.QtGui import QPainterPath, QRegion
@@ -3154,11 +3302,9 @@ if _QT_AVAILABLE:
                 from PyQt6.QtCore import QRectF  # type: ignore
                 from PyQt6.QtGui import QPainterPath, QRegion  # type: ignore
 
-            w = self.width()
-            h = self.height()
             if w > 0 and h > 0:
                 path = QPainterPath()
-                path.addRoundedRect(QRectF(0, 0, w, h), 12.0, 12.0)
+                path.addRoundedRect(QRectF(0, 0, w, h), 10.0, 10.0)
                 poly = path.toFillPolygon().toPolygon()
                 self.setMask(QRegion(poly))
 
@@ -3246,6 +3392,7 @@ if _QT_AVAILABLE:
                 ("Ctrl+R", self._browser_reload),
                 ("Ctrl+T", self._new_tab),
                 ("Ctrl+Shift+T", self._cycle_tab_position),
+                ("Shift+Esc", self._show_task_manager),
             ]
             for seq, fn in shortcuts:
                 try:
@@ -3256,7 +3403,7 @@ if _QT_AVAILABLE:
 
         def navigate(self, url: str):
             if url and hasattr(self.browser, "navigate"):
-                QTimer.singleShot(100, lambda: self.browser.navigate(url))  # type: ignore
+                QTimer.singleShot(100, self.browser, lambda u=url: self.browser.navigate(u))  # type: ignore
 
         def toggle_fullscreen(self):
             if self.isFullScreen():
@@ -3312,15 +3459,20 @@ if _QT_AVAILABLE:
 
         def mouseMoveEvent(self, event):
             if not self.isMaximized():
+                now = time.monotonic()
+                if now - getattr(self, "_last_move_ts", 0.0) < 0.016:
+                    super().mouseMoveEvent(event)
+                    return
+                self._last_move_ts = now
                 edge = self._get_edge(event.position().toPoint())
-                last_edge = getattr(self, "_last_cursor_edge", -1)
-                if edge != last_edge:
-                    self._last_cursor_edge = edge
-                    if edge:
-                        is_left = bool(edge.value & Qt.Edge.LeftEdge.value)
-                        is_right = bool(edge.value & Qt.Edge.RightEdge.value)
-                        is_top = bool(edge.value & Qt.Edge.TopEdge.value)
-                        is_bot = bool(edge.value & Qt.Edge.BottomEdge.value)
+                edge_val = int(edge.value) if edge is not None else 0
+                if edge_val != getattr(self, "_last_edge_val", 0):
+                    self._last_edge_val = edge_val
+                    if edge_val:
+                        is_left = bool(edge_val & Qt.Edge.LeftEdge.value)
+                        is_right = bool(edge_val & Qt.Edge.RightEdge.value)
+                        is_top = bool(edge_val & Qt.Edge.TopEdge.value)
+                        is_bot = bool(edge_val & Qt.Edge.BottomEdge.value)
                         if (is_top and is_left) or (is_bot and is_right):
                             self.setCursor(Qt.CursorShape.SizeFDiagCursor)
                         elif (is_top and is_right) or (is_bot and is_left):
@@ -3331,7 +3483,7 @@ if _QT_AVAILABLE:
                             self.setCursor(Qt.CursorShape.SizeVerCursor)
                     else:
                         self.setCursor(Qt.CursorShape.ArrowCursor)
-                if edge:
+                if edge_val:
                     event.accept()
                     return
             super().mouseMoveEvent(event)
@@ -3478,7 +3630,22 @@ if _QT_AVAILABLE:
             except Exception:
                 pass
 
+        def _show_task_manager(self):
+            if hasattr(self.browser, "show_task_manager"):
+                self.browser.show_task_manager()
+
         def closeEvent(self, event):
+            timer = getattr(self, "_pending_timer", None)
+            if timer is not None:
+                try:
+                    timer.stop()
+                except Exception:
+                    pass
+            if hasattr(self, "browser") and hasattr(self.browser, "shutdown"):
+                try:
+                    self.browser.shutdown()
+                except Exception:
+                    pass
             try:
                 from pathlib import Path as _P
                 (_P.home() / ".cat_browser_heartbeat").unlink(missing_ok=True)
