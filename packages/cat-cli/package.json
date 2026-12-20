@@ -1,6 +1,6 @@
 {
-  "name": "@cat/cli",
-  "version": "1.0.0",
+  "name": "@catcli",
+  "version": "1.0.1",
   "description": "CAT CLI — Coding Agent Terminal. Autonomous AI Coding Assistant, MCP Server Client, and Terminal TUI.",
   "keywords": [
     "cat",
