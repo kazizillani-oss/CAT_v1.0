@@ -12,7 +12,7 @@ build-backend = "setuptools.build_meta"
 # Bare `cat` is TAKEN (unrelated project).
 # NEVER publish under `cot-ai-ide` (typo) — branding is CAT.
 name = "cct-cli"
-version = "1.0.0"
+version = "1.0.1"
 description = "CAT CLI v1.0.0 - Coding Agent Terminal / terminal AI coding agent"
 readme = "README.md"
 requires-python = ">=3.10"
