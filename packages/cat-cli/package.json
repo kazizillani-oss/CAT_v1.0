@@ -1,6 +1,6 @@
 {
-  "name": "@catcli",
-  "version": "1.0.1",
+  "name": "@fomojiauth/catcli",
+  "version": "1.1.1",
   "description": "CAT CLI — Coding Agent Terminal. Autonomous AI Coding Assistant, MCP Server Client, and Terminal TUI.",
   "keywords": [
     "cat",
@@ -73,16 +73,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/kazizillani-oss/CAT_v1.0.git"
+    "url": "git+https://github.com/kazizillani-oss/CAT_v1.0.git"
   },
   "license": "MIT",
   "author": "Kazi Zillani",
   "type": "commonjs",
   "main": "./bin/cat.js",
   "bin": {
-    "cat": "./bin/cat.js",
-    "catx": "./bin/cat.js",
-    "cat-cli": "./bin/cat.js"
+    "cat": "bin/cat.js",
+    "catx": "bin/cat.js",
+    "cat-cli": "bin/cat.js"
   },
   "files": [
     "bin",
