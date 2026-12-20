@@ -72,14 +72,53 @@ if TEXTUAL_AVAILABLE:
             self._reindex()
 
         def _reindex(self):
-            from ..core.project_graph import project_graph
-            stats = project_graph.scan_directory(self._workspace_root)
-            langs = ", ".join(f"{k}:{v}" for k, v in (stats.get("languages") or {}).items())
-            self.query_one("#pg-stats", Static).update(
-                f"Files: {stats.get('total_files_indexed', 0)} · Symbols: {stats.get('total_symbols', 0)} · "
-                f"Tests: {stats.get('test_files_count', 0)} · Edges: {stats.get('edge_count', 0)} ({langs or 'empty'})"
-            )
-            self._render_rows()
+            if getattr(self, "_indexing", False):
+                return
+            self._indexing = True
+            try:
+                self.query_one("#pg-stats", Static).update("Indexing workspace files…")
+            except Exception:
+                pass
+
+            def _worker():
+                try:
+                    from ..core.project_graph import project_graph
+                    stats = project_graph.scan_directory(self._workspace_root)
+                except Exception as exc:
+                    err_msg = str(exc)
+                    def _err(msg=err_msg):
+                        self._indexing = False
+                        try:
+                            self.query_one("#pg-stats", Static).update(f"[red]Index error: {msg}[/red]")
+                        except Exception:
+                            pass
+                    try:
+                        self.app.call_from_thread(_err)
+                    except Exception:
+                        pass
+                    return
+
+                def _apply():
+                    self._indexing = False
+                    try:
+                        langs = ", ".join(f"{k}:{v}" for k, v in (stats.get("languages") or {}).items())
+                        self.query_one("#pg-stats", Static).update(
+                            f"Files: {stats.get('total_files_indexed', 0)} · Symbols: {stats.get('total_symbols', 0)} · "
+                            f"Tests: {stats.get('test_files_count', 0)} · Edges: {stats.get('edge_count', 0)} ({langs or 'empty'})"
+                        )
+                        self._render_rows()
+                    except Exception:
+                        pass
+                try:
+                    self.app.call_from_thread(_apply)
+                except Exception:
+                    pass
+
+            try:
+                self.run_worker(_worker, thread=True, exclusive=True)
+            except Exception:
+                import threading
+                threading.Thread(target=_worker, daemon=True).start()
 
         def _render_rows(self):
             from ..core.project_graph import project_graph

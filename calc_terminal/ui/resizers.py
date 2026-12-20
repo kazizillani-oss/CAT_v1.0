@@ -146,8 +146,22 @@ if TEXTUAL_AVAILABLE:
                 pass
             self._persist()
 
-        def on_unmount(self):
+        def release_drag(self):
+            """Safely clear stuck drag state and mouse capture (e.g. resize/modal open)."""
+            if not self._dragging:
+                return
             self._dragging = False
+            try:
+                self.remove_class("dragging")
+            except Exception:
+                pass
+            try:
+                self.release_mouse()
+            except Exception:
+                pass
+
+        def on_unmount(self):
+            self.release_drag()
 
     class ExplorerResizeHandle(_DragHandle):
         """1-column divider between Explorer and the main area."""
@@ -197,16 +211,36 @@ if TEXTUAL_AVAILABLE:
             return max(EXPLORER_MIN_WIDTH, min(ceiling, width))
 
         def _apply(self, event):
+            now = time.monotonic()
+            last = getattr(self, "_last_apply_ts", 0.0)
+            if (now - last) < 0.045:
+                self._pending_event = event
+                if getattr(self, "_throttle_timer", None) is None:
+                    self._throttle_timer = self.set_timer(0.05, self._flush_pending)
+                return
+            self._last_apply_ts = now
+            self._pending_event = None
             explorer = self._shell.explorer
             left_edge = explorer.region.x if explorer.region.x >= 0 else 0
             target = event.screen_x - left_edge
-            explorer.set_width(self._clamp(target))
+            new_w = self._clamp(target)
+            if new_w == explorer.width:
+                return
+            explorer.set_width(new_w)
             self._shell.sync_resizer()
             try:
                 if not self._shell._fullscreen:
                     self._shell._relayout()
             except Exception:
                 pass
+
+        def _flush_pending(self):
+            self._throttle_timer = None
+            ev = getattr(self, "_pending_event", None)
+            if ev is not None:
+                self._pending_event = None
+                self._last_apply_ts = 0.0
+                self._apply(ev)
 
         def _persist(self):
             save_layout(explorer_width=self._shell.explorer.width)
@@ -300,6 +334,15 @@ if TEXTUAL_AVAILABLE:
             return COMPOSER_MIN_HEIGHT, max(COMPOSER_MIN_HEIGHT, ceiling)
 
         def _apply(self, event):
+            now = time.monotonic()
+            last = getattr(self, "_last_apply_ts", 0.0)
+            if (now - last) < 0.045:
+                self._pending_event = event
+                if getattr(self, "_throttle_timer", None) is None:
+                    self._throttle_timer = self.set_timer(0.05, self._flush_pending)
+                return
+            self._last_apply_ts = now
+            self._pending_event = None
             from .composer import StickyComposer
             try:
                 composer = self._shell.query_one(StickyComposer)
@@ -319,11 +362,10 @@ if TEXTUAL_AVAILABLE:
             # the composer's bottom margin. Height grows as the handle
             # is dragged up, shrinks as it is dragged down.
             target = int(main_bottom - COMPOSER_MARGIN_ROWS - event.screen_y)
-            if target <= lo:
-                composer.set_explicit_height(None)
-            else:
-                target = max(lo, min(hi, target))
-                composer.set_explicit_height(target)
+            new_h = None if target <= lo else max(lo, min(hi, target))
+            if getattr(composer, "_explicit_height", None) == new_h:
+                return
+            composer.set_explicit_height(new_h)
             try:
                 self._shell._do_resize_layout()
             except Exception:
@@ -331,11 +373,20 @@ if TEXTUAL_AVAILABLE:
             try:
                 conv = self._shell.query_one("#cct-conversation")
                 if conv and getattr(conv, "_dashboard", None):
-                    conv._dashboard.fit_to_viewport()
                     if hasattr(self, "call_after_refresh"):
                         self.call_after_refresh(conv._dashboard.fit_to_viewport)
+                    else:
+                        conv._dashboard.fit_to_viewport()
             except Exception:
                 pass
+
+        def _flush_pending(self):
+            self._throttle_timer = None
+            ev = getattr(self, "_pending_event", None)
+            if ev is not None:
+                self._pending_event = None
+                self._last_apply_ts = 0.0
+                self._apply(ev)
 
         def _persist(self):
             from .composer import StickyComposer
@@ -377,17 +428,33 @@ if TEXTUAL_AVAILABLE:
             return max(RIGHTPANE_MIN_WIDTH, min(ceiling, width))
 
         def _apply(self, event):
+            now = time.monotonic()
+            last = getattr(self, "_last_apply_ts", 0.0)
+            if (now - last) < 0.045:
+                self._pending_event = event
+                if getattr(self, "_throttle_timer", None) is None:
+                    self._throttle_timer = self.set_timer(0.05, self._flush_pending)
+                return
+            self._last_apply_ts = now
+            self._pending_event = None
             pane = self._shell.right_pane
             if pane is None:
                 return
             # Width grows as the handle moves LEFT of its own right edge.
             right_edge = pane.region.x + pane.region.width
-            target = right_edge - event.screen_x
-            # Route through the shell's width owner (clamps + remembers
-            # the value for persistence). The raw Vertical container has
-            # no set_width of its own.
+            target = self._clamp(right_edge - event.screen_x)
+            if target == getattr(self._shell, "_rightpane_width", None):
+                return
             self._shell.set_right_width(target)
             self._shell.sync_right_resizer()
+
+        def _flush_pending(self):
+            self._throttle_timer = None
+            ev = getattr(self, "_pending_event", None)
+            if ev is not None:
+                self._pending_event = None
+                self._last_apply_ts = 0.0
+                self._apply(ev)
 
         def _persist(self):
             # The shell remembers the last clamped width — never depend

@@ -369,39 +369,62 @@ Tooltip {
     opacity: 0.98;
 }
 
-/* Toast: themed 3D raised notification card with beveled lighting */
+/* ToastRack + Toast: right-corner 3D tall-bevel notification bar (not chat bubbles) */
+ToastRack {
+    layer: _toastrack;
+    dock: top;
+    align: right top;
+    width: 1fr;
+    height: auto;
+    max-height: 45%;
+    margin: 3 2 0 0;
+    overflow-y: auto;
+    layout: vertical;
+}
 Toast, Toast.-information, Toast.-warning, Toast.-error {
-    background: $surface;
+    width: auto;
+    min-width: 28;
+    max-width: 58;
+    height: auto;
+    margin: 0 0 1 0;
+    background: $surface-alt;
     color: $text;
-    border: heavy;
-    border-top: heavy #ffffff;
-    border-left: heavy #ffffff;
-    border-bottom: heavy $surface-dark;
-    border-right: heavy $surface-dark;
-    tint: $accent 6%;
-    padding: 1 2;
-    transition: opacity 200ms;
-}
-Toast.-warning {
-    border-top: heavy #ffffff;
-    border-left: heavy #ffffff;
-    border-bottom: heavy $warning;
-    border-right: heavy $warning;
-    tint: $warning 5%;
-}
-Toast.-error {
-    border-top: heavy #ffffff;
-    border-left: heavy #ffffff;
-    border-bottom: heavy $error;
-    border-right: heavy $error;
-    tint: $error 5%;
+    border: tall;
+    border-top: tall #ffffff;
+    border-left: tall $accent-highlight;
+    border-bottom: tall $surface-dark;
+    border-right: tall $surface-dark;
+    padding: 0 2;
+    transition: opacity 180ms;
 }
 Toast.-information {
-    border-top: heavy #ffffff;
-    border-left: heavy #ffffff;
-    border-bottom: heavy $accent-shadow;
-    border-right: heavy $accent-shadow;
-    tint: $accent 4%;
+    border-top: tall #ffffff;
+    border-left: tall $accent-highlight;
+    border-bottom: tall $accent-shadow;
+    border-right: tall $accent-shadow;
+}
+Toast.-warning {
+    border-top: tall #ffffff;
+    border-left: tall $warning;
+    border-bottom: tall $warning;
+    border-right: tall $surface-dark;
+}
+Toast.-error {
+    border-top: tall #ffffff;
+    border-left: tall $error;
+    border-bottom: tall $error;
+    border-right: tall $surface-dark;
+}
+Screen.-light Toast,
+Screen.-light Toast.-information,
+Screen.-light Toast.-warning,
+Screen.-light Toast.-error {
+    background: $surface;
+    color: $text;
+    border-top: tall #ffffff;
+    border-left: tall #ffffff;
+    border-bottom: tall $surface-shadow;
+    border-right: tall $surface-shadow;
 }
 
 /* ==================================================== v0.7.9.6 ======
@@ -960,16 +983,18 @@ Button.cct-btn-3d.-active {
     tint: $border 22%;
 }
 
-/* 3D Skeuomorphic Modal Close Button - Clean Non-Clipping */
+/* Modal / Popup Close Button — crisp unclipped X across every theme & panel */
 .cct-modal-close-btn,
-Button.cct-modal-close-btn {
+Button.cct-modal-close-btn,
+.cct-popup-close,
+Button.cct-popup-close {
     height: 1; min-height: 1; max-height: 1;
-    width: 5; min-width: 5; max-width: 5;
+    width: 3; min-width: 3; max-width: 5;
     padding: 0;
     margin: 0;
     border: none;
-    background: #3a1c24;
-    color: #ff7b72;
+    background: $error 18%;
+    color: $error;
     text-style: bold;
     content-align: center middle;
     align: center middle;
@@ -977,26 +1002,30 @@ Button.cct-modal-close-btn {
     transition: background 80ms, color 80ms;
 }
 .cct-modal-close-btn:hover,
-Button.cct-modal-close-btn:hover {
+Button.cct-modal-close-btn:hover,
+.cct-popup-close:hover,
+Button.cct-popup-close:hover {
     border: none;
-    background: #e06c75;
+    background: $error;
     color: #ffffff;
     text-style: bold;
     offset: 0 0;
 }
 .cct-modal-close-btn:focus,
-Button.cct-modal-close-btn:focus {
+Button.cct-modal-close-btn:focus,
+.cct-popup-close:focus,
+Button.cct-popup-close:focus {
     border: none;
-    background: #4a212d;
-    color: #ffa198;
+    background: $error 35%;
+    color: #ffffff;
 }
 .cct-modal-close-btn.-active,
-Button.cct-modal-close-btn.-active {
+Button.cct-modal-close-btn.-active,
+.cct-popup-close.-active,
+Button.cct-popup-close.-active {
     border: none;
-    border-left: tall #b8324f;
-    border-right: tall #ffa198;
-    background: #201319;
-    color: #ff7b72;
+    background: $error;
+    color: #ffffff;
     offset: 0 0;
 }
 
@@ -1084,7 +1113,7 @@ Button.cct-btn-primary.-active, Button.-primary.-active {
 }
 
 /* Universal 3D Skeuomorphic Sunken Tray Inputs / Search Bars */
-Input.cct-search-input, .cct-input-3d, #search-input, #model-search, #pc-search Input, #ext-search Input, #cust-search Input, #mcp-search Input {
+Input.cct-search-input, .cct-input-3d, #search-input, #model-search, #ext-search Input, #cust-search Input, #mcp-search Input {
     border: tall;
     border-top: tall $surface-shadow;
     border-left: tall $surface-shadow;
@@ -1094,7 +1123,7 @@ Input.cct-search-input, .cct-input-3d, #search-input, #model-search, #pc-search 
     color: $text;
     transition: background 80ms;
 }
-Input.cct-search-input:focus, .cct-input-3d:focus, #search-input:focus, #model-search:focus, #pc-search Input:focus, #ext-search Input:focus, #cust-search Input:focus, #mcp-search Input:focus {
+Input.cct-search-input:focus, .cct-input-3d:focus, #search-input:focus, #model-search:focus, #ext-search Input:focus, #cust-search Input:focus, #mcp-search Input:focus {
     border: tall;
     border-top: tall $surface-shadow;
     border-left: tall $surface-shadow;
@@ -2143,32 +2172,40 @@ _EditorArea .text-area--gutter,
     display: none !important;
 }
 #cct-brandheader.is-portrait {
-    height: 3;
-    min-height: 3;
-    max-height: 3;
+    height: 2;
+    min-height: 2;
+    max-height: 2;
     padding: 0 1;
     border-bottom: solid $border;
 }
 #cct-brandheader.is-portrait #cct-header-top {
-    height: 3;
-    min-height: 3;
-    max-height: 3;
+    height: 1;
+    min-height: 1;
+    max-height: 1;
 }
 #cct-brandheader.is-portrait #cct-header-left {
-    height: 3;
-    min-height: 3;
-    max-height: 3;
+    width: auto;
+    min-width: 0;
+    height: 1;
+    min-height: 1;
+    max-height: 1;
     align-vertical: middle;
 }
 #cct-brandheader.is-portrait #cct-header-right,
 .is-portrait #cct-header-right {
     display: block;
+    height: 1;
+    min-height: 1;
+    max-height: 1;
+    padding: 0 1;
+    border: none;
+    max-width: 14;
 }
 #cct-brandheader.is-portrait #cct-header-right-box,
 .is-portrait #cct-header-right-box {
-    height: 3;
-    min-height: 3;
-    max-height: 3;
+    height: 1;
+    min-height: 1;
+    max-height: 1;
     width: auto;
     layout: horizontal;
     align: right middle;
@@ -2814,6 +2851,54 @@ Button:ansi.-style-flat,
 .cct-touch-mode #cct-rightpane-resizer:hover,
 .cct-touch-mode #cct-rightpane-resizer.dragging {
     background: $accent;
+}
+/* Protect compact 1-row chrome (close buttons, icon tabs, compact panel actions)
+   from .cct-touch-mode expanding min-height/min-width/border and clipping glyphs. */
+.cct-touch-mode Button.cct-popup-close,
+.cct-touch-mode Button.cct-modal-close-btn,
+.cct-touch-mode Button.chats-close-btn,
+.cct-touch-mode Button#chats-close,
+.cct-touch-mode Button#pc-close,
+.cct-touch-mode Button#gestures-close,
+.cct-touch-mode Button.cct-session-close-btn,
+.cct-touch-mode Button.cct-session-new-btn,
+.cct-touch-mode Button.cct-exp-quick-btn,
+.cct-touch-mode #cct-chat-nav Button,
+.cct-touch-mode #cct-sidebar-quick-actions Button {
+    height: 1;
+    min-height: 1;
+    max-height: 1;
+    min-width: 3;
+    padding: 0;
+    border: none;
+}
+.cct-touch-mode Button.cct-popup-close:hover,
+.cct-touch-mode Button.cct-modal-close-btn:hover,
+.cct-touch-mode Button.chats-close-btn:hover,
+.cct-touch-mode Button#chats-close:hover,
+.cct-touch-mode Button#pc-close:hover,
+.cct-touch-mode Button#gestures-close:hover {
+    background: $error;
+    color: #ffffff;
+    border: none;
+}
+.cct-touch-mode #chats-ws-switch,
+.cct-touch-mode .chats-filter-btn,
+.cct-touch-mode #chats-btns Button,
+.cct-touch-mode #pc-btns-left Button,
+.cct-touch-mode #pc-btns-right Button,
+.cct-touch-mode #pc-tone-row Button,
+.cct-touch-mode .pc-nav-btn,
+.cct-touch-mode .pc-mem-edit-btn,
+.cct-touch-mode .pc-mem-del-btn,
+.cct-touch-mode .cct-gesture-actions Button,
+.cct-touch-mode #gestures-actions Button {
+    height: 1;
+    min-height: 1;
+    max-height: 1;
+    min-width: 3;
+    padding: 0 1;
+    border: none;
 }
 .cct-touch-mode .cct-tb-pill {
     padding: 0 1;

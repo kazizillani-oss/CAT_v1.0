@@ -22,14 +22,17 @@ from typing import Callable, Optional, Tuple
 logger = logging.getLogger("cat_browser.platform")
 
 # Hardware GPU acceleration, hardware video decode, MSE/EME codecs, and WebGL stay ON.
-# Only extensions and telemetry/sync background bloat are disabled.
+# Only extensions, Edge bloat/telemetry, and runaway renderer/heap growth are trimmed.
 WEBVIEW2_SAFE_ARGS = (
     "--disable-extensions "
     "--disable-component-extensions-with-background-pages "
     "--disable-background-networking "
     "--disable-component-update "
     "--disable-sync "
-    "--disable-default-apps"
+    "--disable-default-apps "
+    "--disable-features=msEdgeSidebar,msEdgeShopping,msEdgeTranslate,OptimizationHints,MediaRouter "
+    "--renderer-process-limit=3 "
+    "--js-flags=--max-old-space-size=384"
 )
 
 
@@ -151,11 +154,20 @@ if sys.platform == "win32":
     _WM_SIZE = 0x0005
     _WM_CLOSE = 0x0010
     _WM_ERASEBKGND = 0x0014
+    _WM_GETMINMAXINFO = 0x0024
     _WM_NCCALCSIZE = 0x0083
     _WM_NCHITTEST = 0x0084
     _WM_TIMER = 0x0113
+    _WM_DPICHANGED = 0x02E0
     _WM_NCLBUTTONDOWN = 0x00A1
     _WM_APP_DRAIN = 0x8001
+    _SM_CXICON = 11
+    _SM_CYICON = 12
+    _SM_CXSMICON = 49
+    _SM_CYSMICON = 50
+    _ICON_SMALL = 0
+    _ICON_BIG = 1
+    _WM_SETICON = 0x0080
     _HTCLIENT = 1
     _HTCAPTION = 2
     _HTLEFT = 10
@@ -196,6 +208,15 @@ if sys.platform == "win32":
             ("lppos", ctypes.c_void_p),
         ]
 
+    class _MINMAXINFO(ctypes.Structure):
+        _fields_ = [
+            ("ptReserved", wintypes.POINT),
+            ("ptMaxSize", wintypes.POINT),
+            ("ptMaxPosition", wintypes.POINT),
+            ("ptMinTrackSize", wintypes.POINT),
+            ("ptMaxTrackSize", wintypes.POINT),
+        ]
+
     class _WNDCLASSEXW(ctypes.Structure):
         _fields_ = [
             ("cbSize", wintypes.UINT),
@@ -223,19 +244,25 @@ if sys.platform == "win32":
             self._kernel32 = ctypes.windll.kernel32
             self._setup_signatures()
             self._enable_dpi_awareness()
+            self._set_app_user_model_id()
 
             self._hwnd = 0
             self._dpi_scale = 1.0
             self._closed = False
+            self._hicon_big = None
+            self._hicon_small = None
             self._hinst = self._kernel32.GetModuleHandleW(None)
             self._bg_brush = self._gdi32.CreateSolidBrush(0x00140E0B)  # COLORREF BGR for #0b0e14
             self._wndproc_ref = _WNDPROC(self._wndproc)
+            self._preload_class_icons()
 
             cls_name = f"CATBrowserWryHost_{id(self)}"
             wc = _WNDCLASSEXW()
             wc.cbSize = ctypes.sizeof(_WNDCLASSEXW)
             wc.lpfnWndProc = self._wndproc_ref
             wc.hInstance = self._hinst
+            wc.hIcon = self._hicon_big
+            wc.hIconSm = self._hicon_small
             wc.hCursor = self._user32.LoadCursorW(None, ctypes.cast(32512, wintypes.LPCWSTR))
             wc.hbrBackground = self._bg_brush
             wc.lpszClassName = cls_name
@@ -380,14 +407,41 @@ if sys.platform == "win32":
             except Exception:
                 return 8, 8
 
-        def _load_window_icon(self) -> None:
+        def _set_app_user_model_id(self) -> None:
+            """Assign explicit AppUserModelID so Windows taskbar shows CAT Browser's own icon."""
+            try:
+                shell32 = ctypes.windll.shell32
+                shell32.SetCurrentProcessExplicitAppUserModelID.argtypes = [wintypes.LPCWSTR]
+                shell32.SetCurrentProcessExplicitAppUserModelID.restype = ctypes.c_long
+                shell32.SetCurrentProcessExplicitAppUserModelID("CAT.Browser.App.v1")
+            except Exception:
+                pass
+
+        def _preload_class_icons(self) -> None:
             try:
                 ico = Path(__file__).resolve().parent.parent / "cat_browser.ico"
-                if ico.is_file():
-                    hicon = self._user32.LoadImageW(None, str(ico), 1, 32, 32, 0x0010)
-                    if hicon:
-                        self._user32.SendMessageW(wintypes.HWND(self._hwnd), 0x0080, 0, int(hicon))
-                        self._user32.SendMessageW(wintypes.HWND(self._hwnd), 0x0080, 1, int(hicon))
+                if not ico.is_file():
+                    return
+                self._user32.GetSystemMetrics.argtypes = [ctypes.c_int]
+                self._user32.GetSystemMetrics.restype = ctypes.c_int
+                cx_big = max(32, int(self._user32.GetSystemMetrics(_SM_CXICON) or 48))
+                cy_big = max(32, int(self._user32.GetSystemMetrics(_SM_CYICON) or 48))
+                cx_sm = max(16, int(self._user32.GetSystemMetrics(_SM_CXSMICON) or 16))
+                cy_sm = max(16, int(self._user32.GetSystemMetrics(_SM_CYSMICON) or 16))
+                # IMAGE_ICON=1, LR_LOADFROMFILE=0x0010
+                self._hicon_big = self._user32.LoadImageW(None, str(ico), 1, cx_big, cy_big, 0x0010)
+                self._hicon_small = self._user32.LoadImageW(None, str(ico), 1, cx_sm, cy_sm, 0x0010)
+            except Exception:
+                pass
+
+        def _load_window_icon(self) -> None:
+            try:
+                if not self._hicon_big or not self._hicon_small:
+                    self._preload_class_icons()
+                if self._hicon_small:
+                    self._user32.SendMessageW(wintypes.HWND(self._hwnd), _WM_SETICON, _ICON_SMALL, int(self._hicon_small))
+                if self._hicon_big:
+                    self._user32.SendMessageW(wintypes.HWND(self._hwnd), _WM_SETICON, _ICON_BIG, int(self._hicon_big))
             except Exception:
                 pass
 
@@ -477,6 +531,23 @@ if sys.platform == "win32":
                 return _HTCLIENT
             if msg == _WM_ERASEBKGND:
                 return 1  # Prevent white erase flash on first load / resize.
+            if msg == _WM_GETMINMAXINFO and lp:
+                mmi = ctypes.cast(lp, ctypes.POINTER(_MINMAXINFO)).contents
+                mmi.ptMinTrackSize.x = max(520, int(round(520 * self._dpi_scale)))
+                mmi.ptMinTrackSize.y = max(360, int(round(360 * self._dpi_scale)))
+                return 0
+            if msg == _WM_DPICHANGED and lp:
+                self._dpi_scale = max(1.0, float(wp & 0xFFFF) / 96.0)
+                suggested = ctypes.cast(lp, ctypes.POINTER(wintypes.RECT)).contents
+                self._user32.SetWindowPos(
+                    wintypes.HWND(hwnd), None,
+                    suggested.left, suggested.top,
+                    max(1, suggested.right - suggested.left),
+                    max(1, suggested.bottom - suggested.top),
+                    _SWP_NOZORDER,
+                )
+                self._load_window_icon()
+                return 0
             if msg == _WM_APP_DRAIN:
                 self._drain_queue()
                 return 0

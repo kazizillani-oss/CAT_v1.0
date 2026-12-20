@@ -34,109 +34,250 @@ _GREEK_SYMBOLS = {
 }
 
 _MATH_OPERATORS = {
-    r"\int": "∫", r"\iint": "∬", r"\iiint": "∭", r"\oint": "∮",
+    r"\iint": "∬", r"\iiint": "∭", r"\oint": "∮", r"\int": "∫",
     r"\sum": "∑", r"\prod": "∏", r"\partial": "∂", r"\nabla": "∇",
     r"\infty": "∞", r"\pm": "±", r"\mp": "∓", r"\times": "×",
-    r"\div": "÷", r"\approx": "≈", r"\neq": "≠", r"\leq": "≤",
-    r"\geq": "≥", r"\ll": "≪", r"\gg": "≫", r"\in": "∈",
-    r"\notin": "∉", r"\subset": "⊂", r"\subseteq": "⊆",
-    r"\cup": "∪", r"\cap": "∩", r"\forall": "∀", r"\exists": "∃",
-    r"\to": "→", r"\rightarrow": "→", r"\leftarrow": "←",
-    r"\Rightarrow": "⇒", r"\Leftarrow": "⇐", r"\Leftrightarrow": "⇔",
-    r"\sqrt": "√", r"\cdot": "·", r"\hbar": "ℏ",
+    r"\div": "÷", r"\approx": "≈", r"\simeq": "≃", r"\equiv": "≡",
+    r"\neq": "≠", r"\ne": "≠", r"\leq": "≤", r"\le": "≤",
+    r"\geq": "≥", r"\ge": "≥", r"\ll": "≪", r"\gg": "≫",
+    r"\notin": "∉", r"\in": "∈", r"\subseteq": "⊆", r"\subset": "⊂",
+    r"\supseteq": "⊇", r"\supset": "⊃", r"\cup": "∪", r"\cap": "∩",
+    r"\forall": "∀", r"\exists": "∃", r"\emptyset": "∅",
+    r"\leftrightarrow": "↔", r"\Leftrightarrow": "⇔",
+    r"\rightarrow": "→", r"\Rightarrow": "⇒", r"\to": "→",
+    r"\leftarrow": "←", r"\Leftarrow": "⇐", r"\mapsto": "↦",
+    r"\cdot": "·", r"\cdots": "⋯", r"\ldots": "…", r"\dots": "…",
+    r"\hbar": "ℏ", r"\degree": "°", r"\circ": "∘", r"\propto": "∝",
 }
 
 # Subscript and superscript translation
-_SUB_DIGITS = {"0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄", "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉", "+": "₊", "-": "₋", "=": "₌", "(": "₍", ")": "₎", "a": "ₐ", "e": "ₑ", "i": "ᵢ", "o": "ₒ", "r": "ᵣ", "u": "ᵤ", "v": "ᵥ", "x": "ₓ"}
-_SUP_DIGITS = {"0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", "+": "⁺", "-": "⁻", "=": "⁼", "(": "⁽", ")": "⁾", "n": "ⁿ", "i": "ⁱ"}
+_SUB_DIGITS = {
+    "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄", "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉",
+    "+": "₊", "-": "₋", "=": "₌", "(": "₍", ")": "₎",
+    "a": "ₐ", "e": "ₑ", "h": "ₕ", "i": "ᵢ", "j": "ⱼ", "k": "ₖ", "l": "ₗ", "m": "ₘ", "n": "ₙ",
+    "o": "ₒ", "p": "ₚ", "r": "ᵣ", "s": "ₛ", "t": "ₜ", "u": "ᵤ", "v": "ᵥ", "x": "ₓ",
+}
+_SUP_DIGITS = {
+    "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
+    "+": "⁺", "-": "⁻", "=": "⁼", "(": "⁽", ")": "⁾",
+    "a": "ᵃ", "b": "ᵇ", "c": "ᶜ", "d": "ᵈ", "e": "ᵉ", "f": "ᶠ", "g": "ᵍ", "h": "ʰ", "i": "ⁱ", "j": "ʲ",
+    "k": "ᵏ", "l": "ˡ", "m": "ᵐ", "n": "ⁿ", "o": "ᵒ", "p": "ᵖ", "r": "ʳ", "s": "ˢ", "t": "ᵗ", "u": "ᵘ",
+    "v": "ᵛ", "w": "ʷ", "x": "ˣ", "y": "ʸ", "z": "ᶻ",
+}
+_STD_FUNCS = ("arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "sin", "cos", "tan", "cot", "sec", "csc", "log", "ln", "exp", "lim", "det", "max", "min", "sup", "inf")
+
+
+def _extract_braced(s: str, start: int) -> Tuple[Optional[str], int]:
+    """Read a balanced `{...}` group starting at or after whitespace from `start`."""
+    i = start
+    n = len(s)
+    while i < n and s[i].isspace():
+        i += 1
+    if i >= n or s[i] != "{":
+        return None, start
+    depth = 0
+    for j in range(i, n):
+        ch = s[j]
+        if ch == "\\" and j + 1 < n:
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return s[i + 1 : j], j + 1
+    return None, start
+
+
+def _render_matrix_env(env: str, body: str) -> str:
+    rows = [r.strip() for r in re.split(r"\\\\", body.strip()) if r.strip()]
+    parsed = [[render_to_terminal_unicode(cell.strip()) for cell in r.split("&")] for r in rows]
+    if not parsed:
+        return ""
+    if env in ("aligned", "align", "align*", "gather", "gather*"):
+        return "\n".join(" ".join(c for c in row if c) for row in parsed)
+    if env == "cases":
+        lines = []
+        for idx, row in enumerate(parsed):
+            brace = "⎧" if idx == 0 and len(parsed) > 1 else ("⎩" if idx == len(parsed) - 1 and len(parsed) > 1 else "⎨")
+            lines.append(f"{brace} " + "  if ".join(c for c in row if c))
+        return "\n".join(lines)
+    cols = max(len(r) for r in parsed)
+    padded = [r + [""] * (cols - len(r)) for r in parsed]
+    widths = [max((len(r[c]) for r in padded), default=1) for c in range(cols)]
+    lb, rb = ("[", "]") if "b" in env else (("(", ")") if "p" in env else ("|", "|"))
+    return "\n".join(f"{lb} " + "  ".join(r[c].rjust(widths[c]) for c in range(cols)) + f" {rb}" for r in padded)
 
 
 def validate_latex(latex_str: str) -> Tuple[bool, Optional[str]]:
-    """Validates basic syntax and bracket balancing of a LaTeX mathematical expression."""
+    """Validates brace balance and matching `\\begin{env}...\\end{env}` stack."""
     if not latex_str or not latex_str.strip():
         return False, "Empty LaTeX string."
 
     s = latex_str.strip()
-    # Check brace matching
-    stack = []
-    for i, ch in enumerate(s):
-        if ch in ("{", "[", "("):
-            stack.append((ch, i))
-        elif ch in ("}", "]", ")"):
-            if not stack:
-                return False, f"Unmatched closing delimiter '{ch}' at position {i}."
-            top_ch, _ = stack.pop()
-            matches = {"}": "{", "]": "[", ")": "("}
-            if matches[ch] != top_ch:
-                return False, f"Mismatched delimiter: opened with '{top_ch}' but closed with '{ch}' at position {i}."
+    # Track curly braces independently so valid half-open intervals like [0, 1) pass.
+    brace_depth = 0
+    last_open = -1
+    i = 0
+    while i < len(s):
+        ch = s[i]
+        if ch == "\\" and i + 1 < len(s):
+            i += 2
+            continue
+        if ch == "{":
+            if brace_depth == 0:
+                last_open = i
+            brace_depth += 1
+        elif ch == "}":
+            if brace_depth == 0:
+                return False, f"Unmatched closing brace '}}' at position {i}."
+            brace_depth -= 1
+        i += 1
+    if brace_depth > 0:
+        return False, f"Unclosed brace '{{' opened at position {last_open}."
 
-    if stack:
-        unclosed, pos = stack[-1]
-        return False, f"Unclosed delimiter '{unclosed}' opened at position {pos}."
-
-    # Check environments (\begin{...} / \end{...})
-    begins = re.findall(r"\\begin\{([a-zA-Z0-9*]+)\}", s)
-    ends = re.findall(r"\\end\{([a-zA-Z0-9*]+)\}", s)
-    if len(begins) != len(ends):
-        return False, f"Mismatched environments: {len(begins)} \\begin vs {len(ends)} \\end statements."
+    # Stack-check environment names (\begin{env} must match \end{env}).
+    env_stack: List[str] = []
+    for m in re.finditer(r"\\(begin|end)\{([a-zA-Z0-9*]+)\}", s):
+        kind, env_name = m.group(1), m.group(2)
+        if kind == "begin":
+            env_stack.append(env_name)
+        else:
+            if not env_stack:
+                return False, f"Unexpected \\end{{{env_name}}} without matching \\begin."
+            top = env_stack.pop()
+            if top != env_name:
+                return False, f"Mismatched environment: \\begin{{{top}}} closed by \\end{{{env_name}}}."
+    if env_stack:
+        return False, f"Unclosed environment '\\begin{{{env_stack[-1]}}}'."
 
     return True, None
 
 
-def render_to_terminal_unicode(latex_str: str) -> str:
-    """Converts common LaTeX mathematical notation into beautiful, readable Unicode text."""
-    s = latex_str.strip()
-    # Strip enclosing math delimiters
-    if s.startswith("$$") and s.endswith("$$"):
-        s = s[2:-2].strip()
-    elif s.startswith("$") and s.endswith("$"):
-        s = s[1:-1].strip()
-    elif s.startswith("\\[") and s.endswith("\\]"):
-        s = s[2:-2].strip()
+def _render_math_core(expr: str) -> str:
+    """Recursively render a single LaTeX math expression (no outer `$` delimiters)."""
+    s = expr.strip()
+    if not s:
+        return ""
 
-    # Replace Greek letters
-    for cmd, sym in _GREEK_SYMBOLS.items():
+    # 1. Environments first (matrices, cases, aligned)
+    env_pat = re.compile(r"\\begin\{([a-zA-Z0-9*]+)\}([\s\S]*?)\\end\{\1\}")
+    s = env_pat.sub(lambda m: "\n" + _render_matrix_env(m.group(1), m.group(2)) + "\n", s)
+
+    # 2. Protect row breaks inside math before spacing replacements
+    s = s.replace("\\\\", "\n")
+
+    # 3. Handle \text / \mathrm / \mathbf / \mathbb / \overline / \vec / \hat / \bar recursively
+    i = 0
+    out_parts: List[str] = []
+    n = len(s)
+    while i < n:
+        if s.startswith(r"\frac", i) and (i + 5 == n or not s[i + 5].isalpha()):
+            num, p1 = _extract_braced(s, i + 5)
+            if num is not None:
+                den, p2 = _extract_braced(s, p1)
+                if den is not None:
+                    rnum = _render_math_core(num)
+                    rden = _render_math_core(den)
+                    out_parts.append(f"({rnum} / {rden})")
+                    i = p2
+                    continue
+        if s.startswith(r"\binom", i) and (i + 6 == n or not s[i + 6].isalpha()):
+            num, p1 = _extract_braced(s, i + 6)
+            if num is not None:
+                den, p2 = _extract_braced(s, p1)
+                if den is not None:
+                    out_parts.append(f"C({_render_math_core(num)}, {_render_math_core(den)})")
+                    i = p2
+                    continue
+        if s.startswith(r"\sqrt", i) and (i + 5 == n or not s[i + 5].isalpha()):
+            pos = i + 5
+            degree = ""
+            while pos < n and s[pos].isspace():
+                pos += 1
+            if pos < n and s[pos] == "[":
+                end_br = s.find("]", pos + 1)
+                if end_br != -1:
+                    degree = s[pos + 1 : end_br].strip()
+                    pos = end_br + 1
+            arg, p2 = _extract_braced(s, pos)
+            if arg is not None:
+                inner = _render_math_core(arg)
+                if degree == "3":
+                    out_parts.append(f"∛({inner})")
+                elif degree == "4":
+                    out_parts.append(f"∜({inner})")
+                elif degree:
+                    deg_sup = "".join(_SUP_DIGITS.get(c, c) for c in degree)
+                    out_parts.append(f"{deg_sup}√({inner})")
+                else:
+                    out_parts.append(f"√({inner})")
+                i = p2
+                continue
+        m_wrap = re.match(r"\\(text|mathrm|mathbf|mathit|operatorname|mathcal|mathbb|overline|bar|hat|vec|tilde)\s*\{", s[i:])
+        if m_wrap:
+            cmd = m_wrap.group(1)
+            arg, p2 = _extract_braced(s, i + len(m_wrap.group(0)) - 1)
+            if arg is not None:
+                inner = _render_math_core(arg)
+                if cmd == "hat":
+                    inner = f"{inner}̂"
+                elif cmd == "vec":
+                    inner = f"{inner}⃗"
+                elif cmd in ("bar", "overline"):
+                    inner = f"{inner}̄"
+                elif cmd == "tilde":
+                    inner = f"{inner}̃"
+                out_parts.append(inner)
+                i = p2
+                continue
+        out_parts.append(s[i])
+        i += 1
+    s = "".join(out_parts)
+
+    # 4. Standard functions, Greek letters & math operators (longest-first with word boundary)
+    for fn in _STD_FUNCS:
+        s = re.sub(r"\\" + fn + r"(?![a-zA-Z])", fn, s)
+    for cmd, sym in sorted(_GREEK_SYMBOLS.items(), key=lambda kv: -len(kv[0])):
+        s = re.sub(re.escape(cmd) + r"(?![a-zA-Z])", sym, s)
+    for cmd, sym in sorted(_MATH_OPERATORS.items(), key=lambda kv: -len(kv[0])):
         s = re.sub(re.escape(cmd) + r"(?![a-zA-Z])", sym, s)
 
-    # Replace math operators
-    for cmd, sym in _MATH_OPERATORS.items():
-        s = re.sub(re.escape(cmd) + r"(?![a-zA-Z])", sym, s)
-
-    # Fractions: \frac{num}{den} -> (num) / (den) or stacked
-    frac_pat = re.compile(r"\\frac\{([^{}]+)\}\{([^{}]+)\}")
-    while frac_pat.search(s):
-        s = frac_pat.sub(r"(\1 / \2)", s)
-
-    # Square roots: \sqrt{arg} or \sqrt[n]{arg}
-    s = re.sub(r"\\sqrt\[(\d+)\]\{([^{}]+)\}", r"ⁿ√(\2)", s)
-    s = re.sub(r"\\sqrt\{([^{}]+)\}", r"√(\1)", s)
-
-    # Superscripts: ^{123} or ^2
+    # 5. Superscripts & subscripts (supports negative unbraced exponents like 10^-5)
     def _rep_sup(m):
-        content = m.group(1) or m.group(2)
+        content = m.group(1) if m.group(1) is not None else m.group(2)
         return "".join(_SUP_DIGITS.get(c, c) for c in content)
-    s = re.sub(r"\^\{([^{}]+)\}", _rep_sup, s)
-    s = re.sub(r"\^([0-9a-zA-Z])", _rep_sup, s)
 
-    # Subscripts: _{123} or _2
     def _rep_sub(m):
-        content = m.group(1) or m.group(2)
+        content = m.group(1) if m.group(1) is not None else m.group(2)
         return "".join(_SUB_DIGITS.get(c, c) for c in content)
+
+    s = re.sub(r"\^\{([^{}]+)\}", _rep_sup, s)
+    s = re.sub(r"\^(-?[0-9a-zA-Z])", _rep_sup, s)
     s = re.sub(r"_\{([^{}]+)\}", _rep_sub, s)
-    s = re.sub(r"_([0-9a-zA-Z])", _rep_sub, s)
+    s = re.sub(r"_(-?[0-9a-zA-Z])", _rep_sub, s)
 
-    # Text blocks: \text{...} or \mathrm{...}
-    s = re.sub(r"\\(?:text|mathrm|mathbf|mathit)\{([^{}]+)\}", r"\1", s)
-
-    # Left / right delimiters
-    s = re.sub(r"\\(?:left|right)[.()[\]|]", lambda m: m.group(0)[-1] if m.group(0)[-1] != "." else "", s)
-
-    # Spacing commands
+    # 6. Delimiters & spacing
+    s = re.sub(r"\\(?:left|right)([.()\[\]|{}])", lambda m: "" if m.group(1) == "." else m.group(1), s)
+    s = re.sub(r"\\(?:quad|qquad)", "  ", s)
     s = re.sub(r"\\[,;! ]", " ", s)
-    s = re.sub(r"\\quad", "  ", s)
-    s = re.sub(r"\\qquad", "    ", s)
-
     return s.strip()
+
+
+def render_to_terminal_unicode(latex_str: str) -> str:
+    """Convert LaTeX math (standalone or mixed prose with `$$`, `\\[`, `\\(`, `$`) to clean Unicode."""
+    raw = (latex_str or "").strip()
+    if not raw:
+        return ""
+    # Replace explicit math spans when mixed with prose so bare identifiers like `file_name` stay intact.
+    has_delims = ("$$" in raw) or (r"\[" in raw) or (r"\(" in raw) or (raw.count("$") >= 2)
+    if has_delims:
+        out = re.sub(r"\$\$([\s\S]*?)\$\$", lambda m: _render_math_core(m.group(1)), raw)
+        out = re.sub(r"\\\[([\s\S]*?)\\\]", lambda m: _render_math_core(m.group(1)), out)
+        out = re.sub(r"\\\(([\s\S]*?)\\\)", lambda m: _render_math_core(m.group(1)), out)
+        out = re.sub(r"\$([^$\n]+?)\$", lambda m: _render_math_core(m.group(1)), out)
+        return out.strip()
+    return _render_math_core(raw)
 
 
 def detect_latex_compiler() -> Optional[str]:

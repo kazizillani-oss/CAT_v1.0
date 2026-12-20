@@ -46,10 +46,17 @@ class TouchHitZone:
                 if getattr(widget_at, "id", None) in ("cct-explorer-resizer", "cct-rightpane-resizer", "cct-composer-resizer"):
                     return widget_at
 
-                # Never hijack clicks intended for text inputs, buttons, switches, or trees
+                # Never hijack clicks intended for interactive controls, header buttons, or clickable rows
                 from textual.widgets import Input, TextArea, Button, OptionList, Select, Switch, Tree
                 if isinstance(widget_at, (Input, TextArea, Button, OptionList, Select, Switch, Tree)):
                     return None
+                if callable(getattr(widget_at, "_on_click", None)) or callable(getattr(widget_at, "on_click", None)):
+                    # Textual defines Widget._on_click on all widgets; check custom overrides/classes.
+                    cls_name = widget_at.__class__.__name__
+                    if cls_name in ("_Clickable", "MenuButton", "PermissionPill", "_Badge", "_NavRow", "_PermMenuRow", "SidebarToggleGlyph", "_FsRow"):
+                        return None
+                    if getattr(widget_at, "id", None) in ("cct-header-right", "cct-menu-btn", "cct-perm-pill", "cct-logo"):
+                        return None
 
                 # Never hijack clicks inside the composer card (editor stack, prompt row, input, footer, etc.)
                 ancestors = [widget_at] + list(getattr(widget_at, "ancestors", []))

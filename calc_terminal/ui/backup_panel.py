@@ -772,13 +772,22 @@ if TEXTUAL_AVAILABLE:
             model = self.query_one("#apf-model", Input).value.strip()
             key = self.query_one("#apf-key", Input).value.strip()
             url = self.query_one("#apf-url", Input).value.strip()
+            prov_low = provider.lower()
+            if prov_low == "anthropic" or "api.anthropic.com" in url.lower():
+                api_style = "anthropic"
+            elif prov_low in ("gemini", "google") or "generativelanguage.googleapis.com" in url.lower():
+                api_style = "gemini"
+            elif prov_low == "ollama" or url.rstrip("/").endswith("11434"):
+                api_style = "ollama"
+            else:
+                api_style = self._entry.get("api_style") or "openai"
             entry = dict(self._entry)
             entry.update({
-                "provider": provider.lower(),
+                "provider": prov_low,
                 "model": model,
                 "api_key": key,
                 "base_url": url,
-                "api_style": "ollama" if url.endswith("11434") else "openai",
+                "api_style": api_style,
                 "enabled": self._enabled,
                 "status": "disconnected",
             })

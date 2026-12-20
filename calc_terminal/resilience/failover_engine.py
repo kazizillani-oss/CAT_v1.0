@@ -97,18 +97,32 @@ class FailoverEngine:
         return failure_type in (FailureType.TRANSIENT, FailureType.TIMEOUT)
 
     def should_failover(self, result_text: str) -> bool:
-        """True if the assistant response represents an error needing failover."""
+        """True strictly if the response is empty or matches an actual provider error signature.
+
+        Never fail over on normal assistant prose that merely mentions words like
+        'api key', 'timeout', '401', '404', '429', or '500'.
+        """
         if not result_text or not isinstance(result_text, str):
             return True
-        if not result_text.strip():
+        stripped = result_text.strip()
+        if not stripped:
             return True
 
         from ..aicore import is_error_response
-        if is_error_response(result_text):
+        if is_error_response(stripped):
             return True
 
-        ftype = self.classify_failure(result_text)
-        return ftype != FailureType.UNKNOWN
+        # Only inspect very short bare error lines — never long prose answers or code.
+        if len(stripped) <= 240 and "\n" not in stripped and "```" not in stripped:
+            ftype = self.classify_failure(stripped)
+            if ftype in (
+                FailureType.AUTH_ERROR,
+                FailureType.RATE_LIMIT,
+                FailureType.MODEL_UNAVAILABLE,
+                FailureType.TIMEOUT,
+            ):
+                return stripped.lower().startswith(("error", "http ", "failed", "could not", "connection ", "request timed out"))
+        return False
 
     def get_provider_fallback_models(self, provider_id: str) -> List[str]:
         """Fetch alternative models configured for the given provider.
@@ -213,9 +227,11 @@ class FailoverEngine:
         if security_level == SecurityLevel.STRICT:
             targets = [t for t in targets if not t.is_backup or (t.entry and t.entry.get("enabled"))]
 
-        # Prioritize fresh endpoints over endpoints recently in cooldown
-        fresh = [t for t in targets if self.health_monitor.is_healthy(t.provider, t.model)]
-        demoted = [t for t in targets if t not in fresh]
+        # Sort strictly by policy score while keeping healthy endpoints ahead of demoted ones
+        # (use non-mutating snapshot check so evaluate_target isn't double-probed).
+        fresh = [t for t in targets if not getattr(t, "circuit_open", False)]
+        demoted = [t for t in targets if getattr(t, "circuit_open", False)]
+        fresh.sort(key=lambda t: (t.tier, -getattr(t, "score", 0.0)))
 
         return fresh + demoted
 

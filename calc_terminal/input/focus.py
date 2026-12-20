@@ -44,17 +44,21 @@ class TouchFocusManager:
             return
 
         # Check if target is inside composer card (prompt glyph, prompt row, card margin)
+        # Do NOT steal focus from clickable controls, badges, chips, or dropdowns.
         cur = target
         inside_composer = False
-        is_button = False
-        from textual.widgets import Button
+        is_interactive = False
+        from textual.widgets import Button, Select, Checkbox, Switch, RadioButton, OptionList
         while cur is not None:
             if getattr(cur, "id", None) == "cct-composer":
                 inside_composer = True
-            if isinstance(cur, (Button,)):
-                is_button = True
+                break
+            if isinstance(cur, (Button, Select, Checkbox, Switch, RadioButton, OptionList)):
+                is_interactive = True
+            elif callable(getattr(cur, "on_click", None)) or callable(getattr(cur, "_on_click", None)):
+                is_interactive = True
             cur = getattr(cur, "parent", None)
-        if inside_composer and not is_button:
+        if inside_composer and not is_interactive:
             try:
                 app = getattr(target, "app", None)
                 if app is not None:

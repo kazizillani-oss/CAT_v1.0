@@ -896,11 +896,11 @@ def is_error_response(text):
         return False
     if t.startswith(_ERROR_SIGNATURES) or t.endswith(_ERROR_SUFFIX):
         return True
-    if len(t) <= 300:
+    if len(t) <= 300 and "\n- " not in t and "\n* " not in t:
         low = t.lower()
         if low.startswith(("http 4", "http 5", "429", "401", "403", "500", "502", "503", "error", "failed", "could not reach", "connection error", "rate limit", "quota exceeded")):
             return True
-        if any(h in low for h in ("insufficient_quota", "rate_limit", "rate limit", "too many requests", "could not reach ollama", "ensure ollama is running")):
+        if "\n" not in t and any(h in low for h in ("insufficient_quota", "rate_limit", "too many requests", "could not reach ollama", "ensure ollama is running")):
             return True
     return False
 
@@ -1794,6 +1794,11 @@ def stream_ai(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                 if got_content:
                     if stat is not None:
                         stat["success"] = True
+                    try:
+                        from .resilience.health_monitor import get_health_monitor
+                        get_health_monitor().record_success(provider, cfg.get("model", ""), latency_ms=0.0)
+                    except Exception:
+                        pass
                     if is_backup:
                         _mark_backup_success(entry)
                         notify("\u2713 Connected successfully.")
@@ -1810,6 +1815,11 @@ def stream_ai(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                 # Mid-stream loss: keep the partial answer, disclose the
                 # drop, do NOT duplicate the reply from another provider.
                 _mark_provider_failed(cfg)
+                try:
+                    from .resilience.health_monitor import get_health_monitor
+                    get_health_monitor().record_failure(provider, cfg.get("model", ""), error_piece)
+                except Exception:
+                    pass
                 log_request_event(_short_id(), "midstream_drop",
                                   provider=provider, detail=error_piece[:120],
                                   size_class=size_class)
@@ -1826,6 +1836,11 @@ def stream_ai(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                 continue
             break  # non-retryable → next provider
         _mark_provider_failed(cfg)
+        try:
+            from .resilience.health_monitor import get_health_monitor
+            get_health_monitor().record_failure(provider, cfg.get("model", ""), error_piece or last_error_piece or "")
+        except Exception:
+            pass
         log_request_event(_short_id(), "provider_exhausted",
                           provider=provider, detail=(error_piece or "")[:160],
                           size_class=size_class, fallback=True)
@@ -2055,6 +2070,74 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
         _tracked.append(resp)
         return resp
 
+    def _create_think_tracker(m_name, p_name):
+        t_act = None
+        t_buf = []
+        last_up = [0.0]
+
+        def on_chunk(txt: str):
+            nonlocal t_act
+            if not txt:
+                return
+            t_buf.append(txt)
+            try:
+                from . import activity as act_mod
+                if t_act is None:
+                    curr_turn = act_mod.get_current_turn() or request_id or ""
+                    t_act = act_mod.manager.create(
+                        type=act_mod.TYPE_STATUS,
+                        action="thinking",
+                        title="Thinking…",
+                        status=act_mod.STATUS_RUNNING,
+                        phase=act_mod.PHASE_ANALYSIS,
+                        category=act_mod.CAT_MODEL,
+                        turn_id=curr_turn,
+                        model=m_name,
+                        provider=p_name,
+                        details=txt,
+                        stdout=txt,
+                    )
+                    last_up[0] = time.time()
+                else:
+                    now = time.time()
+                    if now - last_up[0] >= 0.1 or len(txt) > 25:
+                        last_up[0] = now
+                        f_thought = "".join(t_buf).strip()
+                        lines = [l.strip() for l in f_thought.splitlines() if l.strip()]
+                        snip = lines[-1] if lines else ""
+                        if len(snip) > 60:
+                            snip = "…" + snip[-57:]
+                        title = f"Thinking… ({snip})" if snip else "Thinking…"
+                        act_mod.manager.update(
+                            t_act.id,
+                            title=title,
+                            details=f_thought,
+                            stdout=f_thought,
+                        )
+            except Exception:
+                pass
+
+        def on_end():
+            nonlocal t_act
+            if t_act is not None:
+                try:
+                    from . import activity as act_mod
+                    f_thought = "".join(t_buf).strip()
+                    w_count = len(f_thought.split())
+                    act_mod.manager.update(
+                        t_act.id,
+                        status=act_mod.STATUS_COMPLETED,
+                        title="Reasoning & Thinking",
+                        result=f"Thought for {w_count} words",
+                        details=f_thought,
+                        stdout=f_thought,
+                    )
+                except Exception:
+                    pass
+                t_act = None
+
+        return on_chunk, on_end
+
     class _FirstToken:
         fired = False
 
@@ -2082,6 +2165,14 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
         _prov_info = _get_provider_info(provider)
         if _prov_info and _prov_info.get("needs_key") and not (api_key or "").strip():
             yield f"API key missing for provider '{provider}'. Run /key or /provider to configure."
+            return
+
+        if api_style == "typesafe_systemone":
+            yield (
+                f"TypeSafe AI Jev ('{model}') uses the System One decision API "
+                f"(POST {base_url.rstrip('/')}/v1/systemone), not generative chat completions. "
+                "Switch to a chat model via /model or call the System One endpoint directly."
+            )
             return
 
         if api_style == "openai":
@@ -2164,74 +2255,6 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                     except Exception:
                         pass
                     break
-
-            def _create_think_tracker(m_name, p_name):
-                t_act = None
-                t_buf = []
-                last_up = [0.0]
-
-                def on_chunk(txt: str):
-                    nonlocal t_act
-                    if not txt:
-                        return
-                    t_buf.append(txt)
-                    try:
-                        from . import activity as act_mod
-                        if t_act is None:
-                            curr_turn = act_mod.get_current_turn() or request_id or ""
-                            t_act = act_mod.manager.create(
-                                type=act_mod.TYPE_STATUS,
-                                action="thinking",
-                                title="Thinking…",
-                                status=act_mod.STATUS_RUNNING,
-                                phase=act_mod.PHASE_ANALYSIS,
-                                category=act_mod.CAT_MODEL,
-                                turn_id=curr_turn,
-                                model=m_name,
-                                provider=p_name,
-                                details=txt,
-                                stdout=txt,
-                            )
-                            last_up[0] = time.time()
-                        else:
-                            now = time.time()
-                            if now - last_up[0] >= 0.1 or len(txt) > 25:
-                                last_up[0] = now
-                                f_thought = "".join(t_buf).strip()
-                                lines = [l.strip() for l in f_thought.splitlines() if l.strip()]
-                                snip = lines[-1] if lines else ""
-                                if len(snip) > 60:
-                                    snip = "…" + snip[-57:]
-                                title = f"Thinking… ({snip})" if snip else "Thinking…"
-                                act_mod.manager.update(
-                                    t_act.id,
-                                    title=title,
-                                    details=f_thought,
-                                    stdout=f_thought,
-                                )
-                    except Exception:
-                        pass
-
-                def on_end():
-                    nonlocal t_act
-                    if t_act is not None:
-                        try:
-                            from . import activity as act_mod
-                            f_thought = "".join(t_buf).strip()
-                            w_count = len(f_thought.split())
-                            act_mod.manager.update(
-                                t_act.id,
-                                status=act_mod.STATUS_COMPLETED,
-                                title="Reasoning & Thinking",
-                                result=f"Thought for {w_count} words",
-                                details=f_thought,
-                                stdout=f_thought,
-                            )
-                        except Exception:
-                            pass
-                        t_act = None
-
-                return on_chunk, on_end
 
             full = []
             usage = None
@@ -3418,6 +3441,13 @@ def query_ai_with_image(prompt, image_path,
     extra_headers = info.get("extra_headers", {}) if info else {}
 
     try:
+        if api_style == "typesafe_systemone":
+            return (
+                f"TypeSafe AI Jev ('{model}') uses the System One decision API "
+                f"(POST {base_url.rstrip('/')}/v1/systemone), not generative chat completions. "
+                "Switch to a chat model via /model or call the System One endpoint directly."
+            )
+
         if api_style == "openai":
             url = f"{base_url}/chat/completions"
             headers = {"Content-Type": "application/json"}

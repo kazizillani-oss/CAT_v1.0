@@ -269,21 +269,52 @@ def execute_notebook_cell(code: str, timeout_sec: int = 20) -> Dict[str, Any]:
 # 2. Exact Symbolic Mathematics via SymPy
 # =============================================================================
 
+def _safe_parse_expr(expr_str: str, var_names: Optional[List[str]] = None):
+    """Parse mathematical expressions safely with implicit multiplication and safe locals."""
+    from sympy.parsing.sympy_parser import (
+        convert_xor,
+        implicit_multiplication_application,
+        parse_expr,
+        standard_transformations,
+    )
+    transforms = standard_transformations + (implicit_multiplication_application, convert_xor)
+    local_dict: Dict[str, Any] = {
+        "e": sp.E,
+        "pi": sp.pi,
+        "oo": sp.oo,
+        "inf": sp.oo,
+        "I": sp.I,
+        "sin": sp.sin, "cos": sp.cos, "tan": sp.tan,
+        "asin": sp.asin, "acos": sp.acos, "atan": sp.atan,
+        "sinh": sp.sinh, "cosh": sp.cosh, "tanh": sp.tanh,
+        "exp": sp.exp, "log": sp.log, "ln": sp.log, "sqrt": sp.sqrt, "abs": sp.Abs,
+    }
+    # Protect common variable letters (N, Q, S, C, O, I) from SymPy function collisions.
+    for ch in ("N", "Q", "S", "C", "O", "x", "y", "z", "t", "n", "k", "a", "b", "c", "m"):
+        local_dict.setdefault(ch, symbols(ch))
+    for vn in (var_names or []):
+        vclean = vn.strip()
+        if vclean and vclean.isidentifier():
+            local_dict[vclean] = symbols(vclean)
+    return parse_expr(expr_str.strip(), local_dict=local_dict, transformations=transforms)
+
+
 def solve_symbolic_equation(equation_str: str, solve_for: str) -> Dict[str, Any]:
     """Solves algebraic, trigonometric, or transcendental equations symbolically using SymPy."""
     if not _HAS_SYMPY:
         return {"error": "SymPy is not installed in the active environment."}
 
     try:
+        vname = solve_for.strip()
+        target_sym = symbols(vname)
         if "=" in equation_str:
             lhs_str, rhs_str = equation_str.split("=", 1)
-            lhs = sp.sympify(lhs_str.strip())
-            rhs = sp.sympify(rhs_str.strip())
+            lhs = _safe_parse_expr(lhs_str, [vname])
+            rhs = _safe_parse_expr(rhs_str, [vname])
             eq = Eq(lhs, rhs)
         else:
-            eq = sp.sympify(equation_str.strip())
+            eq = _safe_parse_expr(equation_str, [vname])
 
-        target_sym = symbols(solve_for.strip())
         solutions = solve(eq, target_sym)
 
         latex_solutions = [sp.latex(s) for s in solutions]
@@ -291,7 +322,7 @@ def solve_symbolic_equation(equation_str: str, solve_for: str) -> Dict[str, Any]
 
         return {
             "success": True,
-            "variable": solve_for,
+            "variable": vname,
             "solutions": [str(s) for s in solutions],
             "latex": latex_solutions,
             "pretty": pretty_solutions,
@@ -314,25 +345,26 @@ def perform_calculus(
         return {"error": "SymPy is not installed."}
 
     try:
-        x = symbols(var)
-        expr = sp.sympify(expression_str)
+        x = symbols(var.strip())
+        expr = _safe_parse_expr(expression_str, [var])
 
         if operation in ("diff", "derivative"):
             res = diff(expr, x)
             op_label = f"d/d{var}"
         elif operation in ("integrate", "integral"):
             if lower is not None and upper is not None:
-                l_val = sp.sympify(lower)
-                u_val = sp.sympify(upper)
+                l_val = _safe_parse_expr(str(lower), [var])
+                u_val = _safe_parse_expr(str(upper), [var])
                 res = integrate(expr, (x, l_val, u_val))
                 op_label = f"∫_{lower}^{upper} d{var}"
             else:
                 res = integrate(expr, x)
                 op_label = f"∫ d{var}"
         elif operation in ("limit", "lim"):
-            pt = sp.sympify(point or "0")
+            pt_str = "0" if point is None or str(point).strip() == "" else str(point).strip()
+            pt = _safe_parse_expr(pt_str, [var])
             res = limit(expr, x, pt)
-            op_label = f"lim_{{{var}->{point}}}"
+            op_label = f"lim_{{{var}->{pt_str}}}"
         else:
             return {"error": f"Unknown calculus operation '{operation}'. Use 'diff', 'integrate', or 'limit'."}
 
@@ -349,48 +381,79 @@ def perform_calculus(
 
 
 def linear_algebra_ops(matrix_data: List[List[float]], operation: str) -> Dict[str, Any]:
-    """Computes determinant, inverse, eigenvalues/eigenvectors, or rank for a matrix."""
+    """Computes det, inv, eigen, eigenvects, rank, rref, transpose, or trace for a matrix."""
     if not _HAS_SYMPY:
         return {"error": "SymPy is not installed."}
 
     try:
-        mat = Matrix(matrix_data)
+        # Validate numeric/convertible cells so stray strings don't silently act as symbols.
+        clean_rows = []
+        for row in matrix_data:
+            c_row = []
+            for cell in row:
+                if isinstance(cell, (int, float, complex)):
+                    c_row.append(sp.nsimplify(cell) if isinstance(cell, float) else cell)
+                elif isinstance(cell, str):
+                    val = _safe_parse_expr(cell)
+                    if val.free_symbols:
+                        return {"success": False, "error": f"Non-numeric matrix entry: {cell!r}"}
+                    c_row.append(val)
+                else:
+                    return {"success": False, "error": f"Unsupported matrix entry: {cell!r}"}
+            clean_rows.append(c_row)
+        mat = Matrix(clean_rows)
         if operation == "det":
             val = mat.det()
-            return {"operation": "determinant", "result": str(val), "exact": True}
+            return {"success": True, "operation": "determinant", "result": str(val), "latex": sp.latex(val), "exact": True}
         elif operation == "inv":
             inv = mat.inv()
-            return {"operation": "inverse", "result": str(inv.tolist()), "latex": sp.latex(inv)}
+            return {"success": True, "operation": "inverse", "result": str(inv.tolist()), "latex": sp.latex(inv), "pretty": sp.pretty(inv, use_unicode=True)}
         elif operation in ("eigen", "eigenvalues"):
             eigs = mat.eigenvals()
-            return {"operation": "eigenvalues", "result": {str(k): v for k, v in eigs.items()}}
+            return {"success": True, "operation": "eigenvalues", "result": {str(k): v for k, v in eigs.items()}, "latex": [sp.latex(k) for k in eigs]}
+        elif operation == "eigenvects":
+            vecs = mat.eigenvects()
+            return {"success": True, "operation": "eigenvectors", "result": [{"eigenvalue": str(ev), "mult": m, "vectors": [str(v.tolist()) for v in vs]} for ev, m, vs in vecs]}
         elif operation == "rank":
-            return {"operation": "rank", "result": mat.rank()}
+            return {"success": True, "operation": "rank", "result": int(mat.rank())}
+        elif operation == "rref":
+            rref_mat, pivots = mat.rref()
+            return {"success": True, "operation": "rref", "result": str(rref_mat.tolist()), "pivots": list(pivots), "latex": sp.latex(rref_mat)}
+        elif operation == "transpose":
+            tr = mat.T
+            return {"success": True, "operation": "transpose", "result": str(tr.tolist()), "latex": sp.latex(tr)}
+        elif operation == "trace":
+            trv = mat.trace()
+            return {"success": True, "operation": "trace", "result": str(trv), "latex": sp.latex(trv)}
         else:
-            return {"error": f"Unknown matrix operation '{operation}'."}
+            return {"success": False, "error": f"Unknown matrix operation '{operation}'."}
     except Exception as e:
-        return {"error": f"Matrix operation error: {e}"}
+        return {"success": False, "error": f"Matrix operation error: {e}"}
 
 
 # =============================================================================
-# 3. High-Precision Numerical Computing via NumPy / SciPy
+# 3. High-Precision Numerical Computing via NumPy / SciPy (Safe SymPy lambdify)
 # =============================================================================
+
+def _compile_safe_numeric_fn(func_expr: str):
+    x = symbols("x")
+    expr = _safe_parse_expr(func_expr, ["x"])
+    return sp.lambdify(x, expr, modules=["numpy", "math"])
+
 
 def numerical_integration(func_expr: str, a: float, b: float) -> Dict[str, Any]:
-    """Performs numerical quadrature integration using SciPy with error bounds."""
-    if not _HAS_SCIPY or not _HAS_NUMPY:
-        return {"error": "SciPy/NumPy not available."}
+    """Performs numerical quadrature integration using SciPy with error bounds (no raw eval)."""
+    if not _HAS_SCIPY or not _HAS_NUMPY or not _HAS_SYMPY:
+        return {"error": "SymPy/SciPy/NumPy not available."}
 
     try:
-        # Create safe lambda
-        code = f"lambda x: {func_expr}"
-        f = eval(code, {"np": np, "numpy": np, "math": sys.modules.get("math")})
-        val, err = sc_integrate.quad(f, a, b)
+        f = _compile_safe_numeric_fn(func_expr)
+        val, err = sc_integrate.quad(f, float(a), float(b))
         return {
             "success": True,
             "value": float(val),
             "estimated_error": float(err),
-            "interval": [a, b],
+            "interval": [float(a), float(b)],
             "method": "scipy.integrate.quad",
         }
     except Exception as e:
@@ -398,13 +461,13 @@ def numerical_integration(func_expr: str, a: float, b: float) -> Dict[str, Any]:
 
 
 def numerical_root_finding(func_expr: str, x0: float) -> Dict[str, Any]:
-    """Finds a root of a non-linear equation numerically using SciPy optimize."""
-    if not _HAS_SCIPY or not _HAS_NUMPY:
-        return {"error": "SciPy/NumPy not available."}
+    """Finds a root of a non-linear equation numerically using SciPy optimize (no raw eval)."""
+    if not _HAS_SCIPY or not _HAS_NUMPY or not _HAS_SYMPY:
+        return {"error": "SymPy/SciPy/NumPy not available."}
 
     try:
-        f = eval(f"lambda x: {func_expr}", {"np": np, "numpy": np})
-        sol = sc_optimize.root_scalar(f, x0=x0, method="newton")
+        f = _compile_safe_numeric_fn(func_expr)
+        sol = sc_optimize.root_scalar(f, x0=float(x0), method="newton")
         return {
             "success": True,
             "root": float(sol.root),

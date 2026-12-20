@@ -265,8 +265,26 @@ if TEXTUAL_AVAILABLE:
             self._cwd = path
             self._fwd = []
             self._selected = 0
-            self._entries = self._list_entries(path)
-            self._refresh_list()
+            req_token = getattr(self, "_load_token", 0) + 1
+            self._load_token = req_token
+
+            def _scan_worker():
+                entries = self._list_entries(path)
+                def _apply():
+                    if getattr(self, "_load_token", 0) != req_token:
+                        return
+                    self._entries = entries
+                    self._refresh_list(refit=True)
+                try:
+                    self.app.call_from_thread(_apply)
+                except Exception:
+                    pass
+
+            try:
+                self.run_worker(_scan_worker, thread=True, exclusive=True)
+            except Exception:
+                self._entries = self._list_entries(path)
+                self._refresh_list(refit=True)
 
         def _list_entries(self, path):
             out = []
@@ -297,7 +315,7 @@ if TEXTUAL_AVAILABLE:
                 entries = [e for e in entries if q in e["name"].lower()]
             return entries
 
-        def _refresh_list(self):
+        def _refresh_list(self, *, refit: bool = False):
             try:
                 scroll = self.query_one("#ap-browser", ScrollableContainer)
                 scroll.remove_children()
@@ -306,13 +324,14 @@ if TEXTUAL_AVAILABLE:
                     scroll.mount(Static("Nothing here.", classes="ap-empty"))
                 else:
                     self._selected = min(self._selected, len(rows) - 1)
-                    for i, entry in enumerate(rows):
+                    for i, entry in enumerate(rows[:200]):
                         picked = entry["path"] in self._picked
                         scroll.mount(_FsRow(i, entry, selected=(i == self._selected),
                                             picked=picked))
                 self._refresh_chrome()
                 self._refresh_cap()
-                self._fit()
+                if refit:
+                    self._fit()
             except Exception:
                 pass
 

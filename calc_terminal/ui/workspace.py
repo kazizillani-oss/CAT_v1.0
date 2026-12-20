@@ -118,7 +118,9 @@ if TEXTUAL_AVAILABLE:
                 with Horizontal(id="cct-workspace-body"):
                     with Vertical(id="cct-chat-col"):
                         with Horizontal(id="cct-chat-nav"):
-                            yield Button(_safe_glyph("▶ Explorer", "> Explorer"), id="cct-chat-sidebar-toggle", classes="cct-chat-nav-btn", tooltip="Open Sidebar (Ctrl+B)")
+                            yield Button(_safe_glyph("▸", ">"), id="cct-chat-sidebar-toggle", classes="cct-chat-nav-btn", tooltip="Open Explorer (Ctrl+B)")
+                            yield Button("✎", id="cct-nav-new-chat", classes="cct-exp-quick-btn", tooltip="New chat")
+                            yield Button("✕", id="cct-nav-close-tab", classes="cct-exp-quick-btn cct-exp-quick-close", tooltip="Close active tab")
                             yield ChatSessionTabBar(id="cct-session-tab-bar")
                         yield self._conversation_view
                         if self._composer is not None:
@@ -695,12 +697,33 @@ if TEXTUAL_AVAILABLE:
             elif event.button.id in ("cct-sidebar-expand-btn", "cct-chat-sidebar-toggle"):
                 event.stop()
                 self.toggle_sidebar()
-            elif event.button.id == "cct-chat-clear-btn":
+            elif event.button.id in ("cct-exp-new-chat", "cct-nav-new-chat", "cct-chat-clear-btn"):
                 event.stop()
                 if hasattr(self.app, "_new_chat_session"):
-                    self.app._new_chat_session()
+                    self.app._new_chat_session(announce=True)
                 elif hasattr(self.app, "conversation"):
                     self.app.conversation.clear()
+            elif event.button.id in ("cct-exp-new-session", "cct-nav-new-session"):
+                event.stop()
+                if hasattr(self.app, "_new_chat_session"):
+                    self.app._new_chat_session(announce=False)
+                else:
+                    try:
+                        import time as _t
+                        self.query_one(ChatSessionTabBar).add_session(
+                            f"session-{int(_t.time() * 1000)}", title="New Session"
+                        )
+                    except Exception:
+                        pass
+            elif event.button.id in ("cct-exp-close-tab", "cct-nav-close-tab"):
+                event.stop()
+                if hasattr(self.app, "action_close_session_tab"):
+                    self.app.action_close_session_tab()
+                else:
+                    try:
+                        self.query_one(ChatSessionTabBar).close_active_session()
+                    except Exception:
+                        pass
             elif event.button.id == "cct-chat-export-btn":
                 event.stop()
                 if hasattr(self.app, "_export_chat"):
@@ -755,8 +778,8 @@ if TEXTUAL_AVAILABLE:
                 else:
                     nav.display = collapsed
                     if collapsed:
-                        btn.label = _safe_glyph("▶ Explorer", "> Explorer")
-                        btn.tooltip = "Open Sidebar (Ctrl+B)"
+                        btn.label = _safe_glyph("▸", ">")
+                        btn.tooltip = "Open Explorer (Ctrl+B)"
             except Exception:
                 pass
             try:

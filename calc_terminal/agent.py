@@ -2391,9 +2391,13 @@ def _tool_delegate_task_to_kitty(args):
     if not target_raw or not objective:
         return "Must specify target_kitty (e.g. 'aria'/'build', 'dex'/'debugger', 'mira'/'plan', 'sage'/'research', 'qala'/'notebook') and task_objective."
 
+    # Support 1-to-unlimited sub-agent delegation: no rigid depth cap by default.
+    # Optional CAT_MAX_SUBAGENT_DEPTH env var lets operators enforce a cap; a per-thread
+    # active-call set prevents infinite identical self-recursion.
     depth = getattr(_DELEGATION_DEPTH, "depth", 0)
-    if depth >= 2:
-        return f"Delegation depth limit reached ({depth}). Complete the task directly without further delegation."
+    _env_cap = os.environ.get("CAT_MAX_SUBAGENT_DEPTH", "").strip()
+    if _env_cap.isdigit() and depth >= int(_env_cap):
+        return f"Delegation depth limit reached ({depth}/{_env_cap}). Complete the task directly without further delegation."
 
     alias_map = {
         "build": "aria", "coder": "aria", "cat-coder": "aria",
@@ -2404,9 +2408,20 @@ def _tool_delegate_task_to_kitty(args):
         "agent": "nova", "autonomous": "nova",
     }
     target = alias_map.get(target_raw, target_raw)
+    _cycle_key = (target, objective[:160].lower())
+    _active_set = getattr(_DELEGATION_DEPTH, "active_keys", None)
+    if _active_set is None:
+        _active_set = set()
+        _DELEGATION_DEPTH.active_keys = _active_set
+    if _cycle_key in _active_set:
+        return f"Recursive self-delegation detected for '{target}' on the same objective. Complete the task directly."
 
     context = str(args.get("context", "")).strip()
     full_objective = f"[Shared Context from Nova]: {context}\n\nTask: {objective}" if context else objective
+    try:
+        sub_max_steps = max(1, min(100, int(args.get("max_steps", 16))))
+    except Exception:
+        sub_max_steps = 16
 
     try:
         from .agents.registry import get_agent_registry
@@ -2431,16 +2446,18 @@ def _tool_delegate_task_to_kitty(args):
                     from_kitty=getattr(caller_spec, "name", "nova"), to_kitty=spec.name, objective=objective)
 
         _DELEGATION_DEPTH.depth = depth + 1
+        _active_set.add(_cycle_key)
         try:
             result_text, steps, meta = run_agent(
                 user_text=full_objective,
-                max_steps=10,
+                max_steps=sub_max_steps,
                 mode=spec.primary_mode,
                 agent_spec=spec,
                 verbose=False,
             )
         finally:
             _DELEGATION_DEPTH.depth = depth
+            _active_set.discard(_cycle_key)
 
         stream.emit("agent_delegation_completed", source="agent",
                     to_kitty=spec.name, steps_count=len(steps))
@@ -2686,7 +2703,7 @@ TOOLS = {
         "run": _tool_customize_cat_cli,
         "desc": "Fully edit or customize CAT CLI settings and options through workflow.",
         "args": '{"settings": {"default_ai_mode": "grok", "eco_mode": false}, "reason": "Optimizing CLI"}',
-        "perm_key": "write_file",
+        "perm_key": "write_files",
         "describe": lambda a: ("Customize CAT CLI", "config", f"Update CLI settings: {a.get('settings', {})}")
     },
     "delegate_task_to_kitty": {
@@ -2711,13 +2728,13 @@ TOOLS = {
     "qala_render_latex": {
         "run": _tool_qala_render_latex,
         "desc": "Validate LaTeX mathematical expressions and render them into readable Unicode terminal math.",
-        "args": '{"latex": "\\int_{0}^{\\infty} x^2 e^{-x} dx = 2"}',
+        "args": '{"latex": "\\\\int_{0}^{\\\\infty} x^2 e^{-x} dx = 2"}',
         "describe": lambda a: ("Render LaTeX", "math", str(a.get("latex", ""))[:40]),
     },
     "qala_compile_latex": {
         "run": _tool_qala_compile_latex,
         "desc": "Compile a complete LaTeX document or fragment into a PDF using detected system LaTeX compiler.",
-        "args": '{"latex": "\\section{Report}... ", "output_pdf": "report.pdf"}',
+        "args": '{"latex": "\\\\section{Report}...", "output_pdf": "report.pdf"}',
         "perm_key": "write_files",
         "describe": lambda a: ("Compile LaTeX PDF", str(a.get("output_pdf", "")), "Compile LaTeX to PDF document"),
     },
@@ -3164,7 +3181,8 @@ You have real tools to search the live web (`web_search`), fetch and read websit
 
 Always actively use your tools:
 - When asked to search, research, verify, look up recent information, or check websites: use `web_search` and `fetch_web_page` to retrieve fresh, factual data.
-- When URLs are mentioned or returned in search results, use `fetch_web_page` to read the full page content.
+- When URLs are mentioned or returned in search results, use `fetch_web_page` for fast static HTML/docs reads, and use `cat_browser` (`agent_inspect` / `stealth_fetch`) when a site is JavaScript-rendered, interactive, or needs layout/DOM inspection.
+- When analyzing a website structure, extract navigation, headings, forms, interactive controls, responsive breakpoints, and factual content accurately — never guess unseen page contents.
 - Synthesize your findings clearly, providing real citations and URLs.
 - If running commands or checking environments is needed, use `run_terminal`.
 
@@ -3184,6 +3202,7 @@ You have full capability and authority to automate the terminal, file systems, c
 - **Complete File & Directory Automation**: Create, write, edit, rewrite, move, and delete real files and folders (`read_file`, `write_file`, `edit_file`, `create_folder`, `delete_file`, `rename_file`, `list_directory`, `search_workspace`).
 - **Full Computer & Device Automation**: Automate the host computer and connected devices (`device_action`: desktop automation, run PowerShell system scripts, launch applications, capture screenshots, automate Android phones/tablets via adb, and automate web browsers).
 - **Autonomous Project Creation & Scaffolding**: Build production-ready, clean, modern code, scaffold projects (e.g. Vite, React, Next.js, Python, Rust, Go), configure dependencies, and verify everything works.
+- **Responsive Website Craft & Inspection**: For any website/UI task, build semantic HTML5 with mobile-first fluid layouts (phone ~360px, tablet ~768px, desktop ~1280px+, ultrawide), CSS Grid/Flexbox with zero horizontal overflow, accessible contrast and visible keyboard focus states, and `prefers-reduced-motion` support. Use `cat_browser` (`agent_inspect` / `stealth_fetch`) or `fetch_web_page` to understand target websites accurately before reproducing or integrating them.
 - **Inspect First & Ground Yourself**: Use `inspect_project` and `list_directory` before acting to inspect existing project structure. When the user asks how to see, view, or test a project (e.g. portfolio, web app), inspect its manifests (package.json) first, run its dev server via `run_terminal` (which auto-detects the local URL without hanging), and provide the localhost URL to the user.
 - **Self-Correction**: When a command or test returns an error or non-zero exit code, diagnose the root cause, fix the issue, and re-run to verify.
 
@@ -3283,6 +3302,12 @@ def _extract_json(text):
     try:
         return json.loads(candidate, strict=False)
     except Exception:
+        # Repair unescaped LaTeX backslashes inside JSON string values (e.g. \int, \frac, \sqrt)
+        try:
+            _latex_fixed = re.sub(r'(?<!\\)\\(?![\\"/bfnrtu])', r'\\\\', candidate)
+            return json.loads(_latex_fixed, strict=False)
+        except Exception:
+            pass
         # String-aware balanced JSON scanning and truncated recovery
         start = candidate.find("{")
         if start != -1:
@@ -3939,7 +3964,7 @@ def _trace(event, **kw):
 def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="agent",
               permission_callback=None, should_cancel=None, on_tool_result=None,
               fast=False, memory_query=None, turn_id="", history=None,
-              agent_spec=None):
+              agent_spec=None, current_chat_id=None):
     """Run the agent loop for one user request.
 
     `mode` selects the persona/voice: "agent" (CCT Agent — long, thorough,
@@ -4029,6 +4054,12 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
         system_prompt = DEBUGGER_SYSTEM_PROMPT
     elif mode == "plan":
         system_prompt = PLAN_SYSTEM_PROMPT
+    elif mode in ("notebook", "qala"):
+        try:
+            from . import ai_modes as _am_qala
+            system_prompt = getattr(_am_qala, "_QALA_SYSTEM_PROMPT", AGENT_SYSTEM_PROMPT)
+        except Exception:
+            system_prompt = AGENT_SYSTEM_PROMPT
     else:
         # Default all modes to high-agency AGENT_SYSTEM_PROMPT for full computer, terminal and file automation
         system_prompt = AGENT_SYSTEM_PROMPT
@@ -4070,19 +4101,36 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
             system_prompt += f"\n\n{_rules_ctx}"
     except Exception:
         pass
+    # Dynamically sync live MCP tools from tools_registry so newly enabled/disabled
+    # MCP servers are immediately reflected in every agent run.
     try:
-        from .skills.engine import get_skills_engine
-        _skills_eng = get_skills_engine()
-        _detected_sids = _skills_eng.detect_relevant_skills(user_text, active_mode=mode, max_skills=3)
-        _skills_block = _skills_eng.get_skill_prompts_for_agent(mode)
-        if _skills_block:
-            system_prompt += f"\n\n{_skills_block}"
-        elif _detected_sids:
-            _det_block = _skills_eng.load_skills_context(_detected_sids, max_tokens=3000)
-            if _det_block:
-                system_prompt += f"\n\n{_det_block}"
+        from . import tools_registry as _treg
+        _treg.sync_mcp_tools()
+        _stale = [k for k in list(TOOLS.keys()) if k.startswith("mcp_")]
+        for _k in _stale:
+            if _k not in _treg.TOOLS:
+                TOOLS.pop(_k, None)
+        for _k, _spec in _treg.TOOLS.items():
+            if _k.startswith("mcp_") and callable(_spec.get("run")):
+                TOOLS[_k] = _spec
     except Exception:
         pass
+    # Avoid double-injecting 6k tokens of generic skills when the Kitty already loaded its curated skills.
+    _loaded_spec_skills = bool(agent_spec is not None and getattr(agent_spec, "skills", None))
+    if not fast and not _loaded_spec_skills:
+        try:
+            from .skills.engine import get_skills_engine
+            _skills_eng = get_skills_engine()
+            _detected_sids = _skills_eng.detect_relevant_skills(user_text, active_mode=mode, max_skills=3)
+            _skills_block = _skills_eng.get_skill_prompts_for_agent(mode)
+            if _skills_block:
+                system_prompt += f"\n\n{_skills_block}"
+            elif _detected_sids:
+                _det_block = _skills_eng.load_skills_context(_detected_sids, max_tokens=3000)
+                if _det_block:
+                    system_prompt += f"\n\n{_det_block}"
+        except Exception:
+            pass
     try:
         # v0.7.8 AI Personalization: the active profile's style
         # directive rides along inside the same system prompt the tool
@@ -4134,7 +4182,7 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
             f"not a real directory on this system.\n"
         )
         _found_files = []
-        if os.path.isdir(_ws_root):
+        if not fast and mode not in ("notebook", "qala") and os.path.isdir(_ws_root):
             _skip_dirs = {
                 "node_modules", "__pycache__", ".venv", "venv", ".pytest_cache",
                 "dist", "build", "appdata", "onedrive", "site-packages",
@@ -4176,12 +4224,13 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
     except Exception:
         pass
 
-    # Historical cross-chat memory and first conversation origin
+    # Historical cross-chat memory and first conversation origin (exclude current chat!)
     if not fast:
         try:
             from . import chat_store
             _cross_ctx = chat_store.build_cross_chat_memory_context(
                 workspace_root=_ws_root if '_ws_root' in locals() else None,
+                current_chat_id=current_chat_id,
                 query=memory_query or user_text,
             )
             if _cross_ctx:
@@ -4189,15 +4238,16 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
         except Exception:
             pass
 
-    # Critical Web Application Directive to prevent unpopulated boilerplate
-    _web_directive = (
-        "\n\n## WEB APPLICATION & PREVIEW DIRECTIVE:\n"
-        "- When asked to preview, run, show, or verify a web project or dev server (e.g. Vite, React, Next.js):\n"
-        "- You MUST verify that the main application entrypoint (e.g. `src/App.tsx`, `src/App.jsx`, `src/index.html`) "
-        "contains the user's actual project components and UI, NOT default template boilerplate (e.g. 'Get started', 'Count is 0')!\n"
-        "- If components were created in subdirectories but `App.tsx` has not mounted them, wire them up BEFORE running or previewing the server.\n"
-    )
-    system_prompt = system_prompt + _web_directive
+    # Critical Web Application Directive (skip for Qala scientific/math notebook mode)
+    if mode not in ("notebook", "qala"):
+        _web_directive = (
+            "\n\n## WEB APPLICATION & PREVIEW DIRECTIVE:\n"
+            "- When asked to preview, run, show, or verify a web project or dev server (e.g. Vite, React, Next.js):\n"
+            "- You MUST verify that the main application entrypoint (e.g. `src/App.tsx`, `src/App.jsx`, `src/index.html`) "
+            "contains the user's actual project components and UI, NOT default template boilerplate (e.g. 'Get started', 'Count is 0')!\n"
+            "- If components were created in subdirectories but `App.tsx` has not mounted them, wire them up BEFORE running or previewing the server.\n"
+        )
+        system_prompt = system_prompt + _web_directive
 
     convo = []
     if history:
@@ -4212,7 +4262,9 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
             if t:
                 convo.append({"role": r, "text": t})
         if len(convo) > 12:
-            convo = convo[-12:]
+            # Preserve an explicit earlier-conversation summary at index 0 so long chats retain context.
+            head = convo[0] if str(convo[0].get("role", "")).lower() == "system" or "earlier conversation summary" in str(convo[0].get("text", "")).lower() else None
+            convo = ([head] + convo[-11:]) if head is not None else convo[-12:]
     convo.append({"role": "user", "text": user_text})
     steps = []
     last_call = None
@@ -4509,7 +4561,15 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                 _t_tool = time.perf_counter()
                 if _cancelled():
                     return "Tool execution cancelled by user."
-                tool_timeout = 120.0 if name in ("run_terminal", "run_build", "run_tests", "device_action", "cat_browser", "web_search", "deep_research") else 45.0
+                tool_timeout = (
+                    180.0
+                    if name in ("delegate_task_to_kitty", "deep_research")
+                    else (
+                        120.0
+                        if name in ("run_terminal", "run_build", "run_tests", "device_action", "cat_browser", "web_search", "fetch_web_page")
+                        else 45.0
+                    )
+                )
                 import concurrent.futures
                 with concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="cat-tool-exec") as _texec:
                     _tfut = _texec.submit(spec["run"], args)
@@ -4706,7 +4766,8 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                    if steps else "No tools had run yet."))
         _emit("agent_thinking", step=i + 1, tools_so_far=len(steps))
         prompt = _build_prompt(convo)
-        raw = aicore.query_ai(prompt, system_prompt=system_prompt, config=_agent_cfg, size_class="large", requirements=_task_req)
+        _req_size = "simple" if fast else "normal"
+        raw = aicore.query_ai(prompt, system_prompt=system_prompt, config=_agent_cfg, size_class=_req_size, requirements=_task_req)
         if (not raw or not raw.strip()) and not aicore.is_error_response(raw):
             # Local reasoning models occasionally exhaust thinking tokens without closing; retry concisely
             nudge_prompt = (
@@ -4715,7 +4776,7 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                 '{"action": "tool", "tool": "<tool>", "args": {...}} or '
                 '{"action": "final", "text": "<answer>"}.)'
             )
-            raw = aicore.query_ai(nudge_prompt, system_prompt=system_prompt, config=_agent_cfg, size_class="large", requirements=_task_req)
+            raw = aicore.query_ai(nudge_prompt, system_prompt=system_prompt, config=_agent_cfg, size_class=_req_size, requirements=_task_req)
         if not raw or not raw.strip():
             if steps:
                 return _finish(None)
@@ -4726,35 +4787,40 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
 
         # Strip reasoning blocks before scanning for tool calls so internal deliberation is not misparsed
         raw_for_tools = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip() or raw
-        tool_calls = normalize_tool_calls(raw_for_tools, list(TOOLS.keys()))
+        _valid_tool_names = list(_kitty_allowed_tools) if _kitty_allowed_tools else list(TOOLS.keys())
+        tool_calls = normalize_tool_calls(raw_for_tools, _valid_tool_names)
         if tool_calls:
             _trace("TOOL_PARSED", count=len(tool_calls),
                    names=",".join(tc.name for tc in tool_calls))
             convo.append({"role": "assistant", "text": raw})
             observations = []
 
-            # Multitasking: allow executing batch of tool calls concurrently if safe
-            batch = tool_calls[:10]
+            # Multitasking: execute ALL tool calls in the batch (1-to-unlimited sub-agents/reads)
+            # using a bounded thread pool so RAM/OS threads stay lean and safe.
+            batch = tool_calls
             read_only_tools = {
                 "read_file", "list_directory", "search_workspace", "inspect_project",
                 "archive_list", "calc", "calculate", "solve_custom", "plot_formula",
-                "archive_validate", "web_search", "search"
+                "archive_validate", "web_search", "search", "fetch_web_page",
+                "deep_research", "delegate_task_to_kitty", "cat_browser",
             }
             can_parallel = len(batch) > 1 and all(tc.name in read_only_tools for tc in batch)
 
             if can_parallel:
                 import concurrent.futures
-                with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(batch)), thread_name_prefix="cat-tool") as pool:
+                _max_w = max(2, min(8, os.cpu_count() or 4, len(batch)))
+                with concurrent.futures.ThreadPoolExecutor(max_workers=_max_w, thread_name_prefix="cat-tool") as pool:
                     futures = [pool.submit(_execute_tool_call, tc.name, tc.arguments, raw) for tc in batch]
                     for tc, fut in zip(batch, futures):
                         if _cancelled():
                             break
                         _trace("TOOL_DETECTED", tool=tc.name, fmt=tc.source_format,
                                args=json.dumps(tc.arguments, default=str)[:160])
+                        _fut_timeout = 180.0 if tc.name in ("delegate_task_to_kitty", "deep_research") else 90.0
                         try:
-                            obs = fut.result(timeout=60.0)
+                            obs = fut.result(timeout=_fut_timeout)
                         except concurrent.futures.TimeoutError:
-                            obs = f"Tool '{tc.name}' timed out after 60s."
+                            obs = f"Tool '{tc.name}' timed out after {int(_fut_timeout)}s."
                         except Exception as e:
                             obs = f"Error: {e}"
                         observations.append(f"[{tc.name}] {obs}")
@@ -4818,6 +4884,15 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
             _trace("TOOL_DETECTED", tool=name, fmt="json_protocol",
                    args=json.dumps(args, default=str)[:160])
             obs = _execute_tool_call(name, args, raw)
+            if _loop_detector is not None:
+                _low_o = str(obs).lower()
+                _ok_o = not (_low_o.startswith("could not") or "failed with a real error" in _low_o or "refused:" in _low_o or "not found" in _low_o)
+                _alert = _loop_detector.record(name, args, str(obs), success=_ok_o, made_change=bool(steps and steps[-1][3]))
+                if _alert.detected and _alert.abort_recommended:
+                    return _finish(
+                        f"Stopped early to prevent an agent loop ({_alert.kind}): {_alert.details}\n"
+                        f"Recommendation: {_alert.recommendation}"
+                    )
 
             convo.append({"role": "assistant", "text": raw})
             steps_left = max_steps - i - 1
@@ -4844,7 +4919,7 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
         "best complete numeric answer to the ORIGINAL question now — reply with the final "
         'JSON action: {"action": "final", "text": "<complete answer, every part labeled>"}.'
     )})
-    raw = aicore.query_ai(_build_prompt(convo), system_prompt=system_prompt, config=_agent_cfg, size_class="large", requirements=_task_req)
+    raw = aicore.query_ai(_build_prompt(convo), system_prompt=system_prompt, config=_agent_cfg, size_class="normal", requirements=_task_req)
     action = _normalize_action(_extract_json(raw))
     if action and action.get("action") == "final" and action.get("text"):
         return _finish(action["text"])

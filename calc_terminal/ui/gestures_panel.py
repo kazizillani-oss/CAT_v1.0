@@ -50,8 +50,8 @@ if TEXTUAL_AVAILABLE:
             # Right: actions - fixed width group that stays visible
             with Horizontal(classes="cct-gesture-actions"):
                 label = "Disable" if enabled else "Enable"
-                yield Button(label, id=f"gesture-toggle-{g.get('id')}", classes="cct-btn cct-btn-sm")
-                yield Button("Delete", id=f"gesture-del-{g.get('id')}", variant="error", classes="cct-btn cct-btn-sm")
+                yield Button(label, id=f"gesture-toggle-{g.get('id')}", classes="cct-gesture-toggle")
+                yield Button("✕", id=f"gesture-del-{g.get('id')}", classes="cct-gesture-del", tooltip="Delete gesture")
 
         def on_button_pressed(self, event):
             event.stop()
@@ -74,88 +74,117 @@ if TEXTUAL_AVAILABLE:
         """Gesture Manager — responsive CAT-style manager panel."""
 
         CSS = """
-        GesturesPanel { align: center middle; background: $app-background 60%; }
+        GesturesPanel { align: center middle; background: $app-background 65%; }
 
         #gestures-box {
-            width: 84; height: auto; max-height: 42;
+            width: 80; max-width: 96%; height: auto; max-height: 90%;
             background: $surface; border: round $border;
             padding: 0; overflow: hidden;
             layout: vertical;
         }
         #gestures-titlebar {
-            height: 3; min-height: 3;
-            padding: 1 2 0 2; border-bottom: solid $border;
+            height: 2; min-height: 2; max-height: 2;
+            padding: 0 1 0 2;
+            background: $surface-alt 45%;
+            border-bottom: solid $border;
             layout: horizontal;
+            align-vertical: middle;
         }
-        #gestures-title { width: 1fr; text-style: bold; }
-        #gestures-subtitle { color: $text-faint; height: auto; padding: 0 2 1 2; }
+        #gestures-title { width: 1fr; height: 1; text-style: bold; color: $accent; }
+        #gestures-close {
+            width: 3; min-width: 3; max-width: 3;
+            height: 1; min-height: 1; max-height: 1;
+            padding: 0; margin: 0; border: none;
+            background: $error 20%; color: $error; text-style: bold;
+            content-align: center middle;
+        }
+        #gestures-close:hover { background: $error; color: #ffffff; border: none; }
+        #gestures-subtitle { color: $text-faint; height: 1; padding: 0 2; }
         #gestures-disabled { height: auto; padding: 2 2; align: center middle; }
         .gestures-disabled-msg { color: $warning; text-style: bold; height: auto; text-align: center; padding-bottom: 1; }
 
         #gestures-count {
             height: 1; color: $text-faint;
-            padding: 0 2; margin-bottom: 1;
+            padding: 0 2; margin-top: 1;
         }
 
         #gestures-list {
-            height: 1fr; min-height: 8; max-height: 20;
+            height: 1fr; min-height: 6; max-height: 18;
             overflow-y: auto; overflow-x: hidden;
-            margin: 0 1; padding: 0 0;
-            scrollbar-gutter: stable; scrollbar-size: 1 1;
-            scrollbar-color: $border $surface;
-            scrollbar-color-hover: $accent $surface;
+            margin: 0 1; padding: 0;
+            scrollbar-gutter: stable; scrollbar-size-vertical: 1;
         }
         #gestures-empty {
             color: $text-faint; padding: 2 1; text-align: center; height: auto;
         }
 
         .cct-gesture-row {
-            height: auto; min-height: 4;
-            padding: 1 1;
+            height: auto; min-height: 2;
+            padding: 0 1;
             border-bottom: solid $border;
             border-left: thick transparent;
             layout: horizontal;
+            align-vertical: middle;
             overflow: hidden;
         }
         .cct-gesture-row:hover {
             border-left: thick $accent;
-            background: $surface-alt 40%;
+            background: $surface-alt 50%;
         }
         .cct-gesture-left { width: 1fr; height: auto; min-width: 12; }
         .cct-gesture-name { width: auto; height: 1; }
-        .cct-gesture-detail { width: auto; height: 1; color: $text-muted; }
+        .cct-gesture-detail { width: auto; height: 1; color: $text-faint; }
         .cct-gesture-actions {
-            width: auto; height: auto; min-width: 20;
-            layout: horizontal; align: center middle;
+            width: auto; height: 1; min-width: 12;
+            layout: horizontal; align-vertical: middle;
         }
-        .cct-gesture-actions Button { margin-left: 1; min-width: 10; height: 3; }
+        .cct-gesture-actions Button {
+            margin-left: 1; min-width: 3; width: auto;
+            height: 1; min-height: 1; max-height: 1;
+            padding: 0 1; border: none;
+            background: $surface-alt; color: $text-muted;
+            offset: 0 0;
+        }
+        .cct-gesture-actions Button:hover { background: $accent 22%; color: $text; border: none; }
+        .cct-gesture-actions Button.cct-gesture-del {
+            min-width: 3; width: 3; padding: 0;
+            background: $error 18%; color: $error; text-style: bold; border: none;
+        }
+        .cct-gesture-actions Button.cct-gesture-del:hover {
+            background: $error; color: #ffffff; border: none;
+        }
 
-        /* Compact: stack left+actions vertically on very narrow terminals */
-        .cct-compact .cct-gesture-row { layout: vertical; min-height: 6; }
-        .cct-compact .cct-gesture-actions { width: 100%; padding-top: 1; }
+        .cct-compact .cct-gesture-row { layout: vertical; min-height: 4; }
+        .cct-compact .cct-gesture-actions { width: 100%; padding-top: 0; }
 
-        /* Form — responsive: rows become vertical on narrow */
         #gestures-form {
             height: auto; padding: 1 2;
-            border-top: solid $border; background: $app-background 35%;
+            border-top: solid $border; background: $surface-alt 28%;
         }
-        #gestures-form-title { height: 1; text-style: bold; color: $accent; padding-bottom: 1; }
-        #gestures-form-row1 { height: 3; margin-bottom: 1; }
-        #gestures-form-row1 Input { width: 1fr; }
+        #gestures-form-title { height: 1; text-style: bold; color: $accent; margin-bottom: 0; }
+        #gestures-form-row1 { height: 3; margin-bottom: 0; }
+        #gestures-form-row1 Input {
+            width: 1fr; height: 3; background: $app-background; border: solid $border; padding: 0 1;
+        }
+        #gestures-form-row1 Input:focus { border: solid $accent; }
         #gestures-form-row2 {
             height: auto; min-height: 3;
-            layout: horizontal; overflow-x: auto;
-            scrollbar-size: 1 1; scrollbar-gutter: stable;
+            layout: horizontal; align-vertical: middle;
+            overflow-x: auto; scrollbar-size-horizontal: 1;
         }
-        #gestures-form-row2 Select { width: 1fr; min-width: 14; margin-right: 1; margin-bottom: 1; }
-        #gestures-form-row2 Button { min-width: 12; height: 3; }
+        #gestures-form-row2 Select { width: 1fr; min-width: 13; margin-right: 1; }
+        #gestures-form-row2 Button {
+            min-width: 8; height: 3; border: none;
+            background: $accent; color: #ffffff; text-style: bold; offset: 0 0;
+        }
+        #gestures-form-row2 Button:hover { background: $accent-highlight; color: #ffffff; }
 
         #gestures-form-row3 {
-            height: 3; margin-top: 1; layout: horizontal;
+            height: 3; margin-top: 0; layout: horizontal;
             display: none;
         }
         #gestures-form-row3.show { display: block; }
-        #gestures-form-row3 Input { width: 1fr; }
+        #gestures-form-row3 Input { width: 1fr; background: $app-background; border: solid $border; }
         #gestures-shortcut-hint { color: $text-faint; height: 1; padding: 0 2; display: none; }
         #gestures-shortcut-hint.show { display: block; }
 
@@ -163,21 +192,25 @@ if TEXTUAL_AVAILABLE:
         .cct-compact #gestures-form-row2 Select { width: 100%; margin-right: 0; }
 
         #gestures-actions {
-            height: auto; min-height: 3; padding: 1 2;
-            layout: horizontal; overflow-x: auto;
-            scrollbar-size: 1 1; scrollbar-gutter: stable;
+            height: 2; min-height: 2; padding: 0 2;
+            layout: horizontal; align-vertical: middle;
             border-top: solid $border;
+            background: $surface-alt 40%;
         }
-        #gestures-actions Button { margin-right: 1; margin-bottom: 1; min-width: 16; }
+        #gestures-actions Button {
+            margin-right: 1; min-width: 8; width: auto;
+            height: 1; min-height: 1; max-height: 1;
+            padding: 0 1; border: none;
+            background: transparent; color: $text-muted; offset: 0 0;
+        }
+        #gestures-actions Button:hover { background: $accent 18%; color: $text; }
+        #gestures-actions Button#gestures-close2 { background: $surface-alt; color: $text; }
+        #gestures-actions Button#gestures-close2:hover { background: $accent; color: #ffffff; }
 
         #gestures-hint {
-            height: auto; min-height: 2;
-            color: $text-faint; padding: 1 2;
-            text-align: center;
-            border-top: solid $border;
+            height: 1; color: $text-faint; padding: 0 2; text-align: center;
         }
-
-        .cct-compact #gestures-box { width: 96; height: auto; }
+        .cct-compact #gestures-box { width: 96%; height: auto; }
         """
 
         BINDINGS = [Binding("escape", "cancel", "Cancel")]
@@ -205,12 +238,8 @@ if TEXTUAL_AVAILABLE:
             with Vertical(id="gestures-box"):
                 with Horizontal(id="gestures-titlebar"):
                     yield Static("Gestures & Shortcuts", id="gestures-title")
-                    yield Button("X", id="gestures-close", classes="cct-ctrl")
-                # v0.7.9.10 fix: Gestures is independent of MCP — never show
-                # "MCP server down" here. This panel manages only gestures/
-                # shortcuts (see gestures/manager.py), while MCP servers
-                # live exclusively in McpServersPanel (calc_terminal/mcp.py).
-                yield Static("Gestures: double-click/long-press/swipe. Shortcuts: custom key combos -> actions. (Independent of MCP servers)", id="gestures-subtitle")
+                    yield Button("✕", id="gestures-close", classes="cct-popup-close", tooltip="Close (Esc)")
+                yield Static("Custom touch gestures and keyboard shortcuts.", id="gestures-subtitle")
                 yield Static("", id="gestures-count")
                 with VerticalScroll(id="gestures-list"):
                     pass

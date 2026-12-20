@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated": "2026-09-30T12:00:00+00:00",
+  "generated": "2026-12-20",
   "models": [
     {
       "id": "gpt-6-sol",
@@ -2452,10 +2452,34 @@
       "parameters": "70B",
       "parameter_count": 70000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 40.7, "ram_gb": 48, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q5_K_M", "size_gb": 48.3, "ram_gb": 56, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 71.1, "ram_gb": 80, "quality": "Near-perfect", "speed": "Medium"},
-        {"name": "FP16", "size_gb": 131.0, "ram_gb": 140, "quality": "Perfect", "speed": "Slow"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 40.7,
+          "ram_gb": 48,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 48.3,
+          "ram_gb": 56,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 71.1,
+          "ram_gb": 80,
+          "quality": "Near-perfect",
+          "speed": "Medium"
+        },
+        {
+          "name": "FP16",
+          "size_gb": 131.0,
+          "ram_gb": 140,
+          "quality": "Perfect",
+          "speed": "Slow"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Meta's latest Llama 3.3 70B - best open model for general use"
@@ -2486,7 +2510,13 @@
       "parameters": "70B",
       "parameter_count": 70000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 40.7, "ram_gb": 48, "quality": "Excellent", "speed": "Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 40.7,
+          "ram_gb": 48,
+          "quality": "Excellent",
+          "speed": "Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Llama 3.3 70B Instruct quantized to Q4_K_M - optimal balance"
@@ -2517,9 +2547,27 @@
       "parameters": "90B",
       "parameter_count": 90000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 52.4, "ram_gb": 60, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q5_K_M", "size_gb": 62.3, "ram_gb": 72, "quality": "Excellent", "speed": "Medium"},
-        {"name": "Q8_0", "size_gb": 91.5, "ram_gb": 102, "quality": "Near-perfect", "speed": "Medium"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 52.4,
+          "ram_gb": 60,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 62.3,
+          "ram_gb": 72,
+          "quality": "Excellent",
+          "speed": "Medium"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 91.5,
+          "ram_gb": 102,
+          "quality": "Near-perfect",
+          "speed": "Medium"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Multimodal Llama 3.2 90B with vision capabilities"
@@ -2550,9 +2598,27 @@
       "parameters": "11B",
       "parameter_count": 11000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 6.8, "ram_gb": 10, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 8.1, "ram_gb": 12, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 11.9, "ram_gb": 16, "quality": "Near-perfect", "speed": "Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 6.8,
+          "ram_gb": 10,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 8.1,
+          "ram_gb": 12,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 11.9,
+          "ram_gb": 16,
+          "quality": "Near-perfect",
+          "speed": "Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Lightweight multimodal Llama 3.2 11B - runs on 8GB+ RAM"
@@ -2583,9 +2649,27 @@
       "parameters": "3B",
       "parameter_count": 3000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 2.0, "ram_gb": 4, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 2.4, "ram_gb": 4, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q8_0", "size_gb": 3.5, "ram_gb": 6, "quality": "Near-perfect", "speed": "Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 2.0,
+          "ram_gb": 4,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 2.4,
+          "ram_gb": 4,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 3.5,
+          "ram_gb": 6,
+          "quality": "Near-perfect",
+          "speed": "Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Tiny but capable 3B model - runs on 4GB RAM"
@@ -2616,9 +2700,27 @@
       "parameters": "1B",
       "parameter_count": 1000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 0.8, "ram_gb": 2, "quality": "Good", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 1.0, "ram_gb": 2, "quality": "Good", "speed": "Very Fast"},
-        {"name": "Q8_0", "size_gb": 1.4, "ram_gb": 3, "quality": "Excellent", "speed": "Very Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 0.8,
+          "ram_gb": 2,
+          "quality": "Good",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 1.0,
+          "ram_gb": 2,
+          "quality": "Good",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 1.4,
+          "ram_gb": 3,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Ultra-lightweight 1B model - runs on 2GB RAM"
@@ -2673,9 +2775,27 @@
       "parameters": "405B",
       "parameter_count": 405000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 234.0, "ram_gb": 256, "quality": "Excellent", "speed": "Slow"},
-        {"name": "Q5_K_M", "size_gb": 278.0, "ram_gb": 300, "quality": "Excellent", "speed": "Slow"},
-        {"name": "Q8_0", "size_gb": 409.0, "ram_gb": 448, "quality": "Near-perfect", "speed": "Very Slow"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 234.0,
+          "ram_gb": 256,
+          "quality": "Excellent",
+          "speed": "Slow"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 278.0,
+          "ram_gb": 300,
+          "quality": "Excellent",
+          "speed": "Slow"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 409.0,
+          "ram_gb": 448,
+          "quality": "Near-perfect",
+          "speed": "Very Slow"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Meta's flagship 405B model - requires 256GB+ RAM"
@@ -2706,10 +2826,34 @@
       "parameters": "70B",
       "parameter_count": 70000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 40.7, "ram_gb": 48, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q5_K_M", "size_gb": 48.3, "ram_gb": 56, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 71.1, "ram_gb": 80, "quality": "Near-perfect", "speed": "Medium"},
-        {"name": "FP16", "size_gb": 131.0, "ram_gb": 140, "quality": "Perfect", "speed": "Slow"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 40.7,
+          "ram_gb": 48,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 48.3,
+          "ram_gb": 56,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 71.1,
+          "ram_gb": 80,
+          "quality": "Near-perfect",
+          "speed": "Medium"
+        },
+        {
+          "name": "FP16",
+          "size_gb": 131.0,
+          "ram_gb": 140,
+          "quality": "Perfect",
+          "speed": "Slow"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Previous generation 70B - still excellent for general use"
@@ -2740,9 +2884,27 @@
       "parameters": "8B",
       "parameter_count": 8000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 4.9, "ram_gb": 8, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 5.8, "ram_gb": 10, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 8.5, "ram_gb": 12, "quality": "Near-perfect", "speed": "Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 4.9,
+          "ram_gb": 8,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 5.8,
+          "ram_gb": 10,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 8.5,
+          "ram_gb": 12,
+          "quality": "Near-perfect",
+          "speed": "Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Balanced 8B model - runs on 8GB RAM"
@@ -2773,9 +2935,27 @@
       "parameters": "12B",
       "parameter_count": 12000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 7.4, "ram_gb": 10, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 8.8, "ram_gb": 12, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 12.9, "ram_gb": 16, "quality": "Near-perfect", "speed": "Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 7.4,
+          "ram_gb": 10,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 8.8,
+          "ram_gb": 12,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 12.9,
+          "ram_gb": 16,
+          "quality": "Near-perfect",
+          "speed": "Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Mistral Nemo 12B - excellent for coding and reasoning"
@@ -2806,9 +2986,27 @@
       "parameters": "123B",
       "parameter_count": 123000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 71.2, "ram_gb": 80, "quality": "Excellent", "speed": "Medium"},
-        {"name": "Q5_K_M", "size_gb": 84.5, "ram_gb": 96, "quality": "Excellent", "speed": "Medium"},
-        {"name": "Q8_0", "size_gb": 124.5, "ram_gb": 140, "quality": "Near-perfect", "speed": "Slow"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 71.2,
+          "ram_gb": 80,
+          "quality": "Excellent",
+          "speed": "Medium"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 84.5,
+          "ram_gb": 96,
+          "quality": "Excellent",
+          "speed": "Medium"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 124.5,
+          "ram_gb": 140,
+          "quality": "Near-perfect",
+          "speed": "Slow"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Mistral Large 2 - 123B flagship with strong reasoning"
@@ -2839,9 +3037,27 @@
       "parameters": "7B",
       "parameter_count": 7000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 4.4, "ram_gb": 6, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 5.2, "ram_gb": 8, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 7.6, "ram_gb": 10, "quality": "Near-perfect", "speed": "Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 4.4,
+          "ram_gb": 6,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 5.2,
+          "ram_gb": 8,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 7.6,
+          "ram_gb": 10,
+          "quality": "Near-perfect",
+          "speed": "Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Classic Mistral 7B - fast and capable"
@@ -2872,9 +3088,27 @@
       "parameters": "47B (8x7B MoE)",
       "parameter_count": 47000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 27.2, "ram_gb": 32, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q5_K_M", "size_gb": 32.2, "ram_gb": 38, "quality": "Excellent", "speed": "Medium"},
-        {"name": "Q8_0", "size_gb": 47.5, "ram_gb": 56, "quality": "Near-perfect", "speed": "Medium"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 27.2,
+          "ram_gb": 32,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 32.2,
+          "ram_gb": 38,
+          "quality": "Excellent",
+          "speed": "Medium"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 47.5,
+          "ram_gb": 56,
+          "quality": "Near-perfect",
+          "speed": "Medium"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Mixtral 8x7B MoE - 47B active params, strong general performance"
@@ -2905,9 +3139,27 @@
       "parameters": "141B (8x22B MoE)",
       "parameter_count": 141000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 81.8, "ram_gb": 96, "quality": "Excellent", "speed": "Medium"},
-        {"name": "Q5_K_M", "size_gb": 96.9, "ram_gb": 112, "quality": "Excellent", "speed": "Medium"},
-        {"name": "Q8_0", "size_gb": 142.8, "ram_gb": 160, "quality": "Near-perfect", "speed": "Slow"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 81.8,
+          "ram_gb": 96,
+          "quality": "Excellent",
+          "speed": "Medium"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 96.9,
+          "ram_gb": 112,
+          "quality": "Excellent",
+          "speed": "Medium"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 142.8,
+          "ram_gb": 160,
+          "quality": "Near-perfect",
+          "speed": "Slow"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Mixtral 8x22B MoE - 141B active params, top-tier open model"
@@ -2938,9 +3190,27 @@
       "parameters": "671B (MoE)",
       "parameter_count": 671000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 387.0, "ram_gb": 416, "quality": "Excellent", "speed": "Very Slow"},
-        {"name": "Q5_K_M", "size_gb": 459.0, "ram_gb": 496, "quality": "Excellent", "speed": "Very Slow"},
-        {"name": "Q8_0", "size_gb": 678.0, "ram_gb": 736, "quality": "Near-perfect", "speed": "Extremely Slow"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 387.0,
+          "ram_gb": 416,
+          "quality": "Excellent",
+          "speed": "Very Slow"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 459.0,
+          "ram_gb": 496,
+          "quality": "Excellent",
+          "speed": "Very Slow"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 678.0,
+          "ram_gb": 736,
+          "quality": "Near-perfect",
+          "speed": "Extremely Slow"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "DeepSeek-R1 671B - flagship reasoning model, requires 416GB+ RAM"
@@ -2971,9 +3241,27 @@
       "parameters": "70B",
       "parameter_count": 70000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 40.7, "ram_gb": 48, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q5_K_M", "size_gb": 48.3, "ram_gb": 56, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 71.1, "ram_gb": 80, "quality": "Near-perfect", "speed": "Medium"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 40.7,
+          "ram_gb": 48,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 48.3,
+          "ram_gb": 56,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 71.1,
+          "ram_gb": 80,
+          "quality": "Near-perfect",
+          "speed": "Medium"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "DeepSeek-R1 distilled to 70B - strong reasoning, runs on 48GB"
@@ -3004,9 +3292,27 @@
       "parameters": "32B",
       "parameter_count": 32000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 18.9, "ram_gb": 24, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q5_K_M", "size_gb": 22.4, "ram_gb": 28, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 33.0, "ram_gb": 40, "quality": "Near-perfect", "speed": "Medium"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 18.9,
+          "ram_gb": 24,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 22.4,
+          "ram_gb": 28,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 33.0,
+          "ram_gb": 40,
+          "quality": "Near-perfect",
+          "speed": "Medium"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "DeepSeek-R1 distilled to 32B - great reasoning on 24GB RAM"
@@ -3037,9 +3343,27 @@
       "parameters": "14B",
       "parameter_count": 14000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 8.7, "ram_gb": 12, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 10.3, "ram_gb": 14, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 15.2, "ram_gb": 18, "quality": "Near-perfect", "speed": "Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 8.7,
+          "ram_gb": 12,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 10.3,
+          "ram_gb": 14,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 15.2,
+          "ram_gb": 18,
+          "quality": "Near-perfect",
+          "speed": "Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "DeepSeek-R1 distilled to 14B - reasoning on 12GB RAM"
@@ -3070,9 +3394,27 @@
       "parameters": "8B",
       "parameter_count": 8000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 4.9, "ram_gb": 8, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 5.8, "ram_gb": 10, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 8.5, "ram_gb": 12, "quality": "Near-perfect", "speed": "Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 4.9,
+          "ram_gb": 8,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 5.8,
+          "ram_gb": 10,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 8.5,
+          "ram_gb": 12,
+          "quality": "Near-perfect",
+          "speed": "Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "DeepSeek-R1 distilled to 8B - reasoning on 8GB RAM"
@@ -3103,9 +3445,27 @@
       "parameters": "1.5B",
       "parameter_count": 1500000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 1.1, "ram_gb": 2, "quality": "Good", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 1.3, "ram_gb": 3, "quality": "Good", "speed": "Very Fast"},
-        {"name": "Q8_0", "size_gb": 1.9, "ram_gb": 3, "quality": "Excellent", "speed": "Very Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 1.1,
+          "ram_gb": 2,
+          "quality": "Good",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 1.3,
+          "ram_gb": 3,
+          "quality": "Good",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 1.9,
+          "ram_gb": 3,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Tiny DeepSeek-R1 1.5B - basic reasoning on 2GB RAM"
@@ -3136,9 +3496,27 @@
       "parameters": "34B",
       "parameter_count": 34000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 19.8, "ram_gb": 24, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q5_K_M", "size_gb": 23.5, "ram_gb": 28, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 34.6, "ram_gb": 40, "quality": "Near-perfect", "speed": "Medium"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 19.8,
+          "ram_gb": 24,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 23.5,
+          "ram_gb": 28,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 34.6,
+          "ram_gb": 40,
+          "quality": "Near-perfect",
+          "speed": "Medium"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "CodeLlama 34B - specialized for code generation"
@@ -3169,9 +3547,27 @@
       "parameters": "13B",
       "parameter_count": 13000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 7.8, "ram_gb": 10, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 9.2, "ram_gb": 12, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 13.5, "ram_gb": 16, "quality": "Near-perfect", "speed": "Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 7.8,
+          "ram_gb": 10,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 9.2,
+          "ram_gb": 12,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 13.5,
+          "ram_gb": 16,
+          "quality": "Near-perfect",
+          "speed": "Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "CodeLlama 13B - great coding on 10GB RAM"
@@ -3202,9 +3598,27 @@
       "parameters": "7B",
       "parameter_count": 7000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 4.4, "ram_gb": 6, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 5.2, "ram_gb": 8, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 7.6, "ram_gb": 10, "quality": "Near-perfect", "speed": "Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 4.4,
+          "ram_gb": 6,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 5.2,
+          "ram_gb": 8,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 7.6,
+          "ram_gb": 10,
+          "quality": "Near-perfect",
+          "speed": "Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "CodeLlama 7B - fast coding on 6GB RAM"
@@ -3235,9 +3649,27 @@
       "parameters": "27B",
       "parameter_count": 27000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 15.8, "ram_gb": 20, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q5_K_M", "size_gb": 18.7, "ram_gb": 24, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 27.5, "ram_gb": 32, "quality": "Near-perfect", "speed": "Medium"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 15.8,
+          "ram_gb": 20,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 18.7,
+          "ram_gb": 24,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 27.5,
+          "ram_gb": 32,
+          "quality": "Near-perfect",
+          "speed": "Medium"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Google Gemma 2 27B - strong performance, efficient"
@@ -3268,9 +3700,27 @@
       "parameters": "9B",
       "parameter_count": 9000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 5.5, "ram_gb": 8, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 6.5, "ram_gb": 10, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 9.6, "ram_gb": 12, "quality": "Near-perfect", "speed": "Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 5.5,
+          "ram_gb": 8,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 6.5,
+          "ram_gb": 10,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 9.6,
+          "ram_gb": 12,
+          "quality": "Near-perfect",
+          "speed": "Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Google Gemma 2 9B - excellent quality/size ratio"
@@ -3301,9 +3751,27 @@
       "parameters": "2B",
       "parameter_count": 2000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 1.6, "ram_gb": 3, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 1.9, "ram_gb": 3, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q8_0", "size_gb": 2.8, "ram_gb": 4, "quality": "Near-perfect", "speed": "Very Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 1.6,
+          "ram_gb": 3,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 1.9,
+          "ram_gb": 3,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 2.8,
+          "ram_gb": 4,
+          "quality": "Near-perfect",
+          "speed": "Very Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Tiny Gemma 2 2B - runs on 3GB RAM"
@@ -3334,9 +3802,27 @@
       "parameters": "14B",
       "parameter_count": 14000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 8.7, "ram_gb": 12, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 10.3, "ram_gb": 14, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 15.2, "ram_gb": 18, "quality": "Near-perfect", "speed": "Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 8.7,
+          "ram_gb": 12,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 10.3,
+          "ram_gb": 14,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 15.2,
+          "ram_gb": 18,
+          "quality": "Near-perfect",
+          "speed": "Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Microsoft Phi-4 14B - strong reasoning in small package"
@@ -3367,9 +3853,27 @@
       "parameters": "3.8B",
       "parameter_count": 3800000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 2.5, "ram_gb": 4, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 3.0, "ram_gb": 4, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q8_0", "size_gb": 4.4, "ram_gb": 6, "quality": "Near-perfect", "speed": "Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 2.5,
+          "ram_gb": 4,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 3.0,
+          "ram_gb": 4,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 4.4,
+          "ram_gb": 6,
+          "quality": "Near-perfect",
+          "speed": "Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Phi-3.5 Mini 3.8B - tiny but capable reasoning model"
@@ -3400,9 +3904,27 @@
       "parameters": "72B",
       "parameter_count": 72000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 42.0, "ram_gb": 48, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q5_K_M", "size_gb": 49.8, "ram_gb": 56, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 73.4, "ram_gb": 80, "quality": "Near-perfect", "speed": "Medium"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 42.0,
+          "ram_gb": 48,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 49.8,
+          "ram_gb": 56,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 73.4,
+          "ram_gb": 80,
+          "quality": "Near-perfect",
+          "speed": "Medium"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Alibaba Qwen 2.5 72B - top-tier multilingual model"
@@ -3433,9 +3955,27 @@
       "parameters": "32B",
       "parameter_count": 32000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 18.9, "ram_gb": 24, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q5_K_M", "size_gb": 22.4, "ram_gb": 28, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 33.0, "ram_gb": 40, "quality": "Near-perfect", "speed": "Medium"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 18.9,
+          "ram_gb": 24,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 22.4,
+          "ram_gb": 28,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 33.0,
+          "ram_gb": 40,
+          "quality": "Near-perfect",
+          "speed": "Medium"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Qwen 2.5 32B - great balance of size and capability"
@@ -3466,9 +4006,27 @@
       "parameters": "14B",
       "parameter_count": 14000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 8.7, "ram_gb": 12, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 10.3, "ram_gb": 14, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 15.2, "ram_gb": 18, "quality": "Near-perfect", "speed": "Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 8.7,
+          "ram_gb": 12,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 10.3,
+          "ram_gb": 14,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 15.2,
+          "ram_gb": 18,
+          "quality": "Near-perfect",
+          "speed": "Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Qwen 2.5 14B - strong multilingual on 12GB RAM"
@@ -3499,9 +4057,27 @@
       "parameters": "7B",
       "parameter_count": 7000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 4.4, "ram_gb": 6, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 5.2, "ram_gb": 8, "quality": "Excellent", "speed": "Fast"},
-        {"name": "Q8_0", "size_gb": 7.6, "ram_gb": 10, "quality": "Near-perfect", "speed": "Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 4.4,
+          "ram_gb": 6,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 5.2,
+          "ram_gb": 8,
+          "quality": "Excellent",
+          "speed": "Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 7.6,
+          "ram_gb": 10,
+          "quality": "Near-perfect",
+          "speed": "Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Qwen 2.5 7B - efficient multilingual on 6GB RAM"
@@ -3532,9 +4108,27 @@
       "parameters": "3B",
       "parameter_count": 3000000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 2.0, "ram_gb": 4, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 2.4, "ram_gb": 4, "quality": "Excellent", "speed": "Very Fast"},
-        {"name": "Q8_0", "size_gb": 3.5, "ram_gb": 6, "quality": "Near-perfect", "speed": "Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 2.0,
+          "ram_gb": 4,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 2.4,
+          "ram_gb": 4,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 3.5,
+          "ram_gb": 6,
+          "quality": "Near-perfect",
+          "speed": "Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Qwen 2.5 3B - tiny multilingual on 4GB RAM"
@@ -3565,9 +4159,27 @@
       "parameters": "1.5B",
       "parameter_count": 1500000000,
       "quantizations": [
-        {"name": "Q4_K_M", "size_gb": 1.1, "ram_gb": 2, "quality": "Good", "speed": "Very Fast"},
-        {"name": "Q5_K_M", "size_gb": 1.3, "ram_gb": 3, "quality": "Good", "speed": "Very Fast"},
-        {"name": "Q8_0", "size_gb": 1.9, "ram_gb": 3, "quality": "Excellent", "speed": "Very Fast"}
+        {
+          "name": "Q4_K_M",
+          "size_gb": 1.1,
+          "ram_gb": 2,
+          "quality": "Good",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q5_K_M",
+          "size_gb": 1.3,
+          "ram_gb": 3,
+          "quality": "Good",
+          "speed": "Very Fast"
+        },
+        {
+          "name": "Q8_0",
+          "size_gb": 1.9,
+          "ram_gb": 3,
+          "quality": "Excellent",
+          "speed": "Very Fast"
+        }
       ],
       "default_quantization": "Q4_K_M",
       "description": "Qwen 2.5 1.5B - minimal multilingual on 2GB RAM"
@@ -3715,6 +4327,534 @@
       "input_price_per_1m": 0.88,
       "output_price_per_1m": 0.88,
       "release_date": null
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "gemini-4-argon",
+      "display_name": "Gemini 4 Argon",
+      "provider": "gemini",
+      "family": "gemini-4",
+      "category": "flagship",
+      "reasoning": true,
+      "vision": true,
+      "coding": true,
+      "tools": true,
+      "streaming": true,
+      "free": true,
+      "paid": true,
+      "recommended": true,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "gemini-4-carbon",
+      "display_name": "Gemini 4 Carbon",
+      "provider": "gemini",
+      "family": "gemini-4",
+      "category": "flagship",
+      "reasoning": true,
+      "vision": true,
+      "coding": true,
+      "tools": true,
+      "streaming": true,
+      "free": true,
+      "paid": true,
+      "recommended": true,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "gemini-4-neon",
+      "display_name": "Gemini 4 Neon",
+      "provider": "gemini",
+      "family": "gemini-4",
+      "category": "general",
+      "reasoning": true,
+      "vision": true,
+      "coding": true,
+      "tools": true,
+      "streaming": true,
+      "free": true,
+      "paid": true,
+      "recommended": true,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "gemini-4-hydrogen",
+      "display_name": "Gemini 4 Hydrogen",
+      "provider": "gemini",
+      "family": "gemini-4",
+      "category": "fast",
+      "reasoning": true,
+      "vision": true,
+      "coding": true,
+      "tools": true,
+      "streaming": true,
+      "free": true,
+      "paid": true,
+      "recommended": true,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "gemini-4-helium",
+      "display_name": "Gemini 4 Helium",
+      "provider": "gemini",
+      "family": "gemini-4",
+      "category": "fast",
+      "reasoning": true,
+      "vision": true,
+      "coding": true,
+      "tools": true,
+      "streaming": true,
+      "free": true,
+      "paid": true,
+      "recommended": true,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "gpt-6.1-sol",
+      "display_name": "GPT-6.1 Sol",
+      "provider": "openai",
+      "family": "gpt-6",
+      "category": "flagship",
+      "reasoning": true,
+      "vision": true,
+      "coding": true,
+      "tools": true,
+      "streaming": true,
+      "free": false,
+      "paid": true,
+      "recommended": true,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "gpt-6.2-astra",
+      "display_name": "GPT-6.2 Astra",
+      "provider": "openai",
+      "family": "gpt-6",
+      "category": "flagship",
+      "reasoning": true,
+      "vision": true,
+      "coding": true,
+      "tools": true,
+      "streaming": true,
+      "free": false,
+      "paid": true,
+      "recommended": true,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "gpt-6.3-astra",
+      "display_name": "GPT-6.3 Astra",
+      "provider": "openai",
+      "family": "gpt-6",
+      "category": "flagship",
+      "reasoning": true,
+      "vision": true,
+      "coding": true,
+      "tools": true,
+      "streaming": true,
+      "free": false,
+      "paid": true,
+      "recommended": true,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "claude-opus-5-5",
+      "display_name": "Claude Opus 5.5",
+      "provider": "anthropic",
+      "family": "claude-5",
+      "category": "flagship",
+      "reasoning": true,
+      "vision": true,
+      "coding": true,
+      "tools": true,
+      "streaming": true,
+      "free": false,
+      "paid": true,
+      "recommended": true,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "claude-sonnet-5-5",
+      "display_name": "Claude Sonnet 5.5",
+      "provider": "anthropic",
+      "family": "claude-5",
+      "category": "flagship",
+      "reasoning": true,
+      "vision": true,
+      "coding": true,
+      "tools": true,
+      "streaming": true,
+      "free": false,
+      "paid": true,
+      "recommended": true,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "claude-fable-5-3",
+      "display_name": "Claude Fable 5.3",
+      "provider": "anthropic",
+      "family": "claude-5",
+      "category": "creative",
+      "reasoning": true,
+      "vision": true,
+      "coding": true,
+      "tools": true,
+      "streaming": true,
+      "free": false,
+      "paid": true,
+      "recommended": true,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "claude-mythos-5-3",
+      "display_name": "Claude Mythos 5.3",
+      "provider": "anthropic",
+      "family": "claude-5",
+      "category": "reasoning",
+      "reasoning": true,
+      "vision": true,
+      "coding": true,
+      "tools": true,
+      "streaming": true,
+      "free": false,
+      "paid": true,
+      "recommended": true,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "jev-1.16.0",
+      "display_name": "Jev 1.16.0 (System One)",
+      "provider": "typesafe",
+      "family": "jev",
+      "category": "decision",
+      "reasoning": true,
+      "vision": false,
+      "coding": false,
+      "tools": false,
+      "streaming": false,
+      "free": false,
+      "paid": true,
+      "recommended": true,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "jev-1.14.0",
+      "display_name": "Jev 1.14.0 (System One)",
+      "provider": "typesafe",
+      "family": "jev",
+      "category": "decision",
+      "reasoning": true,
+      "vision": false,
+      "coding": false,
+      "tools": false,
+      "streaming": false,
+      "free": false,
+      "paid": true,
+      "recommended": false,
+      "release_date": "2026-11"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "jev-1.13.0",
+      "display_name": "Jev 1.13.0 (System One)",
+      "provider": "typesafe",
+      "family": "jev",
+      "category": "decision",
+      "reasoning": true,
+      "vision": false,
+      "coding": false,
+      "tools": false,
+      "streaming": false,
+      "free": false,
+      "paid": true,
+      "recommended": false,
+      "release_date": "2026-10"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "jev-latest",
+      "display_name": "Jev Latest (System One)",
+      "provider": "typesafe",
+      "family": "jev",
+      "category": "decision",
+      "reasoning": true,
+      "vision": false,
+      "coding": false,
+      "tools": false,
+      "streaming": false,
+      "free": false,
+      "paid": true,
+      "recommended": false,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "global.amazon.ergo-1.0",
+      "display_name": "Amazon Ergo 1.0 (Global Bedrock)",
+      "provider": "amazon-ergo",
+      "family": "ergo",
+      "category": "open-weight",
+      "reasoning": true,
+      "vision": false,
+      "coding": true,
+      "tools": true,
+      "streaming": true,
+      "free": false,
+      "paid": true,
+      "recommended": true,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "us.amazon.ergo-1.0",
+      "display_name": "Amazon Ergo 1.0 (US Bedrock)",
+      "provider": "amazon-ergo",
+      "family": "ergo",
+      "category": "open-weight",
+      "reasoning": true,
+      "vision": false,
+      "coding": true,
+      "tools": true,
+      "streaming": true,
+      "free": false,
+      "paid": true,
+      "recommended": false,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "Amazon-FMR/Ergo",
+      "display_name": "Amazon Ergo 1.0 (HF MXFP4)",
+      "provider": "huggingface",
+      "family": "ergo",
+      "category": "open-weight",
+      "reasoning": true,
+      "vision": false,
+      "coding": true,
+      "tools": true,
+      "streaming": true,
+      "free": true,
+      "paid": false,
+      "recommended": true,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "Amazon-FMR/Ergo-mxfp8",
+      "display_name": "Amazon Ergo 1.0 (HF MXFP8)",
+      "provider": "huggingface",
+      "family": "ergo",
+      "category": "open-weight",
+      "reasoning": true,
+      "vision": false,
+      "coding": true,
+      "tools": true,
+      "streaming": true,
+      "free": true,
+      "paid": false,
+      "recommended": false,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "Amazon-FMR/Ergo-bf16",
+      "display_name": "Amazon Ergo 1.0 (HF BF16)",
+      "provider": "huggingface",
+      "family": "ergo",
+      "category": "open-weight",
+      "reasoning": true,
+      "vision": false,
+      "coding": true,
+      "tools": true,
+      "streaming": true,
+      "free": true,
+      "paid": false,
+      "recommended": false,
+      "release_date": "2026-12"
+    },
+    {
+      "image_generation": false,
+      "embedding": false,
+      "speech": false,
+      "preview": false,
+      "deprecated": false,
+      "context_length": 0,
+      "input_price_per_1m": 0.0,
+      "output_price_per_1m": 0.0,
+      "id": "deepseek-v4.1-flash",
+      "display_name": "DeepSeek V4.1 Flash",
+      "provider": "freebuff",
+      "family": "deepseek-v4",
+      "category": "fast",
+      "reasoning": true,
+      "vision": false,
+      "coding": true,
+      "tools": true,
+      "streaming": true,
+      "free": true,
+      "paid": false,
+      "recommended": true,
+      "release_date": "2026-12"
     }
   ],
   "aliases": [

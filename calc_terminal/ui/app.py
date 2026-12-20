@@ -1836,10 +1836,10 @@ Button.cct-wshead-close-btn.-active {
 .cct-chat-nav-spacer { display: none; }
 Button#cct-chat-sidebar-toggle, Button#cct-chat-sidebar-toggle:ansi.-style-default,
 .cct-chat-nav-btn {
-    width: auto; min-width: 12; max-width: 16;
+    width: 3; min-width: 3; max-width: 4;
     height: 1; min-height: 1; max-height: 1;
     border: none;
-    padding: 0 1; margin: 0 0 0 1;
+    padding: 0; margin: 0 0 0 1;
     color: $accent; background: $surface;
     text-style: bold;
     content-align: center middle;
@@ -1883,12 +1883,15 @@ Button#cct-chat-sidebar-toggle:hover, .cct-chat-nav-btn:hover {
 }
 #cct-chat-nav Button.cct-session-tab,
 #cct-chat-nav Button.cct-session-tab:ansi.-style-default {
-    width: auto; min-width: 8; max-width: 28;
+    width: auto; min-width: 5; max-width: 18;
     padding: 0 1; margin: 0 0 0 1;
+    color: $text-muted;
 }
 #cct-chat-nav Button.cct-session-tab-active,
 #cct-chat-nav Button.cct-session-tab-active:ansi.-style-default {
-    text-style: bold underline;
+    background: $accent 20%;
+    color: $accent;
+    text-style: bold;
 }
 #cct-chat-nav Button.cct-session-close-btn,
 #cct-chat-nav Button.cct-session-close-btn:ansi.-style-default {
@@ -1897,8 +1900,46 @@ Button#cct-chat-sidebar-toggle:hover, .cct-chat-nav-btn:hover {
 }
 #cct-chat-nav Button.cct-session-new-btn,
 #cct-chat-nav Button.cct-session-new-btn:ansi.-style-default {
-    width: auto; min-width: 8; max-width: 18;
-    padding: 0 1; margin: 0 0 0 1;
+    width: 3; min-width: 3; max-width: 4;
+    padding: 0; margin: 0 0 0 1;
+}
+#cct-sidebar-quick-actions {
+    height: 1; min-height: 1; max-height: 1;
+    width: 100%;
+    layout: horizontal;
+    padding: 0 1;
+    margin: 0 0 1 0;
+}
+Button.cct-exp-quick-btn,
+Button.cct-exp-quick-btn:ansi.-style-default {
+    width: 3; min-width: 3; max-width: 4;
+    height: 1; min-height: 1; max-height: 1;
+    border: none;
+    padding: 0; margin: 0 0 0 1;
+    background: $surface-alt;
+    color: $accent;
+    text-style: bold;
+    content-align: center middle;
+    tint: transparent;
+    offset: 0 0;
+}
+#cct-sidebar-quick-actions Button.cct-exp-quick-btn {
+    width: 1fr; min-width: 3; max-width: 10; margin: 0 1 0 0; padding: 0;
+}
+#cct-sidebar-quick-actions Button.cct-exp-quick-btn:last-child {
+    margin-right: 0;
+}
+Button.cct-exp-quick-btn:hover {
+    background: $accent;
+    color: #ffffff;
+    border: none;
+}
+Button.cct-exp-quick-close {
+    color: $error;
+}
+Button.cct-exp-quick-close:hover {
+    background: $error;
+    color: #ffffff;
 }
 #cct-chat-nav Button.cct-session-tab:hover,
 #cct-chat-nav Button.cct-session-tab:focus,
@@ -2475,90 +2516,91 @@ Screen Button.cct-dash-action.-active {
 
 /* -------------------- PORTRAIT RESPONSIVE RULES -------------------- */
 #cct-brandheader.is-portrait {
-    height: 4;
+    height: 2;
+    min-height: 2;
+    max-height: 2;
     padding: 0 1;
     border-bottom: solid $border;
 }
 #cct-brandheader.is-portrait #cct-header-top {
-    height: 3;
+    height: 1;
+    min-height: 1;
+    max-height: 1;
     align-vertical: middle;
     align: left middle;
 }
 #cct-brandheader.is-portrait #cct-header-left {
-    height: 3;
+    width: auto;
+    min-width: 0;
+    height: 1;
+    min-height: 1;
+    max-height: 1;
     align-vertical: middle;
 }
 #cct-brandheader.is-portrait .cct-menu-btn,
 #cct-brandheader.is-portrait .cct-menu-btn:hover,
 #cct-brandheader.is-portrait .cct-menu-btn:focus,
 #cct-brandheader.is-portrait .cct-menu-btn-active {
-    width: 7;
-    min-width: 7;
-    max-width: 7;
-    height: 3;
-    min-height: 3;
-    max-height: 3;
+    width: 3;
+    min-width: 3;
+    max-width: 3;
+    height: 1;
+    min-height: 1;
+    max-height: 1;
     padding: 0;
-    border: tall;
-    border-top: tall #6b7596;
-    border-left: tall #565f7c;
-    border-bottom: tall #0e0f17;
-    border-right: tall #13141f;
+    border: none;
     background: $surface;
     margin-right: 1;
+    content-align: center middle;
 }
 #cct-brandheader.is-portrait .cct-menu-btn:hover {
     background: $accent 24%;
     color: $accent;
 }
 #cct-brandheader.is-portrait .cct-logo {
-    height: 3;
-    min-height: 3;
-    max-height: 3;
+    height: 1;
+    min-height: 1;
+    max-height: 1;
     padding: 0 1;
     content-align: left middle;
 }
 #cct-brandheader.is-portrait .cct-perm-pill,
 #cct-brandheader.is-portrait .cct-perm-pill-active {
-    height: 3;
-    min-height: 3;
-    max-height: 3;
+    height: 1;
+    min-height: 1;
+    max-height: 1;
     width: auto;
     padding: 0 1;
-    border: tall;
-    border-top: tall #6b7596;
-    border-left: tall #565f7c;
-    border-bottom: tall #0e0f17;
-    border-right: tall #13141f;
+    border: none;
     background: $surface;
     content-align: center middle;
 }
 #cct-brandheader.is-portrait .cct-perm-pill:hover {
     background: $accent 24%;
     color: $accent;
-    border: tall;
-    border-top: tall #8a96be;
-    border-left: tall #6b7596;
-    border-bottom: tall #13141f;
-    border-right: tall #222536;
+    border: none;
 }
 #cct-brandheader.is-portrait .cct-perm-pill:focus,
 #cct-brandheader.is-portrait .cct-perm-pill.-active {
-    border: tall;
-    border-top: tall #0e0f17;
-    border-left: tall #13141f;
-    border-bottom: tall #6b7596;
-    border-right: tall #565f7c;
+    border: none;
+    background: $surface-alt;
 }
 #cct-brandheader.is-portrait #cct-header-right,
 #cct-brandheader.is-portrait #cct-header-right:hover,
 #cct-brandheader.is-portrait #cct-header-right:focus {
     display: block;
+    height: 1;
+    min-height: 1;
+    max-height: 1;
+    padding: 0 1;
+    border: none;
+    max-width: 14;
+    content-align: right middle;
 }
 #cct-brandheader.is-portrait #cct-header-right-box {
-    height: 3;
-    min-height: 3;
-    max-height: 3;
+    height: 1;
+    min-height: 1;
+    max-height: 1;
     width: auto;
     layout: horizontal;
     align: right middle;
@@ -2638,21 +2680,23 @@ Screen Button.cct-dash-action.-active {
     display: none !important;
 }
 #cct-brandheader.is-portrait {
-    height: 3;
-    min-height: 3;
-    max-height: 3;
+    height: 2;
+    min-height: 2;
+    max-height: 2;
     padding: 0 1;
     border-bottom: solid $border;
 }
 #cct-brandheader.is-portrait #cct-header-top {
-    height: 3;
-    min-height: 3;
-    max-height: 3;
+    height: 1;
+    min-height: 1;
+    max-height: 1;
 }
 #cct-brandheader.is-portrait #cct-header-left {
-    height: 3;
-    min-height: 3;
-    max-height: 3;
+    width: auto;
+    min-width: 0;
+    height: 1;
+    min-height: 1;
+    max-height: 1;
     align-vertical: middle;
 }
 #cct-workspace.is-portrait #cct-sidebar,
@@ -2929,6 +2973,14 @@ if TEXTUAL_AVAILABLE:
                 composer=StickyComposer(model_label=self._model_label()),
             )
             yield StatusBar(self.status_fields)
+            # Mount Textual's ToastRack on the primary screen so self.notify()
+            # and all command/system notices actually render in the right-corner
+            # 3D tall-bevel notification bar instead of disappearing silently.
+            try:
+                from textual.widgets._toast import ToastRack
+                yield ToastRack()
+            except Exception:
+                pass
 
         def on_mount(self):
             # Requirement #41: Set supported terminal title to 🐱 CAT CLI
@@ -3203,7 +3255,7 @@ if TEXTUAL_AVAILABLE:
                                         pass
 
                             # If Textual dropped the click (because up_widget != down_before_up or subtle jitter),
-                            # activate the target directly!
+                            # activate the target EXACTLY ONCE (no double-firing!).
                             if down_before_up is not None and up_widget is not down_before_up:
                                 btn = None
                                 if Button is not None:
@@ -3220,23 +3272,30 @@ if TEXTUAL_AVAILABLE:
                                         btn.press()
                                     except Exception:
                                         pass
-                                elif callable(getattr(resolved_target, "_on_click", None)):
-                                    try:
-                                        resolved_target._on_click()
-                                    except Exception:
-                                        pass
-
-                                if getattr(resolved_target, "can_focus", False):
-                                    try:
-                                        resolved_target.focus()
-                                    except Exception:
-                                        pass
-
-                                try:
-                                    click_ev = events.Click.from_event(resolved_target, event, chain=chain)
-                                    resolved_target.post_message(click_ev)
-                                except Exception:
-                                    pass
+                                    if getattr(btn, "can_focus", False):
+                                        try:
+                                            btn.focus()
+                                        except Exception:
+                                            pass
+                                else:
+                                    if getattr(resolved_target, "can_focus", False):
+                                        try:
+                                            resolved_target.focus()
+                                        except Exception:
+                                            pass
+                                    dispatched = False
+                                    if callable(getattr(resolved_target, "on_click", None)):
+                                        try:
+                                            click_ev = events.Click.from_event(resolved_target, event, chain=chain)
+                                            resolved_target.post_message(click_ev)
+                                            dispatched = True
+                                        except Exception:
+                                            pass
+                                    if not dispatched and callable(getattr(resolved_target, "_on_click", None)):
+                                        try:
+                                            resolved_target._on_click()
+                                        except Exception:
+                                            pass
 
                         self._mouse_down_widget = None
             except Exception as exc:
@@ -3316,15 +3375,7 @@ if TEXTUAL_AVAILABLE:
 
 
         def action_toggle_touch_mode(self):
-            """Toggle Touch Mode or reopen last closed tab if stack exists (Ctrl+Shift+T)."""
-            try:
-                from .session_tabs import ChatSessionTabBar
-                tab_bar = self.query_one(ChatSessionTabBar)
-                if tab_bar and tab_bar._closed_stack:
-                    tab_bar.reopen_last_closed()
-                    return
-            except Exception:
-                pass
+            """Toggle Touch Mode (Ctrl+Shift+T)."""
             from ..input import toggle_touch_mode
             new_state = toggle_touch_mode()
             self._on_input_capabilities_changed(self.input_capabilities)
@@ -3741,6 +3792,7 @@ if TEXTUAL_AVAILABLE:
                     except Exception:
                         pass
             self._refresh_settings_panel()
+            self._schedule_chat_ready_restore()
 
         def _on_ollama_selected(self, model_name):
             if model_name:
@@ -3756,6 +3808,7 @@ if TEXTUAL_AVAILABLE:
                 except Exception:
                     pass
             self._refresh_settings_panel()
+            self._schedule_chat_ready_restore()
 
         def _on_open_folder_path(self, path):
             if path:
@@ -3765,6 +3818,7 @@ if TEXTUAL_AVAILABLE:
                 # folder from the picker.
                 self._ensure_explorer_visible()
             self._refresh_settings_panel()
+            self._schedule_chat_ready_restore()
 
         # -------------------------------------------------- merged settings --
         def _settings_values(self):
@@ -4094,6 +4148,11 @@ if TEXTUAL_AVAILABLE:
             stored_turn_id = turn_data.get("turn_id")
             if stored_turn_id:
                 t.turn_id = stored_turn_id
+                try:
+                    from .. import session as _sess_mod
+                    _sess_mod.advance_turn_counter_past(stored_turn_id)
+                except Exception:
+                    pass
             if parent_turn_id:
                 t.parent_turn_id = parent_turn_id
             if snap and isinstance(snap, dict) and snap.get("accent_hex"):
@@ -4387,6 +4446,34 @@ if TEXTUAL_AVAILABLE:
                     return t[:28].strip()
             return None
 
+        def _run_ai_benchmark(self, arg: str = ""):
+            """Run a real measured benchmark suite against the active AI provider/model."""
+            cfg = {}
+            try:
+                from ..providers import provider_manager as _pm
+                cfg = dict(_pm.load_config() or {})
+            except Exception:
+                pass
+            provider = str(cfg.get("provider") or "unknown")
+            model = str(cfg.get("model") or "default")
+            suite_path = (arg or "").strip()
+            self._system_note(f"Running real benchmark on {provider} / {model}...")
+
+            def _bg():
+                try:
+                    from ..compute import ai_bench
+                    cases = ai_bench.load_suite_from_jsonl(suite_path) if (suite_path and os.path.isfile(suite_path)) else None
+                    report = ai_bench.run_benchmark(provider=provider, model=model, cases=cases, config=cfg)
+                    md = report.format_markdown()
+                except Exception as exc:
+                    md = f"Benchmark error: {exc}"
+                try:
+                    self.call_from_thread(self._system_note, md)
+                except Exception:
+                    pass
+
+            threading.Thread(target=_bg, daemon=True, name="cat-bench").start()
+
         def _summarize_chat(self):
             """Summarize the full conversation history and generate an executive summary + title."""
             turns = [t for t in self.session.turns if t.role in ("user", "assistant") and t.text and t.text.strip()]
@@ -4456,7 +4543,7 @@ if TEXTUAL_AVAILABLE:
             try:
                 success = False
                 try:
-                    for part in aicore.query_ai(prompt, stream=True):
+                    for part in aicore.stream_ai(prompt):
                         if worker.is_cancelled:
                             break
                         if part:
@@ -4528,7 +4615,7 @@ if TEXTUAL_AVAILABLE:
             self._system_note("Project creation from chat coming soon")
 
         def _save_current_chat(self):
-            """Save the current conversation to the chat store."""
+            """Save the current conversation from authoritative `self.session.turns` (never stale `_history`)."""
             if not self._current_chat_id:
                 return
             try:
@@ -4536,8 +4623,24 @@ if TEXTUAL_AVAILABLE:
                 chat = chat_store.get_chat(self._current_chat_id)
                 if not chat:
                     return
-                chat["turns"] = self._history
-                chat["turn_count"] = len(self._history)
+                synced_turns = []
+                for t in getattr(self.session, "turns", []):
+                    if t.role not in ("user", "assistant"):
+                        continue
+                    synced_turns.append({
+                        "turn_id": t.turn_id,
+                        "role": t.role,
+                        "content": t.text or "",
+                        "mode": getattr(t, "mode", self._current_ai_mode),
+                        "provider": getattr(t, "provider", "") or "",
+                        "model": getattr(t, "model", "") or "",
+                        "timestamp": getattr(t, "started_at", None) or time.time(),
+                        "parent_turn_id": getattr(t, "parent_turn_id", None),
+                    })
+                if synced_turns:
+                    self._history = synced_turns
+                    chat["turns"] = synced_turns
+                    chat["turn_count"] = len(synced_turns)
                 chat["updated_at"] = time.time()
                 chat_store.save_chat(chat)
             except Exception:
@@ -5419,6 +5522,8 @@ if TEXTUAL_AVAILABLE:
             """Cascade resize to all responsive application components in a single
             coordinated pass without thrashing: dashboard, workspace, header, composer."""
             try:
+                # Clear interrupted drag/scroll state so resizing never freezes chat input
+                self._release_stuck_pointer_state()
                 # 1. Update dashboard & welcome state
                 conv = getattr(self, "conversation", None)
                 if conv is not None:
@@ -5452,8 +5557,77 @@ if TEXTUAL_AVAILABLE:
                         comp.on_resize()
                     except Exception:
                         pass
+                # 5. Keep chat composer input alive and focused if no modal is open
+                self._restore_chat_ready_state(force_focus_if_unfocused=True)
             except Exception:
                 pass
+
+        def _release_stuck_pointer_state(self):
+            """Release any stale mouse capture, drag handle, or touch scroll state."""
+            try:
+                if hasattr(self, "_touch_scroll_handler") and self._touch_scroll_handler is not None:
+                    self._touch_scroll_handler.reset()
+            except Exception:
+                pass
+            try:
+                if hasattr(self, "_touch_tap_recognizer") and self._touch_tap_recognizer is not None:
+                    self._touch_tap_recognizer.cancel()
+            except Exception:
+                pass
+            self._mouse_down_widget = None
+            try:
+                from .resizers import _DragHandle
+                for handle in self.query(_DragHandle):
+                    if getattr(handle, "_dragging", False):
+                        handle.release_drag()
+            except Exception:
+                pass
+            try:
+                mc = getattr(self, "mouse_captured", None)
+                if mc is not None and not getattr(mc, "_dragging", False):
+                    mc.release_mouse()
+            except Exception:
+                pass
+
+        def _restore_chat_ready_state(self, force_focus_if_unfocused: bool = False):
+            """Guarantee the chat composer accepts typing and clicks after closing any modal,
+            voice flow, attachment picker, provider/model wizard, workspace panel, or resize."""
+            self._release_stuck_pointer_state()
+            try:
+                if len(self.screen_stack) != 1:
+                    return
+            except Exception:
+                return
+            try:
+                from .composer import ComposerInput
+                editor = self.query_one("#cct-input", ComposerInput)
+                editor.disabled = False
+                editor.display = True
+                if getattr(editor, "read_only", False):
+                    editor.read_only = False
+                focused = getattr(self, "focused", None)
+                toolbar_ids = {"btn-attach", "btn-mic", "badge-model", "badge-notebook", "cct-header-right"}
+                fid = getattr(focused, "id", None)
+                should_focus = (
+                    focused is None
+                    or isinstance(focused, Screen)
+                    or not getattr(focused, "is_attached", False)
+                    or fid in toolbar_ids
+                    or (force_focus_if_unfocused and not getattr(editor, "has_focus", False) and not isinstance(focused, ComposerInput))
+                )
+                if should_focus:
+                    editor.focus()
+            except Exception:
+                pass
+
+        def _schedule_chat_ready_restore(self):
+            try:
+                self.call_after_refresh(self._restore_chat_ready_state)
+            except Exception:
+                pass
+
+        def on_screen_resume(self, event=None):
+            self._schedule_chat_ready_restore()
 
         def on_unmount(self):
             try:
@@ -6448,12 +6622,23 @@ if TEXTUAL_AVAILABLE:
                 except Exception:
                     pass
                 try:
-                    import urllib.request
+                    import threading, urllib.request
                     from ..fomoji_auth import get_fomoji_url
-                    base = get_fomoji_url()
-                    req = urllib.request.Request(base + "/api/logout", data=b"{}", method="POST")
-                    req.add_header("Content-Type", "application/json")
-                    urllib.request.urlopen(req, timeout=3)
+                    _base = get_fomoji_url()
+                    def _post_logout():
+                        try:
+                            req = urllib.request.Request(_base + "/api/logout", data=b"{}", method="POST")
+                            req.add_header("Content-Type", "application/json")
+                            try:
+                                from ..browser_gui.security_guard import fomoji_enclave_headers
+                                for hk, hv in fomoji_enclave_headers().items():
+                                    req.add_header(hk, hv)
+                            except Exception:
+                                pass
+                            urllib.request.urlopen(req, timeout=2.0)
+                        except Exception:
+                            pass
+                    threading.Thread(target=_post_logout, daemon=True).start()
                 except Exception:
                     pass
                 # Cleanup watchers / preview before goodbye
@@ -6593,8 +6778,12 @@ if TEXTUAL_AVAILABLE:
                     pass
             if changed:
                 try:
-                    self.refresh_css(animate=False)
-                    self.brand_header.refresh_brand()
+                    # Skip expensive full-app refresh_css() on every agent/mode click;
+                    # refresh brand header & mode badge smoothly on next frame.
+                    if hasattr(self, "call_after_refresh"):
+                        self.call_after_refresh(self.brand_header.refresh_brand)
+                    else:
+                        self.brand_header.refresh_brand()
                 except Exception:
                     pass
                 _log.info("mode switched to %s (chat=%s)", mode_key, self._current_chat_id)
@@ -7118,6 +7307,7 @@ if TEXTUAL_AVAILABLE:
 
         def _on_attach_path(self, paths):
             self.attach_files_from_ui(paths, source="browse")
+            self._schedule_chat_ready_restore()
 
         # ---------------------------------------------------- messaging --
         def on_message_submitted(self, event: MessageSubmitted):
@@ -8387,7 +8577,7 @@ if TEXTUAL_AVAILABLE:
                         sep = "\n\n" if pieces else ""
                         status_line(sep + final_text.lstrip())
                 # ---------------- AGENT / TOOL PATH ----------------------
-                elif decision.path == "agent" or mode in ("agent", "build", "research", "debugger", "plan", "notebook") or decision.use_tools:
+                elif (decision.path == "agent" or mode in ("agent", "build", "research", "debugger", "plan", "notebook") or decision.use_tools) and not (decision.fast and mode in ("notebook", "chat") and not decision.use_tools and not attachments):
                     # All Kitties (Nova, Aria, Dex, Mira, Sage, Qala) route through CAT's actual tool-executing
                     # loop; Live tool progress streams into the chat and Live Activities as it happens.
                     activity("thinking")
@@ -8447,7 +8637,8 @@ if TEXTUAL_AVAILABLE:
                         should_cancel=lambda: worker.is_cancelled,
                         fast=decision.fast,
                         memory_query=user_text, turn_id=turn_id,
-                        history=history)
+                        history=history,
+                        current_chat_id=self._current_chat_id)
                     if self._workspace_shell is not None:
                         changed = self._changed_paths_from_steps(_steps)
                         if changed:
@@ -8517,6 +8708,7 @@ if TEXTUAL_AVAILABLE:
                                 _ws_r = _ws.root_dir() if '_ws' in locals() else None
                                 _cross_ctx = chat_store.build_cross_chat_memory_context(
                                     workspace_root=_ws_r,
+                                    current_chat_id=self._current_chat_id,
                                     query=user_text,
                                 )
                                 if _cross_ctx:
@@ -8685,9 +8877,9 @@ if TEXTUAL_AVAILABLE:
                 self.conversation.clear()
                 self.session.clear()
                 self._turn_prompts.clear()
-                # v0.7.9.0: an empty conversation brings the CAT
-                # centerpiece back — it IS the "Cleared." feedback, so no
-                # stray system note is needed underneath it.
+                self._history.clear()
+                self._current_chat_id = None
+                self._current_chat_title = None
                 if not self._show_chat_empty_state():
                     self._system_note("Cleared.")
                 return
@@ -8699,19 +8891,9 @@ if TEXTUAL_AVAILABLE:
                 return
             if word in ("/release", "/releases", "/update", "/updates"):
                 try:
-                    from .releases_modal import GitHubReleasesModal, fetch_latest_release
-                    rel_data = fetch_latest_release()
-                    self.push_screen(GitHubReleasesModal(rel_data))
-                    tag = rel_data.get("tag_name", f"v{identity.APP_VERSION}")
-                    url = rel_data.get("html_url", "https://github.com/kazizillani-oss/CAT_v1.0/releases")
-                    date_str = rel_data.get("published_at", "2026-12-13")
-                    self._system_note(
-                        f"🚀 **GitHub Release Information**\n\n"
-                        f"- **Installed Version**: v{identity.APP_VERSION}\n"
-                        f"- **Latest Release**: {tag} ({date_str})\n"
-                        f"- **Repository & Changelog**: [{url}]({url})\n\n"
-                        f"{rel_data.get('body', '')}"
-                    )
+                    from .releases_modal import GitHubReleasesModal
+                    # Open immediately — GitHubReleasesModal fetches live metadata in a background thread.
+                    self.push_screen(GitHubReleasesModal())
                 except Exception as e:
                     self._system_note(f"GitHub Releases: {e}")
                 return
@@ -9537,6 +9719,43 @@ if TEXTUAL_AVAILABLE:
                 self.action_toggle_permissions()
                 return
 
+            if word in ("/mcp", "/mcp-servers"):
+                if not arg or arg.strip().lower() in ("ui", "panel", "open"):
+                    try:
+                        from .nav_screens import McpServersPanel
+                        self.push_screen(McpServersPanel())
+                        return
+                    except Exception:
+                        pass
+                try:
+                    from .. import mcp as _mcp_mod
+                    from .. import tools_registry as _treg
+                    out = _mcp_mod.cmd_mcp(arg)
+                    try:
+                        _treg.sync_mcp_tools()
+                    except Exception:
+                        pass
+                    self._system_note(out or "No MCP output.")
+                except Exception as e:
+                    self._system_note(f"MCP error: {e}")
+                return
+
+            if word in ("/extensions", "/extension", "/ext", "/marketplace"):
+                try:
+                    from .extensions_panel import ExtensionsPanel
+                    self.push_screen(ExtensionsPanel())
+                except Exception:
+                    try:
+                        from .nav_screens import ExtensionsPanel as _NPExt
+                        self.push_screen(_NPExt())
+                    except Exception as e:
+                        self._system_note(f"Extensions panel unavailable: {e}")
+                return
+
+            if word in ("/bench", "/benchmark", "/eval"):
+                self._run_ai_benchmark(arg)
+                return
+
             if self._dispatch_dynamic_command(word, arg, raw):
                 return
 
@@ -9780,6 +9999,7 @@ if TEXTUAL_AVAILABLE:
 
         def _on_agent_mode_selected(self, mode_key):
             if not mode_key:
+                self._schedule_chat_ready_restore()
                 return
             if mode_key == "__manage__":
                 try:
@@ -9789,6 +10009,7 @@ if TEXTUAL_AVAILABLE:
                     self._system_note(f"AI Agents Studio unavailable: {e}")
                 return
             self._switch_mode_command(mode_key)
+            self._schedule_chat_ready_restore()
 
         # ---------------------------------------- context menu actions --
         def on_message_context_action(self, event: MessageContextAction):
@@ -10105,23 +10326,43 @@ if TEXTUAL_AVAILABLE:
                 "no conversation switcher yet to go back to it in-app; run /clear to "
                 "start over instead.")
 
-        def _system_note(self, text, role="system"):
-            # v0.7.8.1 hardening: _system_note can be crossed back from
-            # worker threads (call_from_thread) during a screen
-            # transition, when the conversation isn't queryable for a
-            # frame. The turn is recorded in the session regardless;
-            # a transient DOM miss must never crash the worker.
-            # v0.7.9.5: when the ConversationView isn't mounted yet
-            # (e.g. startup workspace indexing), the note is queued in
-            # _pending_system_notes and drained once on_mount completes.
-            note = self.session.add_system_turn(text, mode=self._current_ai_mode)
+        def _system_note(self, text, role="system", bubble=False):
+            # Route command & system notices to the right-corner 3D tall-bevel
+            # notification bar (Toast) instead of cluttering chat bubbles.
+            # Reserve inline conversation bubbles strictly for explicit `bubble=True`
+            # or long multi-line structured reports (e.g. /bench markdown tables).
+            msg = str(text or "").strip()
+            if not msg:
+                return
+            is_long_report = bool(bubble) or len(msg) > 360 or "\n|" in msg
+            if not is_long_report and role == "system":
+                low = msg.lower()
+                if any(k in low for k in ("error", "failed", "✗", "denied", "crash")):
+                    sev = "error"
+                    title = "CAT · Error"
+                    timeout = 5.5
+                elif any(k in low for k in ("⚠", "warning", "unavailable", "signed out", "interrupted", "missing")):
+                    sev = "warning"
+                    title = "CAT · Notice"
+                    timeout = 5.0
+                else:
+                    sev = "information"
+                    title = "CAT"
+                    timeout = 4.0
+                try:
+                    clean_msg = msg.lstrip("ℹ").strip()
+                    self.notify(clean_msg, title=title, severity=sev, timeout=timeout, markup=False)
+                    return
+                except Exception:
+                    pass
+            note = self.session.add_system_turn(msg, mode=self._current_ai_mode)
             try:
-                self.conversation.add_complete(note.turn_id, role, text,
+                self.conversation.add_complete(note.turn_id, role, msg,
                                                 mode_snapshot=note.mode_snapshot)
             except Exception:
                 # Widget tree not ready yet — queue for later drain
                 self._pending_system_notes.append(
-                    (note.turn_id, role, text, note.mode_snapshot))
+                    (note.turn_id, role, msg, note.mode_snapshot))
 
         def _drain_pending_system_notes(self):
             """v0.7.9.5: render any system notes that were queued while the

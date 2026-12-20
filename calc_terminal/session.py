@@ -24,10 +24,29 @@ _id_counter = itertools.count(1)
 
 
 def next_turn_id():
-    """One monotonically increasing id per process — good enough to key
-    widgets and correlate MessageStarted/Chunk/Finished events; not
-    persisted, so it resets each run."""
+    """One monotonically increasing id per process — advanced past restored
+    saved turn ids via `advance_turn_counter_past()` so reopened chats never
+    overwrite historical turns."""
     return f"turn-{next(_id_counter)}"
+
+
+def advance_turn_counter_past(turn_id):
+    """Ensure subsequent `next_turn_id()` calls never collide with restored turns."""
+    global _id_counter
+    if not turn_id or not isinstance(turn_id, str):
+        return
+    if turn_id.startswith("turn-"):
+        tail = turn_id[5:].strip()
+        if tail.isdigit():
+            target = int(tail)
+            try:
+                cur = next(_id_counter)
+                if cur <= target:
+                    _id_counter = itertools.count(target + 1)
+                else:
+                    _id_counter = itertools.count(cur)
+            except Exception:
+                _id_counter = itertools.count(target + 1)
 
 
 class Turn:
@@ -243,7 +262,7 @@ class ChatSession:
                 if ctx:
                     text = (text + "\n\n" + ctx).strip() if text else ctx
             out.append((t.role, text))
-        if self.older_summary and (mode is None or str(mode).lower() in ("chat", "notebook")):
+        if self.older_summary:
             out.insert(0, ("user", f"[Summary of earlier conversation, for context — "
                                      f"do not repeat it back verbatim]\n{self.older_summary}"))
         return out
@@ -256,23 +275,32 @@ class ChatSession:
         unfolded_count = len(non_system) - self._folded_count
         return unfolded_count > (self.KEEP_VERBATIM + self.FOLD_HEADROOM)
 
-    def summarize_older_turns(self, summarizer):
-        """Folds everything but the most recent KEEP_VERBATIM turns into
-        `older_summary`, using `summarizer(prompt, system_prompt=...)`
-        (e.g. aicore.query_ai) to condense them. Safe to call on every
-        turn — it's a no-op unless needs_summarization() is True, and
-        it never touches self.turns, so the UI's scrollback is
-        unaffected either way; only what gets *sent* to the model
-        changes. Best-effort: if the summarizer call fails or returns
-        an error string, the un-folded turns are simply left as-is and
-        get sent verbatim (or re-attempted next turn) instead of being
-        silently lost."""
-        if not self.needs_summarization():
-            return
+    def summarize_older_turns(self, summarizer=None, *, keep_recent=None):
+        """Folds everything but the most recent KEEP_VERBATIM (or `keep_recent`)
+        turns into `older_summary`. Works cleanly for both automatic folding
+        and `/compact` (`keep_recent=4`)."""
+        keep = self.KEEP_VERBATIM if keep_recent is None else max(2, int(keep_recent))
         non_system = [t for t in self.turns if t.role != "system"]
         unfolded = non_system[self._folded_count:]
-        to_fold = unfolded[:-self.KEEP_VERBATIM]
+        if keep_recent is None and not self.needs_summarization():
+            return self.older_summary
+        if len(unfolded) <= keep:
+            return self.older_summary
+        to_fold = unfolded[:-keep]
         if not to_fold:
+            return self.older_summary
+        if summarizer is None:
+            # Lightweight extractive compaction when no model callback is provided (/compact).
+            snippets = []
+            for t in to_fold:
+                txt = " ".join((t.text or "").split())[:140]
+                if txt:
+                    snippets.append(f"- {t.role}: {txt}")
+            if snippets:
+                block = "\n".join(snippets[-20:])
+                self.older_summary = (f"{self.older_summary}\n{block}".strip() if self.older_summary else block)[:2400]
+                self._folded_count += len(to_fold)
+            return self.older_summary
             return
         transcript = "\n".join(f"{t.role}: {t.text}" for t in to_fold)
         prior = f"Existing summary so far:\n{self.older_summary}\n\n" if self.older_summary else ""

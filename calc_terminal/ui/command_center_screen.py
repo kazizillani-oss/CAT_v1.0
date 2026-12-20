@@ -86,12 +86,46 @@ if TEXTUAL_AVAILABLE:
                 self._timer = None
 
         def _refresh_data(self):
-            try:
-                from ..command_center import get_command_center_snapshot
-                snap = get_command_center_snapshot(self._workspace_root)
-            except Exception as exc:
-                self.query_one("#cc-agents", Static).update(f"Error loading snapshot: {exc}")
+            if getattr(self, "_loading", False):
                 return
+            self._loading = True
+
+            def _worker():
+                try:
+                    from ..command_center import get_command_center_snapshot
+                    snap = get_command_center_snapshot(self._workspace_root)
+                except Exception as exc:
+                    err_msg = str(exc)
+                    def _err(msg=err_msg):
+                        self._loading = False
+                        try:
+                            self.query_one("#cc-agents", Static).update(f"Error loading snapshot: {msg}")
+                        except Exception:
+                            pass
+                    try:
+                        self.app.call_from_thread(_err)
+                    except Exception:
+                        pass
+                    return
+
+                def _apply():
+                    self._loading = False
+                    try:
+                        self._render_snapshot(snap)
+                    except Exception:
+                        pass
+                try:
+                    self.app.call_from_thread(_apply)
+                except Exception:
+                    pass
+
+            try:
+                self.run_worker(_worker, thread=True, exclusive=True)
+            except Exception:
+                import threading
+                threading.Thread(target=_worker, daemon=True).start()
+
+        def _render_snapshot(self, snap):
 
             # 1. Kitties / Agents
             ag_lines = ["[b #89b4fa]Kitties & Agent Roster[/b #89b4fa]"]
@@ -170,16 +204,27 @@ if TEXTUAL_AVAILABLE:
             elif bid == "cc-refresh":
                 self._refresh_data()
             elif bid == "cc-stop-procs":
-                try:
-                    from ..terminal_processes import get_process_manager
-                    killed = get_process_manager().stop_all()
-                    self._refresh_data()
+                def _kill_worker():
                     try:
-                        self.app._system_note(f"Stopped {killed} active process(es).")
+                        from ..terminal_processes import get_process_manager
+                        killed = get_process_manager().stop_all()
+                    except Exception:
+                        killed = 0
+                    def _done():
+                        self._refresh_data()
+                        try:
+                            self.app._system_note(f"Stopped {killed} active process(es).")
+                        except Exception:
+                            pass
+                    try:
+                        self.app.call_from_thread(_done)
                     except Exception:
                         pass
+                try:
+                    self.run_worker(_kill_worker, thread=True)
                 except Exception:
-                    pass
+                    import threading
+                    threading.Thread(target=_kill_worker, daemon=True).start()
             elif bid == "cc-undo":
                 try:
                     from ..core.recovery_engine import recovery_engine

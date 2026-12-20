@@ -324,44 +324,48 @@ class VoiceManager:
         self._duration = 0.0
         self._stop_event.clear()
 
-        # Check if audio capture is available
-        try:
-            import sounddevice as sd
-            devices = sd.query_devices()
-            has_input = any(d.get("max_input_channels", 0) > 0 for d in devices)
-            if not has_input:
-                self.state = VoiceState.ERROR
-                self._error_message = "No microphone input device found"
-                self._notify()
-                return False
-        except Exception as e:
-            # Check pyaudio fallback
-            try:
-                import pyaudio
-                p = pyaudio.PyAudio()
-                count = p.get_device_count()
-                p.terminate()
-                if count == 0:
-                    self.state = VoiceState.ERROR
-                    self._error_message = "No audio input devices detected"
-                    self._notify()
-                    return False
-            except Exception:
-                self.state = VoiceState.ERROR
-                self._error_message = f"Audio capture initialization failed: {e}"
-                self._notify()
-                return False
-
+        # Transition immediately so UI NEVER freezes waiting on PortAudio / Windows driver init.
         self.state = VoiceState.LISTENING
         self._start_time = time.time()
-        try:
-            from . import sound
-            sound.play("listen_start")
-        except Exception:
-            pass
         self._notify()
 
-        self._recording_thread = threading.Thread(target=self._record_worker, daemon=True)
+        def _probe_and_record():
+            has_input = False
+            last_err = ""
+            try:
+                import sounddevice as sd
+                devices = sd.query_devices()
+                has_input = any(d.get("max_input_channels", 0) > 0 for d in devices)
+                if not has_input:
+                    last_err = "No microphone input device found"
+            except Exception as e:
+                last_err = f"Audio capture initialization failed: {e}"
+                try:
+                    import pyaudio
+                    p = pyaudio.PyAudio()
+                    count = p.get_device_count()
+                    p.terminate()
+                    if count > 0:
+                        has_input = True
+                    else:
+                        last_err = "No audio input devices detected"
+                except Exception:
+                    pass
+            if self._stop_event.is_set():
+                return
+            if not has_input:
+                self.state = VoiceState.ERROR
+                self._error_message = last_err or "No microphone input device found"
+                self._notify()
+                return
+            try:
+                from . import sound
+                sound.play("listen_start")
+            except Exception:
+                pass
+            self._record_worker()
+
+        self._recording_thread = threading.Thread(target=_probe_and_record, daemon=True)
         self._recording_thread.start()
         return True
 

@@ -96,32 +96,54 @@ class ToolRegistry:
         # Also register dynamic MCP tools
         self._sync_mcp_tools()
 
-    def _sync_mcp_tools(self) -> None:
-        """Syncs registered MCP tools from mcp.py."""
+    def sync_mcp_tools(self) -> int:
+        """Public hook to re-sync dynamic MCP tools (handles both list[str] and list[dict])."""
+        return self._sync_mcp_tools()
+
+    def _sync_mcp_tools(self) -> int:
+        """Syncs registered MCP tools from mcp.py using the real `call_server_tool` entrypoint."""
+        added = 0
         try:
             from . import mcp
 
             servers = mcp.load_servers()
+            # Drop stale MCP entries before re-syncing so disabled servers disappear immediately.
+            for k in [name for name, sp in self._tools.items() if getattr(sp, "is_mcp", False)]:
+                self._tools.pop(k, None)
             for s in servers:
                 if not s.get("enabled"):
                     continue
-                sid = s.get("id") or s.get("name")
-                for t in s.get("tools", []):
-                    t_name = f"mcp_{sid}_{t.get('name')}" if not t.get('name', '').startswith('mcp_') else t.get('name')
+                sid = str(s.get("id") or s.get("name") or "mcp")
+                for t in s.get("tools", []) or []:
+                    if isinstance(t, str):
+                        raw_name = t.strip()
+                        raw_desc = ""
+                        raw_schema = {}
+                    elif isinstance(t, dict):
+                        raw_name = str(t.get("name") or "").strip()
+                        raw_desc = str(t.get("description") or "")
+                        raw_schema = t.get("inputSchema") or {}
+                    else:
+                        continue
+                    if not raw_name:
+                        continue
+                    t_name = f"mcp_{sid}_{raw_name}" if not raw_name.startswith("mcp_") else raw_name
                     spec = ToolSpec(
                         name=t_name,
-                        description=f"[MCP {sid}] {t.get('description', '')}",
+                        description=f"[MCP {sid}] {raw_desc or raw_name}",
                         category="mcp",
-                        args_schema=str(t.get("inputSchema", {})),
+                        args_schema=str(raw_schema),
                         perm_key="shell_commands",
-                        handler=lambda args, _s=s, _t=t: mcp.call_tool(_s, _t["name"], args),
+                        handler=lambda args, _s=s, _rn=raw_name: mcp.call_server_tool(_s, _rn, args),
                         enabled=True,
                         is_mcp=True,
                         mcp_server_id=sid,
                     )
                     self._tools[t_name] = spec
-        except Exception:
-            pass
+                    added += 1
+        except Exception as exc:
+            logger.debug("MCP tool sync skipped: %s", exc)
+        return added
 
     def register(self, tool: ToolSpec) -> ToolSpec:
         """Registers a new tool."""
@@ -206,6 +228,28 @@ class ToolRegistry:
 
                 out[name] = spec
             return out
+
+
+TOOLS: Dict[str, Dict[str, Any]] = {}
+
+
+def sync_mcp_tools() -> int:
+    """Module-level helper: sync enabled MCP server tools into the singleton ToolRegistry
+    and mirror active MCP tool definitions in `TOOLS` (agent.py dict format)."""
+    reg = get_tool_registry()
+    with _REGISTRY_LOCK:
+        count = reg.sync_mcp_tools()
+        stale = [k for k in list(TOOLS.keys()) if k.startswith("mcp_")]
+        for k in stale:
+            TOOLS.pop(k, None)
+        for sp in reg.list(category="mcp", include_disabled=False):
+            TOOLS[sp.name] = {
+                "desc": sp.description,
+                "args": sp.args_schema,
+                "perm_key": sp.perm_key or "shell_commands",
+                "run": sp.handler,
+            }
+    return count
 
 
 def get_tool_registry() -> ToolRegistry:

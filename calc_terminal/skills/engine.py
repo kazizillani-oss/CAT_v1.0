@@ -264,7 +264,7 @@ class SkillsEngine:
         Loads and caches content only when the skill is actually invoked.
         """
         with _ENGINE_LOCK:
-            sid = str(skill_id).strip().lower()
+            sid = self._resolve_id(skill_id)
             meta = self._skills.get(sid)
             if not meta:
                 return ""
@@ -351,9 +351,9 @@ class SkillsEngine:
             "debug": ["debugging", "cat-auto-fix", "cat-dependency-doctor", "code-review", "rea-reverse-engineer", "testing", "cat-performance"],
             "sage": ["research", "scientific-research", "documentation", "find-skills", "skillopt-sleep", "cat-quantum", "archify"],
             "research": ["research", "scientific-research", "documentation", "find-skills", "skillopt-sleep", "cat-quantum", "archify"],
-            "qala": ["scientific-research", "cat-quantum", "skillopt-sleep", "rea-reverse-engineer", "math"],
-            "notebook": ["scientific-research", "cat-quantum", "skillopt-sleep", "rea-reverse-engineer"],
-            "math": ["scientific-research", "cat-quantum", "skillopt-sleep", "rea-reverse-engineer"],
+            "qala": ["scientific-research", "cat-quantum"],
+            "notebook": ["scientific-research", "cat-quantum"],
+            "math": ["scientific-research", "cat-quantum"],
             "nova": [
                 "cat-project-analyzer", "rea-reverse-engineer", "archify", "planning",
                 "debugging", "cat-auto-fix", "frontend-design", "testing", "git-workflow",

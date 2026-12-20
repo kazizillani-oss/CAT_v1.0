@@ -222,6 +222,8 @@ def _load_provider_database() -> List[Dict]:
                 features.append("speech")
             if p.get("supports_streaming"):
                 features.append("chat")
+            if p.get("open_weight") or str(p.get("id", "")).lower() in ("huggingface", "ollama", "lmstudio", "vllm", "amazon-ergo"):
+                features.append("open-weight")
             out.append({
                 "id": p.get("id", ""),
                 "name": p.get("name", p.get("id", "")),
@@ -234,6 +236,10 @@ def _load_provider_database() -> List[Dict]:
                 "default_model": p.get("default_model", ""),
                 "features": features or ["chat"],
                 "openai_compat": bool(p.get("openai_compatible", False)),
+                "open_weight": bool(p.get("open_weight", False)),
+                "free_models_available": bool(p.get("free_models_available", False)),
+                "tier_notes": p.get("tier_notes", ""),
+                "api_type": p.get("api_type", ""),
                 "desc": p.get("description", ""),
                 "status": p.get("status", "online"),
                 "verification_status": p.get("verification_status", "verified"),
@@ -854,6 +860,39 @@ ModelRow.selected {
     offset-y: -1;
 }
 
+/* Portrait compact layout for Provider Center */
+.is-portrait #filter-bar {
+    height: 3;
+    padding: 0;
+}
+.is-portrait #filter-bar Button {
+    margin: 0 1 0 0;
+    min-width: 6;
+    height: 2;
+    padding: 0 1;
+    border: none;
+}
+.is-portrait #provider-actions,
+.is-portrait #model-actions,
+.is-portrait #model-nav-bar {
+    height: 3;
+    padding: 0;
+}
+.is-portrait #provider-actions Button,
+.is-portrait #model-actions Button,
+.is-portrait #model-nav-bar Button {
+    margin: 0 1 0 0;
+    min-width: 6;
+    height: 2;
+    padding: 0 1;
+    border: none;
+}
+.is-portrait #model-search,
+.is-portrait #search-input {
+    height: 2;
+    margin: 0 0 1 0;
+}
+
 /* Modals & Dialogs */
 #api-key-box, #verify-box, #model-box, #custom-box {
     align: center top;
@@ -1224,7 +1263,6 @@ if TEXTUAL_OK:
         BINDINGS = [
             Binding("escape", "go_back", "Back"),
             Binding("ctrl+c", "go_back", "Quit"),
-            Binding("enter", "select", "Select"),
             Binding("slash", "focus_search", "Search"),
             Binding("r", "refresh_list", "Refresh"),
         ]
@@ -1242,12 +1280,21 @@ if TEXTUAL_OK:
             self._selected_index = 0
             self._search = ""
             self._active_filter = "ALL"
+            self._search_timer = None
+            self._backup_cache: list = []
+
+        def _refresh_backup_cache(self):
+            try:
+                from calc_terminal.providers import provider_manager as pm
+                self._backup_cache = pm.load_backup_providers()
+            except Exception:
+                self._backup_cache = []
 
         def compose(self):
             with CATRootViewport(id="provider-viewport", on_size_change=self._on_viewport_size):
-                # Minimalist Filter Bar (Sleek single row, no overflow, no empty boxes)
+                # Minimalist Filter Bar (Sleek single row, horizontally scrollable on portrait)
                 with Horizontal(id="filter-bar"):
-                    filters = ["ALL", "VERIFIED", "LOCAL", "CLOUD", "CHINESE", "FREE", "REASONING"]
+                    filters = ["ALL", "VERIFIED", "LOCAL", "CLOUD", "OPEN-WEIGHT", "FREE", "REASONING", "CHINESE"]
                     for f in filters:
                         cls = "active-filter" if f == self._active_filter else ""
                         yield Button(f, id=f"filter-{f.lower()}", classes=cls)
@@ -1256,8 +1303,8 @@ if TEXTUAL_OK:
                 with Horizontal(id="main-columns"):
                     with Vertical(id="left-col"):
                         yield Static(_step_header(1, "Select Provider"), id="step-indicator")
-                        yield Input(placeholder="🔍 Type to filter or press Enter to select... (e.g. deepseek, ollama)", id="search-input")
-                        yield Static(f"[{C_DIM}]  Showing {len(self._filtered)} of {len(self._all)} verified providers[/]", id="result-count")
+                        yield Input(placeholder="🔍 Filter or Enter to open models... (e.g. gemini, openai, huggingface)", id="search-input")
+                        yield Static(f"[{C_DIM}]  Showing {len(self._filtered)} of {len(self._all)} providers[/]", id="result-count")
                         yield ScrollableContainer(id="provider-list")
                     with Vertical(id="right-col"):
                         yield InfoPanel()
@@ -1265,22 +1312,43 @@ if TEXTUAL_OK:
                 # Global Action Bar across full bottom width
                 with Horizontal(id="provider-actions"):
                     yield Button("✕ Back", id="btn-exit")
-                    yield Button("➜ Select", id="btn-select-main")
+                    yield Button("➜ Models", id="btn-select-main")
                     yield Button("⇄ Failover", id="btn-failover-main")
-                    yield Button("➕ Add", id="btn-add-provider")
+                    yield Button("⊞ Backup Pool", id="tab-failover")
+                    yield Button("➕ Add Model", id="btn-add-provider")
+                    yield Button("🤗 HF Hub", id="btn-hf-hub")
                     yield Button("⇅ Import", id="btn-import")
                     yield Button("⤒ Export", id="btn-export")
 
         def on_mount(self):
+            self._refresh_backup_cache()
             self._rebuild_list()
             try:
                 self.query_one("#search-input", Input).focus()
             except Exception:
                 pass
 
+        def _flush_pending_search(self):
+            t = getattr(self, "_search_timer", None)
+            if t is not None:
+                try:
+                    t.stop()
+                except Exception:
+                    pass
+                self._search_timer = None
+                self._apply_filters()
+
         def on_input_submitted(self, event: Input.Submitted) -> None:
-            """Pressing Enter in search input immediately confirms selection."""
+            """Pressing Enter in search input flushes pending filter and opens models ONCE."""
             if event.input.id == "search-input":
+                try:
+                    event.stop()
+                    event.prevent_default()
+                except Exception:
+                    pass
+                self._search = event.input.value
+                self._flush_pending_search()
+                self._apply_filters()
                 self._confirm_selection()
 
         def _on_row_clicked(self, provider: Dict, index: int) -> None:
@@ -1291,27 +1359,19 @@ if TEXTUAL_OK:
                 self._select_index(index)
 
         def _get_failover_provider_ids(self) -> set:
-            try:
-                from calc_terminal.providers import provider_manager as pm
-                return {b.get("provider") for b in pm.load_backup_providers()}
-            except Exception:
-                return set()
+            return {b.get("provider") for b in (self._backup_cache or []) if b.get("enabled", True)}
 
         def _get_failover_info(self, provider_id: str) -> dict:
-            try:
-                from calc_terminal.providers import provider_manager as pm
-                backups = pm.load_backup_providers()
-                for idx, b in enumerate(backups):
-                    if b.get("provider") == provider_id:
-                        return {"in_failover": True, "priority": idx}
-            except Exception:
-                pass
+            for idx, b in enumerate(self._backup_cache or []):
+                if b.get("provider") == provider_id and b.get("enabled", True):
+                    return {"in_failover": True, "priority": idx}
             return {"in_failover": False, "priority": -1}
 
         def _on_viewport_size(self, size_class: str):
-            """Dynamically adjust columns and layout when terminal resizes."""
+            """Dynamically adjust columns and portrait compactness when terminal resizes."""
             try:
-                cols = self.query_one("#main-columns", Horizontal)
+                is_portrait = size_class in ("small", "very_small")
+                self.set_class(is_portrait, "is-portrait")
                 left = self.query_one("#left-col", Vertical)
                 right = self.query_one("#right-col", Vertical)
                 if size_class == "large":
@@ -1320,10 +1380,7 @@ if TEXTUAL_OK:
                 elif size_class == "medium":
                     left.styles.width = "3fr"
                     right.styles.display = "block"
-                elif size_class == "small":
-                    left.styles.width = "100%"
-                    right.styles.display = "none"
-                else:  # very_small
+                else:
                     left.styles.width = "100%"
                     right.styles.display = "none"
             except Exception:
@@ -1435,7 +1492,14 @@ if TEXTUAL_OK:
             elif f == "CLOUD":
                 filtered = [p for p in filtered if p.get("id") != "ollama"]
             elif f == "FREE":
-                filtered = [p for p in filtered if not p.get("needs_key")]
+                filtered = [p for p in filtered if not p.get("needs_key") or p.get("free_models_available")]
+            elif f == "OPEN-WEIGHT":
+                filtered = [
+                    p for p in filtered
+                    if p.get("open_weight")
+                    or "open-weight" in p.get("features", [])
+                    or p.get("id", "").lower() in ("huggingface", "ollama", "lmstudio", "vllm", "amazon-ergo", "together", "fireworks", "deepinfra", "replicate", "novita")
+                ]
             elif f == "CHINESE":
                 filtered = [p for p in filtered if p.get("country", "").lower() == "china"]
             elif f == "GLOBAL":
@@ -1450,7 +1514,13 @@ if TEXTUAL_OK:
                 filtered = [p for p in filtered if p.get("id", "").startswith("custom")]
 
             if self._search:
-                filtered = [p for p in filtered if fuzzy_match(self._search, p["name"]) or fuzzy_match(self._search, p.get("desc", ""))]
+                filtered = [
+                    p for p in filtered
+                    if fuzzy_match(self._search, p["name"])
+                    or fuzzy_match(self._search, p.get("id", ""))
+                    or fuzzy_match(self._search, p.get("desc", ""))
+                    or any(fuzzy_match(self._search, m) for m in (p.get("models") or [])[:12])
+                ]
 
             self._filtered = filtered
             self._selected_index = 0
@@ -1472,8 +1542,18 @@ if TEXTUAL_OK:
             elif event.key == "end":
                 self._select_index(len(self._filtered) - 1)
             elif event.key == "enter":
+                # Yield cleanly to focused Buttons and Inputs (Input submits via on_input_submitted).
+                focused = getattr(self, "focused", None)
+                if isinstance(focused, (Button, Input)):
+                    return
+                try:
+                    event.stop()
+                    event.prevent_default()
+                except Exception:
+                    pass
+                self._flush_pending_search()
                 self._confirm_selection()
-            elif event.key == "f":
+            elif event.key == "f" and not isinstance(getattr(self, "focused", None), Input):
                 self._toggle_failover_for_selected()
 
         def _scroll_to_selected(self):
@@ -1506,30 +1586,38 @@ if TEXTUAL_OK:
                     self.app.push_screen(ModelScreen(provider, embedded=self._embedded), self._on_subscreen_closed)
                 except Exception as ex:
                     _log(f"Error opening ModelScreen: {ex}")
+                    self.notify(f"Could not open models for {provider.get('name', 'provider')}: {ex}", title="Error", severity="error")
 
         def _toggle_failover_for_selected(self) -> None:
             if not (0 <= self._selected_index < len(self._filtered)):
                 return
             p = self._filtered[self._selected_index]
             pid = p.get("id")
+            default_m = p.get("default_model") or (p.get("models", ["default"])[0] if p.get("models") else "default")
             try:
                 from calc_terminal.providers import provider_manager as pm
                 current_backups = pm.load_backup_providers()
-                existing_idx = next((i for i, b in enumerate(current_backups) if b.get("provider") == pid), -1)
+                existing_idx = next(
+                    (i for i, b in enumerate(current_backups) if b.get("provider") == pid and b.get("model") == default_m),
+                    -1,
+                )
                 if existing_idx >= 0:
                     current_backups.pop(existing_idx)
-                    self.notify(f"Removed {p['name']} from Backup Failover Chain", title="Failover Chain")
+                    self.notify(f"Removed {p['name']} ({default_m}) from Backup Failover Chain", title="Failover Chain")
                 else:
-                    default_m = p.get("default_model") or (p.get("models", ["default"])[0] if p.get("models") else "default")
+                    api_key = pm.resolve_provider_api_key(pid) if hasattr(pm, "resolve_provider_api_key") else ""
                     current_backups.append({
                         "provider": pid,
                         "model": default_m,
+                        "name": p.get("name", pid),
                         "enabled": True,
                         "api_style": p.get("api_style", "openai"),
                         "base_url": p.get("url", ""),
+                        "api_key": api_key,
                     })
-                    self.notify(f"Added {p['name']} to Backup Failover Chain", title="Failover Chain")
+                    self.notify(f"Added {p['name']} ({default_m}) to Backup Failover Chain", title="Failover Chain")
                 pm.save_backup_providers(current_backups)
+                self._backup_cache = current_backups
                 self._rebuild_list()
                 self._update_info()
             except Exception as e:
@@ -1584,8 +1672,10 @@ if TEXTUAL_OK:
                 self._test_selected_provider()
             elif bid == "tab-failover":
                 self._open_failover_panel()
-            elif bid in ("btn-add-provider", "tab-add-custom"):
+            elif bid == "btn-add-provider" or bid == "tab-add-custom":
                 self.app.push_screen(AddCustomModelScreen(embedded=self._embedded), self._on_subscreen_closed)
+            elif bid == "btn-hf-hub":
+                self.app.push_screen(HuggingFaceHubScreen(embedded=self._embedded), self._on_subscreen_closed)
             elif bid == "tab-my-models":
                 self.app.push_screen(MyModelsScreen(embedded=self._embedded), self._on_subscreen_closed)
             elif bid == "tab-updates":
@@ -1609,7 +1699,7 @@ if TEXTUAL_OK:
 
         def on_screen_resume(self, event=None):
             try:
-                self._all = _load_provider_database()
+                self._refresh_backup_cache()
                 self._apply_filters()
             except Exception:
                 pass
@@ -1625,7 +1715,6 @@ if TEXTUAL_OK:
             Binding("escape", "go_back", "Back"),
             Binding("ctrl+c", "go_back", "Quit"),
             Binding("ctrl+r", "refresh_models", "Refresh"),
-            Binding("enter", "select_model", "Select"),
             Binding("f", "toggle_failover", "Failover"),
         ]
 
@@ -1637,6 +1726,7 @@ if TEXTUAL_OK:
             self._filtered = []
             self._selected_index = 0
             self._search = search
+            self._search_timer = None
 
         def compose(self):
             p = self._provider
@@ -1670,17 +1760,14 @@ if TEXTUAL_OK:
             except Exception:
                 return None
 
-        def _get_current_failover_model(self) -> Optional[str]:
+        def _get_current_failover_models(self) -> set:
             try:
                 from calc_terminal.providers import provider_manager as pm
                 backups = pm.load_backup_providers()
                 pid = self._provider.get("id", "")
-                for b in backups:
-                    if b.get("provider") == pid and b.get("enabled"):
-                        return b.get("model")
+                return {b.get("model") for b in backups if b.get("provider") == pid and b.get("enabled", True)}
             except Exception:
-                pass
-            return None
+                return set()
 
         def on_mount(self):
             self._rebuild_list()
@@ -1697,8 +1784,13 @@ if TEXTUAL_OK:
                 from calc_terminal.models import manager as _mgr
                 models, _ = _mgr.get_models(pid, {"provider": pid, "api_key": ""})
                 if models and models != ["default"]:
-                    self._models = list(models)
-                    self.app.call_from_thread(self._rebuild_list)
+                    # Merge keeping curated Dec 2026 entries visible even if live API returns older subset
+                    merged = list(dict.fromkeys(list(self._models) + list(models)))
+                    self._models = merged
+                    try:
+                        self.app.call_from_thread(self._rebuild_list)
+                    except Exception:
+                        pass
             except Exception:
                 pass
 
@@ -1737,6 +1829,10 @@ if TEXTUAL_OK:
             q = (self._search or "").lower().strip()
             filtered = [m for m in self._models if not q or q in m.lower()]
             self._filtered = filtered
+            if self._filtered:
+                self._selected_index = max(0, min(self._selected_index, len(self._filtered) - 1))
+            else:
+                self._selected_index = 0
             try:
                 self.query_one("#model-count-label", Static).update(
                     f"[{C_DIM}]  Showing {len(filtered)} of {len(self._models)} model(s)[/]"
@@ -1744,9 +1840,9 @@ if TEXTUAL_OK:
             except Exception:
                 pass
 
-            failover_model = self._get_current_failover_model()
+            failover_models = self._get_current_failover_models()
             row_widgets = [
-                ModelRow(m, i, (i == self._selected_index), self, in_failover=(m == failover_model))
+                ModelRow(m, i, (i == self._selected_index), self, in_failover=(m in failover_models))
                 for i, m in enumerate(filtered)
             ]
             self._row_widgets = row_widgets
@@ -1774,8 +1870,22 @@ if TEXTUAL_OK:
                 self._search_timer = self.set_timer(0.08, self._rebuild_list)
 
         def on_input_submitted(self, event: Input.Submitted) -> None:
-            """Pressing Enter in search box immediately selects the active model."""
+            """Pressing Enter in search box flushes filter and selects the active model ONCE."""
             if event.input.id == "model-search":
+                try:
+                    event.stop()
+                    event.prevent_default()
+                except Exception:
+                    pass
+                self._search = event.input.value
+                t = getattr(self, "_search_timer", None)
+                if t is not None:
+                    try:
+                        t.stop()
+                    except Exception:
+                        pass
+                    self._search_timer = None
+                self._rebuild_list()
                 self.action_select_model()
 
         def _on_row_clicked(self, model_name: str, index: int) -> None:
@@ -1798,8 +1908,16 @@ if TEXTUAL_OK:
             elif event.key == "pageup":
                 self._select_model_index(max(self._selected_index - 10, 0))
             elif event.key == "enter":
+                focused = getattr(self, "focused", None)
+                if isinstance(focused, (Button, Input)):
+                    return
+                try:
+                    event.stop()
+                    event.prevent_default()
+                except Exception:
+                    pass
                 self.action_select_model()
-            elif event.key == "f":
+            elif event.key == "f" and not isinstance(getattr(self, "focused", None), Input):
                 self._toggle_failover_for_selected_model()
 
         def action_select_model(self):
@@ -1824,7 +1942,8 @@ if TEXTUAL_OK:
                 self.app.push_screen(ApiKeyScreen(self._provider, chosen_model, embedded=self._embedded), self._on_confirm_closed)
 
         def _toggle_failover_for_selected_model(self) -> None:
-            """Add or update chosen model for this provider in the Backup Failover Chain."""
+            """Toggle or update this exact (provider, model) pair in the Backup Failover Chain.
+            Preserves multi-model backups per provider and real saved/env API keys."""
             if not (0 <= self._selected_index < len(self._filtered)):
                 return
             chosen_model = self._filtered[self._selected_index]
@@ -1833,23 +1952,27 @@ if TEXTUAL_OK:
             try:
                 from calc_terminal.providers import provider_manager as pm
                 current_backups = pm.load_backup_providers()
-                existing_idx = next((i for i, b in enumerate(current_backups) if b.get("provider") == pid), -1)
+                existing_idx = next(
+                    (i for i, b in enumerate(current_backups) if b.get("provider") == pid and b.get("model") == chosen_model),
+                    -1,
+                )
                 if existing_idx >= 0:
-                    current_backups[existing_idx]["model"] = chosen_model
-                    current_backups[existing_idx]["enabled"] = True
-                    if pid == "ollama":
-                        current_backups[existing_idx]["api_style"] = "ollama"
-                        current_backups[existing_idx]["base_url"] = p.get("url", "http://localhost:11434")
-                        current_backups[existing_idx]["api_key"] = ""
-                    self.notify(f"Updated {p['name']} failover model to '{chosen_model}'", title="Failover Chain")
+                    current_backups.pop(existing_idx)
+                    self.notify(f"Removed {p['name']} ({chosen_model}) from Failover Chain", title="Failover Chain")
                 else:
+                    prior_same_prov = next((b for b in current_backups if b.get("provider") == pid and b.get("api_key")), None)
+                    resolved_key = (
+                        (prior_same_prov.get("api_key") if prior_same_prov else "")
+                        or (pm.resolve_provider_api_key(pid) if hasattr(pm, "resolve_provider_api_key") else "")
+                    )
                     new_entry = {
                         "provider": pid,
                         "model": chosen_model,
+                        "name": f"{p.get('name', pid)} · {chosen_model}",
                         "enabled": True,
                         "api_style": p.get("api_style", "ollama" if pid == "ollama" else "openai"),
                         "base_url": p.get("url", "http://localhost:11434" if pid == "ollama" else ""),
-                        "api_key": "",
+                        "api_key": "" if pid == "ollama" else resolved_key,
                     }
                     current_backups.append(new_entry)
                     self.notify(f"Added {p['name']} ({chosen_model}) to Failover Chain", title="Failover Chain")
@@ -2101,7 +2224,7 @@ if TEXTUAL_OK:
             container.remove_children()
             models = []
 
-            # 1. Active model
+            # 1. Active model (fast, zero network)
             active = get_active_state()
             if active.provider_id and active.model_id:
                 models.append({
@@ -2112,25 +2235,46 @@ if TEXTUAL_OK:
                     "status": "✓ VERIFIED",
                     "endpoint": active.endpoint or "Default",
                 })
-
-            # 2. Local Ollama models
-            try:
-                from .. import aicore
-                ollama_models = aicore.list_models({"provider": "ollama"})
-                for m in ollama_models[:12]:
-                    models.append({
-                        "name": m,
-                        "id": m,
-                        "provider": "ollama",
-                        "type": "Local (Ollama)",
-                        "status": "✓ VERIFIED",
-                        "endpoint": "http://localhost:11434",
-                    })
-            except Exception:
-                pass
-
             self._models_list = models
-            if not models:
+            self._render_my_models(models, loading_ollama=True)
+
+            # 2. Local Ollama models off UI thread so dead/slow Ollama never freezes the screen
+            def _probe_ollama():
+                found = []
+                try:
+                    from .. import aicore
+                    ollama_models = aicore.list_models({"provider": "ollama"})
+                    for m in ollama_models[:16]:
+                        found.append({
+                            "name": m,
+                            "id": m,
+                            "provider": "ollama",
+                            "type": "Local (Ollama)",
+                            "status": "✓ READY",
+                            "endpoint": "http://localhost:11434",
+                        })
+                except Exception:
+                    pass
+                def _apply():
+                    merged = list(models) + found
+                    self._models_list = merged
+                    self._render_my_models(merged, loading_ollama=False)
+                try:
+                    self.app.call_from_thread(_apply)
+                except Exception:
+                    pass
+
+            threading.Thread(target=_probe_ollama, daemon=True).start()
+
+        def _render_my_models(self, models, loading_ollama: bool = False):
+            try:
+                container = self.query_one("#my-models-list", ScrollableContainer)
+            except Exception:
+                return
+            container.remove_children()
+            if loading_ollama:
+                container.mount(Static(f"  [{C_DIM}]Scanning local Ollama models in background...[/]"))
+            if not models and not loading_ollama:
                 container.mount(Static(f"\n  [{C_DIM}]No custom models found yet. Click '+ Add My Model' to verify and register one.[/]\n"))
                 return
 
@@ -2306,20 +2450,37 @@ if TEXTUAL_OK:
                 yield Button("  ← Back to Providers  ", id="btn-back-updates")
                 yield Static(f"[{C_DIM}]  Track newly announced models, version updates, and deprecations[/]\n")
                 with ScrollableContainer(id="updates-list"):
+                    yield Static(f"  [{C_DIM}]Loading registry summary in background...[/]")
+
+        def on_mount(self):
+            def _load():
+                lines = []
+                try:
+                    from calc_terminal.models.dynamic_registry import get_registry
+                    reg = get_registry()
+                    audit = reg.get_audit_summary()
+                    lines.append(f"  [{C_CYAN} b]Registry Summary:[/] Total models registered: {audit.get('total_models', 0)}")
+                    new_models = audit.get("new_models_queued", [])
+                    if new_models:
+                        lines.append(f"\n  [{C_ACCENT} b]✨ Newly Discovered Models ({len(new_models)}):[/]")
+                        for m in new_models:
+                            lines.append(f"    ✨ {m}")
+                    else:
+                        lines.append(f"\n  [{C_DIM}]All registered models are up to date.[/]")
+                except Exception as e:
+                    lines.append(f"  [{C_DIM}]Update registry status: {e}[/]")
+                def _apply():
                     try:
-                        from calc_terminal.models.dynamic_registry import get_registry
-                        reg = get_registry()
-                        audit = reg.get_audit_summary()
-                        yield Static(f"  [{C_CYAN} b]Registry Summary:[/] Total models registered: {audit.get('total_models', 0)}")
-                        new_models = audit.get("new_models_queued", [])
-                        if new_models:
-                            yield Static(f"\n  [{C_ACCENT} b]✨ Newly Discovered Models ({len(new_models)}):[/]")
-                            for m in new_models:
-                                yield Static(f"    ✨ {m}")
-                        else:
-                            yield Static(f"\n  [{C_DIM}]All registered models are up to date.[/]")
-                    except Exception as e:
-                        yield Static(f"  [{C_DIM}]Update registry status: {e}[/]")
+                        c = self.query_one("#updates-list", ScrollableContainer)
+                        c.remove_children()
+                        c.mount_all([Static(line) for line in lines])
+                    except Exception:
+                        pass
+                try:
+                    self.app.call_from_thread(_apply)
+                except Exception:
+                    pass
+            threading.Thread(target=_load, daemon=True).start()
 
         def on_button_pressed(self, event):
             if event.button.id == "btn-back-updates":
@@ -2327,6 +2488,96 @@ if TEXTUAL_OK:
                     self.dismiss(None)
                 except Exception:
                     self.app.pop_screen()
+
+    # ── Hugging Face Open-Weight Browser Screen ──────────────────────────────
+
+    class HuggingFaceHubScreen(CATViewportScreenMixin, Screen):
+        """Non-blocking Hugging Face Hub open-weight model browser."""
+
+        DEFAULT_CSS = SHARED_WIZARD_CSS
+
+        def __init__(self, embedded=False):
+            super().__init__()
+            self._embedded = embedded
+            self._results: list = []
+
+        def compose(self):
+            with CATRootViewport():
+                yield Static(f"[{C_ACCENT} b]🤗 HUGGING FACE — OPEN-WEIGHT MODEL HUB[/]", id="nav-title")
+                with Horizontal(id="model-nav-bar"):
+                    yield Button("← Back", id="btn-hf-back")
+                    yield Button("⟳ Search", id="btn-hf-search")
+                yield Input(placeholder="Search HF open-weight models (e.g. Amazon-FMR/Ergo, Qwen, Llama, DeepSeek)...", id="hf-search-input")
+                yield Static(f"[{C_DIM}]  Loading curated + live Hugging Face open-weight models...[/]", id="hf-status")
+                yield ScrollableContainer(id="hf-results")
+
+        def on_mount(self):
+            self._run_search("Ergo")
+
+        def on_input_submitted(self, event: Input.Submitted):
+            if event.input.id == "hf-search-input":
+                self._run_search(event.input.value)
+
+        def _run_search(self, query: str):
+            def _bg():
+                from calc_terminal.providers.hf_hub import search_hf_models
+                res = search_hf_models(query=query, limit=20)
+                def _apply():
+                    self._results = res.get("models", [])
+                    src = res.get("source", "curated")
+                    err = res.get("error", "")
+                    try:
+                        status_txt = (
+                            f"[{C_GREEN}]  {len(self._results)} model(s) from Hugging Face Hub (live)[/]"
+                            if src == "live"
+                            else f"[{C_ORANGE}]  Offline/fallback: showing {len(self._results)} curated open-weight model(s)[/]"
+                            + (f" [{C_DIM}]({err[:60]})[/]" if err else "")
+                        )
+                        self.query_one("#hf-status", Static).update(status_txt)
+                        box = self.query_one("#hf-results", ScrollableContainer)
+                        box.remove_children()
+                        rows = []
+                        for i, m in enumerate(self._results):
+                            dl = m.get("downloads", 0)
+                            extra = m.get("quant") or (f"↓ {dl:,}" if dl else "")
+                            notes = m.get("notes") or m.get("pipeline_tag", "")
+                            info = f"[{C_ACCENT} b]{m['id']}[/]  [{C_DIM}]{extra}[/]\n  [{C_DIM}]{notes}[/]"
+                            rows.append(Horizontal(Static(info), Button("Use", id=f"btn-hf-use-{i}"), classes="my-model-row"))
+                        if rows:
+                            box.mount_all(rows)
+                    except Exception:
+                        pass
+                try:
+                    self.app.call_from_thread(_apply)
+                except Exception:
+                    pass
+            threading.Thread(target=_bg, daemon=True).start()
+
+        def on_button_pressed(self, event: Button.Pressed):
+            bid = event.button.id or ""
+            if bid == "btn-hf-back":
+                try:
+                    self.dismiss(None)
+                except Exception:
+                    self.app.pop_screen()
+            elif bid == "btn-hf-search":
+                try:
+                    q = self.query_one("#hf-search-input", Input).value
+                except Exception:
+                    q = ""
+                self._run_search(q)
+            elif bid.startswith("btn-hf-use-"):
+                idx_s = bid.replace("btn-hf-use-", "")
+                if idx_s.isdigit():
+                    idx = int(idx_s)
+                    if 0 <= idx < len(self._results):
+                        from calc_terminal.providers.hf_hub import build_hf_inference_config
+                        cfg = build_hf_inference_config(self._results[idx]["id"])
+                        self.app.push_screen(ModelConfirmModal("huggingface", cfg["model"], cfg), self._on_confirm_closed)
+
+        def _on_confirm_closed(self, result=None):
+            if result:
+                _finish_wizard_screen(self, result)
 
     # ── Legacy / Standalone App Wrappers ──────────────────────────────────────
 

@@ -846,11 +846,21 @@ if TEXTUAL_AVAILABLE:
                 except Exception:
                     pass
             elif voice_manager.state == VoiceState.ERROR:
+                err = voice_manager._error_message or "Microphone error"
+                voice_manager.cancel_recording()
+                self._stop_voice_refresh_timer()
                 try:
-                    status = self.query_one("#cct-voice-status", Static)
-                    err = voice_manager._error_message or "Microphone error"
-                    rich_wf = voice_manager.get_rich_waveform(width=16)
-                    status.update(f"[bold #f87171]⚠ MIC ERROR:[/] [dim]{err}[/] {rich_wf}")
+                    self.query_one("#cct-voice-strip").display = False
+                    self.query_one("#btn-mic", Button).set_class(False, "cct-mic-active")
+                except Exception:
+                    pass
+                try:
+                    self.app.notify(f"Voice: {err}", title="Voice Error", severity="error", markup=False)
+                except Exception:
+                    pass
+                try:
+                    if hasattr(self, "app") and len(self.app.screen_stack) == 1:
+                        self.query_one("#cct-input", ComposerInput).focus()
                 except Exception:
                     pass
             elif voice_manager.state in (VoiceState.PROCESSING, VoiceState.TRANSCRIBING, VoiceState.THINKING):
@@ -918,6 +928,11 @@ if TEXTUAL_AVAILABLE:
             try:
                 self.query_one("#cct-voice-strip").display = False
                 self.query_one("#btn-mic", Button).set_class(False, "cct-mic-active")
+            except Exception:
+                pass
+            try:
+                if hasattr(self, "app") and len(self.app.screen_stack) == 1:
+                    self.query_one("#cct-input", ComposerInput).focus()
             except Exception:
                 pass
 
@@ -1012,6 +1027,8 @@ if TEXTUAL_AVAILABLE:
                 except Exception:
                     pass
                 editor = self.query_one("#cct-input", ComposerInput)
+                editor.disabled = False
+                editor.display = True
                 stack = self.query_one("#cct-editor-stack", Container)
                 row = self.query_one("#cct-prompt-row")
                 row.styles.min_height = 2

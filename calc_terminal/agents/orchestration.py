@@ -211,7 +211,7 @@ class AgentOrchestrationEngine:
         self,
         steps: Sequence[OrchestrationStep],
         objective: str,
-        max_workers: int = 4,
+        max_workers: int = 8,
         on_step_event: Optional[Callable[[Dict[str, Any]], None]] = None,
         executor_fn: Optional[Callable[[AgentSpec, str], AgentResult]] = None,
     ) -> Dict[str, Any]:
@@ -375,9 +375,10 @@ class AgentOrchestrationEngine:
 
             if use_tools and getattr(agent, "tools", None):
                 from .. import agent as _agent_mod
+                _sub_steps = max(1, min(100, int(getattr(agent, "max_steps", 16) or 16)))
                 text_resp, exec_steps, meta = _agent_mod.run_agent(
                     user_text=prompt,
-                    max_steps=8,
+                    max_steps=_sub_steps,
                     verbose=False,
                     mode=agent.primary_mode or "agent",
                     should_cancel=lambda: self.is_cancelled,

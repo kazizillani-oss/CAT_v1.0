@@ -521,7 +521,10 @@ def cmd_mcp(arg: str) -> str:
             return f"ℹ️ No tools exposed by server `{rest}` (server may be offline)."
         lines = [f"🔌 **Tools exposed by `{target.get('name')}`:**\n"]
         for t in tools:
-            lines.append(f"- **`{t.get('name')}`**: {t.get('description', 'No description')}")
+            if isinstance(t, str):
+                lines.append(f"- **`{t}`**: MCP tool")
+            elif isinstance(t, dict):
+                lines.append(f"- **`{t.get('name', '')}`**: {t.get('description', 'No description')}")
         return "\n".join(lines)
 
     if sub == "connect":

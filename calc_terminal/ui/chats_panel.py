@@ -66,190 +66,181 @@ if TEXTUAL_AVAILABLE:
         #chats-shell {
             width: 100%;
             height: 100%;
-            max-width: 100;
+            max-width: 96;
             max-height: 100%;
-            padding: 0 1;
+            align: center middle;
+            padding: 1 2;
         }
         #chats-box {
-            width: 94;
+            width: 86;
             max-width: 96%;
-            height: 92%;
-            max-height: 94%;
-            min-height: 12;
+            height: 88%;
+            max-height: 92%;
+            min-height: 14;
             min-width: 38;
-            background: #13141f;
-            border: heavy;
-            border-top: heavy #cdd6f4;
-            border-left: heavy #89b4fa;
-            border-bottom: heavy #585b70;
-            border-right: heavy #45475a;
+            background: $surface;
+            border: round $border;
             padding: 0;
             layout: vertical;
             overflow: hidden;
         }
         #chats-titlebar {
-            height: 3;
-            min-height: 3;
-            max-height: 3;
+            height: 2;
+            min-height: 2;
+            max-height: 2;
             padding: 0 1 0 2;
-            border-top: tall #fab387;
-            border-left: tall #e0af68;
-            border-bottom: tall #45475a;
-            border-right: tall #3b4261;
+            border-bottom: solid $border;
             layout: horizontal;
             align-vertical: middle;
-            background: #1c1e2d;
-            color: #fab387;
+            background: $surface-alt 45%;
         }
-        #chats-title { text-style: bold; width: 1fr; align-vertical: middle; }
-        #chats-close, .chats-close-btn {
-            width: 5;
-            min-width: 5;
-            max-width: 5;
-            height: 3;
-            min-height: 3;
-            max-height: 3;
-            padding: 0;
-            margin: 0;
-            background: #3e1f27;
-            color: #ff99a8;
-            border-top: tall #eba0ac;
-            border-left: tall #f38ba8;
-            border-bottom: tall #4d1822;
-            border-right: tall #5c1e2a;
-            content-align: center middle;
-            text-style: bold;
-        }
-        #chats-close:hover, .chats-close-btn:hover {
-            background: #522734;
-            border-top: tall #ffffff;
-            border-left: tall #ffa0a0;
-            border-bottom: tall #5c1e2a;
-            border-right: tall #4d1822;
-            color: #ffffff;
-        }
-        #chats-close:focus, #chats-close.-active {
-            border-top: tall #1c1e2e;
-            border-left: tall #1c1e2e;
-            border-bottom: tall #eba0ac;
-            border-right: tall #f38ba8;
-            background: #2e141a;
-        }
-        #chats-workspace-bar {
-            height: auto;
-            min-height: 3;
-            padding: 0 2 1 2;
-            border-bottom: solid $border 40%;
-            background: $surface-alt 30%;
-        }
-        #chats-ws-label {
-            color: $text-faint;
+        #chats-title {
             width: auto;
+            height: 1;
+            text-style: bold;
+            color: $accent;
             margin-right: 1;
         }
         #chats-ws-path {
             width: 1fr;
-            text-style: bold;
-            color: $accent;
+            height: 1;
+            color: $text-faint;
             overflow: hidden;
         }
         #chats-ws-switch {
-            min-width: 10;
-            min-height: 3;
-            height: 3;
-            margin-left: 1;
-            border: heavy;
-            border-top: heavy $surface-highlight;
-            border-left: heavy $surface-highlight;
-            border-bottom: heavy $surface-dark;
-            border-right: heavy $surface-dark;
+            width: 8;
+            min-width: 8;
+            max-width: 9;
+            height: 1;
+            min-height: 1;
+            max-height: 1;
+            padding: 0 1;
+            margin: 0 1 0 1;
+            border: none;
             background: $surface-alt;
-            color: $text;
+            color: $text-muted;
+            text-style: bold;
+            content-align: center middle;
+        }
+        #chats-ws-switch:hover {
+            background: $accent 22%;
+            color: $accent;
+            border: none;
+        }
+        #chats-close, .chats-close-btn {
+            width: 3;
+            min-width: 3;
+            max-width: 3;
+            height: 1;
+            min-height: 1;
+            max-height: 1;
+            padding: 0;
+            margin: 0;
+            border: none;
+            background: $error 20%;
+            color: $error;
+            content-align: center middle;
             text-style: bold;
         }
+        #chats-close:hover, .chats-close-btn:hover {
+            background: $error;
+            color: #ffffff;
+            border: none;
+        }
         #chats-search-row {
-            height: auto;
+            height: 3;
             min-height: 3;
-            padding: 1 2 0 2;
+            padding: 0 2;
+            margin: 1 0 0 0;
+            layout: horizontal;
+            align-vertical: middle;
         }
         #chats-search {
             width: 1fr;
-            min-height: 3;
-            background: #0e0f17;
-            border: solid #090a10 #3b4261 #3b4261 #090a10;
-            color: $text;
-        }
-        #chats-search:focus {
-            border: solid #090a10 #89b4fa #89b4fa #090a10;
-            background: #0e0f17;
-        }
-        #chats-scope {
-            min-width: 14;
-            min-height: 3;
             height: 3;
-            margin-left: 1;
-            border: heavy;
-            border-top: heavy $surface-highlight;
-            border-left: heavy $surface-highlight;
-            border-bottom: heavy $surface-dark;
-            border-right: heavy $surface-dark;
-            background: $surface-alt;
-            text-style: bold;
-            color: $text;
-        }
-        #chats-filters {
-            height: auto;
             min-height: 3;
-            padding: 0 2;
-            overflow-x: hidden;
-            layout: horizontal;
-        }
-        .chats-filter-btn {
-            width: 1fr;
-            min-width: 8;
-            min-height: 3;
-            height: 3;
-            margin-right: 1;
-            margin-top: 0;
-            margin-bottom: 0;
-            offset: 0 0;
-            border-top: tall #cdd6f4;
-            border-left: tall #89b4fa;
-            border-bottom: tall #3b4261;
-            border-right: tall #31354e;
-            background: #25283c;
+            background: $app-background;
+            border: solid $border;
             color: $text;
-            text-style: bold;
             padding: 0 1;
         }
-        .chats-filter-btn:last-child {
-            margin-right: 0;
+        #chats-search:focus {
+            border: solid $accent;
+        }
+        #chats-scope {
+            width: auto;
+            min-width: 10;
+            height: 3;
+            min-height: 3;
+            margin-left: 1;
+            padding: 0 1;
+            border: solid $border;
+            background: $surface-alt;
+            color: $text-muted;
+        }
+        #chats-scope:hover {
+            border: solid $accent;
+            color: $text;
+        }
+        #chats-new-top {
+            width: auto;
+            min-width: 8;
+            height: 3;
+            min-height: 3;
+            margin-left: 1;
+            padding: 0 1;
+            border: none;
+            background: $accent;
+            color: #ffffff;
+            text-style: bold;
+        }
+        #chats-new-top:hover {
+            background: $accent-highlight;
+            color: #ffffff;
+        }
+        #chats-filters {
+            height: 2;
+            min-height: 2;
+            padding: 0 2;
+            margin: 0 0 0 0;
+            border-bottom: solid $border;
+            layout: horizontal;
+            align-vertical: middle;
+        }
+        .chats-filter-btn {
+            width: auto;
+            min-width: 7;
+            height: 1;
+            min-height: 1;
+            max-height: 1;
+            margin-right: 1;
+            padding: 0 1;
+            border: none;
+            background: transparent;
+            color: $text-muted;
+            offset: 0 0;
         }
         .chats-filter-btn:hover {
-            background: #383d5c;
-            border-top: tall #ffffff;
-            border-left: tall #f9e2af;
-            border-bottom: tall #45475a;
-            border-right: tall #3b4261;
+            background: $accent 14%;
+            color: $text;
+            border: none;
         }
         .chats-filter-btn.-active,
         .chats-filter-btn.-active:focus,
         .chats-filter-btn.-active:hover {
-            background: #161724;
-            color: #fab387;
-            border-top: tall #1c1e2e;
-            border-left: tall #1c1e2e;
-            border-bottom: tall #cdd6f4;
-            border-right: tall #89b4fa;
-            text-style: bold;
+            background: $accent 20%;
+            color: $accent;
+            text-style: bold underline;
+            border: none;
         }
         #chats-list {
             height: 1fr;
-            min-height: 2;
+            min-height: 4;
             overflow-y: auto;
             margin: 0;
-            padding: 0 1;
+            padding: 0 1 0 1;
             scrollbar-gutter: stable;
+            scrollbar-size-vertical: 1;
         }
         .chats-section-title {
             color: $text-faint;
@@ -258,195 +249,129 @@ if TEXTUAL_AVAILABLE:
             padding: 1 1 0 1;
         }
         .chats-ws-header {
-            height: auto;
-            min-height: 3;
+            height: 1;
+            min-height: 1;
             padding: 0 1;
-            margin-top: 1;
-            border-top: tall #cdd6f4;
-            border-left: thick #fab387;
-            border-bottom: tall #3b4261;
-            border-right: tall #31354e;
-            background: #1e2030;
+            margin: 1 1 0 0;
+            color: $accent;
+            background: $surface-alt 45%;
+            text-style: bold;
         }
-        .chats-ws-header:hover { background: #282a3e; border-top: tall #ffffff; }
-        .chats-ws-header.-collapsed { opacity: 0.85; }
+        .chats-ws-header:hover {
+            background: $accent 14%;
+        }
+        .chats-ws-header.-collapsed { opacity: 0.78; }
         .chats-date-label {
             color: $text-faint;
             height: 1;
-            padding: 1 2 0 3;
-            text-style: italic;
+            padding: 1 1 0 2;
         }
         .chats-row {
             height: auto;
-            min-height: 3;
-            background: #1f2235;
-            border-top: tall #cdd6f4;
-            border-left: tall #89b4fa;
-            border-bottom: tall #585b70;
-            border-right: tall #45475a;
-            padding: 0 1 0 2;
-            margin: 0 1 1 0;
-            transition: background 60ms, color 60ms, border 60ms;
+            min-height: 2;
+            background: transparent;
+            border-left: thick transparent;
+            padding: 0 1;
+            margin: 0 1 0 0;
         }
         .chats-row:hover {
-            background: #2f3552;
-            border-top: tall #ffffff;
-            border-left: tall #f9e2af;
-            border-bottom: tall #6e7594;
-            border-right: tall #585b70;
+            background: $surface-alt 60%;
+            border-left: thick $border-active;
         }
         .chats-row-sel {
-            background: #363c5c;
-            border-top: tall #fab387;
-            border-left: tall #fab387;
-            border-bottom: tall #6e7594;
-            border-right: tall #585b70;
+            height: auto;
+            min-height: 2;
+            background: $accent 16%;
+            border-left: thick $accent;
+            padding: 0 1;
+            margin: 0 1 0 0;
             text-style: bold;
-        }
-        .chats-row.-active {
-            border-top: tall #1c1e2e;
-            border-left: tall #1c1e2e;
-            border-bottom: tall #cdd6f4;
-            border-right: tall #89b4fa;
-            background: #161724;
         }
         .chats-row-pin { color: $warning; }
         #chats-empty {
             color: $text-faint;
-            padding: 2 2;
+            padding: 3 2;
+            text-align: center;
             height: auto;
-            min-height: 4;
         }
         #chats-btns {
-            dock: bottom;
-            height: auto;
-            min-height: 4;
-            max-height: 7;
+            height: 1;
+            min-height: 1;
+            max-height: 1;
             padding: 0 1;
-            border-top: tall #585b70;
-            background: #13141f;
-            layout: vertical;
+            margin: 0;
+            background: $surface-alt 45%;
+            layout: horizontal;
+            align-vertical: middle;
         }
-        #chats-btns-row1, #chats-btns-row2 {
+        #chats-footer-wrap {
             height: 3;
             min-height: 3;
             max-height: 3;
-            width: 100%;
-            margin-bottom: 0;
-            layout: horizontal;
-            align: center middle;
+            border-top: solid $border;
+            layout: vertical;
+            background: $surface-alt 35%;
         }
         #chats-btns Button {
+            width: auto;
+            min-width: 6;
+            height: 1;
+            min-height: 1;
+            max-height: 1;
             margin-right: 1;
-            width: 1fr;
-            min-width: 4;
-            height: 3;
-            min-height: 3;
-            max-height: 3;
-            border-top: tall #cdd6f4;
-            border-left: tall #89b4fa;
-            border-bottom: tall #585b70;
-            border-right: tall #45475a;
-            background: #26293f;
-            color: $text;
-            text-style: bold;
             padding: 0 1;
-            content-align: center middle;
-            text-align: center;
-        }
-        #chats-btns-row1 Button:last-child, #chats-btns-row2 Button:last-child {
-            margin-right: 0;
+            border: none;
+            background: transparent;
+            color: $text-muted;
+            offset: 0 0;
         }
         #chats-btns Button:hover {
-            background: #383e60;
-            border-top: tall #ffffff;
-            border-left: tall #f9e2af;
-            border-bottom: tall #6e7594;
-            border-right: tall #585b70;
-        }
-        #chats-btns Button.-active, #chats-btns Button:focus {
-            border-top: tall #1c1e2e;
-            border-left: tall #1c1e2e;
-            border-bottom: tall #cdd6f4;
-            border-right: tall #89b4fa;
-            background: #161724;
+            background: $accent 18%;
+            color: $text;
+            border: none;
         }
         #chats-btns Button.cct-btn-primary {
-            background: #182c1e;
+            background: $accent;
             color: #ffffff;
-            border-top: tall #b9f27c;
-            border-left: tall #a6e3a1;
-            border-bottom: tall #45784f;
-            border-right: tall #45784f;
+            text-style: bold;
+            border: none;
         }
         #chats-btns Button.cct-btn-primary:hover {
-            background: #26422d;
-            border-top: tall #ffffff;
-            border-left: tall #d4ff9c;
-            border-bottom: tall #599965;
-            border-right: tall #599965;
+            background: $accent-highlight;
+            color: #ffffff;
+            border: none;
         }
         #chats-btns Button.cct-btn-danger {
-            background: #3a1820;
-            color: #ff99a8;
-            border-top: solid #eba0ac;
-            border-left: solid #f38ba8;
-            border-bottom: solid #4d1822;
-            border-right: solid #5c1e2a;
+            color: $error;
+            border: none;
         }
         #chats-btns Button.cct-btn-danger:hover {
-            background: #52222d;
-            border-top: solid #ffffff;
-            border-left: solid #ffa0a0;
+            background: $error;
             color: #ffffff;
+            border: none;
         }
         #chats-hint {
             color: $text-faint;
             height: 1;
-            min-height: 0;
+            min-height: 1;
             max-height: 1;
-            padding: 0 1;
+            padding: 0 2;
             text-align: center;
         }
 
-        /* Responsive Layout for Portrait and Floating Window */
+        /* Responsive compact layout for narrow/portrait windows */
         ChatsPanel.is-portrait #chats-box,
         ChatsPanel.is-floating #chats-box,
         .is-portrait #chats-box,
         .is-floating #chats-box {
-            width: 98%; max-width: 98%; height: auto; max-height: 94%; padding: 0;
-        }
-        ChatsPanel.is-portrait #chats-workspace-bar,
-        ChatsPanel.is-floating #chats-workspace-bar,
-        .is-portrait #chats-workspace-bar,
-        .is-floating #chats-workspace-bar {
-            display: none;
+            width: 98%; max-width: 98%; height: 94%; max-height: 96%;
         }
         ChatsPanel.is-portrait #chats-hint,
-        ChatsPanel.is-floating #chats-hint,
-        .is-portrait #chats-hint,
-        .is-floating #chats-hint {
+        ChatsPanel.is-floating #chats-hint {
             display: none;
         }
-        ChatsPanel.is-portrait #chats-btns,
-        ChatsPanel.is-floating #chats-btns,
-        .is-portrait #chats-btns,
-        .is-floating #chats-btns {
-            dock: bottom;
-            height: auto;
-            min-height: 3;
-            max-height: 7;
-            padding: 0;
-        }
-        ChatsPanel.is-portrait #chats-btns Button,
-        ChatsPanel.is-floating #chats-btns Button,
-        .is-portrait #chats-btns Button,
-        .is-floating #chats-btns Button {
-            min-width: 3;
-            margin-right: 1;
-            padding: 0;
-            content-align: center middle;
-            text-align: center;
+        ChatsPanel.is-portrait #chats-ws-path {
+            display: none;
         }
         """
 
@@ -510,15 +435,14 @@ if TEXTUAL_AVAILABLE:
             with Vertical(id="chats-shell"):
                 with Vertical(id="chats-box"):
                     with Horizontal(id="chats-titlebar"):
-                        yield Static("▣  CAT CLI  ·  Chats", id="chats-title")
-                        yield Button("✕", id="chats-close", classes="cct-ctrl chats-close-btn", tooltip="Close (Esc)")
-                    with Horizontal(id="chats-workspace-bar"):
-                        yield Static("Workspace: ", id="chats-ws-label")
+                        yield Static("Chats", id="chats-title")
                         yield Static("", id="chats-ws-path")
-                        yield Button("Switch", id="chats-ws-switch", classes="cct-btn cct-btn-sm")
+                        yield Button("⇄ WS", id="chats-ws-switch", tooltip="Switch workspace (W)")
+                        yield Button("✕", id="chats-close", classes="cct-popup-close chats-close-btn", tooltip="Close (Esc)")
                     with Horizontal(id="chats-search-row"):
-                        yield Input(placeholder="Search title, messages, path… (/ to focus)", id="chats-search")
-                        yield Button("Current WS", id="chats-scope", classes="cct-btn cct-btn-sm")
+                        yield Input(placeholder="Search chats…", id="chats-search")
+                        yield Button("Current WS", id="chats-scope")
+                        yield Button("+ New", id="chats-new-top")
                     with Horizontal(id="chats-filters"):
                         for key, label in self.FILTERS:
                             cls = "chats-filter-btn"
@@ -527,23 +451,18 @@ if TEXTUAL_AVAILABLE:
                             yield Button(label, id=f"chats-filter-{key}", classes=cls)
                     with ScrollableContainer(id="chats-list"):
                         pass
-                    with Vertical(id="chats-btns"):
-                        with Horizontal(id="chats-btns-row1"):
-                            yield Button("+ New", id="chats-new", classes="cct-btn cct-btn-sm")
-                            yield Button("Open", id="chats-open", classes="cct-btn cct-btn-sm cct-btn-primary")
-                            yield Button("Rename", id="chats-rename", classes="cct-btn cct-btn-sm")
-                            yield Button("Pin", id="chats-pin", classes="cct-btn cct-btn-sm")
-                            yield Button("Archive", id="chats-archive", classes="cct-btn cct-btn-sm")
-                        with Horizontal(id="chats-btns-row2"):
-                            yield Button("Duplicate", id="chats-dup", classes="cct-btn cct-btn-sm")
-                            yield Button("Export", id="chats-export", classes="cct-btn cct-btn-sm")
-                            yield Button("Copy Path", id="chats-copy-path", classes="cct-btn cct-btn-sm")
-                            yield Button("Reveal Folder", id="chats-reveal", classes="cct-btn cct-btn-sm")
-                            yield Button("Delete", id="chats-delete", classes="cct-btn cct-btn-sm cct-btn-danger")
-                    yield Static(
-                        "Enter open · ↑↓ select · P pin · R rename · Del delete · Esc close",
-                        id="chats-hint",
-                    )
+                    with Vertical(id="chats-footer-wrap"):
+                        with Horizontal(id="chats-btns"):
+                            yield Button("Open", id="chats-open", classes="cct-btn-primary")
+                            yield Button("Pin", id="chats-pin")
+                            yield Button("Rename", id="chats-rename")
+                            yield Button("Dup", id="chats-dup")
+                            yield Button("Export", id="chats-export")
+                            yield Button("Delete", id="chats-delete", classes="cct-btn-danger")
+                        yield Static(
+                            "Enter open · N new · P pin · R rename · A archive · E export · Del delete · Esc close",
+                            id="chats-hint",
+                        )
 
         def on_mount(self):
             self._refresh_workspace_bar()
@@ -598,6 +517,7 @@ if TEXTUAL_AVAILABLE:
             self._flat_rows = []
             seen_cids = set()
 
+            effective_filter = "all" if (self._scope == "all" and self._filter == "current_workspace") else self._filter
             if self._search.strip():
                 self._chats = chat_store.search_chats(
                     self._search,
@@ -606,7 +526,7 @@ if TEXTUAL_AVAILABLE:
                 )
                 self._chats = chat_store.filter_chats(
                     self._chats,
-                    filter_name=self._filter,
+                    filter_name=effective_filter,
                     workspace_root=self._workspace_root,
                 )
             else:
@@ -616,7 +536,7 @@ if TEXTUAL_AVAILABLE:
                     base = chat_store.get_chat_summaries(include_archived=True)
                 self._chats = chat_store.filter_chats(
                     base,
-                    filter_name=self._filter,
+                    filter_name=effective_filter,
                     workspace_root=self._workspace_root,
                 )
 
@@ -711,9 +631,8 @@ if TEXTUAL_AVAILABLE:
                     activity = _rel_time(data.get("last_activity", 0))
                     chat_word = "chat" if count == 1 else "chats"
                     row = Static(
-                        f"[{hex_accent}]▾ 📁 WORKSPACE {name}[/{hex_accent}]  "
-                        f"[{hex_faint}]({count} {chat_word}) · {activity}[/{hex_faint}]\n"
-                        f"   [{hex_faint}]{path}[/{hex_faint}]",
+                        f"[{hex_accent}]▾ {name}[/{hex_accent}]  "
+                        f"[{hex_faint}]{count} {chat_word} · {activity}[/{hex_faint}]",
                         classes="chats-ws-header",
                     )
                     row._row_kind = "ws"
@@ -721,10 +640,9 @@ if TEXTUAL_AVAILABLE:
                     to_mount.append(row)
                 elif kind == "ws_collapsed":
                     name = data.get("workspace_name", "Workspace")
-                    path = data.get("workspace_root") or "Legacy / Unassigned"
                     count = data.get("chat_count", 0)
                     row = Static(
-                        f"[{hex_faint}]▸ 📁 WORKSPACE {name} ({count}) · {path}[/{hex_faint}]",
+                        f"[{hex_faint}]▸ {name} ({count})[/{hex_faint}]",
                         classes="chats-ws-header -collapsed",
                     )
                     row._row_kind = "ws_collapsed"
@@ -881,17 +799,29 @@ if TEXTUAL_AVAILABLE:
                 self._search_timer = self.set_timer(0.1, self._refresh)
 
         def on_key(self, event):
+            # Never hijack typing/backspace/single-letter shortcuts while the search Input is focused.
+            in_search = False
+            try:
+                in_search = isinstance(self.focused, Input)
+            except Exception:
+                pass
             if event.key == "escape":
                 self.dismiss(None)
+                return
             elif event.key == "down":
                 self._move_sel(1)
+                return
             elif event.key == "up":
                 self._move_sel(-1)
+                return
             elif event.key == "enter":
                 chat = self._sel_chat()
                 if chat:
                     self.dismiss({"action": "open", "id": chat.get("id")})
-            elif event.key in ("delete", "backspace"):
+                return
+            if in_search:
+                return
+            if event.key in ("delete", "backspace"):
                 self._delete_selected_chat()
             elif event.key == "n":
                 self.dismiss({"action": "new"})
@@ -911,6 +841,12 @@ if TEXTUAL_AVAILABLE:
                 chat = self._sel_chat()
                 if chat:
                     self.dismiss({"action": "duplicate", "id": chat.get("id")})
+            elif event.key == "e":
+                chat = self._sel_chat()
+                if chat:
+                    self.dismiss({"action": "export", "id": chat.get("id")})
+            elif event.key == "w":
+                self.dismiss({"action": "switch_workspace"})
             elif event.key == "s":
                 self._toggle_scope()
             elif event.key == "slash":
@@ -953,7 +889,7 @@ if TEXTUAL_AVAILABLE:
             bid = event.button.id or ""
             if bid == "chats-close":
                 self.dismiss(None)
-            elif bid == "chats-new":
+            elif bid in ("chats-new", "chats-new-top"):
                 self.dismiss({"action": "new"})
             elif bid == "chats-open":
                 chat = self._sel_chat()

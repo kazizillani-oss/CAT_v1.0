@@ -227,36 +227,47 @@ if TEXTUAL_AVAILABLE:
 
     class PersonalizeCenter(Screen):
         CSS = """
-        PersonalizeCenter { align: center middle; background: $background 70%; }
+        PersonalizeCenter { align: center middle; background: $app-background 65%; }
         #pc-box {
-            width: 98; max-width: 98%; height: 40; max-height: 92%;
-            background: $surface; border: heavy; border-top: heavy $surface-highlight; border-left: heavy $surface-highlight; border-bottom: heavy $surface-shadow; border-right: heavy $surface-shadow; padding: 0;
+            width: 92; max-width: 96%; height: 88%; max-height: 92%;
+            background: $surface; border: round $border; padding: 0;
             layout: vertical; overflow: hidden;
         }
-        #pc-titlebar { height: 3; min-height: 3; padding: 0 2; border-bottom: solid $border; }
-        #pc-title { text-style: bold; width: 1fr; }
-        #pc-close { min-width: 3; width: 3; height: 1; }
+        #pc-titlebar {
+            height: 2; min-height: 2; max-height: 2;
+            padding: 0 1 0 2;
+            background: $surface-alt 45%;
+            border-bottom: solid $border;
+            layout: horizontal;
+            align-vertical: middle;
+        }
+        #pc-title { text-style: bold; width: 1fr; height: 1; color: $accent; }
+        #pc-close {
+            min-width: 3; width: 3; max-width: 3;
+            height: 1; min-height: 1; max-height: 1;
+            padding: 0; margin: 0; border: none;
+            background: $error 20%; color: $error; text-style: bold;
+            content-align: center middle;
+        }
+        #pc-close:hover { background: $error; color: #ffffff; border: none; }
         #pc-disabled { height: auto; padding: 2 2; align: center middle; }
         .pc-disabled-msg { color: $warning; text-style: bold; height: auto; text-align: center; }
         .pc-disabled-hint { color: $text-faint; height: auto; text-align: center; padding-top: 1; }
         #pc-disabled-actions { height: auto; padding-top: 1; layout: horizontal; align: center middle; }
-        #pc-disabled-actions Button { margin: 0 1; }
+        #pc-disabled-actions Button { margin: 0 1; height: 1; border: none; padding: 0 1; }
         #pc-body { height: 1fr; min-height: 0; layout: horizontal; }
-        #pc-sidebar { width: 28; min-width: 28; height: 100%; padding: 0; border-right: solid $border; }
-        #pc-search { height: 3; min-height: 3; padding: 0 1; border-bottom: solid $border; align-vertical: middle; }
+        #pc-sidebar { width: 23; min-width: 20; height: 100%; padding: 0; border-right: solid $border; background: $surface-alt 22%; }
+        #pc-search { height: 2; min-height: 2; max-height: 2; padding: 0 1; border-bottom: solid $border; align-vertical: middle; background: $app-background; }
         #pc-search Input {
-            width: 1fr; height: 3; min-height: 3; background: $surface;
-            border: tall; border-top: tall $surface-shadow; border-left: tall $surface-shadow; border-bottom: tall $surface-highlight; border-right: tall $surface-highlight;
-            color: $text; padding: 0 1;
+            width: 1fr; height: 1; min-height: 1; max-height: 1;
+            background: transparent; border: none; color: $text; padding: 0;
         }
-        #pc-search Input:focus {
-            border-top: tall $accent-shadow; border-left: tall $accent-shadow; border-bottom: tall $accent-highlight; border-right: tall $accent-highlight;
-        }
+        #pc-search Input:focus { border: none; background: transparent; color: $text; }
         #pc-sidebar-inner { width: 100%; height: 1fr; min-height: 0; overflow-y: auto; scrollbar-size-vertical: 1; }
         .pc-nav-section { color: $text-faint; height: 1; min-height: 1; padding: 1 1 0 1; text-style: bold; }
-        .pc-nav-btn { width: 100%; height: 1; min-height: 1; padding: 0 1; text-align: left; background: transparent; border: none; color: $text-muted; }
-        .pc-nav-btn:hover { background: $accent 10%; color: $text; }
-        .pc-nav-btn-sel { background: $accent 15%; color: $accent; text-style: bold; }
+        .pc-nav-btn { width: 100%; height: 1; min-height: 1; padding: 0 1; text-align: left; background: transparent; border: none; color: $text-muted; offset: 0 0; }
+        .pc-nav-btn:hover { background: $accent 12%; color: $text; border: none; }
+        .pc-nav-btn-sel { background: $accent 20%; color: $accent; text-style: bold; border: none; border-left: thick $accent; }
         #pc-content { width: 1fr; height: 100%; min-height: 0; padding: 1 2; overflow-y: auto; scrollbar-size-vertical: 1; }
         .pc-section-title { color: $accent; height: 1; min-height: 1; padding-top: 1; margin-top: 1; text-style: bold; }
         .pc-section-title:first-child { padding-top: 0; margin-top: 0; }
@@ -264,8 +275,8 @@ if TEXTUAL_AVAILABLE:
         .pc-flbl { color: $text-faint; height: 1; min-height: 1; }
         .pc-fval { color: $text; height: 1; min-height: 1; }
         .pc-char-count { color: $text-faint; height: 1; text-align: right; }
-        .pc-switch-row { height: auto; min-height: 2; padding: 0 1; align-vertical: middle; border-bottom: solid $surface-alt 50%; }
-        .pc-switch-row:hover { background: $surface-alt 35%; }
+        .pc-switch-row { height: auto; min-height: 2; padding: 0 1; align-vertical: middle; border-bottom: solid $border 50%; }
+        .pc-switch-row:hover { background: $surface-alt 45%; }
         .pc-switch-label { width: 1fr; color: $text; height: 1; }
         .pc-switch-status { width: 6; color: $text-faint; height: 1; text-align: right; margin-right: 1; }
         .pc-switch-row Switch, Switch {
@@ -275,35 +286,17 @@ if TEXTUAL_AVAILABLE:
         .pc-switch-row Switch .switch--slider, Switch .switch--slider { color: $surface-highlight; background: $surface-shadow; }
         .pc-switch-row Switch.-on .switch--slider, Switch.-on .switch--slider { color: $success; background: $surface-shadow; }
         #pc-tone-row {
-            width: 100%; height: auto; min-height: 4; overflow-x: auto; scrollbar-size-horizontal: 1;
+            width: 100%; height: auto; min-height: 2; overflow-x: auto; scrollbar-size-horizontal: 1;
             layout: horizontal; align-vertical: middle; padding: 0 0 1 0; margin-top: 1;
         }
         #pc-tone-row Button {
-            min-width: 12; height: 3; padding: 0 1; margin: 0 1 0 0;
-            background: $surface-alt; color: $text; text-style: bold;
-            border: heavy; border-top: heavy $surface-highlight; border-left: heavy $surface-highlight;
-            border-bottom: heavy $surface-shadow; border-right: heavy $surface-shadow;
-            transition: background 80ms, border 80ms, offset 80ms;
+            width: auto; min-width: 9; height: 1; min-height: 1; max-height: 1;
+            padding: 0 1; margin: 0 1 0 0; border: none;
+            background: $surface-alt; color: $text-muted; offset: 0 0;
         }
-        #pc-tone-row Button:hover {
-            background: $accent 25%; color: #ffffff;
-            border-top: heavy #ffffff; border-left: heavy #ffffff;
-            border-bottom: heavy $accent-highlight; border-right: heavy $accent-highlight;
-            offset-y: -1;
-        }
-        #pc-tone-row Button.-active {
-            offset-y: 1;
-            border-top: heavy $accent-shadow; border-left: heavy $accent-shadow;
-            border-bottom: heavy #ffffff; border-right: heavy #ffffff;
-        }
+        #pc-tone-row Button:hover { background: $accent 22%; color: $text; border: none; }
         #pc-tone-row Button.-primary, #pc-tone-row Button.variant-primary {
-            background: $accent 40%; color: #ffffff;
-            border-top: heavy #ffffff; border-left: heavy #ffffff;
-            border-bottom: heavy $accent-shadow; border-right: heavy $accent-shadow;
-        }
-        #pc-tone-row Button.-primary:hover, #pc-tone-row Button.variant-primary:hover {
-            background: $accent 60%;
-            border-bottom: heavy $accent-highlight; border-right: heavy $accent-highlight;
+            background: $accent; color: #ffffff; text-style: bold; border: none;
         }
         .pc-mem-row { height: 1; min-height: 1; padding: 0 1; border-bottom: solid $border; }
         .pc-mem-cat { width: 12; color: $accent; height: 1; }
@@ -316,85 +309,42 @@ if TEXTUAL_AVAILABLE:
         .pc-mem-del-btn:hover { background: $error 15%; }
         .pc-empty-msg { color: $text-faint; padding: 1 1; height: auto; }
         .pc-perm-mode-row { height: 1; min-height: 1; padding: 1 0; }
-        .pc-perm-mode-row Button { margin-right: 1; }
+        .pc-perm-mode-row Button { margin-right: 1; height: 1; border: none; }
         .pc-privacy-note { color: $text-faint; padding: 1 0; height: auto; min-height: 1; margin-top: 1; }
-        #pc-btns { height: auto; min-height: 4; padding: 0 1; border-top: solid $border; layout: horizontal; align-vertical: middle; }
-        #pc-btns-left { width: auto; height: 3; layout: horizontal; align-vertical: middle; }
-        #pc-btns-right { width: 1fr; height: 3; layout: horizontal; align-horizontal: right; align-vertical: middle; }
-        #pc-btns-left Button, #pc-btns-right Button {
-            min-width: 8; height: 3; padding: 0 1; margin: 0 1 0 0;
-            background: $surface-alt; color: $text; text-style: bold;
-            border: heavy; border-top: heavy $surface-highlight; border-left: heavy $surface-highlight;
-            border-bottom: heavy $surface-shadow; border-right: heavy $surface-shadow;
-            transition: background 80ms, border 80ms, offset 80ms;
-        }
-        #pc-btns-left Button:hover, #pc-btns-right Button:hover {
-            background: $accent 25%; color: #ffffff;
-            border-top: heavy #ffffff; border-left: heavy #ffffff;
-            border-bottom: heavy $accent-highlight; border-right: heavy $accent-highlight;
-            offset-y: -1;
-        }
-        #pc-btns-left Button.-active, #pc-btns-right Button.-active {
-            offset-y: 1;
-            border-top: heavy $accent-shadow; border-left: heavy $accent-shadow;
-            border-bottom: heavy #ffffff; border-right: heavy #ffffff;
-        }
-        #pc-btns-left Button#pc-delete {
-            color: $error;
-            border: heavy; border-top: heavy #ffffff 30%; border-left: heavy #ffffff 30%;
-            border-bottom: heavy $error 80%; border-right: heavy $error 80%;
-        }
-        #pc-btns-left Button#pc-delete:hover {
-            background: $error 30%; color: #ffffff;
-            border-top: heavy #ffffff; border-left: heavy #ffffff;
-            border-bottom: heavy $error; border-right: heavy $error;
-        }
-        #pc-btns-right Button#pc-save {
-            background: $accent 40%; color: #ffffff;
-            border-top: heavy #ffffff; border-left: heavy #ffffff;
-            border-bottom: heavy $accent-shadow; border-right: heavy $accent-shadow;
-            margin-right: 1;
-        }
-        #pc-btns-right Button#pc-save:hover {
-            background: $accent 60%;
-            border-bottom: heavy $accent-highlight; border-right: heavy $accent-highlight;
-        }
-        #pc-btns-right Button#pc-cancel {
-            margin-right: 0;
-        }
-        #pc-hint { color: $text-faint; height: 1; min-height: 1; padding: 0 1; margin: 0 0 1 0; }
-        .pc-add-mem-bar {
-            height: auto; min-height: 3; padding: 0; margin: 1 0;
+        #pc-btns {
+            height: 2; min-height: 2; max-height: 2;
+            padding: 0 1; border-top: solid $border;
+            background: $surface-alt 40%;
             layout: horizontal; align-vertical: middle;
         }
+        #pc-btns-left { width: auto; height: 1; layout: horizontal; align-vertical: middle; }
+        #pc-btns-right { width: 1fr; height: 1; layout: horizontal; align-horizontal: right; align-vertical: middle; }
+        #pc-btns-left Button, #pc-btns-right Button {
+            width: auto; min-width: 6; height: 1; min-height: 1; max-height: 1;
+            padding: 0 1; margin: 0 1 0 0; border: none;
+            background: transparent; color: $text-muted; offset: 0 0;
+        }
+        #pc-btns-left Button:hover, #pc-btns-right Button:hover {
+            background: $accent 18%; color: $text; border: none;
+        }
+        #pc-btns-left Button#pc-delete { color: $error; border: none; }
+        #pc-btns-left Button#pc-delete:hover { background: $error; color: #ffffff; border: none; }
+        #pc-btns-right Button#pc-save {
+            background: $accent; color: #ffffff; text-style: bold; border: none;
+        }
+        #pc-btns-right Button#pc-save:hover { background: $accent-highlight; color: #ffffff; border: none; }
+        #pc-btns-right Button#pc-cancel { margin-right: 0; }
+        #pc-hint { color: $text-faint; height: 1; min-height: 1; padding: 0 2; }
+        .pc-add-mem-bar { height: 3; min-height: 3; padding: 0; margin: 1 0; layout: horizontal; align-vertical: middle; }
         .pc-add-mem-bar Button {
-            min-width: 8; height: 3; padding: 0 1; margin: 0 1 0 0;
-            background: $surface-alt; color: $text; text-style: bold;
-            border: heavy; border-top: heavy $surface-highlight; border-left: heavy $surface-highlight;
-            border-bottom: heavy $surface-shadow; border-right: heavy $surface-shadow;
-            transition: background 80ms, border 80ms, offset 80ms;
-        }
-        .pc-add-mem-bar Button:hover {
-            background: $accent 25%; color: #ffffff;
-            border-top: heavy #ffffff; border-left: heavy #ffffff;
-            border-bottom: heavy $accent-highlight; border-right: heavy $accent-highlight;
-            offset-y: -1;
-        }
-        .pc-add-mem-bar Button.-primary, .pc-add-mem-bar Button.variant-primary {
-            background: $accent 40%; color: #ffffff;
-            border-top: heavy #ffffff; border-left: heavy #ffffff;
-            border-bottom: heavy $accent-shadow; border-right: heavy $accent-shadow;
+            width: auto; min-width: 8; height: 3; padding: 0 1; margin: 0 1 0 0;
+            border: none; background: $accent; color: #ffffff; text-style: bold; offset: 0 0;
         }
         #pc-mem-search-input {
-            width: 100%; height: 3; min-height: 3; background: $surface;
-            border: tall; border-top: tall $surface-shadow; border-left: tall $surface-shadow;
-            border-bottom: tall $surface-highlight; border-right: tall $surface-highlight;
-            color: $text; padding: 0 1; margin: 0 0 1 0;
+            width: 100%; height: 3; min-height: 3; background: $app-background;
+            border: solid $border; color: $text; padding: 0 1; margin: 0 0 1 0;
         }
-        #pc-mem-search-input:focus {
-            border-top: tall $accent-shadow; border-left: tall $accent-shadow;
-            border-bottom: tall $accent-highlight; border-right: tall $accent-highlight;
-        }
+        #pc-mem-search-input:focus { border: solid $accent; }
         .pc-mode-card { height: auto; min-height: 2; padding: 0 1; border-bottom: solid $border; }
         .pc-mode-label { color: $text; height: 1; text-style: bold; }
         .pc-mode-desc { color: $text-faint; height: 1; }
@@ -516,7 +466,7 @@ if TEXTUAL_AVAILABLE:
                         yield Button("+ New", id="pc-new", classes="cct-btn cct-btn-sm")
                         yield Button("Duplicate", id="pc-dup", classes="cct-btn cct-btn-sm")
                         yield Button("Set Active", id="pc-active", classes="cct-btn cct-btn-sm")
-                        yield Button("Delete", id="pc-delete", variant="error", classes="cct-btn cct-btn-sm")
+                        yield Button("Delete", id="pc-delete", classes="pc-btn-danger")
                     with Horizontal(id="pc-btns-right"):
                         yield Button("Save", id="pc-save", variant="primary", classes="cct-btn cct-btn-sm")
                         yield Button("Cancel", id="pc-cancel", classes="cct-btn cct-btn-sm")
@@ -1313,7 +1263,7 @@ if TEXTUAL_AVAILABLE:
 
         def on_button_pressed(self, event):
             eid = event.button.id or ""
-            if eid in ("pc-open-ext", "pc-close2"):
+            if eid == "pc-open-ext":
                 try:
                     self.dismiss(None)
                     from .extensions_panel import ExtensionsPanel
@@ -1321,7 +1271,7 @@ if TEXTUAL_AVAILABLE:
                 except Exception:
                     self.dismiss(None)
                 return
-            if eid in ("pc-cancel", "pc-close"):
+            if eid in ("pc-cancel", "pc-close", "pc-close2"):
                 self.action_cancel()
                 return
             if eid == "pc-save":

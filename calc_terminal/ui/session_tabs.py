@@ -51,31 +51,30 @@ class ChatSessionTabBar(Horizontal if TEXTUAL_AVAILABLE else object):
     }
     ChatSessionTabBar Button.cct-session-tab {
         width: auto;
-        min-width: 8;
-        max-width: 28;
+        min-width: 5;
+        max-width: 18;
         height: 1;
         min-height: 1;
         max-height: 1;
         background: $surface;
-        color: $accent;
+        color: $text-muted;
         border: none;
         padding: 0 1;
         margin: 0 0 0 1;
-        text-style: bold;
         content-align: center middle;
         tint: transparent;
         offset: 0 0;
     }
     ChatSessionTabBar Button.cct-session-tab:hover {
-        background: $accent;
-        color: #ffffff;
+        background: $accent 24%;
+        color: $text;
         border: none;
     }
     ChatSessionTabBar Button.cct-session-tab-active {
-        background: $surface;
+        background: $accent 20%;
         color: $accent;
         border: none;
-        text-style: bold underline;
+        text-style: bold;
     }
     ChatSessionTabBar Button.cct-session-tab-active:hover {
         background: $accent;
@@ -106,16 +105,16 @@ class ChatSessionTabBar(Horizontal if TEXTUAL_AVAILABLE else object):
         text-style: bold;
     }
     ChatSessionTabBar Button.cct-session-new-btn {
-        width: auto;
-        min-width: 8;
-        max-width: 18;
+        width: 3;
+        min-width: 3;
+        max-width: 4;
         height: 1;
         min-height: 1;
         max-height: 1;
         background: $surface;
         color: $accent;
         border: none;
-        padding: 0 1;
+        padding: 0;
         margin: 0 0 0 1;
         text-style: bold;
         content-align: center middle;
@@ -159,11 +158,10 @@ class ChatSessionTabBar(Horizontal if TEXTUAL_AVAILABLE else object):
 
     @staticmethod
     def _format_tab_label(session: Dict) -> str:
-        title = session.get("title", "Session")
-        if session.get("unread"):
-            icon = _safe_glyph("●", "*")
-        else:
-            icon = _safe_glyph("💬", ">")
+        title = str(session.get("title", "Tab")).strip()
+        if len(title) > 12:
+            title = title[:11] + "…"
+        icon = _safe_glyph("●", "*") if session.get("unread") else _safe_glyph("○", "-")
         return f"{icon} {title}"
 
     def _render_tabs(self):
@@ -177,7 +175,7 @@ class ChatSessionTabBar(Horizontal if TEXTUAL_AVAILABLE else object):
             yield Button(tab_label, id=f"cct-stab-{sid}", classes=cls)
             if is_active:
                 yield Button(close_icon, id=f"cct-sclose-{sid}", classes="cct-session-close-btn", tooltip="Close Session (Ctrl+Alt+W)")
-        yield Button(f"{new_icon} New session", id="cct-snew-btn", classes="cct-session-new-btn", tooltip="New Session (+)")
+        yield Button(new_icon, id="cct-snew-btn", classes="cct-session-new-btn", tooltip="New Session (+)")
 
     def set_active_title(self, title: str):
         for s in self.sessions:
@@ -206,7 +204,7 @@ class ChatSessionTabBar(Horizontal if TEXTUAL_AVAILABLE else object):
         if not getattr(self, "is_mounted", False):
             return
         try:
-            # In-place update when tab structure matches, avoiding unmounted widget leaks in event pump
+            # In-place update when tab structure matches (zero remount flicker).
             existing_tabs = {b.id: b for b in self.query(".cct-session-tab")}
             existing_close = [b.id for b in self.query(".cct-session-close-btn")]
             session_ids = [s["id"] for s in self.sessions]
@@ -215,19 +213,32 @@ class ChatSessionTabBar(Horizontal if TEXTUAL_AVAILABLE else object):
             if list(existing_tabs.keys()) == expected_tab_ids and existing_close == expected_close_ids:
                 for s in self.sessions:
                     sid = s["id"]
-                    bid = f"cct-stab-{sid}"
-                    btn = existing_tabs[bid]
+                    btn = existing_tabs[f"cct-stab-{sid}"]
                     btn.label = self._format_tab_label(s)
-                    is_active = (sid == self.active_id)
-                    btn.set_class(is_active, "cct-session-tab-active")
+                    btn.set_class(sid == self.active_id, "cct-session-tab-active")
                 return
-            self.remove_children()
-            for widget in self._render_tabs():
-                self.mount(widget)
+            # Structure changed: rebuild asynchronously so remove_children() finishes
+            # before mount_all() inserts matching IDs (prevents DuplicateIds collision!).
+            self.run_worker(self._async_rebuild_tabs(), exclusive=True)
+        except Exception:
+            pass
+
+    async def _async_rebuild_tabs(self):
+        try:
+            await self.remove_children()
+            await self.mount_all(list(self._render_tabs()))
         except Exception:
             pass
 
     def add_session(self, session_id: str, title: str = "New Session"):
+        existing = next((s for s in self.sessions if s["id"] == session_id), None)
+        if existing is not None:
+            if title:
+                existing["title"] = title
+            existing["unread"] = False
+            self.active_id = session_id
+            self.refresh_tabs()
+            return
         self.sessions.append({"id": session_id, "title": title, "unread": False})
         self.active_id = session_id
         self.refresh_tabs()

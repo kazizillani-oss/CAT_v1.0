@@ -129,6 +129,8 @@ class WryTaskMonitor:
         self._history_ram: List[float] = []
         self._history_cpu: List[float] = []
         self._max_history = 30
+        self._cached_wv2_pids: List[int] = []
+        self._last_wv2_scan: float = 0.0
         if psutil is not None:
             try:
                 psutil.cpu_percent(interval=None)
@@ -194,19 +196,26 @@ class WryTaskMonitor:
             except Exception:
                 data_dir = ""
             if data_dir:
-                try:
-                    for p in psutil.process_iter(["pid", "name", "cmdline"]):
-                        try:
-                            pname = (p.info.get("name") or "").lower()
-                            if pname not in ("msedgewebview2.exe", "msedgewebview2", "webkitwebprocess", "webkitnetworkprocess"):
+                now_mono = time.monotonic()
+                if (now_mono - self._last_wv2_scan) >= 4.0 or not self._cached_wv2_pids:
+                    found_pids: List[int] = []
+                    try:
+                        for p in psutil.process_iter(["pid", "name", "cmdline"]):
+                            try:
+                                pname = (p.info.get("name") or "").lower()
+                                if pname not in ("msedgewebview2.exe", "msedgewebview2", "webkitwebprocess", "webkitnetworkprocess"):
+                                    continue
+                                cmd = " ".join(p.info.get("cmdline") or []).lower()
+                                if data_dir in cmd:
+                                    found_pids.append(int(p.info["pid"]))
+                            except Exception:
                                 continue
-                            cmd = " ".join(p.info.get("cmdline") or []).lower()
-                            if data_dir in cmd:
-                                candidates.append((int(p.info["pid"]), False))
-                        except Exception:
-                            continue
-                except Exception:
-                    pass
+                    except Exception:
+                        pass
+                    self._cached_wv2_pids = found_pids
+                    self._last_wv2_scan = now_mono
+                for wpid in self._cached_wv2_pids:
+                    candidates.append((wpid, False))
 
             for pid, is_host in candidates:
                 if pid in seen_pids:
@@ -385,6 +394,13 @@ class WryTaskMonitor:
                 browser._destroy_live_view(tid)
                 destroyed += 1
         gc.collect()
+        # Gently trim idle working-set pages on Windows (non-destructive, OS pages back on demand).
+        if os.name == "nt":
+            try:
+                import ctypes
+                ctypes.windll.psapi.EmptyWorkingSet(ctypes.windll.kernel32.GetCurrentProcess())
+            except Exception:
+                pass
         after_live = len(getattr(browser, "_live_views", {}) or {})
         return {"destroyed": destroyed, "before_live": before_live, "after_live": after_live}
 

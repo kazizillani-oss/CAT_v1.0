@@ -812,19 +812,37 @@ if TEXTUAL_AVAILABLE:
                 return ""
 
         def _do_browse(self):
-            import tkinter as tk
-            from tkinter import filedialog
-            root = tk.Tk()
-            root.withdraw()
-            root.attributes('-topmost', True)
+            def _worker():
+                folder = ""
+                try:
+                    import tkinter as tk
+                    from tkinter import filedialog
+                    root = tk.Tk()
+                    root.withdraw()
+                    root.attributes('-topmost', True)
+                    try:
+                        folder = filedialog.askdirectory(title="Select Workspace Folder") or ""
+                    finally:
+                        root.destroy()
+                except Exception:
+                    folder = ""
+                if folder:
+                    def _apply():
+                        try:
+                            inp = self.query_one("#ows-path-input", Input)
+                            inp.value = folder
+                            self._validate()
+                        except Exception:
+                            pass
+                    try:
+                        self.app.call_from_thread(_apply)
+                    except Exception:
+                        pass
             try:
-                folder = filedialog.askdirectory(title="Select Workspace Folder")
-            finally:
-                root.destroy()
-            if folder:
-                inp = self.query_one("#ows-path-input", Input)
-                inp.value = folder
-                self._validate()
+                self.run_worker(_worker, thread=True, exclusive=True)
+            except Exception:
+                import threading
+                threading.Thread(target=_worker, daemon=True).start()
 
         def _validate(self):
             hint = self.query_one("#ows-hint", Static)
@@ -1177,6 +1195,10 @@ if TEXTUAL_AVAILABLE:
                 yield Static("[b]Explorer[/b]", id="cct-sidebar-title")
                 yield Button(_safe_glyph("✕", "x"), id="cct-sidebar-collapse-btn", classes="cct-sidebar-collapse-btn", tooltip="Close Sidebar (Ctrl+B)")
             yield Button("📁 Open Folder", id="cct-open-folder-btn", classes="cct-sidebar-open-btn")
+            with Horizontal(id="cct-sidebar-quick-actions"):
+                yield Button("✎", id="cct-exp-new-chat", classes="cct-exp-quick-btn", tooltip="New chat")
+                yield Button("+", id="cct-exp-new-session", classes="cct-exp-quick-btn", tooltip="New session tab")
+                yield Button("✕", id="cct-exp-close-tab", classes="cct-exp-quick-btn cct-exp-quick-close", tooltip="Close active tab")
             with Vertical(id="cct-sidebar-body"):
                 yield Static("No folder open.", id="cct-sidebar-empty")
             yield DebugInformationWidget(id="cct-sidebar-debug-info")

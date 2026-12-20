@@ -413,69 +413,61 @@ def _fallback_models(provider_id: str) -> list[str]:
 def get_models(provider_id: str, config: dict = None,
                force_refresh: bool = False) -> tuple[list[str], str]:
     """Resolve the model list for a provider. Uses ProviderDiscoveryManager
-    and DynamicModelRegistry with safe fallback to cache/default."""
-    with _lock:
-        if force_refresh:
-            try:
-                from ..providers.discovery_manager import get_discovery_manager
-                dm = get_discovery_manager()
-                discovered = dm.discover_provider(provider_id, config)
-                if discovered:
-                    models = [m.model_id for m in discovered]
-                    write_cache(provider_id, models)
-                    _sources[provider_id] = SOURCE_LIVE
-                    _last_refresh[provider_id] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-                    return models, SOURCE_LIVE
-            except Exception:
-                pass
-            models = fetch_live(provider_id, config)
-            if models:
-                write_cache(provider_id, models)
-                _sources[provider_id] = SOURCE_LIVE
-                _last_refresh[provider_id] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-                return models, SOURCE_LIVE
-            # live failed — fall through to cache then defaults
-
-        cached = get_cached(provider_id)
-        if cached:
-            models, fetched_at = cached
-            _sources[provider_id] = SOURCE_CACHED
-            _last_refresh[provider_id] = fetched_at
-            return list(models), SOURCE_CACHED
-
-        try:
-            from .dynamic_registry import get_registry
-            reg = get_registry()
-            reg_models = [m.model_id for m in reg.list_models(provider=provider_id)]
-            if reg_models:
-                return reg_models, SOURCE_CACHED
-        except Exception:
-            pass
-
+    and DynamicModelRegistry with safe fallback to cache/default.
+    Network I/O runs outside `_lock` so slow endpoints never freeze other lookups."""
+    def _try_live_fetch() -> Optional[list[str]]:
         try:
             from ..providers.discovery_manager import get_discovery_manager
             dm = get_discovery_manager()
             discovered = dm.discover_provider(provider_id, config)
             if discovered:
-                models = [m.model_id for m in discovered]
-                write_cache(provider_id, models)
-                _sources[provider_id] = SOURCE_LIVE
-                _last_refresh[provider_id] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-                return models, SOURCE_LIVE
+                return [m.model_id for m in discovered]
         except Exception:
             pass
-
         models = fetch_live(provider_id, config)
         if models:
-            write_cache(provider_id, models)
-            _sources[provider_id] = SOURCE_LIVE
-            _last_refresh[provider_id] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-            return models, SOURCE_LIVE
+            return models
+        return None
 
-        fallback = _fallback_models(provider_id)
+    def _record_live(models: list[str]) -> tuple[list[str], str]:
+        write_cache(provider_id, models)
+        now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with _lock:
+            _sources[provider_id] = SOURCE_LIVE
+            _last_refresh[provider_id] = now_iso
+        return list(models), SOURCE_LIVE
+
+    if force_refresh:
+        live = _try_live_fetch()
+        if live:
+            return _record_live(live)
+
+    cached = get_cached(provider_id)
+    if cached:
+        models, fetched_at = cached
+        with _lock:
+            _sources[provider_id] = SOURCE_CACHED
+            _last_refresh[provider_id] = fetched_at
+        return list(models), SOURCE_CACHED
+
+    try:
+        from .dynamic_registry import get_registry
+        reg = get_registry()
+        reg_models = [m.model_id for m in reg.list_models(provider=provider_id)]
+        if reg_models:
+            return reg_models, SOURCE_CACHED
+    except Exception:
+        pass
+
+    live = _try_live_fetch()
+    if live:
+        return _record_live(live)
+
+    fallback = _fallback_models(provider_id)
+    with _lock:
         _sources[provider_id] = SOURCE_DEFAULT
         _last_refresh[provider_id] = ""
-        return fallback, SOURCE_DEFAULT
+    return fallback, SOURCE_DEFAULT
 
 
 def refresh_models(provider_id: str, config: dict = None) -> tuple[list[str], str]:

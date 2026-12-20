@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 from .agent_pool import AgentResearchPool, AgentWorkflowMonitor
+from .history_store import BrowserHistoryStore
 from .platform_shell import (
     BasePlatformShell,
     configure_native_runtime_env,
@@ -103,6 +104,7 @@ class CATWryBrowser:
         self.vault = FomojiVaultStore()
         self.crash_guard = ProcessFailedGuard(browser_restart_cooldown_s=30.0)
         self.task_monitor = WryTaskMonitor()
+        self.history = BrowserHistoryStore(self._data_dir)
         self.monitor = AgentWorkflowMonitor(flush_callback=self._on_agent_snapshot, min_interval_ms=200)
         self.agent_pool = AgentResearchPool(monitor=self.monitor, vault=self.vault, max_tier2_concurrency=2)
 
@@ -114,6 +116,7 @@ class CATWryBrowser:
         self.agent_open: bool = False
         self.tm_open: bool = False
         self.tm_paused: bool = False
+        self.suggest_open: bool = False
         self._tm_tick_counter: int = 0
         self.adaptive_dark: bool = False
         self.tabs: List[TabRecord] = []
@@ -122,6 +125,11 @@ class CATWryBrowser:
         self._live_views: Dict[str, object] = {}
         self._live_order: List[str] = []
         self._pending_reveal: Dict[str, float] = {}
+        self._last_shell_size: Optional[tuple[int, int]] = None
+        self._last_content_bounds: Optional[tuple[int, int, int, int]] = None
+        self._last_state_sig: str = ""
+        self._resize_pending: bool = False
+        self._last_resize_ts: float = 0.0
         self._closing = False
 
         self._shell_view = None
@@ -192,6 +200,10 @@ class CATWryBrowser:
             right_inset = max(right_inset, float(POPOVER_DOCK_WIDTH))
         if self.tm_open:
             right_inset = max(right_inset, float(TASK_MANAGER_WIDTH))
+        if self.suggest_open and not self.shell.is_drawer_mode:
+            rec = self.active_tab()
+            if rec is not None and rec.url != NEWTAB_URL:
+                y = max(y, float(TITLE_BAR_HEIGHT + 44))
 
         cw = max(1.0, float(w) - x - right_inset)
         ch = max(1.0, float(h) - y - bottom_inset)
@@ -442,6 +454,10 @@ class CATWryBrowser:
                 pass
         if rec is not None:
             self.crash_guard.reset_tab(tab_id, rec.url)
+            try:
+                self.history.record_url(rec.url, rec.title)
+            except Exception:
+                pass
         self._push_shell_state()
 
     def _on_content_title(self, tab_id: str, title: str) -> None:
@@ -451,6 +467,10 @@ class CATWryBrowser:
             if is_fomoji_url(rec.url) and ("localhost" in clean.lower() or "127.0.0.1" in clean):
                 clean = "FOMOJI"
             rec.title = clean[:60]
+            try:
+                self.history.record_url(rec.url, rec.title)
+            except Exception:
+                pass
             self.shell.post_to_main(self._push_shell_state)
 
     def handle_process_failed(self, kind: ProcessFailedKind | str, *, tab_id: str = "") -> None:
@@ -486,10 +506,21 @@ class CATWryBrowser:
     # ── Navigation & layout ───────────────────────────────────────────────
 
     def navigate_active(self, raw_url: str) -> None:
-        url = normalize_user_input_to_url(raw_url)
+        raw_clean = (raw_url or "").strip()
+        url = normalize_user_input_to_url(raw_clean)
         if not url:
             logger.warning("Rejected blocked URL input: %s", raw_url)
             return
+        if raw_clean and url.startswith("https://duckduckgo.com/?q="):
+            try:
+                self.history.record_search(raw_clean)
+            except Exception:
+                pass
+        elif url != NEWTAB_URL:
+            try:
+                self.history.record_url(url, "")
+            except Exception:
+                pass
         rec = self.active_tab()
         if rec is None:
             self.new_tab(url, switch=True)
@@ -555,6 +586,44 @@ class CATWryBrowser:
             self.shell.start_drag()
         elif cmd == "navigate":
             self.navigate_active(str(data.get("url") or ""))
+        elif cmd == "history_suggest":
+            q = str(data.get("q") or "")
+            target_id = str(data.get("target") or "addr")
+            items = self.history.suggest(q, limit=7)
+            payload = json.dumps({"target": target_id, "query": q, "items": items}, separators=(",", ":"))
+            if self._shell_view is not None and not self._closing:
+                try:
+                    self._shell_view.eval_js(f"window.__catApplySuggest && window.__catApplySuggest({payload});")
+                except Exception:
+                    pass
+        elif cmd == "history_delete":
+            key = str(data.get("key") or "")
+            target_id = str(data.get("target") or "addr")
+            q = str(data.get("q") or "")
+            if key:
+                self.history.remove(key)
+            items = self.history.suggest(q, limit=7)
+            payload = json.dumps({"target": target_id, "query": q, "items": items}, separators=(",", ":"))
+            if self._shell_view is not None and not self._closing:
+                try:
+                    self._shell_view.eval_js(f"window.__catApplySuggest && window.__catApplySuggest({payload});")
+                except Exception:
+                    pass
+        elif cmd == "history_clear":
+            target_id = str(data.get("target") or "addr")
+            self.history.clear()
+            items = self.history.suggest("", limit=7)
+            payload = json.dumps({"target": target_id, "query": "", "items": items}, separators=(",", ":"))
+            if self._shell_view is not None and not self._closing:
+                try:
+                    self._shell_view.eval_js(f"window.__catApplySuggest && window.__catApplySuggest({payload});")
+                except Exception:
+                    pass
+        elif cmd == "suggest_state":
+            nxt = bool(data.get("open", False))
+            if nxt != self.suggest_open:
+                self.suggest_open = nxt
+                self._resize_active_views()
         elif cmd == "new_tab":
             self.new_tab(NEWTAB_URL, switch=True)
         elif cmd == "switch_tab":
@@ -692,6 +761,13 @@ class CATWryBrowser:
         for tid, deadline in list(self._pending_reveal.items()):
             if now >= deadline:
                 self._reveal_if_active(tid)
+        if self._resize_pending:
+            self._resize_pending = False
+            self._resize_active_views(force=True)
+        try:
+            self.history.flush()
+        except Exception:
+            pass
         self.monitor.maybe_flush()
         if self.tm_open and not self.tm_paused:
             self._tm_tick_counter += 1
@@ -699,7 +775,7 @@ class CATWryBrowser:
                 self._tm_tick_counter = 0
                 self._push_task_snapshot()
 
-    def _push_shell_state(self) -> None:
+    def _push_shell_state(self, *, force: bool = False) -> None:
         if self._shell_view is None or self._closing:
             return
         rec = self.active_tab()
@@ -722,14 +798,20 @@ class CATWryBrowser:
             "tm_open": self.tm_open,
             "tabs": tabs_safe,
         }
+        sig = json.dumps(payload, separators=(",", ":"), sort_keys=True)
+        if not force and sig == self._last_state_sig:
+            return
+        self._last_state_sig = sig
         try:
-            self._shell_view.eval_js(f"window.__catApplyState && window.__catApplyState({json.dumps(payload)});")
+            self._shell_view.eval_js(f"window.__catApplyState && window.__catApplyState({sig});")
         except Exception:
             pass
 
-    def _resize_active_views(self) -> None:
+    def _resize_active_views(self, *, force: bool = False) -> None:
         w, h = self.shell.client_size()
-        if self._shell_view is not None:
+        shell_sz = (int(w), int(h))
+        if self._shell_view is not None and (force or shell_sz != self._last_shell_size):
+            self._last_shell_size = shell_sz
             try:
                 self._shell_view.set_bounds(0, 0, w, h)
             except Exception:
@@ -737,18 +819,31 @@ class CATWryBrowser:
         wv = self._live_views.get(self.active_tab_id)
         if wv is not None:
             x, y, cw, ch = self._content_bounds()
-            try:
-                wv.set_bounds(x, y, cw, ch)
-            except Exception:
-                pass
+            bkey = (int(round(x)), int(round(y)), int(round(cw)), int(round(ch)))
+            if force or bkey != self._last_content_bounds:
+                self._last_content_bounds = bkey
+                try:
+                    wv.set_bounds(x, y, cw, ch)
+                except Exception:
+                    pass
 
     def _on_resize(self, _w: int, _h: int) -> None:
+        now = time.monotonic()
+        if (now - self._last_resize_ts) < 0.016:
+            self._resize_pending = True
+            return
+        self._last_resize_ts = now
+        self._resize_pending = False
         self._resize_active_views()
 
     def _on_close(self) -> None:
         if self._closing:
             return
         self._closing = True
+        try:
+            self.history.flush(force=True)
+        except Exception:
+            pass
         self.agent_pool.stop()
         for tid in list(self._live_views.keys()):
             self._destroy_live_view(tid)

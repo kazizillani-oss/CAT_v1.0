@@ -245,7 +245,11 @@ _PROVIDER_INSTANCES: dict[str, BaseProvider] = {}
 # cache/models/ (see models/manager.py). Every write persists to disk so
 # model lists survive restarts and never go stale between launches.
 _model_cache: dict[str, tuple[list[str], float]] = {}
+_model_miss_cache: dict[str, float] = {}
 _CACHE_TTL = 300  # 5 minutes (in-memory mirror only)
+_MISS_CACHE_TTL = 30  # avoid 400+ redundant disk probes per UI open/filter
+_backup_cache_sig: Optional[tuple] = None
+_backup_cache_data: Optional[list[dict]] = None
 
 
 def _from_models_manager(provider_id: str) -> Optional[list[str]]:
@@ -266,8 +270,10 @@ def invalidate_model_cache(provider_id: str = None):
     with _lock:
         if provider_id:
             _model_cache.pop(provider_id, None)
+            _model_miss_cache.pop(provider_id, None)
         else:
             _model_cache.clear()
+            _model_miss_cache.clear()
     try:
         from ..models import manager as _mgr
         if provider_id:
@@ -285,20 +291,30 @@ def invalidate_model_cache(provider_id: str = None):
 
 def get_cached_models(provider_id: str) -> Optional[list[str]]:
     """Get cached models if still fresh. Returns None if stale or missing.
-    Falls back to the on-disk cache when the in-memory mirror is empty."""
+    Falls back to the on-disk cache when the in-memory mirror is empty.
+    Negative lookups are cached briefly so enriching 200+ providers does not
+    perform hundreds of redundant synchronous disk probes."""
+    now = time.time()
     with _lock:
         entry = _model_cache.get(provider_id)
         if entry is not None:
             models, ts = entry
-            if time.time() - ts > _CACHE_TTL:
+            if now - ts > _CACHE_TTL:
                 _model_cache.pop(provider_id, None)
             else:
                 return list(models)
+        miss_ts = _model_miss_cache.get(provider_id)
+        if miss_ts is not None:
+            if now - miss_ts <= _MISS_CACHE_TTL:
+                return None
+            _model_miss_cache.pop(provider_id, None)
     disk = _from_models_manager(provider_id)
-    if disk is not None:
-        with _lock:
+    with _lock:
+        if disk is not None:
             _model_cache[provider_id] = (list(disk), time.time())
-        return list(disk)
+            _model_miss_cache.pop(provider_id, None)
+            return list(disk)
+        _model_miss_cache[provider_id] = time.time()
     return None
 
 
@@ -306,6 +322,7 @@ def set_cached_models(provider_id: str, models: list[str]):
     """Store models in cache (memory + disk)."""
     with _lock:
         _model_cache[provider_id] = (list(models), time.time())
+        _model_miss_cache.pop(provider_id, None)
     try:
         from ..models import manager as _mgr
         _mgr.write_cache(provider_id, list(models))
@@ -897,7 +914,7 @@ def list_builtin_providers() -> list[dict]:
 # ---------------------------------------------------------------------------
 # Provider config persistence
 
-def get_env_api_key(provider_id: str) -> str:
+def get_env_api_key(provider_id: str, *, allow_generic: bool = True) -> str:
     """Check standard environment variables for provider API keys."""
     if not provider_id:
         return ""
@@ -938,11 +955,13 @@ def get_env_api_key(provider_id: str) -> str:
         val = os.environ.get(c, "").strip()
         if val:
             return val
-    # Generic fallbacks
-    for g in ("AI_API_KEY", "CAT_API_KEY"):
-        val = os.environ.get(g, "").strip()
-        if val:
-            return val
+    # Only fall back to generic AI_API_KEY / CAT_API_KEY when explicitly requested
+    # (never leak one provider's key onto unrelated cloud backup providers).
+    if allow_generic:
+        for g in ("AI_API_KEY", "CAT_API_KEY"):
+            val = os.environ.get(g, "").strip()
+            if val:
+                return val
     return ""
 
 
@@ -1230,15 +1249,80 @@ DEFAULT_BACKUP_PROVIDERS = [
 ]
 
 
+_PROVIDER_ENV_KEYS = {
+    "openai": ("OPENAI_API_KEY",),
+    "anthropic": ("ANTHROPIC_API_KEY",),
+    "google": ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
+    "gemini": ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
+    "deepseek": ("DEEPSEEK_API_KEY",),
+    "groq": ("GROQ_API_KEY",),
+    "openrouter": ("OPENROUTER_API_KEY",),
+    "huggingface": ("HF_TOKEN", "HUGGINGFACE_API_KEY", "HUGGINGFACEHUB_API_TOKEN"),
+    "typesafe": ("TYPESAFE_API_KEY",),
+    "amazon-ergo": ("AWS_BEARER_TOKEN_BEDROCK", "BEDROCK_API_KEY", "HF_TOKEN"),
+    "aws-bedrock": ("AWS_BEARER_TOKEN_BEDROCK", "BEDROCK_API_KEY"),
+    "mistral": ("MISTRAL_API_KEY",),
+    "xai": ("XAI_API_KEY",),
+    "nvidia": ("NVIDIA_API_KEY",),
+    "together": ("TOGETHER_API_KEY",),
+    "fireworks": ("FIREWORKS_API_KEY",),
+    "cohere": ("COHERE_API_KEY",),
+    "perplexity": ("PERPLEXITY_API_KEY",),
+    "opencode": ("OPENCODE_API_KEY", "OPENROUTER_API_KEY"),
+    "freebuff": ("FREEBUFF_API_KEY",),
+}
+
+
+def resolve_provider_api_key(provider_id: str) -> str:
+    """Resolve an API key for `provider_id` from saved config or env vars.
+    Never logs or fabricates keys; returns '' if none configured."""
+    pid = str(provider_id or "").strip().lower()
+    if not pid:
+        return ""
+    try:
+        if os.path.exists(CONFIG_FILE):
+            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+            if isinstance(cfg, dict):
+                if str(cfg.get("provider", "")).strip().lower() == pid and cfg.get("api_key"):
+                    return str(cfg["api_key"])
+                sub = cfg.get(pid)
+                if isinstance(sub, dict) and sub.get("api_key"):
+                    return str(sub["api_key"])
+                pkeys = cfg.get("provider_keys")
+                if isinstance(pkeys, dict) and pkeys.get(pid):
+                    return str(pkeys[pid])
+    except Exception:
+        pass
+    for env_name in _PROVIDER_ENV_KEYS.get(pid, ()):
+        val = os.environ.get(env_name, "").strip()
+        if val:
+            return val
+    return ""
+
+
+def _backup_file_signature() -> tuple:
+    try:
+        st = os.stat(BACKUP_PROVIDERS_FILE)
+        return (True, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return (False, 0, 0)
+
+
 def load_backup_providers() -> list[dict]:
-    """Load the ordered backup-provider list from disk. Never raises.
-    
+    """Load the ordered backup-provider list from disk with mtime caching. Never raises.
+
     v0.7.9.5: If no backup providers are configured, returns the default
     list which includes Ollama as a local fallback. This ensures there's
     always a working backup chain, even for new installations.
     """
+    global _backup_cache_sig, _backup_cache_data
+    sig = _backup_file_signature()
+    with _lock:
+        if _backup_cache_sig == sig and _backup_cache_data is not None:
+            return [dict(entry) for entry in _backup_cache_data]
     try:
-        if os.path.exists(BACKUP_PROVIDERS_FILE):
+        if sig[0]:
             with open(BACKUP_PROVIDERS_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
             if isinstance(data, list):
@@ -1250,26 +1334,39 @@ def load_backup_providers() -> list[dict]:
                     rec.update({k: v for k, v in entry.items() if k in DEFAULT_STATUS})
                     rec["priority"] = i
                     out.append(rec)
+                with _lock:
+                    _backup_cache_sig = sig
+                    _backup_cache_data = [dict(e) for e in out]
                 return out
     except Exception:
         pass
-    
+
     # v0.7.9.5: Return default backup providers (includes Ollama)
     # This ensures a working failover chain even for new installations
     _log("No backup providers configured, using defaults (includes Ollama)")
-    return [dict(entry) for entry in DEFAULT_BACKUP_PROVIDERS]
+    defaults = [dict(entry) for entry in DEFAULT_BACKUP_PROVIDERS]
+    with _lock:
+        _backup_cache_sig = sig
+        _backup_cache_data = [dict(e) for e in defaults]
+    return defaults
 
 
 def save_backup_providers(providers: list[dict]) -> bool:
     """Persist the ordered backup-provider list. Returns True on success."""
+    global _backup_cache_sig, _backup_cache_data
     try:
         clean = []
         for i, entry in enumerate(providers or []):
             rec = {k: v for k, v in entry.items() if k in DEFAULT_STATUS}
             rec["priority"] = i
             clean.append(rec)
-        with open(BACKUP_PROVIDERS_FILE, "w", encoding="utf-8") as f:
+        tmp = BACKUP_PROVIDERS_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(clean, f, indent=2)
+        os.replace(tmp, BACKUP_PROVIDERS_FILE)
+        with _lock:
+            _backup_cache_sig = _backup_file_signature()
+            _backup_cache_data = [dict(e) for e in clean]
         return True
     except Exception:
         return False
@@ -1412,7 +1509,7 @@ def backup_configs() -> list[dict]:
         key = entry.get("api_key", "")
         # Resolve API key from environment if missing in saved backup config
         if not (key or "").strip() and prov_id:
-            env_k = get_env_api_key(prov_id)
+            env_k = get_env_api_key(prov_id, allow_generic=False)
             if env_k:
                 key = env_k
 
@@ -1441,7 +1538,9 @@ def backup_configs() -> list[dict]:
             if not base_url:
                 _builtin_urls = {
                     "openai": "https://api.openai.com/v1",
-                    "anthropic": "https://api.anthropic.com",
+                    "anthropic": "https://api.anthropic.com/v1",
+                    "gemini": "https://generativelanguage.googleapis.com/v1beta",
+                    "google": "https://generativelanguage.googleapis.com/v1beta",
                     "groq": "https://api.groq.com/openai/v1",
                     "openrouter": "https://openrouter.ai/api/v1",
                     "ollama": "http://localhost:11434",
@@ -1455,41 +1554,21 @@ def backup_configs() -> list[dict]:
                 base_url = _builtin_urls.get(provider_id, "")
         if base_url:
             cfg["base_url"] = base_url
-        
-        # v0.7.9.5: Auto-configure Ollama settings for backup providers
+
+        # Auto-configure native api_style for known providers when omitted/incorrect
         if cfg.get("provider") == "ollama":
             cfg["api_style"] = "ollama"
             cfg["needs_key"] = False
-            # Ensure Ollama base_url is always set
             if not cfg.get("base_url"):
                 cfg["base_url"] = "http://localhost:11434"
-        
+        elif cfg.get("provider") == "anthropic":
+            cfg["api_style"] = "anthropic"
+        elif cfg.get("provider") in ("gemini", "google"):
+            cfg["api_style"] = "gemini"
+
         if cfg.get("provider") and cfg.get("model"):
             out.append((cfg, entry))
-    # Auto-heal: if no enabled backups but there are disabled ones with valid keys, enable the most recent one
-    if not out:
-        try:
-            all_entries = load_backup_providers()
-            disabled_with_key = [
-                e for e in all_entries
-                if not e.get("enabled") and ((e.get("api_key") or "").strip() or get_env_api_key(e.get("provider", ""))) and e.get("provider") and e.get("model")
-            ]
-            if disabled_with_key:
-                # Enable the one with most recent last_used or first
-                disabled_with_key.sort(key=lambda x: x.get("last_used", 0), reverse=True)
-                to_enable = disabled_with_key[0]
-                # Persist enabled state
-                for rec in all_entries:
-                    if rec.get("provider") == to_enable.get("provider") and rec.get("model") == to_enable.get("model"):
-                        rec["enabled"] = True
-                        rec["status"] = "disconnected"
-                        break
-                save_backup_providers(all_entries)
-                _log(f"Auto-enabled disabled backup {to_enable.get('provider')}/{to_enable.get('model')} — was disabled but had valid key")
-                # Re-build out with newly enabled
-                return backup_configs()
-        except Exception:
-            pass
+    # Respect user intent: never silently re-enable deliberately disabled backup providers.
     return out
 
 

@@ -372,3 +372,50 @@ def test_realtime_wry_task_monitor_collects_accurate_metrics():
     assert snap["tabs"][0]["display_url"] == "FOMOJI"
     assert snap["tabs"][1]["status"] == "Dehydrated"
     assert len(snap["history_ram"]) == 1
+
+
+def test_history_store_masking_ranking_and_taskbar_icon(tmp_path):
+    from calc_terminal.browser_gui.history_store import BrowserHistoryStore
+
+    store = BrowserHistoryStore(tmp_path)
+    store.record_url("http://localhost:3000/home.html?token=secret", "Home · Fomoji")
+    store.record_url("https://docs.python.org/3/", "Python Docs")
+    store.record_url("https://docs.python.org/3/", "Python Docs")
+    store.record_search("sympy latex integration")
+    store.record_url("javascript:alert(1)", "Evil")
+    store.flush(force=True)
+
+    # Re-load from disk to confirm atomic persistence & FOMOJI privacy masking
+    reloaded = BrowserHistoryStore(tmp_path)
+    all_s = reloaded.suggest("", limit=10)
+    displays = [x["display"] for x in all_s]
+    assert "FOMOJI" in displays
+    assert all("localhost:3000" not in d and "secret" not in d for d in displays)
+    assert all("javascript:" not in d for d in displays)
+
+    py_s = reloaded.suggest("pyth", limit=5)
+    assert py_s and "docs.python.org" in py_s[0]["display"]
+
+    sr_s = reloaded.suggest("sympy", limit=5)
+    assert sr_s and sr_s[0]["kind"] == "search"
+
+    # Delete and clear
+    reloaded.remove("search:sympy latex integration")
+    assert all(x["display"] != "sympy latex integration" for x in reloaded.suggest("sympy", limit=5))
+
+    # Verify Windows taskbar icon & resize/DPI stability hooks
+    ps_src = Path("calc_terminal/browser_gui/platform_shell.py").read_text(encoding="utf-8")
+    for tok in (
+        "SetCurrentProcessExplicitAppUserModelID",
+        "_WM_GETMINMAXINFO",
+        "_WM_DPICHANGED",
+        "_hicon_big",
+        "_hicon_small",
+        "--renderer-process-limit=3",
+        "--js-flags=--max-old-space-size=384",
+    ):
+        assert tok in ps_src, f"Missing stability/taskbar token: {tok}"
+
+    from calc_terminal.browser_gui.shell_ui import SHELL_HTML
+    for tok in ("addr-suggest", "ntp-suggest", "__catApplySuggest", "suggest_state", "has-live-tab"):
+        assert tok in SHELL_HTML, f"Missing history UI token: {tok}"

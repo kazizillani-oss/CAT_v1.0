@@ -40,6 +40,8 @@ ARIA = AgentSpec(
     tools=[
         "read_file", "write_file", "edit_file", "search_workspace",
         "list_directory", "inspect_project", "run_build", "run_tests",
+        "run_terminal", "install_packages", "web_search", "fetch_web_page",
+        "cat_browser", "delegate_task_to_kitty",
         "create_folder", "rename_file", "delete_file"
     ],
     permissions={
@@ -48,7 +50,7 @@ ARIA = AgentSpec(
         "write_files": True,
         "shell_commands": True,
         "execute_python": True,
-        "network": False,
+        "network": True,
         "mcp": True,
     },
     memory_scope="project",

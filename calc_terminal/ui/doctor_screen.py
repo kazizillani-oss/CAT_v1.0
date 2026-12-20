@@ -62,24 +62,63 @@ if TEXTUAL_AVAILABLE:
             self._run_scan()
 
         def _run_scan(self):
-            from ..diagnostics.doctor_engine import doctor_engine
-            rep = doctor_engine.run_diagnostics()
-            self.query_one("#doc-summary", Static).update(
-                f"Overall Health: [b]{rep.overall_status}[/b] · Checks Run: {len(rep.dimensions)}"
-            )
-            lst = self.query_one("#doc-list", VerticalScroll)
-            for c in list(lst.children):
-                c.remove()
-            color_map = {
-                "HEALTHY": "green",
-                "DEGRADED": "yellow",
-                "NOT_CONFIGURED": "cyan",
-                "UNAVAILABLE": "red",
-            }
-            for dim in rep.dimensions:
-                col = color_map.get(dim.status, "white")
-                rec = f"\n  [yellow]Fix:[/yellow] {dim.recommendation}" if dim.recommendation else ""
-                lst.mount(Static(f"[{col}][{dim.status}][/{col}] [b]{dim.name}[/b]: {dim.summary}{rec}", classes="doc-row"))
+            if getattr(self, "_scanning", False):
+                return
+            self._scanning = True
+            try:
+                self.query_one("#doc-summary", Static).update("Running diagnostics…")
+            except Exception:
+                pass
+
+            def _worker():
+                try:
+                    from ..diagnostics.doctor_engine import doctor_engine
+                    rep = doctor_engine.run_diagnostics()
+                except Exception as exc:
+                    err_msg = str(exc)
+                    def _err(msg=err_msg):
+                        self._scanning = False
+                        try:
+                            self.query_one("#doc-summary", Static).update(f"[red]Diagnostics failed: {msg}[/red]")
+                        except Exception:
+                            pass
+                    try:
+                        self.app.call_from_thread(_err)
+                    except Exception:
+                        pass
+                    return
+
+                def _apply():
+                    self._scanning = False
+                    try:
+                        self.query_one("#doc-summary", Static).update(
+                            f"Overall Health: [b]{rep.overall_status}[/b] · Checks Run: {len(rep.dimensions)}"
+                        )
+                        lst = self.query_one("#doc-list", VerticalScroll)
+                        for c in list(lst.children):
+                            c.remove()
+                        color_map = {
+                            "HEALTHY": "green",
+                            "DEGRADED": "yellow",
+                            "NOT_CONFIGURED": "cyan",
+                            "UNAVAILABLE": "red",
+                        }
+                        for dim in rep.dimensions:
+                            col = color_map.get(dim.status, "white")
+                            rec = f"\n  [yellow]Fix:[/yellow] {dim.recommendation}" if dim.recommendation else ""
+                            lst.mount(Static(f"[{col}][{dim.status}][/{col}] [b]{dim.name}[/b]: {dim.summary}{rec}", classes="doc-row"))
+                    except Exception:
+                        pass
+                try:
+                    self.app.call_from_thread(_apply)
+                except Exception:
+                    pass
+
+            try:
+                self.run_worker(_worker, thread=True, exclusive=True)
+            except Exception:
+                import threading
+                threading.Thread(target=_worker, daemon=True).start()
 
         def on_button_pressed(self, event):
             bid = event.button.id or ""

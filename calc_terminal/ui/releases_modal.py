@@ -186,7 +186,37 @@ class GitHubReleasesModal(Screen if TEXTUAL_AVAILABLE else object):
 
     def __init__(self, release_data: Optional[Dict[str, Any]] = None):
         super().__init__()
-        self.release_data = release_data or fetch_latest_release()
+        self._needs_fetch = release_data is None
+        self.release_data = release_data or {
+            "online": False,
+            "tag_name": f"v{CAT_CURRENT_VERSION}",
+            "name": f"CAT CLI v{CAT_CURRENT_VERSION} — Fetching latest release…",
+            "published_at": "2026-12-13",
+            "html_url": f"https://github.com/{CAT_GITHUB_REPO}/releases",
+            "body": "Loading release notes in background…",
+        }
+
+    def on_mount(self):
+        if not self._needs_fetch or not TEXTUAL_AVAILABLE:
+            return
+        def _worker():
+            rel = fetch_latest_release()
+            def _apply():
+                self.release_data = rel
+                try:
+                    self.query_one("#cct-rel-title", Static).update(f"🚀  GitHub Releases — {rel.get('name', 'CAT CLI Release')}")
+                    self.query_one(".cct-rel-body", Static).update(rel.get("body", "No release notes available."))
+                except Exception:
+                    pass
+            try:
+                self.app.call_from_thread(_apply)
+            except Exception:
+                pass
+        try:
+            self.run_worker(_worker, thread=True)
+        except Exception:
+            import threading
+            threading.Thread(target=_worker, daemon=True).start()
 
     def compose(self):
         if not TEXTUAL_AVAILABLE:

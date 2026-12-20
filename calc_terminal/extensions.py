@@ -1163,6 +1163,18 @@ def uninstall(extension_id: str, force: bool = False) -> Tuple[bool, str]:
         except Exception:
             pass
 
+    # 2b. Sync MCP server removal if this extension is an MCP entry
+    if ctype == "mcp" or cid.startswith("mcp_"):
+        try:
+            from . import mcp as _mcp_mod
+            sid = cid[4:] if cid.startswith("mcp_") else cid
+            _mcp_mod.remove_server(sid)
+            _mcp_mod.remove_server(cid)
+            from . import tools_registry as _treg
+            _treg.sync_mcp_tools()
+        except Exception:
+            pass
+
     # 3. Mark uninstalled in source-of-truth registry
     data = _load_registry()
     rev = _REVERSE_SKILL_ALIASES.get(cid)
@@ -1232,6 +1244,24 @@ def enable(extension_id: str) -> Tuple[bool, str]:
         except Exception:
             pass
 
+    if ctype == "mcp" or cid.startswith("mcp_"):
+        try:
+            from . import mcp as _mcp_mod
+            servers = _mcp_mod.load_servers()
+            sid = cid[4:] if cid.startswith("mcp_") else cid
+            changed = False
+            for s in servers:
+                if str(s.get("id", "")).lower() in (cid.lower(), sid.lower()):
+                    if not s.get("enabled", True):
+                        s["enabled"] = True
+                        changed = True
+            if changed:
+                _mcp_mod.save_servers(servers)
+            from . import tools_registry as _treg
+            _treg.sync_mcp_tools()
+        except Exception:
+            pass
+
     return True, f"✓ {meta.get('display_name', cid)} enabled"
 
 
@@ -1274,6 +1304,28 @@ def disable(extension_id: str) -> Tuple[bool, str]:
         try:
             from .commands_registry import get_command_registry
             get_command_registry().set_extension_enabled(cid, False)
+        except Exception:
+            pass
+
+    if ctype == "mcp" or cid.startswith("mcp_"):
+        try:
+            from . import mcp as _mcp_mod
+            servers = _mcp_mod.load_servers()
+            sid = cid[4:] if cid.startswith("mcp_") else cid
+            changed = False
+            for s in servers:
+                if str(s.get("id", "")).lower() in (cid.lower(), sid.lower()):
+                    if s.get("enabled", True):
+                        s["enabled"] = False
+                        changed = True
+                    try:
+                        _mcp_mod.disconnect_server(s.get("id", ""))
+                    except Exception:
+                        pass
+            if changed:
+                _mcp_mod.save_servers(servers)
+            from . import tools_registry as _treg
+            _treg.sync_mcp_tools()
         except Exception:
             pass
 

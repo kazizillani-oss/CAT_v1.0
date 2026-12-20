@@ -704,6 +704,7 @@ SHELL_HTML = r"""<!doctype html>
   }
   .ntp-search {
     position: relative;
+    z-index: 60;
     margin: 20px auto 18px; max-width: 620px; height: 44px;
     display: flex; align-items: center; gap: 10px; padding: 0 18px;
     background: var(--capsule-bg); border: var(--capsule-border);
@@ -712,12 +713,13 @@ SHELL_HTML = r"""<!doctype html>
     transition: border-color 180ms ease, box-shadow 200ms ease, background 180ms ease;
   }
   .ntp-search:focus-within {
+    z-index: 90;
     border-color: var(--accent);
     background: var(--capsule-bg-hover);
     box-shadow: var(--capsule-highlight), 0 0 0 3px rgba(110, 168, 254, 0.22), 0 10px 30px rgba(37, 99, 235, 0.22);
   }
   .ntp-search input { flex: 1; background: transparent; border: none; outline: none; color: var(--text-primary); font-size: 13px; user-select: text; caret-color: var(--accent); }
-  .grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  .grid { position: relative; z-index: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
   .dial {
     flex: 1 1 185px; max-width: 218px;
     background: rgba(var(--glass-rgb), 0.72); border: var(--capsule-border);
@@ -841,6 +843,92 @@ SHELL_HTML = r"""<!doctype html>
   .tm-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   .tm-toast { font-size: 9.5px; color: var(--text-muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+  .is-inactive .addr-capsule::before,
+  .is-inactive .fomoji-lock { animation-play-state: paused !important; }
+  .rail, .tm-body, .agent-list { contain: layout style; }
+
+  /* ── History & Search Recommendations Dropdown (URL bar + NTP search) ── */
+  .suggest-pop {
+    position: absolute; left: 0; right: 0; top: calc(100% + 6px);
+    background: var(--popover-bg);
+    border: var(--tl-pill-border);
+    box-shadow: var(--tl-pill-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    border-radius: 16px;
+    -webkit-backdrop-filter: blur(22px) saturate(170%);
+    backdrop-filter: blur(22px) saturate(170%);
+    padding: 5px;
+    display: none; flex-direction: column; gap: 2px;
+    z-index: 160;
+    max-height: 290px; overflow-y: auto;
+    text-align: left;
+  }
+  .suggest-pop.open { display: flex; }
+  #ntp-suggest {
+    z-index: 220;
+    background: rgba(18, 22, 32, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    max-height: min(300px, 42vh);
+    overflow-y: auto;
+  }
+  html[data-theme="light"] #ntp-suggest {
+    background: rgba(248, 250, 253, 0.97);
+    border: 1px solid rgba(15, 23, 42, 0.14);
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  }
+  html.has-live-tab #addr-capsule .suggest-pop.open {
+    position: fixed; left: 10px; right: 10px; top: calc(var(--title-h) + 2px);
+    flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 6px;
+    max-height: 40px; height: 38px; overflow-x: auto; overflow-y: hidden;
+    padding: 4px 8px; border-radius: 999px;
+  }
+  html.has-live-tab #addr-capsule .suggest-pop.open .suggest-item {
+    width: auto; flex-shrink: 0; padding: 4px 10px; border-radius: 999px;
+  }
+  html.has-live-tab #addr-capsule .suggest-pop.open .suggest-sub,
+  html.has-live-tab #addr-capsule .suggest-pop.open .suggest-foot { display: none; }
+  html[data-tab-style="compact"][data-tab-position="bottom"] #addr-capsule .suggest-pop {
+    top: auto; bottom: calc(100% + 6px);
+  }
+  .suggest-item {
+    display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+    border-radius: 11px; border: 1px solid transparent;
+    background: transparent; color: var(--text-primary);
+    cursor: pointer; font-size: 12px; width: 100%; text-align: left;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+  .suggest-item:hover,
+  .suggest-item.active {
+    background: var(--surface-active);
+    border-color: rgba(110, 168, 254, 0.42);
+  }
+  .suggest-ico { width: 18px; text-align: center; flex-shrink: 0; font-size: 12px; opacity: 0.9; }
+  .suggest-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .suggest-disp { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .suggest-sub { font-size: 10px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .suggest-tag {
+    font-size: 8.5px; font-weight: 800; letter-spacing: 0.7px; text-transform: uppercase;
+    padding: 2px 6px; border-radius: 999px; background: var(--surface-subtle); color: var(--text-muted);
+    flex-shrink: 0;
+  }
+  .suggest-tag.enclave { color: var(--ok); }
+  .suggest-del {
+    width: 18px; height: 18px; border-radius: 999px; border: none; background: transparent;
+    color: var(--text-muted); cursor: pointer; font-size: 12px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .suggest-del:hover { background: rgba(248, 113, 113, 0.22); color: var(--danger); }
+  .suggest-foot {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 4px 10px 3px; font-size: 9.5px; color: var(--text-muted);
+    border-top: 1px solid var(--border-subtle); margin-top: 2px;
+  }
+  .suggest-clear {
+    background: transparent; border: none; color: var(--accent); cursor: pointer;
+    font-size: 9.5px; font-weight: 700; padding: 2px 4px; border-radius: 6px;
+  }
+  .suggest-clear:hover { text-decoration: underline; }
+
   /* ── Reduced Motion & Reduced Transparency Accessibility Fallbacks ── */
   @media (prefers-reduced-motion: reduce) {
     .tl-btn, .icon-btn, .traffic, .live-dot, .tm-drawer, .agent-drawer,
@@ -938,8 +1026,9 @@ SHELL_HTML = r"""<!doctype html>
     <div class="addr-capsule" id="addr-capsule">
       <button type="button" class="adaptive-btn" id="adaptive-btn" title="Adaptive Dark Mode for light sites" aria-label="Toggle Adaptive Dark Mode">◐</button>
       <span id="lock-icon" class="fomoji-lock">⌕</span>
-      <input id="addr" class="addr-input" placeholder="Search or enter address">
+      <input id="addr" class="addr-input" autocomplete="off" placeholder="Search or enter address">
       <button type="button" class="reload-btn" title="Reload" aria-label="Reload" data-cmd="reload">⟳</button>
+      <div class="suggest-pop" id="addr-suggest" role="listbox" aria-label="URL and search history suggestions"></div>
     </div>
 
     <div class="inline-tabs" id="inline-tabs" aria-label="Inline tabs"></div>
@@ -966,9 +1055,10 @@ SHELL_HTML = r"""<!doctype html>
       <div class="ntp-title">C A T</div>
       <div class="ntp-sub">B R O W S E R</div>
       <div class="ntp-pill">OS-NATIVE WEBVIEW · ZERO EXTENSIONS · HARDWARE VIDEO · AGENT POOL</div>
-      <div class="ntp-search">
+      <div class="ntp-search" id="ntp-search-box">
         <span>🔍</span>
-        <input id="ntp-search-input" placeholder="Search the web or enter URL (e.g. catx.vercel.app, github.com)...">
+        <input id="ntp-search-input" autocomplete="off" placeholder="Search the web or enter URL (e.g. catx.vercel.app, github.com)...">
+        <div class="suggest-pop" id="ntp-suggest" role="listbox" aria-label="Search history suggestions"></div>
       </div>
       <div class="grid">
         <button type="button" class="dial" data-nav="https://catx.vercel.app/"><div class="d-ico">⚡</div><div class="d-name">CAT Docs</div><div class="d-desc">Docs &amp; Web Portal</div></button>
@@ -1512,12 +1602,129 @@ SHELL_HTML = r"""<!doctype html>
   document.getElementById("adaptive-btn").addEventListener("click", function () { toggleAdaptive(!prefs.adaptiveDark); });
   document.getElementById("adaptive-chk").addEventListener("change", function (e) { toggleAdaptive(e.target.checked); });
 
-  document.getElementById("addr").addEventListener("keydown", function (e) {
-    if (e.key === "Enter") { send({cmd: "navigate", url: this.value}); this.blur(); }
-  });
-  document.getElementById("ntp-search-input").addEventListener("keydown", function (e) {
-    if (e.key === "Enter") send({cmd: "navigate", url: this.value});
-  });
+  // ── URL & Search History Autocomplete (both URL bar + New Tab search box) ──
+  var _sugState = {
+    addr: { items: [], idx: -1, timer: null },
+    ntp: { items: [], idx: -1, timer: null },
+  };
+  function _sugEls(which) {
+    return which === "ntp"
+      ? { input: document.getElementById("ntp-search-input"), box: document.getElementById("ntp-suggest") }
+      : { input: document.getElementById("addr"), box: document.getElementById("addr-suggest") };
+  }
+  function closeSuggest(which) {
+    var box = _sugEls(which).box;
+    if (box) box.classList.remove("open");
+    _sugState[which].idx = -1;
+    if (which === "addr") send({cmd: "suggest_state", open: false});
+  }
+  function requestSuggest(which, q) {
+    var st = _sugState[which];
+    if (st.timer) clearTimeout(st.timer);
+    st.timer = setTimeout(function () {
+      send({cmd: "history_suggest", target: which, q: q || ""});
+    }, 60);
+  }
+  function renderSuggest(which, items, query) {
+    var els = _sugEls(which);
+    var st = _sugState[which];
+    st.items = items || [];
+    st.idx = -1;
+    if (!st.items.length) {
+      els.box.classList.remove("open");
+      els.box.innerHTML = "";
+      if (which === "addr") send({cmd: "suggest_state", open: false});
+      return;
+    }
+    var hasDeletable = st.items.some(function (it) { return it.deletable; });
+    var html = st.items.map(function (it, i) {
+      var ico = it.kind === "enclave" ? "🔒" : (it.kind === "search" ? "🔍" : (it.kind === "site" ? "⚡" : "🕘"));
+      var tagCls = it.kind === "enclave" ? " enclave" : "";
+      var tagTxt = it.kind === "enclave" ? "ENCLAVE" : (it.kind === "search" ? "SEARCH" : (it.kind === "site" ? "QUICK" : (it.visits > 1 ? it.visits + "×" : "URL")));
+      var delBtn = it.deletable
+        ? '<button type="button" class="suggest-del" data-sug-del="' + esc(it.key) + '" title="Remove from history">×</button>'
+        : "";
+      return '<div class="suggest-item" role="option" data-sug-idx="' + i + '">' +
+        '<span class="suggest-ico">' + ico + '</span>' +
+        '<div class="suggest-main"><div class="suggest-disp">' + esc(it.display) + '</div>' +
+        '<div class="suggest-sub">' + esc(it.title || "") + '</div></div>' +
+        '<span class="suggest-tag' + tagCls + '">' + esc(tagTxt) + '</span>' + delBtn + '</div>';
+    }).join("");
+    html += '<div class="suggest-foot"><span>↑↓ navigate · Enter open · Esc close</span>' +
+      (hasDeletable ? '<button type="button" class="suggest-clear" data-sug-clear="' + which + '">Clear history</button>' : '') +
+      '</div>';
+    els.box.innerHTML = html;
+    els.box.classList.add("open");
+    if (which === "addr") send({cmd: "suggest_state", open: true});
+  }
+  window.__catApplySuggest = function (payload) {
+    if (!payload) return;
+    renderSuggest(payload.target === "ntp" ? "ntp" : "addr", payload.items || [], payload.query || "");
+  };
+  function _wireSuggest(which) {
+    var els = _sugEls(which);
+    els.input.addEventListener("focus", function () {
+      var cur = (this.value === "FOMOJI") ? "" : this.value;
+      requestSuggest(which, cur);
+    });
+    els.input.addEventListener("input", function () {
+      requestSuggest(which, this.value);
+    });
+    els.input.addEventListener("keydown", function (e) {
+      var st = _sugState[which];
+      if (e.key === "ArrowDown" && st.items.length) {
+        e.preventDefault();
+        st.idx = (st.idx + 1) % st.items.length;
+        els.box.querySelectorAll(".suggest-item").forEach(function (el, i) { el.classList.toggle("active", i === st.idx); });
+        return;
+      }
+      if (e.key === "ArrowUp" && st.items.length) {
+        e.preventDefault();
+        st.idx = (st.idx <= 0 ? st.items.length - 1 : st.idx - 1);
+        els.box.querySelectorAll(".suggest-item").forEach(function (el, i) { el.classList.toggle("active", i === st.idx); });
+        return;
+      }
+      if (e.key === "Escape") { closeSuggest(which); return; }
+      if (e.key === "Enter") {
+        var chosen = (st.idx >= 0 && st.items[st.idx]) ? st.items[st.idx].target : this.value;
+        closeSuggest(which);
+        send({cmd: "navigate", url: chosen});
+        this.blur();
+      }
+    });
+    els.box.addEventListener("mousedown", function (e) {
+      e.preventDefault(); // Keep focus cleanly so click handler fires before blur.
+      var del = e.target.closest ? e.target.closest("[data-sug-del]") : null;
+      if (del) {
+        send({cmd: "history_delete", target: which, key: del.getAttribute("data-sug-del"), q: els.input.value});
+        return;
+      }
+      var clr = e.target.closest ? e.target.closest("[data-sug-clear]") : null;
+      if (clr) {
+        send({cmd: "history_clear", target: which});
+        return;
+      }
+      var row = e.target.closest ? e.target.closest("[data-sug-idx]") : null;
+      if (row) {
+        var idx = parseInt(row.getAttribute("data-sug-idx"), 10);
+        var item = _sugState[which].items[idx];
+        if (item) {
+          closeSuggest(which);
+          send({cmd: "navigate", url: item.target});
+          els.input.blur();
+        }
+      }
+    });
+    els.input.addEventListener("blur", function () {
+      setTimeout(function () { closeSuggest(which); }, 120);
+    });
+  }
+  _wireSuggest("addr");
+  _wireSuggest("ntp");
+  document.addEventListener("pointerdown", function (e) {
+    if (!e.target.closest || !e.target.closest("#addr-capsule")) closeSuggest("addr");
+    if (!e.target.closest || !e.target.closest("#ntp-search-box")) closeSuggest("ntp");
+  }, true);
   document.getElementById("agent-run").addEventListener("click", function () {
     var el = document.getElementById("agent-url");
     if (el.value.trim()) { send({cmd: "agent_submit", url: el.value.trim()}); el.value = ""; }
@@ -1544,6 +1751,7 @@ SHELL_HTML = r"""<!doctype html>
     document.getElementById("addr").value = isFomoji ? "FOMOJI" : disp;
     var ntp = document.getElementById("ntp-viewport");
     ntp.classList.toggle("hidden", !st.show_ntp);
+    root.classList.toggle("has-live-tab", !st.show_ntp);
     renderTabs();
     applyTabLayout();
   };

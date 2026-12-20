@@ -982,11 +982,11 @@ if TEXTUAL_AVAILABLE:
             icon = {"ask": "🕘", "restricted": "🟡", "full": "⚡"}.get(mode, "🕘")
             if is_compact:
                 try:
-                    w = getattr(getattr(self, "screen", None), "size", None)
+                    w = getattr(self.app, "size", None) or getattr(getattr(self, "screen", None), "size", None)
                     term_w = w.width if w else 80
                 except Exception:
                     term_w = 80
-                if term_w >= 75:
+                if term_w >= 64:
                     plain_short = {"ask": "Ask", "restricted": "Restr", "full": "Full"}.get(mode, "Ask")
                     self.update(f"{icon} [{color} b]{plain_short}[/]")
                 else:
@@ -1098,22 +1098,27 @@ if TEXTUAL_AVAILABLE:
         def on_mount(self):
             self.refresh_brand()
             self.apply_custom_header()
-            # Force initial workspace paint (fixes blank on launch)
+            # Force initial workspace paint & portrait compact check on launch
             try:
                 self.refresh_right(self._workspace_path or "No workspace open")
+            except Exception:
+                pass
+            try:
+                self.on_resize()
             except Exception:
                 pass
 
         def apply_custom_header(self, hdr_cfg=None):
             """Apply header customization (height, visibility, logo visibility)."""
             try:
+                is_portrait_now = self.has_class("is-portrait")
                 from .. import customization as _cust
                 if not _cust.is_active():
                     self.display = True
-                    self.styles.height = 4
+                    self.styles.height = 2 if is_portrait_now else 4
                     try:
                         logo = self.query_one(Logo)
-                        if logo:
+                        if logo and not is_portrait_now:
                             logo.display = True
                     except Exception:
                         pass
@@ -1123,10 +1128,11 @@ if TEXTUAL_AVAILABLE:
                 # Visibility (releases space if hidden)
                 vis = hdr_cfg.get("visible", True)
                 self.display = bool(vis)
-                # Height: #cct-brandheader has border-bottom: solid $border (1 row),
-                # so 3 rows of content (pill height: 3) requires header height: 4.
+                # Keep portrait header compact even when customization is enabled
                 h = hdr_cfg.get("height")
-                if h is not None:
+                if is_portrait_now:
+                    self.styles.height = 2
+                elif h is not None:
                     try:
                         val = int(h)
                         self.styles.height = max(4, min(10, val if val >= 4 else val + 1))
@@ -1139,7 +1145,7 @@ if TEXTUAL_AVAILABLE:
                 try:
                     logo = self.query_one(Logo)
                     if logo:
-                        logo.display = bool(logo_vis)
+                        logo.display = bool(logo_vis) and not (is_portrait_now and (getattr(self.app, "size", None) and self.app.size.width < 45))
                 except Exception:
                     pass
             except Exception:
@@ -1234,13 +1240,75 @@ if TEXTUAL_AVAILABLE:
             self.set_class(is_portrait, "is-portrait")
 
             if is_portrait:
-                self.styles.height = 3
+                self.styles.height = 2
                 compact = True
-                ultra_compact = (w < 45)
+                ultra_compact = (w < 44)
+                try:
+                    mb = self.query_one(MenuButton)
+                    mb.styles.width = 3
+                    mb.styles.min_width = 3
+                    mb.styles.max_width = 3
+                    mb.styles.height = 1
+                    mb.styles.padding = (0, 0)
+                    mb.styles.border = ("none", "transparent")
+                except Exception:
+                    pass
+                try:
+                    lg = self.query_one(Logo)
+                    lg.styles.height = 1
+                    lg.styles.padding = (0, 1)
+                except Exception:
+                    pass
+                try:
+                    pp = self.query_one(PermissionPill)
+                    pp.styles.height = 1
+                    pp.styles.padding = (0, 1)
+                    pp.styles.border = ("none", "transparent")
+                except Exception:
+                    pass
+                try:
+                    ws_el = self.query_one("#cct-header-right", Static)
+                    ws_el.styles.height = 1
+                    ws_el.styles.padding = (0, 1)
+                    ws_el.styles.border = ("none", "transparent")
+                    ws_el.styles.max_width = 14
+                except Exception:
+                    pass
             else:
                 self.styles.height = 4
                 compact = (w < 85)
                 ultra_compact = (w < 50)
+                try:
+                    mb = self.query_one(MenuButton)
+                    mb.styles.width = 7
+                    mb.styles.min_width = 7
+                    mb.styles.max_width = 7
+                    mb.styles.height = None
+                    mb.styles.padding = None
+                    mb.styles.border = None
+                except Exception:
+                    pass
+                try:
+                    lg = self.query_one(Logo)
+                    lg.styles.height = None
+                    lg.styles.padding = None
+                except Exception:
+                    pass
+                try:
+                    pp = self.query_one(PermissionPill)
+                    pp.styles.height = None
+                    pp.styles.padding = (0, 1)
+                    pp.styles.border = None
+                except Exception:
+                    pass
+                try:
+                    ws_el = self.query_one("#cct-header-right", Static)
+                    ws_el.styles.height = None
+                    ws_el.styles.padding = (0, 2)
+                    ws_el.styles.border = None
+                    ws_el.styles.max_width = 32
+                except Exception:
+                    pass
 
             try:
                 self.query_one(PermissionPill).refresh_label(compact=compact)

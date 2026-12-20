@@ -180,7 +180,7 @@ class KittySwarmCoordinator:
         workspace_root: Optional[str] = None,
         executor_fn: Optional[Callable[[AgentSpec, str], AgentResult]] = None,
         on_event: Optional[Callable[[Dict[str, Any]], None]] = None,
-        max_workers: int = 3,
+        max_workers: int = 8,
     ) -> SwarmRun:
         assessment = assess_swarm_need(objective, force_swarm=force_swarm or bool(kitties))
         swarm_id = f"swarm-{uuid.uuid4().hex[:8]}"
