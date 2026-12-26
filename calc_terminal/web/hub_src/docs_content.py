@@ -62,14 +62,38 @@ DOCS_PAGES = [
         "slug": "installation",
         "title": "Installation Guide (All Platforms)",
         "short": "Installation",
-        "summary": "Install CAT CLI v1.0.0 across Windows, macOS, Linux, PyPI, Homebrew, npm wrapper, Arch AUR, or VS Code.",
-        "tags": "pip install cct-cli irm curl brew sudo vscode setup.exe pkgbuild",
+        "summary": "Recommended npm install (@fomojiauth/catcli@1.0.2-a) plus PyPI, Windows, macOS, Linux, Homebrew, and VS Code.",
+        "tags": "npm install @fomojiauth/catcli recommended pip cct-cli irm curl brew sudo vscode setup.exe",
         "sections": [
+            {
+                "id": "npm-install",
+                "heading": "Recommended · npm / Bun / pnpm (`@fomojiauth/catcli@1.0.2-a`)",
+                "callout": (
+                    "done",
+                    "<strong>Recommended Install:</strong> Use <code>npm install -g @fomojiauth/catcli</code> (Node.js 18+ or Bun 1.0+ with Python 3.10+). Zero blocked install scripts on npm 12+. On Windows PowerShell, launch with <code>catx</code> so it never collides with <code>Get-Content</code>.",
+                ),
+                "paragraphs": [
+                    "Install the official cross-platform launcher from <a href=\"https://www.npmjs.com/package/@fomojiauth/catcli\" target=\"_blank\" rel=\"noopener\">npm (<code>@fomojiauth/catcli</code>)</a>. Note: npm enforces strict SemVer, so the prerelease alpha is versioned <code>1.0.2-a</code> (rather than literal <code>1.0.a</code>).",
+                ],
+                "code": (
+                    "bash",
+                    "# Recommended global install (zero blocked scripts on npm 12+)\n"
+                    "npm install -g @fomojiauth/catcli\n"
+                    "# Or with Bun / pnpm:\n"
+                    "bun add -g @fomojiauth/catcli\n"
+                    "pnpm add -g @fomojiauth/catcli\n\n"
+                    "# Or run without installing globally (npx):\n"
+                    "npx --yes --package @fomojiauth/catcli catx\n\n"
+                    "# Verify & launch:\n"
+                    "catx --version\n"
+                    "catx",
+                ),
+            },
             {
                 "id": "pypi-install",
                 "heading": "Option 1 · PyPI (`cct-cli`)",
                 "paragraphs": [
-                    "PyPI hosts the canonical Python package under the distribution name <code>cct-cli</code> (<code>1.0.0</code>, requires Python 3.10–3.13). Optional feature groups cover <code>[web]</code>, <code>[science]</code>, <code>[browser]</code>, and <code>[all]</code>.",
+                    "PyPI hosts the canonical Python package under the distribution name <code>cct-cli</code> (<code>1.0.2</code>, requires Python 3.10–3.13). Optional feature groups cover <code>[web]</code>, <code>[science]</code>, <code>[browser]</code>, and <code>[all]</code>.",
                 ],
                 "code": (
                     "bash",
@@ -120,23 +144,12 @@ DOCS_PAGES = [
                 ),
             },
             {
-                "id": "npm-install",
-                "heading": "Option 5 · npm / Bun / pnpm (`@fomojiauth/catcli`)",
+                "id": "implementation-news",
+                "heading": "Latest News, Changelog & Implementation Log",
                 "paragraphs": [
-                    "Prefer Node.js or Bun? Install the official cross-platform launcher from <a href=\"https://www.npmjs.com/package/@fomojiauth/catcli\" target=\"_blank\" rel=\"noopener\">npm (<code>@fomojiauth/catcli</code>)</a> (requires Node.js 18+ or Bun 1.0+ and Python 3.10+). Use <code>catx</code> on Windows PowerShell where <code>cat</code> aliases <code>Get-Content</code>.",
+                    "<strong>2026-12-26 (v1.0.2 / npm 1.0.2-a):</strong> npm launcher fixed for npm 12+ (removed blocking <code>postinstall</code>, safe <code>execFileSync</code> with spaces, PEP 668 <code>--user</code> fallback), Extensions integrated with Vercel Skills CLI (<code>cat-cli</code>), blank blue BIOS screen &amp; startup widget lag fixed (<code>217 → 172</code> widgets), VS Code extension opens CAT full screen, and Python 3.10/3.11 CI lint fixed.",
+                    "See the complete timeline on the <a href=\"/releases/\">Releases &amp; Implementation Log page</a>.",
                 ],
-                "code": (
-                    "bash",
-                    "# Install globally via npm (or Bun / pnpm)\n"
-                    "npm install -g @fomojiauth/catcli\n"
-                    "# bun add -g @fomojiauth/catcli\n"
-                    "# pnpm add -g @fomojiauth/catcli\n\n"
-                    "# Or run directly with npx (no global install)\n"
-                    "npx --yes --package @fomojiauth/catcli catx\n\n"
-                    "# Verify & launch\n"
-                    "catx --version\n"
-                    "catx",
-                ),
             },
         ],
     },

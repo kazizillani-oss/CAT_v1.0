@@ -333,7 +333,7 @@ def test_checkpoint_persistence_sandbox_honesty_and_doctor_section_17(tmp_path, 
 
     # 2. Honest sandbox capability reporting
     res = sandbox.run_sandboxed("print('ok_sandbox')", timeout=5)
-    assert res["returncode"] == 0
+    assert res["returncode"] == 0, f"sandbox failed: {res['stderr']}"
     assert "ok_sandbox" in res["stdout"]
     assert res["sandboxed"] is (os.name == "posix")
     assert res["os_rlimits"] is (os.name == "posix")

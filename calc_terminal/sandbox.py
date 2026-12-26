@@ -17,8 +17,8 @@ import sys
 import tempfile
 
 CPU_SECONDS = 10
-MEMORY_BYTES = 256 * 1024 * 1024  # 256MB
-MAX_PROCESSES = 16
+MEMORY_BYTES = 512 * 1024 * 1024  # 512MB (safe floor for Python 3.12/3.13 on Linux CI)
+MAX_PROCESSES = 64  # Caps fork bombs while tolerating shared-UID Linux CI runners
 WALL_TIMEOUT = 15
 
 _IS_POSIX = os.name == "posix"

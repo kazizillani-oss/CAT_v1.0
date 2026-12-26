@@ -946,6 +946,19 @@ def render_home_page(mascot_vars_css: str) -> str:
         "</style>\n"
     )
 
+    unix_install_block = render_code_block(
+        "bash",
+        "curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.sh | bash",
+    )
+    win_install_block = render_code_block(
+        "powershell",
+        "irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 | iex",
+    )
+    npm_rec_block = render_code_block(
+        "bash",
+        "npm install -g @fomojiauth/catcli\ncatx --version",
+    )
+
     ld = {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
@@ -1084,12 +1097,20 @@ def render_home_page(mascot_vars_css: str) -> str:
         + "    </div>\n"
         + "  </section>\n"
         # INSTALL SECTION
+        + '  <section id="news" class="cx-card" style="margin-bottom:20px;border-color:var(--green)">\n'
+        + '    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center">\n'
+        + '      <span class="cx-pill" style="color:var(--green)">LATEST NEWS · 2026-12-26</span>\n'
+        + '      <a href="/releases/">Changelog &amp; Implementation Log →</a>\n'
+        + '    </div>\n'
+        + '    <p style="margin:8px 0 0"><strong>CAT CLI v1.0.2 (npm <code>1.0.2-a</code>)</strong>: recommended npm installer fixed for npm 12+ (zero blocked scripts), Extensions integrated with Vercel Skills CLI (<code>cat-cli</code>), blank blue BIOS screen &amp; UI startup lag fixed (<code>217 → 172</code> widgets), VS Code extension opens full screen, and Python 3.10/3.11 CI fixed.</p>\n'
+        + '  </section>\n'
         + '  <section id="install" class="cx-content" style="margin-bottom:26px">\n'
         + '    <span class="cx-sec-num" aria-hidden="true">03</span>\n'
-        + '    <h2 style="margin-top:0">Install Channels</h2>\n'
+        + '    <h2 style="margin-top:0">Install Channels (npm Recommended)</h2>\n'
+        + f'    <div style="margin-bottom:14px"><h3>★ Recommended · npm / Bun / pnpm (<code>@fomojiauth/catcli@1.0.2-a</code>)</h3>{npm_rec_block}<a href="/docs/installation/#npm-install">View npm / Bun / npx instructions →</a></div>\n'
         + '    <div class="cx-grid-2">\n'
-        + f'      <div><h3>Windows Setup &amp; PowerShell</h3>{render_code_block("powershell", "irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 | iex")}<a href="{RELEASE_V10_DL}/CAT-Setup.exe" target="_blank" rel="noopener">Download CAT-Setup.exe (v1.0 Release)</a></div>\n'
-        + f'      <div><h3>macOS, Linux &amp; npm / Bun</h3>{render_code_block("bash", "curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.sh | bash\n# Or via npm (Node.js 18+):\nnpm install -g @fomojiauth/catcli")}<a href="/docs/installation/">All installation options (PyPI, npm, brew, VS Code) →</a></div>\n'
+        + f'      <div><h3>Windows Setup &amp; PowerShell</h3>{win_install_block}<a href="{RELEASE_V10_DL}/CAT-Setup.exe" target="_blank" rel="noopener">Download CAT-Setup.exe (v1.0 Release)</a></div>\n'
+        + f'      <div><h3>macOS, Linux &amp; PyPI</h3>{unix_install_block}<a href="/docs/installation/">All installation options (npm, PyPI, brew, VS Code) →</a></div>\n'
         + "    </div>\n"
         + "  </section>\n"
         # CLI COMMANDS SUMMARY

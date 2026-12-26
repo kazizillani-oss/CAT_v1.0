@@ -220,6 +220,39 @@ pip install --pre cct-cli --trusted-host pypi.org --trusted-host files.pythonhos
 
 The CAT one-line installers (`install.sh` / `install.ps1`) run this same repair automatically.
 
+### ★ Recommended: Install via `npm` / `bun` / `pnpm` (`@fomojiauth/catcli@1.0.2-a`)
+
+![Install with npm](assets/readme/badges/install-npm.svg)
+![Windows](assets/readme/badges/windows.svg)
+![macOS](assets/readme/badges/macos.svg)
+![Linux](assets/readme/badges/linux.svg)
+
+**Recommended cross-platform install** using [npm (`@fomojiauth/catcli`)](https://www.npmjs.com/package/@fomojiauth/catcli) — requires Node.js 18+ (or Bun 1.0+) and Python 3.10+. Zero blocked install scripts on npm 12+.
+
+<img alt="npm installer (recommended)" src="assets/readme/code/20.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
+
+```bash
+# Recommended global install via npm (zero allowScripts warnings on npm 12+)
+npm install -g @fomojiauth/catcli
+
+# Or install with Bun / pnpm:
+bun add -g @fomojiauth/catcli
+pnpm add -g @fomojiauth/catcli
+
+# Or run without installing globally (npx):
+npx --yes --package @fomojiauth/catcli catx
+
+# Launch cleanly (use `catx` on Windows PowerShell where `cat` aliases Get-Content):
+catx --version
+catx
+```
+
+</details>
+
+> **SemVer Note:** npm enforces strict SemVer (`X.Y.Z[-prerelease]`), so literal `1.0.a` is rejected by npm; the official prerelease alpha version is **`1.0.2-a`** (see [docs/CHANGELOG.md](docs/CHANGELOG.md) and [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md)).
+
 ### Option 2: Windows Installer (Native Windows experience)
 
 ![Install with irm](assets/readme/badges/irm-oneliner.svg)
@@ -450,7 +483,7 @@ catx
 
 </details>
 
-> **Note for npm 12+ users:** `@fomojiauth/catcli@1.0.2` removes the blocking `postinstall` hook so `npm install -g @fomojiauth/catcli` finishes cleanly with zero `allowScripts` warnings. On first launch, `catx` auto-detects Python 3.10+ (supporting paths with spaces) and installs `cct-cli` if missing, retrying with `--user` for managed Python environments.
+> **News & Logs:** See [docs/CHANGELOG.md](docs/CHANGELOG.md), [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md), and [config/README.md](config/README.md) (index of required root config files).
 - Pairs seamlessly with CAT's built-in `cat sudo` tool for privilege elevation.
 
 <img alt="" src="assets/readme/divider.svg" width="100%">
