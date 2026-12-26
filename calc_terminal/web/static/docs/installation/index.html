@@ -112,7 +112,20 @@ powershell <span class="tok-flag">-ExecutionPolicy</span> Bypass <span class="to
 <div class="cx-code"><div class="cx-code-head"><span class="cx-code-lang">bash</span><button type="button" class="cx-copy-btn">Copy</button></div><pre><code><span class="tok-cmd">git</span> clone https://github.com/kazizillani-oss/CAT_v1.0.<span class="tok-cmd">git</span>
 cd CAT_v1.0
 <span class="tok-cmd">python</span> <span class="tok-flag">-m</span> <span class="tok-cmd">pip</span> install <span class="tok-flag">-e</span> .
-<span class="tok-cmd">catx</span> <span class="tok-flag">--version</span></code></pre></div><div class="cx-pager"><a href="/docs/getting-started/"><small>← Previous</small><span>Getting Started</span></a><a class="next" href="/docs/first-launch/"><small>Next →</small><span>First Launch</span></a></div>      </article>
+<span class="tok-cmd">catx</span> <span class="tok-flag">--version</span></code></pre></div>
+<h2 id="npm-install">Option 5 · npm / Bun / pnpm (<code>@fomojiauth/catcli</code>)</h2>
+<p>Prefer Node.js or Bun? Install the official cross-platform launcher from <a href="https://www.npmjs.com/package/@fomojiauth/catcli" target="_blank" rel="noopener">npm (<code>@fomojiauth/catcli</code>)</a> (requires Node.js 18+ or Bun 1.0+ and Python 3.10+). Use <code>catx</code> on Windows PowerShell where <code>cat</code> aliases <code>Get-Content</code>.</p>
+<div class="cx-code"><div class="cx-code-head"><span class="cx-code-lang">bash</span><button type="button" class="cx-copy-btn">Copy</button></div><pre><code><span class="tok-cmt"># Install globally via npm (or Bun / pnpm)</span>
+npm install <span class="tok-flag">-g</span> @fomojiauth/catcli
+<span class="tok-cmt"># bun add -g @fomojiauth/catcli</span>
+<span class="tok-cmt"># pnpm add -g @fomojiauth/catcli</span>
+
+<span class="tok-cmt"># Or run directly with npx (no global install)</span>
+npx <span class="tok-flag">--yes</span> <span class="tok-flag">--package</span> @fomojiauth/catcli <span class="tok-cmd">catx</span>
+
+<span class="tok-cmt"># Verify &amp; launch</span>
+<span class="tok-cmd">catx</span> <span class="tok-flag">--version</span>
+<span class="tok-cmd">catx</span></code></pre></div><div class="cx-pager"><a href="/docs/getting-started/"><small>← Previous</small><span>Getting Started</span></a><a class="next" href="/docs/first-launch/"><small>Next →</small><span>First Launch</span></a></div>      </article>
       <aside class="cx-toc" aria-label="On This Page"><h4>On This Page</h4><div id="cx-toc-links"></div></aside>
     </div>
   </div>
@@ -156,7 +169,8 @@ cd CAT_v1.0
       <h4>Official Resources</h4>
       <ul>
         <li><a href="https://github.com/kazizillani-oss/CAT_v1.0" target="_blank" rel="noopener">GitHub · kazizillani-oss/CAT_v1.0</a></li>
-        <li><a href="https://pypi.org/project/cct-cli/" target="_blank" rel="noopener">PyPI · cct-cli (1.0.0)</a></li>
+        <li><a href="https://pypi.org/project/cct-cli/" target="_blank" rel="noopener">PyPI · cct-cli</a></li>
+        <li><a href="https://www.npmjs.com/package/@fomojiauth/catcli" target="_blank" rel="noopener">npm · @fomojiauth/catcli</a></li>
         <li><a href="https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli" target="_blank" rel="noopener">VS Code Extension</a></li>
         <li><a href="https://github.com/kazizillani-oss/CAT_v1.0/releases/download/v1.0/CAT-Setup.exe" target="_blank" rel="noopener">Windows CAT-Setup.exe (v1.0)</a></li>
       </ul>

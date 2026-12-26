@@ -389,7 +389,8 @@ def render_footer() -> str:
         "      <h4>Official Resources</h4>\n"
         "      <ul>\n"
         f'        <li><a href="{REPO_URL}" target="_blank" rel="noopener">GitHub · kazizillani-oss/CAT_v1.0</a></li>\n'
-        f'        <li><a href="{PYPI_URL}" target="_blank" rel="noopener">PyPI · cct-cli (1.0.0)</a></li>\n'
+        f'        <li><a href="{PYPI_URL}" target="_blank" rel="noopener">PyPI · cct-cli</a></li>\n'
+        f'        <li><a href="https://www.npmjs.com/package/@fomojiauth/catcli" target="_blank" rel="noopener">npm · @fomojiauth/catcli</a></li>\n'
         f'        <li><a href="{VSCODE_URL}" target="_blank" rel="noopener">VS Code Extension</a></li>\n'
         f'        <li><a href="{RELEASE_V10_DL}/CAT-Setup.exe" target="_blank" rel="noopener">Windows CAT-Setup.exe (v1.0)</a></li>\n'
         "      </ul>\n"
@@ -1088,7 +1089,7 @@ def render_home_page(mascot_vars_css: str) -> str:
         + '    <h2 style="margin-top:0">Install Channels</h2>\n'
         + '    <div class="cx-grid-2">\n'
         + f'      <div><h3>Windows Setup &amp; PowerShell</h3>{render_code_block("powershell", "irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 | iex")}<a href="{RELEASE_V10_DL}/CAT-Setup.exe" target="_blank" rel="noopener">Download CAT-Setup.exe (v1.0 Release)</a></div>\n'
-        + f'      <div><h3>macOS, Linux &amp; Source</h3>{render_code_block("bash", "curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.sh | bash")}<a href="/docs/installation/">All 7 installation options →</a></div>\n'
+        + f'      <div><h3>macOS, Linux &amp; npm / Bun</h3>{render_code_block("bash", "curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.sh | bash\n# Or via npm (Node.js 18+):\nnpm install -g @fomojiauth/catcli")}<a href="/docs/installation/">All installation options (PyPI, npm, brew, VS Code) →</a></div>\n'
         + "    </div>\n"
         + "  </section>\n"
         # CLI COMMANDS SUMMARY

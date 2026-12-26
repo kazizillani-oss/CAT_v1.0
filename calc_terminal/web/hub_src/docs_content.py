@@ -119,6 +119,25 @@ DOCS_PAGES = [
                     "catx --version",
                 ),
             },
+            {
+                "id": "npm-install",
+                "heading": "Option 5 · npm / Bun / pnpm (`@fomojiauth/catcli`)",
+                "paragraphs": [
+                    "Prefer Node.js or Bun? Install the official cross-platform launcher from <a href=\"https://www.npmjs.com/package/@fomojiauth/catcli\" target=\"_blank\" rel=\"noopener\">npm (<code>@fomojiauth/catcli</code>)</a> (requires Node.js 18+ or Bun 1.0+ and Python 3.10+). Use <code>catx</code> on Windows PowerShell where <code>cat</code> aliases <code>Get-Content</code>.",
+                ],
+                "code": (
+                    "bash",
+                    "# Install globally via npm (or Bun / pnpm)\n"
+                    "npm install -g @fomojiauth/catcli\n"
+                    "# bun add -g @fomojiauth/catcli\n"
+                    "# pnpm add -g @fomojiauth/catcli\n\n"
+                    "# Or run directly with npx (no global install)\n"
+                    "npx --yes --package @fomojiauth/catcli catx\n\n"
+                    "# Verify & launch\n"
+                    "catx --version\n"
+                    "catx",
+                ),
+            },
         ],
     },
     {

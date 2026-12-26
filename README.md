@@ -249,7 +249,7 @@ irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 
 cd CAT_v1.0
 powershell -ExecutionPolicy Bypass -File installer/windows/scripts/install.ps1 -Install
 # Or run the compiled installer:
-.\catsetup.exe
+.\release\windows\catsetup.exe
 ```
 
 </details>
@@ -418,6 +418,39 @@ sudo cat --version
 What the sudo installer does:
 - Installs CAT CLI globally into `/usr/local/bin` and system Python paths.
 - Automatically creates collision-safe aliases (`cat`, `catx`, `cct`, `cat-curl`, `cat-brew`, `cat-sudo`) accessible to every user on the system.
+
+### Option 8: Install via `npm` / `bun` / `pnpm` (Method 8: Node.js & Bun)
+
+![Install with npm](assets/readme/badges/install-npm.svg)
+![Windows](assets/readme/badges/windows.svg)
+![macOS](assets/readme/badges/macos.svg)
+![Linux](assets/readme/badges/linux.svg)
+
+Install the official cross-platform launcher from [npm (`@fomojiauth/catcli`)](https://www.npmjs.com/package/@fomojiauth/catcli) — requires Node.js 18+ (or Bun 1.0+) and Python 3.10+:
+
+<img alt="npm installer" src="assets/readme/code/20.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
+
+```bash
+# Install globally via npm (zero blocked install scripts on npm 12+)
+npm install -g @fomojiauth/catcli
+
+# Or install with Bun / pnpm:
+bun add -g @fomojiauth/catcli
+pnpm add -g @fomojiauth/catcli
+
+# Or run without installing globally (npx):
+npx --yes --package @fomojiauth/catcli catx
+
+# Launch cleanly (use `catx` on Windows PowerShell where `cat` aliases Get-Content):
+catx --version
+catx
+```
+
+</details>
+
+> **Note for npm 12+ users:** `@fomojiauth/catcli@1.0.2` removes the blocking `postinstall` hook so `npm install -g @fomojiauth/catcli` finishes cleanly with zero `allowScripts` warnings. On first launch, `catx` auto-detects Python 3.10+ (supporting paths with spaces) and installs `cct-cli` if missing, retrying with `--user` for managed Python environments.
 - Pairs seamlessly with CAT's built-in `cat sudo` tool for privilege elevation.
 
 <img alt="" src="assets/readme/divider.svg" width="100%">
