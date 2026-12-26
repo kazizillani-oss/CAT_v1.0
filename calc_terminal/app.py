@@ -25,7 +25,6 @@ from . import memory
 from . import pet
 from . import reactionsim
 from . import report
-from . import tui
 from . import config as cctconfig
 from . import registry
 from . import errors
@@ -125,12 +124,11 @@ class App:
         self.history = []
         self.autosave = True
         self.precision = 3
-        self.sound_enabled = True
+        self.sound_enabled = bool(sound.is_enabled())
         self.running = True
         self.game_high_score = 0
         self.game_best_streak = 0
         self.eggs_found = set()
-        sound.set_enabled(self.sound_enabled)
         try:
             from .terminal_identity import set_terminal_title
             set_terminal_title()
@@ -187,7 +185,6 @@ class App:
             "/edit": self.cmd_textedit,
             "/tokens": self.cmd_tokens,
             "/pet": self.cmd_pet,
-            "/tui": self.cmd_tui,
             "/composer": self.cmd_composer,
             "/copycode": self.cmd_copycode,
             "/free": self.cmd_free,
@@ -572,9 +569,6 @@ class App:
             return
         if low.startswith("/export "):
             self.cmd_export(raw.split(" ", 1)[1].strip())
-            return
-        if low == "/tui":
-            self.cmd_tui()
             return
         if low == "/composer":
             self.cmd_composer()
@@ -3323,23 +3317,6 @@ class App:
             errors.error_card("export", e, retry=do_export, width=WIDTH)
         print()
 
-    # --------------------------------------------------------------- tui --
-    def cmd_tui(self):
-        print()
-        config = aicore.load_config()
-        stats = {
-            "solved": len(self.history),
-            "provider": config.get("provider") or "none",
-            "model": config.get("model") or "none",
-        }
-        ok, msg = tui.launch_dashboard(self.history, stats)
-        if not ok:
-            print(theme.orange(f"  {msg}"))
-        print()
-        self.print_home()
-
-        print()
-
     # ---------------------------------------------------------- composer --
     def cmd_composer(self):
         """Launches CCT's primary interface — the Textual chat UI in
@@ -3348,7 +3325,7 @@ class App:
         reachable from inside a fallback-CLI session too (e.g. a session
         that started piped but is now at a real terminal); normally
         main.py launches this UI directly at startup instead of the
-        fallback loop. Separate from /tui's read-only history dashboard."""
+        fallback loop."""
         print()
         config = aicore.load_config()
         stats = {

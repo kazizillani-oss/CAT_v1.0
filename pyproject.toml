@@ -12,17 +12,17 @@ build-backend = "setuptools.build_meta"
 # Bare `cat` is TAKEN (unrelated project).
 # NEVER publish under `cot-ai-ide` (typo) — branding is CAT.
 name = "cct-cli"
-version = "1.0.1"
-description = "CAT CLI v1.0.0 - Coding Agent Terminal / terminal AI coding agent"
+version = "1.0.2"
+description = "CAT CLI v1.0.2 - Coding Agent Terminal / terminal AI coding agent"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "Kazi Zillani" }
 ]
 keywords = ["cat", "cct-cli", "cct", "ai", "agent", "terminal", "tui", "cli", "coding-agent"]
 classifiers = [
-    "License :: OSI Approved :: MIT License",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
@@ -119,10 +119,10 @@ cat-brew = "calc_terminal.commands.brew_cmd:main"
 cat-sudo = "calc_terminal.commands.sudo_cmd:main"
 
 [tool.setuptools]
-package-dir = {"" = "CAT_v0.7.4"}
+package-dir = {"" = "."}
 
 [tool.setuptools.packages.find]
-where = ["CAT_v0.7.4"]
+where = ["."]
 include = ["calc_terminal*"]
 exclude = ["calc_terminal.tests*"]
 

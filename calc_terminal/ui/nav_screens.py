@@ -610,10 +610,13 @@ if TEXTUAL_AVAILABLE:
                         yield Button("  Themes  ", id="user-themes", classes="cct-btn cct-btn-sm")
                     with Horizontal(classes="user-prefs"):
                         yield Button("  Gestures  ", id="user-gestures", classes="cct-btn cct-btn-sm")
-                    yield Static("Editor Preferences", classes="user-section")
+                    yield Static("Editor & Voice Preferences", classes="user-section")
                     with Horizontal(classes="user-toggle-row"):
                         yield Static("Word Wrap", classes="user-toggle-label")
                         yield Switch(value=True, id="user-wordwrap-switch")
+                    with Horizontal(classes="user-toggle-row"):
+                        yield Static("AI Agent Speak Mode", classes="user-toggle-label")
+                        yield Switch(value=False, id="user-speak-switch")
                     yield Static("Developer Environment & Diagnostics", classes="user-section")
                     with Horizontal(classes="user-prefs"):
                         yield Button(" \U0001f3db Command Center ", id="user-command-center", classes="cct-btn cct-btn-sm")
@@ -719,8 +722,26 @@ if TEXTUAL_AVAILABLE:
                 sw.value = wrap_on
             except Exception:
                 pass
+            speak_on = False
+            try:
+                from ..voice import voice_manager
+                speak_on = bool(voice_manager.is_voice_output_enabled())
+            except Exception:
+                speak_on = False
+            try:
+                sw_speak = self.query_one("#user-speak-switch", Switch)
+                sw_speak.value = speak_on
+            except Exception:
+                pass
 
         def on_switch_changed(self, event: Switch.Changed):
+            if event.switch.id == "user-speak-switch":
+                try:
+                    from ..voice import voice_manager
+                    voice_manager.set_voice_output_enabled(bool(event.value))
+                except Exception:
+                    pass
+                return
             if event.switch.id == "user-wordwrap-switch":
                 wrap_on = event.value
                 try:

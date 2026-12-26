@@ -327,6 +327,33 @@ BUILTIN_EXTENSIONS: Dict[str, Dict[str, Any]] = {
         "dependencies": [],
         "compatibility": ">=0.9.0",
     },
+    "vercel-skills": {
+        "id": "vercel-skills",
+        "name": "Vercel Skills CLI",
+        "display_name": "Vercel Skills CLI — Universal Agent Skills Bridge",
+        "type": "integration",
+        "description": "Connects CAT Extensions directly to the Vercel Skills CLI (`npx skills`) using Universal `.agents/skills/` and `~/.agents/skills/` discovery with agent target `cat-cli`.",
+        "icon": "▲",
+        "publisher": "Vercel Labs",
+        "publisher_id": "@vercel-labs",
+        "publisher_type": "organization",
+        "publisher_verified": True,
+        "verified": True,
+        "trusted": True,
+        "version": "1.0.0",
+        "category": "Integrations",
+        "keywords": ["vercel", "vercel-skills", "skills", "cat-cli", "agents", "npx", "universal"],
+        "size_bytes": 1024 * 24,
+        "size_display": "24.0 KB",
+        "action": "vercel_skills",
+        "kind": "builtin",
+        "published_at": "2026-12-26",
+        "url": "https://github.com/vercel-labs/skills",
+        "credits": "Universal Agent Skills standard by Vercel Labs (@vercel-labs) — https://github.com/vercel-labs/skills.",
+        "permissions": ["read_files", "network", "process_spawn"],
+        "dependencies": [],
+        "compatibility": ">=1.0.0",
+    },
 }
 
 # For size, map each builtin to its source files/dirs
@@ -604,6 +631,14 @@ def get_metadata(extension_id: str, _registry_data: Optional[Dict[str, Dict[str,
                         custom_manifest = {}
                 is_custom = bool(custom_manifest) or sk_eng.category == "personal"
                 nbytes = _calc_size([custom_dir]) if custom_dir.exists() else (1024 * 32)
+                src_scope = str(getattr(sk_eng, "source_scope", "") or "")
+                origin_dir = str(getattr(sk_eng, "origin_dir", "") or "")
+                local_path = str(getattr(sk_eng, "local_path", "") or "")
+                try:
+                    conflicts = _skills_eng.get_conflicts() if hasattr(_skills_eng, "get_conflicts") else []
+                    has_conflict = any(str(c.get("skill_id", "")).lower() == cid.lower() for c in conflicts)
+                except Exception:
+                    has_conflict = False
                 return {
                     "id": cid,
                     "name": custom_manifest.get("name") or sk_eng.name,
@@ -613,7 +648,7 @@ def get_metadata(extension_id: str, _registry_data: Optional[Dict[str, Dict[str,
                     "icon": custom_manifest.get("icon") or sk_eng.icon,
                     "publisher": custom_manifest.get("publisher") or sk_eng.creator,
                     "publisher_id": sk_eng.github_username,
-                    "publisher_type": "organization" if any(k in sk_eng.github_username.lower() for k in ("anthropic", "microsoft", "cloudflare", "cat", "remotion")) else "individual",
+                    "publisher_type": "organization" if any(k in sk_eng.github_username.lower() for k in ("anthropic", "microsoft", "cloudflare", "cat", "remotion", "vercel")) else "individual",
                     "publisher_verified": not is_custom,
                     "verified": not is_custom,
                     "trusted": True,
@@ -627,6 +662,10 @@ def get_metadata(extension_id: str, _registry_data: Optional[Dict[str, Dict[str,
                     "install_time": rec.get("install_time", 0) if rec else 0,
                     "updated_at": rec.get("updated_at", 0) if rec else 0,
                     "install_source": "local" if bool(custom_manifest) else ("personal" if sk_eng.category == "personal" else "builtin"),
+                    "source_scope": src_scope,
+                    "origin_dir": origin_dir,
+                    "local_path": local_path,
+                    "has_conflict": has_conflict,
                     "permissions": list(custom_manifest.get("permissions") or ["read_files"]),
                     "dependencies": [],
                     "cat_compatibility": ">=0.9.0",
@@ -1123,6 +1162,146 @@ def check_for_dependencies(extension_id: str) -> List[str]:
         if extension_id in deps:
             dependents.append(ext["id"])
     return dependents
+
+
+def vercel_skills_status(workspace_root: Optional[str] = None) -> Dict[str, Any]:
+    """Inspect live Vercel Skills CLI (`cat-cli`) and Universal `.agents/skills/` integration state."""
+    ws = Path(workspace_root) if workspace_root else Path.cwd()
+    home = Path.home()
+    skill_dirs = {
+        "project_agents": ws / ".agents" / "skills",
+        "global_agents": home / ".agents" / "skills",
+        "project_cat": ws / ".cat" / "skills",
+        "global_cat": home / ".cat" / "skills",
+    }
+    counts: Dict[str, int] = {}
+    for key, dpath in skill_dirs.items():
+        cnt = 0
+        try:
+            if dpath.is_dir():
+                for child in dpath.iterdir():
+                    if child.is_dir() and any((child / nm).is_file() for nm in ("SKILL.md", "skill.md")):
+                        cnt += 1
+        except Exception:
+            cnt = 0
+        counts[key] = cnt
+
+    total_indexed = 0
+    conflicts_count = 0
+    try:
+        from .skills.engine import get_skills_engine
+        eng = get_skills_engine()
+        total_indexed = len(eng.list_skills())
+        conflicts_count = len(eng.get_conflicts())
+    except Exception:
+        pass
+
+    node_bin = shutil.which("node")
+    npx_bin = shutil.which("npx")
+    return {
+        "agent_id": "cat-cli",
+        "node_available": bool(node_bin),
+        "npx_available": bool(npx_bin),
+        "node_path": node_bin or "",
+        "npx_path": npx_bin or "",
+        "dirs": {k: str(v) for k, v in skill_dirs.items()},
+        "counts": counts,
+        "total_indexed_skills": total_indexed,
+        "conflicts_count": conflicts_count,
+    }
+
+
+def _validate_vercel_skill_spec(spec: str) -> Tuple[bool, str]:
+    """Validate package spec for `npx skills add <spec>` against injection and path traversal."""
+    import re as _re
+    s = (spec or "").strip()
+    if not s:
+        return False, "Package spec cannot be empty (use e.g. owner/repo or owner/repo@skill)."
+    if len(s) > 200:
+        return False, "Package spec is too long (max 200 chars)."
+    if s.startswith("-"):
+        return False, "Package spec cannot start with '-'."
+    if any(bad in s for bad in (";", "&", "|", "$", "`", "\n", "\r", "\x00", "..", "\\", " ")):
+        return False, "Package spec contains unsafe characters or path traversal."
+    if _re.fullmatch(r"[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+(@[A-Za-z0-9_.\-]+)?", s):
+        return True, s
+    if _re.fullmatch(r"https://github\.com/[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+(\.git)?", s):
+        return True, s
+    return False, "Unsupported spec format. Use owner/repo, owner/repo@skill, or https://github.com/owner/repo."
+
+
+def install_vercel_skill(
+    spec: str,
+    scope: str = "project",
+    workspace_root: Optional[str] = None,
+    _runner=None,
+) -> Tuple[bool, str]:
+    """Install a skill via Vercel Skills CLI (`npx skills add <spec> --agent cat-cli`).
+
+    Uses strict input validation, `shell=False`, no-window flags on Windows,
+    a 90s timeout, and refreshes CAT's skill registry on success.
+    """
+    import subprocess as _sp
+
+    ok_spec, clean_or_err = _validate_vercel_skill_spec(spec)
+    if not ok_spec:
+        return False, clean_or_err
+    clean_spec = clean_or_err
+
+    scope_norm = (scope or "project").strip().lower()
+    if scope_norm not in ("project", "global"):
+        return False, "Scope must be 'project' or 'global'."
+
+    npx_bin = shutil.which("npx") if _runner is None else "npx"
+    if not npx_bin:
+        return False, "npx / Node.js is not installed. Install Node.js 18+ to use Vercel Skills CLI."
+
+    cmd = [npx_bin, "--yes", "skills", "add", clean_spec, "--agent", "cat-cli", "--yes"]
+    if scope_norm == "global":
+        cmd.append("--global")
+
+    cwd = str(Path(workspace_root)) if workspace_root else os.getcwd()
+    run_kwargs: Dict[str, Any] = {
+        "cwd": cwd,
+        "capture_output": True,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+        "timeout": 90,
+        "shell": False,
+    }
+    if os.name == "nt":
+        run_kwargs["creationflags"] = getattr(_sp, "CREATE_NO_WINDOW", 0)
+
+    try:
+        runner = _runner or _sp.run
+        proc = runner(cmd, **run_kwargs)
+    except _sp.TimeoutExpired:
+        return False, "Vercel Skills CLI timed out after 90s."
+    except Exception as exc:
+        return False, f"Failed to run Vercel Skills CLI: {exc}"
+
+    out = ((getattr(proc, "stdout", "") or "") + "\n" + (getattr(proc, "stderr", "") or "")).strip()
+    if getattr(proc, "returncode", 1) != 0:
+        low = out.lower()
+        if "unknown agent" in low or "invalid agent" in low or "cat-cli" in low and "not found" in low:
+            return (
+                False,
+                "The published npm `skills` package does not yet include the `cat-cli` agent target "
+                "(fork patch prepared locally at docs/patches/vercel-skills-cat-cli.patch). "
+                "You can install into `.agents/skills/` directly and CAT will auto-discover it.",
+            )
+        snippet = (out[-360:] if out else f"exit code {getattr(proc, 'returncode', 1)}").replace("\r", " ")
+        return False, f"Vercel Skills CLI failed: {snippet}"
+
+    try:
+        from .skills.engine import get_skills_engine
+        from .skills.registry import get_skill_registry
+        get_skills_engine().load_personal_skills(workspace_root=cwd)
+        get_skill_registry().refresh()
+    except Exception:
+        pass
+    return True, f"✓ Installed '{clean_spec}' via Vercel Skills CLI ({scope_norm}) and refreshed CAT skills."
 
 
 def uninstall(extension_id: str, force: bool = False) -> Tuple[bool, str]:

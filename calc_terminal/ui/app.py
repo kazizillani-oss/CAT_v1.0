@@ -3020,12 +3020,12 @@ if TEXTUAL_AVAILABLE:
                 ws_paths.auto_load_workspace()
             except Exception:
                 pass
-            # v0.7.9.11 Extensions startup (VS Code-style): discover,
-            # validate, load enabled and register features before building
-            # the main menu dynamically.
+            # v0.7.9.11 Extensions startup (VS Code-style): run discovery off the UI thread
+            # so CAT CLI launches instantaneously and repaints the menu once ready.
             try:
+                import threading as _th
                 from .. import extensions as _ext
-                _ext.startup()
+                _th.Thread(target=_ext.startup, daemon=True, name="cat-ext-startup").start()
             except Exception:
                 pass
             # v0.7.9.0 startup flow (spec: 'Dashboard and Welcome Screen
@@ -3092,35 +3092,23 @@ if TEXTUAL_AVAILABLE:
                     ws_paths.auto_load_workspace()
             except Exception:
                 pass
-            # Load the active workspace (preserving the shell's launch directory
-            # or user's last valid workspace when launched from a protected dir)
-            # into WorkspaceShell + Explorer without forcing folder selection.
-            self._autoload_last_workspace()
-            # v0.7.9.0 Welcome experience: the animated Welcome Screen
-            # (pulsing CAT block art + staged boot bar) plays on EVERY
-            # fresh launch — not just once per version — then transitions
-            # into the Dashboard already mounted behind it. Any key,
-            # click, or the CTA skips ahead; the boot bar auto-continues.
-            # It is pushed after the first frames settle so the dashboard
-            # isn't painted under a modal mid-mount.
-            try:
-                from .welcome_modal import WelcomeModal, has_seen_version
-
-                def _show():
-                    try:
-                        if os.environ.get("PYTEST_CURRENT_TEST") or getattr(self, "is_headless", False) or getattr(self, "_suppress_welcome_modal", False):
-                            return
-                        if has_seen_version():
-                            # User has already seen the welcome screen — launch directly into workspace!
-                            self._on_welcome_finished()
-                            return
-                        self.push_screen(WelcomeModal(),
-                                         self._on_welcome_finished)
-                    except Exception:
-                        pass
-                self.call_after_refresh(_show)
-            except Exception:
-                pass
+            # Unified Retro Blue BIOS Boot Animation & Welcome Screen:
+            # push WelcomeModal BEFORE heavy workspace autoload on interactive launches
+            # so Textual paints the BIOS POST UI immediately with zero blank blue stall.
+            _show_welcome = not (
+                os.environ.get("PYTEST_CURRENT_TEST")
+                or getattr(self, "is_headless", False)
+                or getattr(self, "_suppress_welcome_modal", False)
+            )
+            if _show_welcome:
+                try:
+                    from .welcome_modal import WelcomeModal
+                    self.push_screen(WelcomeModal(), self._on_welcome_finished)
+                except Exception:
+                    pass
+                self.call_after_refresh(self._autoload_last_workspace)
+            else:
+                self._autoload_last_workspace()
             # v0.7.9.5: drain any system notes queued by startup workers
             # (workspace indexing) before the ConversationView was ready.
             self.call_after_refresh(self._drain_pending_system_notes)
@@ -3155,10 +3143,10 @@ if TEXTUAL_AVAILABLE:
                     self.screen.add_class("cct-touch-mode")
                 except Exception:
                     pass
-            # Warm modal modules lazily after first paint so first button click feels instant
+            # Warm modal modules lazily after first paint so startup stays instant
             try:
                 if not os.environ.get("PYTEST_CURRENT_TEST"):
-                    self.set_timer(0.25, self._warm_modal_modules)
+                    self.set_timer(1.2, self._warm_modal_modules)
             except Exception:
                 pass
 
@@ -3186,8 +3174,28 @@ if TEXTUAL_AVAILABLE:
                 # Let Textual process all events natively first
                 down_before_up = getattr(self, "_mouse_down_widget", None)
 
-                # Resizer hit zone expansion for touch
-                if isinstance(event, events.MouseDown) and TouchHitZone is not None:
+                # Release any stuck drag/mouse capture before processing new clicks
+                if isinstance(event, events.MouseDown):
+                    mc_now = getattr(self, "mouse_captured", None)
+                    if mc_now is not None and getattr(mc_now, "_dragging", False):
+                        try:
+                            mc_now.release_drag()
+                        except Exception:
+                            try:
+                                mc_now.release_mouse()
+                            except Exception:
+                                pass
+
+                # Resizer hit zone expansion strictly for real touch input on the
+                # main screen (never hijack desktop mouse clicks or clicks inside modals).
+                is_touch_ev = getattr(event, "pointer_type", "") == "touch"
+                if (
+                    isinstance(event, events.MouseDown)
+                    and is_touch_ev
+                    and len(self.screen_stack) == 1
+                    and getattr(self, "mouse_captured", None) is None
+                    and TouchHitZone is not None
+                ):
                     screen_x = getattr(event, "screen_x", event.x)
                     screen_y = getattr(event, "screen_y", event.y)
                     nearby_resizer = TouchHitZone.find_nearby_resizer(self, screen_x, screen_y)
@@ -3198,13 +3206,16 @@ if TEXTUAL_AVAILABLE:
                         except Exception:
                             pass
 
-                # Handle active drag-to-scroll on Move
-                if isinstance(event, events.MouseMove):
+                # Handle active touch drag-to-scroll on Move only when NOT dragging a
+                # resizer handle and NOT interacting with a modal screen.
+                mc_active = getattr(self, "mouse_captured", None)
+                dragging_handle = mc_active is not None and getattr(mc_active, "_dragging", False)
+                if isinstance(event, events.MouseMove) and not dragging_handle and len(self.screen_stack) == 1:
                     if hasattr(self, "_touch_scroll_handler") and self._touch_scroll_handler.is_scrolling:
                         self._touch_scroll_handler.on_mouse_move(event)
                         return
                     elif (getattr(event, "button", 0) == 1 or getattr(event, "buttons", 0) & 1):
-                        if hasattr(self, "_touch_scroll_handler") and self._touch_scroll_handler.on_mouse_move(event):
+                        if is_touch_ev and hasattr(self, "_touch_scroll_handler") and self._touch_scroll_handler.on_mouse_move(event):
                             if hasattr(self, "_touch_tap_recognizer"):
                                 self._touch_tap_recognizer.cancel()
                             self._mouse_down_widget = None
@@ -3212,6 +3223,18 @@ if TEXTUAL_AVAILABLE:
 
                 # Always invoke Textual's default event processing
                 await super().on_event(event)
+
+                # Safety net: after MouseUp, ensure no drag handle remains stuck capturing input.
+                if isinstance(event, events.MouseUp):
+                    mc_after = getattr(self, "mouse_captured", None)
+                    if mc_after is not None and getattr(mc_after, "_dragging", False):
+                        try:
+                            mc_after.release_drag()
+                        except Exception:
+                            try:
+                                mc_after.release_mouse()
+                            except Exception:
+                                pass
 
                 # Touch tracking hooks (non-blocking post-processing)
                 if isinstance(event, events.MouseDown):
@@ -3221,11 +3244,11 @@ if TEXTUAL_AVAILABLE:
                         down_target = getattr(self, "_mouse_down_widget", None)
                     self._mouse_down_widget = down_target
 
-                    if hasattr(self, "_touch_scroll_handler"):
+                    if is_touch_ev and hasattr(self, "_touch_scroll_handler"):
                         self._touch_scroll_handler.on_mouse_down(down_target, event)
                     if hasattr(self, "_touch_tap_recognizer"):
                         self._touch_tap_recognizer.on_mouse_down(down_target, event)
-                    if hasattr(self, "_touch_focus_mgr"):
+                    if is_touch_ev and hasattr(self, "_touch_focus_mgr"):
                         self._touch_focus_mgr.on_touch_tap_widget(down_target)
 
                 elif isinstance(event, events.MouseUp):
@@ -3241,22 +3264,18 @@ if TEXTUAL_AVAILABLE:
 
                         is_tap, chain, resolved_target = self._touch_tap_recognizer.on_mouse_up(up_widget, event)
                         if is_tap and resolved_target is not None:
-                            # Promote touch mode ONLY on actual touch hardware/pointer events (avoid desktop CSS re-cascade)
-                            if auto_promote_touch_mode is not None:
-                                caps = getattr(self, "input_capabilities", None)
-                                is_real_touch = (
-                                    getattr(event, "pointer_type", "") == "touch"
-                                    or bool(caps and getattr(caps, "touchscreen_available", False))
-                                )
-                                if is_real_touch:
-                                    try:
-                                        auto_promote_touch_mode()
-                                    except Exception:
-                                        pass
+                            caps = getattr(self, "input_capabilities", None)
+                            is_real_touch = getattr(event, "pointer_type", "") == "touch"
+                            # Promote touch mode ONLY on actual touch hardware/pointer events
+                            if auto_promote_touch_mode is not None and is_real_touch:
+                                try:
+                                    auto_promote_touch_mode()
+                                except Exception:
+                                    pass
 
-                            # If Textual dropped the click (because up_widget != down_before_up or subtle jitter),
-                            # activate the target EXACTLY ONCE (no double-firing!).
-                            if down_before_up is not None and up_widget is not down_before_up:
+                            # Recover dropped taps ONLY for touch input (never hijack desktop mouse drags/clicks)
+                            touch_active = is_real_touch or bool(getattr(caps, "touch_mode_enabled", False))
+                            if touch_active and down_before_up is not None and up_widget is not down_before_up:
                                 btn = None
                                 if Button is not None:
                                     btn = resolved_target if isinstance(resolved_target, Button) else None
@@ -4391,6 +4410,75 @@ if TEXTUAL_AVAILABLE:
             except Exception as e:
                 self._system_note(f"Could not reveal folder: {e}")
 
+        def _pick_save_file_path(self, default_name: str, title: str = "Export CAT Conversation") -> str | None:
+            """Open native OS Save File dialog (File Explorer / Finder / Files).
+            Returns chosen path, None if cancelled, or a safe fallback inside ~/.cat_exports
+            only when headless / pytest / no GUI dialog is available."""
+            import os as _os
+            import sys as _sys
+            import subprocess as _sp
+            import shutil as _sh
+            fallback_dir = _os.path.join(_os.path.expanduser("~"), ".cat_exports")
+            _os.makedirs(fallback_dir, exist_ok=True)
+            if _os.environ.get("PYTEST_CURRENT_TEST") or getattr(self, "is_headless", False):
+                return _os.path.join(fallback_dir, default_name)
+
+            initial_dir = self._active_workspace_path() or _os.path.expanduser("~")
+            ext = _os.path.splitext(default_name)[1] or ".md"
+            # 1. Cross-platform tkinter native Save dialog (File Explorer / Finder / Tk)
+            try:
+                import tkinter as _tk
+                from tkinter import filedialog as _fd
+                root = _tk.Tk()
+                root.withdraw()
+                try:
+                    root.attributes("-topmost", True)
+                except Exception:
+                    pass
+                chosen = _fd.asksaveasfilename(
+                    parent=root,
+                    title=title,
+                    initialdir=initial_dir,
+                    initialfile=default_name,
+                    defaultextension=ext,
+                    filetypes=[
+                        ("Markdown files", "*.md"),
+                        ("JSON files", "*.json"),
+                        ("Text files", "*.txt"),
+                        ("All files", "*.*"),
+                    ],
+                )
+                try:
+                    root.destroy()
+                except Exception:
+                    pass
+                return chosen if chosen else None
+            except Exception:
+                pass
+            # 2. macOS Finder osascript fallback
+            if _sys.platform == "darwin" and _sh.which("osascript"):
+                try:
+                    script = f'POSIX path of (choose file name with prompt "{title}" default name "{default_name}")'
+                    r = _sp.run(["osascript", "-e", script], capture_output=True, text=True, timeout=120)
+                    if r.returncode == 0 and r.stdout.strip():
+                        return r.stdout.strip()
+                    return None
+                except Exception:
+                    pass
+            # 3. Linux zenity fallback
+            if _sh.which("zenity"):
+                try:
+                    r = _sp.run(
+                        ["zenity", "--file-selection", "--save", "--confirm-overwrite", f"--filename={default_name}"],
+                        capture_output=True, text=True, timeout=120,
+                    )
+                    if r.returncode == 0 and r.stdout.strip():
+                        return r.stdout.strip()
+                    return None
+                except Exception:
+                    pass
+            return _os.path.join(fallback_dir, default_name)
+
         def _export_chat_session(self, chat_id):
             try:
                 from .. import chat_store
@@ -4398,14 +4486,17 @@ if TEXTUAL_AVAILABLE:
                 if not md:
                     self._system_note("Export failed — chat not found")
                     return
-                ws = self._active_workspace_path() or os.path.expanduser("~")
-                out_dir = os.path.join(ws, ".cat_exports")
-                os.makedirs(out_dir, exist_ok=True)
                 fname = f"chat_{chat_id}_{time.strftime('%Y%m%d_%H%M%S')}.md"
-                out_path = os.path.join(out_dir, fname)
+                out_path = self._pick_save_file_path(fname, title="Export Chat Conversation")
+                if not out_path:
+                    self._system_note("Export cancelled.")
+                    return
+                parent = os.path.dirname(os.path.abspath(out_path))
+                if parent:
+                    os.makedirs(parent, exist_ok=True)
                 with open(out_path, "w", encoding="utf-8") as f:
                     f.write(md)
-                self._system_note(f"Exported conversation to {out_path}")
+                self._system_note(f"✓ Exported conversation to {out_path}")
             except Exception as e:
                 self._system_note(f"Could not export: {e}")
 
@@ -4928,6 +5019,7 @@ if TEXTUAL_AVAILABLE:
                 return
 
             if action in ("ai_agents", "modes", "kitties"):
+                self._release_stuck_pointer_state()
                 try:
                     from .mode_colors_panel import ModeColorsPanel
                     self.push_screen(ModeColorsPanel())
@@ -5584,7 +5676,9 @@ if TEXTUAL_AVAILABLE:
                 pass
             try:
                 mc = getattr(self, "mouse_captured", None)
-                if mc is not None and not getattr(mc, "_dragging", False):
+                if mc is not None:
+                    if hasattr(mc, "release_drag"):
+                        mc.release_drag()
                     mc.release_mouse()
             except Exception:
                 pass
@@ -5784,17 +5878,18 @@ if TEXTUAL_AVAILABLE:
                 self._system_note("Open a folder first (/open <path>) to use the Explorer sidebar.")
 
         def action_toggle_permissions(self):
-            if hasattr(self, "composer") and self.composer is not None:
-                from .permission_panel import PermissionsSettingsPanel
-                try:
-                    panel = self.composer.query_one(PermissionsSettingsPanel)
-                    is_now_open = not panel.has_class("open")
-                    panel.set_class(is_now_open, "open")
-                    if is_now_open:
-                        panel.refresh_rows()
-                    self.composer._on_permission_panel_toggled(is_now_open)
-                except Exception:
-                    pass
+            from .permission_panel import PermissionsModalScreen
+            for scr in list(self.screen_stack):
+                if isinstance(scr, PermissionsModalScreen):
+                    try:
+                        scr.dismiss(None)
+                    except Exception:
+                        pass
+                    return
+            try:
+                self.push_screen(PermissionsModalScreen())
+            except Exception as e:
+                self._system_note(f"Could not open Permissions: {e}")
 
         def action_toggle_menu(self):
             """Ctrl+M: open/close the Main Menu (NavPanel), the keyboard
@@ -6881,16 +6976,18 @@ if TEXTUAL_AVAILABLE:
         def _model_label(self):
             config = aicore.load_config()
             if config.get("provider"):
-                return f"{config['provider'].upper()} {config.get('model', '')}".strip()
-            return "no model"
+                return f"{config['provider'].upper()} {config.get('model') or ''}".strip()
+            return "No model"
 
         def _status_fields(self):
             gpu_ok = bool(shutil.which("nvidia-smi"))
             net_ok = perm.manager.allowed("internet")
             config = aicore.load_config()
+            has_prov = bool(config.get("provider"))
+            model_val = (config.get("model") or "No model") if has_prov else "No model"
             fields = [
                 ("Python", platform.python_version(), ""),
-                ("Model", config.get("model") or "none", "ready" if config.get("provider") else "warn"),
+                ("Model", model_val, "ready" if has_prov else "warn"),
                 ("GPU", "ready" if gpu_ok else "cpu-only", "ready" if gpu_ok else ""),
                 ("Internet", "allowed" if net_ok else "blocked", "ready" if net_ok else "err"),
                 ("Notebook", str(len(self._history)), ""),
@@ -7490,7 +7587,13 @@ if TEXTUAL_AVAILABLE:
             tool_pending = self._pending_tool_permissions.pop(event.request_id, None)
             if tool_pending is not None:
                 waiter, result = tool_pending
-                result["decision"] = "always_allow" if event.remember else "allow_once"
+                decision = "always_allow" if event.remember else "allow_once"
+                if event.remember:
+                    try:
+                        perm.manager.decide(event.key, decision, "Tool action", "User chose Always Allow.")
+                    except Exception:
+                        pass
+                result["decision"] = decision
                 waiter.set()
                 try:
                     self.post_message(AgentActivity(None, "tool_execution"))
@@ -7517,6 +7620,11 @@ if TEXTUAL_AVAILABLE:
             tool_pending = self._pending_tool_permissions.pop(event.request_id, None)
             if tool_pending is not None:
                 waiter, result = tool_pending
+                if event.remember:
+                    try:
+                        perm.manager.decide(event.key, decision, "Tool action", "User chose Always Deny.")
+                    except Exception:
+                        pass
                 result["decision"] = decision
                 waiter.set()
                 try:
@@ -8589,7 +8697,6 @@ if TEXTUAL_AVAILABLE:
                     active_spec = None
                     try:
                         from ..agents.registry import get_agent_registry
-                        from .. import ai_modes
                         act_id = ai_modes.active_agent_id()
                         if act_id:
                             active_spec = get_agent_registry().get(act_id)
@@ -8617,10 +8724,29 @@ if TEXTUAL_AVAILABLE:
 
                     def _on_agent_tool_result(name, args, obs):
                         nonlocal _last_step_open
-                        ok = not (obs or "").lower().startswith(
-                            ("permission denied", "refused", "denied")) \
-                            and "failed with a real error" not in (obs or "")
-                        mark = "✔ completed" if ok else "✖ failed"
+                        try:
+                            from ..truth_engine import classify_tool_result, STATUS_FAILED, STATUS_TIMED_OUT, STATUS_CANCELLED, STATUS_PERMISSION_DENIED, STATUS_VERIFICATION_PENDING
+                            st, reason = classify_tool_result(name, obs)
+                        except Exception:
+                            st, reason = "succeeded", "ok"
+                        if st == "failed":
+                            mark = f"✖ failed ({reason})"
+                            ok = False
+                        elif st == "timed_out":
+                            mark = "⏱ timed out"
+                            ok = False
+                        elif st == "cancelled":
+                            mark = "⊘ cancelled"
+                            ok = False
+                        elif st == "permission_denied":
+                            mark = "✖ denied"
+                            ok = False
+                        elif st == "verification_pending":
+                            mark = "◐ unverified"
+                            ok = True
+                        else:
+                            mark = "✔ completed"
+                            ok = True
                         status_line(f" — {mark}\n\n")
                         _last_step_open = False
                         activity("thinking")
@@ -9604,6 +9730,7 @@ if TEXTUAL_AVAILABLE:
 
                 if not arg:
                     # Bare /mode opens the fast 1-click Agent Mode Menu!
+                    self._release_stuck_pointer_state()
                     try:
                         from .agent_menu import AgentModeMenu
                         badge = None
@@ -9717,6 +9844,78 @@ if TEXTUAL_AVAILABLE:
             # never a suspended-CLI cycle).
             if word in ("/permissions", "/permission", "/perms"):
                 self.action_toggle_permissions()
+                return
+
+            if word == "/cd":
+                target = (arg or "").strip().strip('"').strip("'")
+                if not target:
+                    self.run_worker(self._open_folder_dialog(), exclusive=False) if hasattr(self, "_open_folder_dialog") else self._system_note("Usage: /cd <folder path> — type '/cd ' to browse drives and folders.")
+                    return
+                expanded = os.path.abspath(os.path.expandvars(os.path.expanduser(target)))
+                if not os.path.isdir(expanded):
+                    self._system_note(f"Folder not found: {expanded}")
+                    return
+                self.run_worker(self._open_folder(expanded), exclusive=False)
+                self._system_note(f"✓ Workspace changed to: {expanded}")
+                return
+
+            if word == "/genesis":
+                try:
+                    from .. import genesis
+                    if not arg:
+                        orgs = genesis.list_organizations()
+                        if not orgs:
+                            self._system_note("CAT Genesis — usage: /genesis <description> (e.g. '/genesis Create 100 agents across 5 departments for research')")
+                        else:
+                            lines = ["**CAT Genesis Organizations:**"]
+                            for o in orgs[:15]:
+                                lines.append(f"- `{o['org_id']}` — {o['name']} ({o['total_agents']} agents, {o['departments']} depts)")
+                            self._system_note("\n".join(lines))
+                        return
+                    org = genesis.design_organization(arg)
+                    genesis.save_organization(org)
+                    est = genesis.estimate_organization_resources(org)
+                    from .. import hive, intelligence_fabric
+                    rt = hive.HiveRuntime(org)
+                    intelligence_fabric.get_fabric().attach_hive(rt)
+                    self._system_note(
+                        f"✓ CAT Genesis created `{org.org_id}`: {org.total_agents} unique agents across {len(org.departments)} departments. "
+                        f"Est. active-wave RAM: {est['estimated_active_wave_ram_mb']} MB (max_concurrent={est['max_concurrent_active']})."
+                    )
+                except Exception as e:
+                    self._system_note(f"Genesis error: {e}")
+                return
+
+            if word == "/hive":
+                try:
+                    from ..intelligence_fabric import get_fabric
+                    rt = get_fabric().get_active_hive()
+                    if rt is None:
+                        self._system_note("No active CAT Hive organization. Run `/genesis <objective>` first.")
+                        return
+                    st = rt.get_status()
+                    self._system_note(
+                        f"**CAT HIVE STATUS — {st['name']}**\n"
+                        f"Created: {st['created_agents']} · Active: {st['active_agents']} · "
+                        f"Queued: {st['queued_agents']} · Suspended: {st['suspended_agents']} · "
+                        f"Completed: {st['completed_agents']} · Max Concurrent: {st['max_concurrent']}"
+                    )
+                except Exception as e:
+                    self._system_note(f"Hive error: {e}")
+                return
+
+            if word == "/fabric":
+                try:
+                    from ..intelligence_fabric import get_fabric
+                    snap = get_fabric().health_snapshot()
+                    self._system_note(
+                        f"**CAT Intelligence Fabric v{snap['interface_version']}**\n"
+                        f"Agents: {snap['registered_agents']} · Providers: {snap['providers_total']} · "
+                        f"Skills: {snap['skills_count']} · Orgs: {snap['saved_organizations']} · "
+                        f"Tasks: {snap['tasks']}"
+                    )
+                except Exception as e:
+                    self._system_note(f"Fabric error: {e}")
                 return
 
             if word in ("/mcp", "/mcp-servers"):
@@ -10054,10 +10253,15 @@ if TEXTUAL_AVAILABLE:
                 lines.append("")
                 lines.append(t.text or "")
                 lines.append("")
-            out_dir = self._workspace_root or os.path.expanduser("~")
             filename = f"chat_export_{int(_t.time())}.md"
-            out_path = os.path.join(out_dir, filename)
+            out_path = self._pick_save_file_path(filename, title="Export Chat Conversation")
+            if not out_path:
+                self._system_note("Export cancelled.")
+                return
             try:
+                parent = os.path.dirname(os.path.abspath(out_path))
+                if parent:
+                    os.makedirs(parent, exist_ok=True)
                 with open(out_path, "w", encoding="utf-8") as f:
                     f.write("\n".join(lines))
                 self._system_note(f"\u2713 Chat exported to: {out_path}")

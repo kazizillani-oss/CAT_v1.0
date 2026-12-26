@@ -384,14 +384,26 @@ def inspect_repository(url_or_slug: str, mock_data: Optional[Dict[str, Any]] = N
     manifest_source = None
 
     # Probe raw manifests sequentially without downloading full zip
-    for mfile in MANIFEST_FILENAMES:
+    for mfile in MANIFEST_FILENAMES + ["SKILL.md"]:
         raw_url = f"{raw_base}/{mfile}"
         try:
             req = urllib.request.Request(raw_url, headers={"User-Agent": f"CAT-CLI/{CAT_VERSION}"})
-            with urllib.request.urlopen(req, timeout=8.0) as resp:
+            with urllib.request.urlopen(req, timeout=3.0) as resp:
                 if resp.status == 200:
-                    data = resp.read().decode("utf-8")
-                    manifest = json.loads(data)
+                    data = resp.read().decode("utf-8", errors="replace")
+                    if mfile == "SKILL.md":
+                        fm = {"id": re.sub(r"[^a-zA-Z0-9_\-]", "-", repo.lower()), "name": repo, "type": "skill", "version": "1.0.0", "publisher": owner, "description": f"Skill imported from {owner}/{repo}", "instructions": data}
+                        if data.startswith("---"):
+                            parts = data.split("---", 2)
+                            if len(parts) >= 3:
+                                for ln in parts[1].splitlines():
+                                    if ":" in ln:
+                                        k, v = ln.split(":", 1)
+                                        if k.strip() in ("name", "description", "version"):
+                                            fm[k.strip()] = v.strip().strip('"\'')
+                        manifest = fm
+                    else:
+                        manifest = json.loads(data)
                     manifest_source = raw_url
                     break
         except Exception:
@@ -403,14 +415,26 @@ def inspect_repository(url_or_slug: str, mock_data: Optional[Dict[str, Any]] = N
             raw_base_master = f"https://raw.githubusercontent.com/{owner}/{repo}/master"
             if subpath:
                 raw_base_master += f"/{subpath.strip('/')}"
-            for mfile in MANIFEST_FILENAMES:
+            for mfile in MANIFEST_FILENAMES + ["SKILL.md"]:
                 raw_url = f"{raw_base_master}/{mfile}"
                 try:
                     req = urllib.request.Request(raw_url, headers={"User-Agent": f"CAT-CLI/{CAT_VERSION}"})
-                    with urllib.request.urlopen(req, timeout=8.0) as resp:
+                    with urllib.request.urlopen(req, timeout=3.0) as resp:
                         if resp.status == 200:
-                            data = resp.read().decode("utf-8")
-                            manifest = json.loads(data)
+                            data = resp.read().decode("utf-8", errors="replace")
+                            if mfile == "SKILL.md":
+                                fm = {"id": re.sub(r"[^a-zA-Z0-9_\-]", "-", repo.lower()), "name": repo, "type": "skill", "version": "1.0.0", "publisher": owner, "description": f"Skill imported from {owner}/{repo}", "instructions": data}
+                                if data.startswith("---"):
+                                    parts = data.split("---", 2)
+                                    if len(parts) >= 3:
+                                        for ln in parts[1].splitlines():
+                                            if ":" in ln:
+                                                k, v = ln.split(":", 1)
+                                                if k.strip() in ("name", "description", "version"):
+                                                    fm[k.strip()] = v.strip().strip('"\'')
+                                manifest = fm
+                            else:
+                                manifest = json.loads(data)
                             manifest_source = raw_url
                             branch = "master"
                             break

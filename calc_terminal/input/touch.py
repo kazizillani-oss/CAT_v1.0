@@ -315,9 +315,9 @@ class TouchScrollHandler:
         if start_widget is None:
             return None
 
-        # Single-line text input fields and buttons shouldn't trigger drag-scroll
-        from textual.widgets import Input, Button, Select
-        if isinstance(start_widget, (Input, Button, Select)):
+        # Single-line text inputs, multiline editors, and buttons shouldn't trigger drag-scroll
+        from textual.widgets import Input, TextArea, Button, Select
+        if isinstance(start_widget, (Input, TextArea, Button, Select)):
             return None
 
         cur = start_widget

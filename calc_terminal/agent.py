@@ -364,18 +364,41 @@ def _tool_bonding(args):
 
 
 
+def _report_research_monitor(stage, target, step, summary="", error=""):
+    """Emit live research activity into CAT Browser's AgentWorkflowMonitor and event_stream."""
+    try:
+        from .event_stream import stream as _es
+        _es.emit("agent_research", source="agent", stage=stage, target=str(target)[:200], step=str(step)[:140])
+    except Exception:
+        pass
+    try:
+        from .browser_gui import agent_pool as _ap
+        mon = getattr(_ap, "get_global_monitor", lambda: None)()
+        if mon is not None:
+            url = str(target) if str(target).startswith(("http://", "https://")) else f"https://search.local/?q={str(target)[:80]}"
+            aid = mon.create(url, stage=stage)
+            mon.update(aid, stage=stage, step=step, summary=summary, error=error or None)
+            mon.maybe_flush(force=True)
+    except Exception:
+        pass
+
+
 def _tool_web_search(args):
     query = str(args.get("query", "")).strip()
     if not query:
         return "No query given."
     max_res = int(args.get("max_results", 5) or 5)
+    _report_research_monitor("searching", query, f"web_search: {query}")
     detailed = aicore.web_search_detailed(query, max_results=max_res)
     results = detailed.get("results", [])
     if not detailed.get("ok"):
+        _report_research_monitor("error", query, "web_search failed", error=str(detailed.get("error_message") or "error"))
         return f"Web search failed ({detailed.get('status')}): {detailed.get('error_message') or 'Unable to contact search engine'}"
     if not results:
+        _report_research_monitor("done", query, "0 results")
         return f"Web search for '{detailed.get('query', query)}' completed but found 0 results."
     prov = detailed.get("provider", "web")
+    _report_research_monitor("done", query, f"{len(results)} results ({prov})", summary=results[0].get("title", ""))
     lines = [f"[{i+1}] {r['title']} — {r['url']}\n    {r['snippet']}" for i, r in enumerate(results)]
     return f"Web search results ({prov}):\n" + "\n".join(lines)
 
@@ -384,7 +407,9 @@ def _tool_deep_research(args):
     topic = str(args.get("topic", "")).strip()
     if not topic:
         return "No research topic given."
+    _report_research_monitor("researching", topic, f"deep_research: {topic}")
     summary, sources = aicore.deep_research(topic, num_queries=int(args.get("num_queries", 3) or 3))
+    _report_research_monitor("done", topic, f"synthesized {len(sources)} sources", summary=str(summary)[:300])
     src_lines = "\n".join(f"[{i+1}] {s['title']} — {s['url']}" for i, s in enumerate(sources))
     return f"Research summary for '{topic}':\n{summary}\n\nSources:\n{src_lines}"
 
@@ -394,7 +419,10 @@ def _tool_fetch_web_page(args):
     if not url:
         return "No URL provided."
     max_chars = int(args.get("max_chars", 8000) or 8000)
-    return aicore.fetch_web_page(url, max_chars=max_chars)
+    _report_research_monitor("fetching", url, f"fetch_web_page: {url}")
+    body = aicore.fetch_web_page(url, max_chars=max_chars)
+    _report_research_monitor("done", url, f"fetched {len(str(body))} chars")
+    return body
 
 
 def _tool_read_attachment(args):
@@ -1272,6 +1300,17 @@ _ACTIVE_TOOL_PROCESSES_LOCK = threading.Lock()
 _ACTIVE_DEV_SERVERS = {}
 _ACTIVE_DEV_SERVERS_LOCK = threading.Lock()
 _CURRENT_AGENT_SHOULD_CANCEL = None
+_AGENT_CANCEL_TLS = threading.local()
+
+
+def _is_agent_cancelled() -> bool:
+    fn = getattr(_AGENT_CANCEL_TLS, "should_cancel", None)
+    if fn is None:
+        fn = _CURRENT_AGENT_SHOULD_CANCEL
+    try:
+        return bool(fn and fn())
+    except Exception:
+        return False
 
 
 def register_tool_process(proc):
@@ -1410,7 +1449,7 @@ def _tool_run_terminal(args):
     if not raw_cmd:
         return "No command given."
 
-    if bool(_CURRENT_AGENT_SHOULD_CANCEL and _CURRENT_AGENT_SHOULD_CANCEL()):
+    if _is_agent_cancelled():
         return (
             f"$ {raw_cmd}\n"
             f"\u26a0 Interrupted by user."
@@ -1564,7 +1603,7 @@ def _tool_run_terminal(args):
         while True:
             now = time.time()
             # 1. Non-blocking check for user interruption (Stop button / Esc)
-            is_cancelled = bool(_CURRENT_AGENT_SHOULD_CANCEL and _CURRENT_AGENT_SHOULD_CANCEL())
+            is_cancelled = _is_agent_cancelled()
             if is_cancelled:
                 interrupted = True
                 _kill_proc_tree(proc)
@@ -1665,6 +1704,11 @@ def _tool_run_terminal(args):
 
     duration = round(time.time() - t0, 2)
     output = "".join(output_chunks).strip()
+    try:
+        from .truth_engine import strip_ansi
+        output = strip_ansi(output)
+    except Exception:
+        pass
     if len(output) > 100_000:
         output = output[:100_000] + "\n... [truncated for memory safety]"
 
@@ -2298,16 +2342,26 @@ def _tool_cat_browser(args):
     # Backend Agent Browser & Obscura capabilities for autonomous AI agents
     if action in ("agent_inspect", "agent_dom", "accessibility_tree"):
         try:
+            _report_research_monitor("inspecting", target, f"cat_browser:{action}")
             from .browser_gui.browser_pages import agent_inspect_page
-            return agent_inspect_page(target)
+            res = agent_inspect_page(target)
+            _report_research_monitor("done", target, f"inspected ({len(str(res))} chars)")
+            return str(res)
         except Exception as e:
+            _report_research_monitor("error", target, f"inspect failed", error=str(e))
             return f"Agent Browser inspection failed: {e}"
     if action in ("stealth_fetch", "obscura_fetch", "stealth_scrape"):
         try:
+            _report_research_monitor("fetching", target, f"cat_browser:{action}")
             from .browser_gui.browser_pages import obscura_stealth_fetch
-            return obscura_stealth_fetch(target)
+            res = obscura_stealth_fetch(target)
+            _report_research_monitor("done", target, f"fetched ({len(str(res))} chars)")
+            return str(res)
         except Exception as e:
+            _report_research_monitor("error", target, f"stealth fetch failed", error=str(e))
             return f"Obscura stealth fetch failed: {e}"
+
+    _report_research_monitor("browsing", target or action, f"cat_browser:{action}")
 
     return _tool_device_action({
         "provider": "browser",
@@ -2606,27 +2660,41 @@ def _tool_qala_compile_latex(args):
 
 
 def _tool_install_skill(args):
-    """Installs a skill or component from GitHub, catalogue, or URL."""
-    target = str(args.get("target") or args.get("repo") or args.get("skill") or "").strip()
+    """Installs a skill or component from Extensions registry, local .zip/.md/SKILL.md/folder, GitHub, or catalogue."""
+    target = str(args.get("target") or args.get("path") or args.get("repo") or args.get("skill") or "").strip()
     if not target:
-        return "No skill or repository given. Pass {\"target\": \"owner/repo\" or \"skill_slug\"}."
+        return "No skill, file path, or repository given. Pass {\"target\": \"owner/repo\", \"skill_id\", or \"/path/to/skill.zip\"}."
     try:
+        from . import extensions as ext_mgr
+        # 1) Local .zip / .md / SKILL.md / directory
+        if os.path.exists(target) and hasattr(ext_mgr, "import_custom_extension_package"):
+            ok, msg = ext_mgr.import_custom_extension_package(target)
+            if ok:
+                return f"Successfully installed local skill/extension from '{target}': {msg}"
+            return f"Local skill installation failed for '{target}': {msg}"
+        # 2) Already discovered in Extensions registry (e.g. .agents/skills, .claude/skills, builtin)
+        if hasattr(ext_mgr, "install"):
+            for item in (ext_mgr.list_extensions() or []):
+                eid = str(item.get("id", ""))
+                ename = str(item.get("name", ""))
+                if target.lower() in (eid.lower(), ename.lower()):
+                    ok, msg = ext_mgr.install(eid)
+                    return f"Enabled skill/extension '{eid}': {msg}" if ok else f"Failed enabling '{eid}': {msg}"
+        # 3) GitHub or curated catalogue
         from . import extension_installer
         insp = extension_installer.inspect_repository(target)
         if not insp.valid:
             return f"Validation failed for '{target}': {insp.error}"
-        from . import extensions as ext_mgr
         ok, msg = ext_mgr.install_from_github(target)
         if ok:
             return f"Successfully installed and registered skill/component: '{insp.name}' (v{insp.version})."
-        else:
-            return f"Skill installation failed: {msg}"
+        return f"Skill installation failed: {msg}"
     except Exception as e:
         return f"Error installing skill '{target}': {e}"
 
 
 def _tool_manage_skills(args):
-    """Lists, inspects, or manages Kitty skills."""
+    """Lists, inspects, enables, or removes Kitty skills."""
     action = str(args.get("action") or "list").lower()
     from .skills.registry import get_skill_registry
     reg = get_skill_registry()
@@ -2635,11 +2703,74 @@ def _tool_manage_skills(args):
         return "\n".join(f"- {s.name} ({s.id} v{s.version}): {s.description}" for s in skills)
     elif action == "info":
         sid = str(args.get("skill_id") or "")
-        s = reg.get_skill(sid)
+        s = reg.get(sid) if hasattr(reg, "get") else reg.get_skill(sid)
         if not s:
             return f"Skill '{sid}' not found."
         return f"{s.name} ({s.id} v{s.version}):\n{s.description}\nTools: {getattr(s, 'tool_requirements', [])}"
+    elif action in ("remove", "delete"):
+        sid = str(args.get("skill_id") or "")
+        ok = reg.delete(sid) if hasattr(reg, "delete") else reg.delete_skill(sid)
+        return f"Removed skill '{sid}'." if ok else f"Could not remove skill '{sid}'."
     return f"Unknown action: {action}"
+
+
+def _tool_run_cat_command(args):
+    """Run a safe CAT CLI slash command (e.g. '/skill list', '/mode build', '/extensions') for CLI automation."""
+    raw = str(args.get("command") or "").strip()
+    if not raw:
+        return "No CAT command given. Example: {\"command\": \"/skill list\"}"
+    if not raw.startswith("/"):
+        raw = "/" + raw
+    parts = raw.split(None, 1)
+    cmd = parts[0].lower()
+    rest = parts[1] if len(parts) > 1 else ""
+    if cmd in ("/exit", "/quit", "/logout", "/signout"):
+        return f"Refused: '{cmd}' cannot be executed autonomously."
+    if cmd in ("/skill", "/skills"):
+        from . import skill_commands
+        return skill_commands.handle_skill_command(rest)
+    if cmd in ("/mode", "/agent", "/build", "/plan", "/research", "/debug", "/notebook"):
+        from . import ai_modes
+        target_mode = rest.strip().lower() if cmd == "/mode" else {"/debug": "debugger"}.get(cmd, cmd.lstrip("/"))
+        if target_mode and ai_modes.set_mode(target_mode):
+            return f"Switched active CAT mode/Kitty to '{target_mode}'."
+        return f"Current mode: '{ai_modes.current_mode()}'. Available: {', '.join(ai_modes.MODE_ORDER)}"
+    if cmd in ("/extensions", "/ext"):
+        from . import extensions as _ext
+        items = _ext.list_extensions() or []
+        return "\n".join(f"- {m.get('id')} ({m.get('type', 'ext')}, {'enabled' if m.get('enabled') else 'disabled'})" for m in items[:40]) or "No extensions found."
+    if cmd == "/providers":
+        return _tool_manage_providers({"action": "list"})
+    return f"Command '{cmd}' is not exposed to autonomous dispatch; supported: /skill, /mode, /agent, /build, /plan, /research, /debug, /notebook, /extensions, /providers."
+
+
+def _tool_manage_providers(args):
+    """List, inspect, or switch CAT AI providers/models and backup failover pool."""
+    action = str(args.get("action") or "list").strip().lower()
+    from .providers import provider_manager as pm
+    if action == "list":
+        cfg = pm.load_config() or {}
+        cur_p = cfg.get("provider") or "none"
+        cur_m = cfg.get("model") or "none"
+        backups = pm.load_backup_providers() or []
+        return json.dumps({
+            "active_provider": cur_p,
+            "active_model": cur_m,
+            "backup_count": len(backups),
+            "backups": [{"provider": b.get("provider"), "model": b.get("model"), "enabled": b.get("enabled", True)} for b in backups[:15]],
+        }, indent=2)
+    if action == "switch":
+        prov = str(args.get("provider") or "").strip().lower()
+        model = str(args.get("model") or "").strip()
+        if not prov:
+            return "Pass {\"action\": \"switch\", \"provider\": \"...\", \"model\": \"...\"}."
+        cfg = pm.load_config() or {}
+        cfg["provider"] = prov
+        if model:
+            cfg["model"] = model
+        pm.save_config(cfg)
+        return f"Switched active provider to '{prov}' (model: '{cfg.get('model') or 'default'}')."
+    return f"Unknown manage_providers action '{action}'. Use 'list' or 'switch'."
 
 
 def _tool_analyze_image(args):
@@ -2687,9 +2818,21 @@ TOOLS = {
     },
     "manage_skills": {
         "run": _tool_manage_skills,
-        "desc": "List, inspect, and query registered Kitty skills and agent capabilities.",
+        "desc": "List, inspect, and manage registered Kitty skills and agent capabilities.",
         "args": '{"action": "list"}',
         "describe": lambda a: ("Manage Skills", str(a.get("action", "list")), ""),
+    },
+    "run_cat_command": {
+        "run": _tool_run_cat_command,
+        "desc": "Execute safe CAT CLI commands (/skill, /mode, /extensions, /providers) to automate CAT CLI.",
+        "args": '{"command": "/skill list"}',
+        "describe": lambda a: ("CAT Command", str(a.get("command", "")), "Automate CAT CLI"),
+    },
+    "manage_providers": {
+        "run": _tool_manage_providers,
+        "desc": "Inspect active/backup AI providers or switch provider/model configuration.",
+        "args": '{"action": "list"}',
+        "describe": lambda a: ("Manage Providers", str(a.get("action", "list")), "Provider & backup control"),
     },
 
     "ask_question": {
@@ -3462,13 +3605,11 @@ def repair_mojibake(text: str) -> str:
     text = text.replace("BÂ®zier", "Bézier")
     text = text.replace("BÃ©zier", "Bézier")
 
-    # Double-encoded UTF-8 pass
+    # Double-encoded UTF-8 pass (strict so valid math Unicode & emojis are NEVER dropped)
     if any(m in text for m in ("Ã", "Â", "â€", "â—", "âœ")):
         try:
-            # Test encoding as latin1 and decoding as utf-8
-            repaired = text.encode("latin1", errors="ignore").decode("utf-8", errors="ignore")
-            # If the repair did not truncate or distort the string, use it
-            if repaired and len(repaired) >= len(text) * 0.75:
+            repaired = text.encode("latin1", errors="strict").decode("utf-8", errors="strict")
+            if repaired:
                 text = repaired
         except Exception:
             pass
@@ -3488,6 +3629,10 @@ def repair_mojibake(text: str) -> str:
         "Â©": "©",
         "Â®": "®",
         "â€¢": "•",
+        "â": "✓",
+        "âœ“": "✓",
+        "âœ”": "✔",
+        "âœ•": "✕",
         "Ã©": "é",
         "Ã¨": "è",
         "Ã¡": "á",
@@ -3626,16 +3771,18 @@ def clean_final_text(text):
         cleaned = strip_tool_markup(fallback_text.strip())
         return repair_mojibake(cleaned)
 
-    # Shape 1: whole-reply or predominantly JSON protocol object with a text payload
-    m = re.search(r"\{.*\}", stripped, re.S)
-    if m:
-        candidate_json = m.group(0)
+    # Shape 1: whole-reply (optionally fence-wrapped) JSON protocol object with a text payload
+    _cand = stripped
+    if _cand.startswith("```") and _cand.endswith("```"):
+        _cand = re.sub(r"^```(?:json)?\s*|\s*```$", "", _cand, flags=re.I | re.S).strip()
+    if _cand.startswith("{") and _cand.endswith("}"):
         try:
-            data = json.loads(candidate_json)
-            payload = _extract_protocol_text(data)
-            if payload and payload.strip():
-                cleaned = strip_tool_markup(_unescape_text_payload(payload.strip()))
-                return repair_mojibake(cleaned)
+            data = json.loads(_cand)
+            if _is_protocol_blob(data):
+                payload = _extract_protocol_text(data)
+                if payload and payload.strip():
+                    cleaned = strip_tool_markup(_unescape_text_payload(payload.strip()))
+                    return repair_mojibake(cleaned)
         except Exception:
             pass
 
@@ -3680,8 +3827,13 @@ def clean_final_text(text):
         post_think = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
         if post_think:
             text = post_think
-    # Clean up any leftover empty lines from removed tags
+    # Clean up any leftover empty lines from removed tags + collapse spam/fake turns
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    try:
+        from .truth_engine import collapse_repetitions
+        text = collapse_repetitions(text)
+    except Exception:
+        pass
     return repair_mojibake(text)
 
 
@@ -3734,8 +3886,12 @@ def strip_tool_markup(text):
     text = _XML_NAME_ARGS_RE.sub("", text)
     text = _XML_TOOLCALL_TAG_RE.sub("", text)
     text = _XML_FUNCTION_RE.sub("", text)
-    # a leftover JSON protocol blob on its own line(s)
-    text = _JSON_PROTOCOL_RE.sub("", text)
+    # a leftover JSON protocol blob (including nested args objects)
+    try:
+        from .truth_engine import strip_nested_json_protocol
+        text = strip_nested_json_protocol(text)
+    except Exception:
+        text = _JSON_PROTOCOL_RE.sub("", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
@@ -3995,6 +4151,7 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
     """
     global _CURRENT_AGENT_SHOULD_CANCEL
     _CURRENT_AGENT_SHOULD_CANCEL = should_cancel
+    _AGENT_CANCEL_TLS.should_cancel = should_cancel
 
     _prev_spec = getattr(_CURRENT_AGENT_SPEC, "spec", None)
     _CURRENT_AGENT_SPEC.spec = agent_spec
@@ -4057,9 +4214,13 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
     elif mode in ("notebook", "qala"):
         try:
             from . import ai_modes as _am_qala
-            system_prompt = getattr(_am_qala, "_QALA_SYSTEM_PROMPT", AGENT_SYSTEM_PROMPT)
+            _qala_base = getattr(_am_qala, "_QALA_SYSTEM_PROMPT", AGENT_SYSTEM_PROMPT)
         except Exception:
-            system_prompt = AGENT_SYSTEM_PROMPT
+            _qala_base = AGENT_SYSTEM_PROMPT
+        if _PROTOCOL not in _qala_base:
+            system_prompt = _qala_base.rstrip() + "\n\n" + _PROTOCOL
+        else:
+            system_prompt = _qala_base
     else:
         # Default all modes to high-agency AGENT_SYSTEM_PROMPT for full computer, terminal and file automation
         system_prompt = AGENT_SYSTEM_PROMPT
@@ -4074,22 +4235,38 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
             if kitty_personality:
                 system_prompt += "Personality: " + kitty_personality + "\n"
     _kitty_allowed_tools = set(getattr(agent_spec, "tools", []) or []) if agent_spec is not None else None
+    _loaded_skill_ids = set()
     if agent_spec is not None:
         try:
             from .skills.registry import get_skill_registry
+            from .skills.engine import get_skills_engine, skill_allows_autorun
             skill_reg = get_skill_registry()
-            agent_skills = getattr(agent_spec, "skills", []) or []
+            _skills_eng = get_skills_engine()
+            agent_skills = list(getattr(agent_spec, "skills", []) or [])
+            for extra_sid in _skills_eng.get_agent_assigned_skills(getattr(agent_spec, "id", "")):
+                if extra_sid not in agent_skills:
+                    agent_skills.append(extra_sid)
             if agent_skills:
                 skill_prompts = []
                 for s_id in agent_skills:
                     s_def = skill_reg.get(s_id)
-                    if s_def and s_def.is_enabled():
-                        skill_prompts.append(
-                            f"### Skill: {s_def.name} (v{s_def.version})\n{s_def.prompt_instructions}"
-                        )
-                        if _kitty_allowed_tools is not None:
-                            for req_tool in s_def.required_tools:
-                                _kitty_allowed_tools.add(req_tool)
+                    if not s_def or not s_def.is_enabled():
+                        continue
+                    if not skill_allows_autorun(s_def.id):
+                        continue
+                    instr = skill_reg.get_instructions(s_def.id) or s_def.prompt_instructions
+                    if not instr:
+                        continue
+                    # SECURITY: Never widen _kitty_allowed_tools from a skill's required_tools.
+                    compat_note = ""
+                    if _kitty_allowed_tools is not None and s_def.required_tools:
+                        denied = [t for t in s_def.required_tools if t not in _kitty_allowed_tools]
+                        if denied:
+                            compat_note = f"\n*(Restricted: tools outside agent permissions — {', '.join(denied)})*"
+                    skill_prompts.append(
+                        f"### Skill: {s_def.name} (v{s_def.version}, scope={getattr(s_def, 'source_scope', 'builtin')}){compat_note}\n{instr}"
+                    )
+                    _loaded_skill_ids.add(s_def.id.lower())
                 if skill_prompts:
                     system_prompt += "\n\n## Assigned Skills:\n" + "\n\n".join(skill_prompts) + "\n"
         except Exception:
@@ -4099,6 +4276,12 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
         _rules_ctx = _prules.load_rules_for_prompt(workspace_root=workspace.root_dir())
         if _rules_ctx:
             system_prompt += f"\n\n{_rules_ctx}"
+    except Exception:
+        pass
+    try:
+        from .truth_engine import format_environment_prompt, TRUTH_ENGINE_POLICY
+        system_prompt += "\n\n" + format_environment_prompt(cwd=workspace.root_dir())
+        system_prompt += "\n\n" + TRUTH_ENGINE_POLICY
     except Exception:
         pass
     # Dynamically sync live MCP tools from tools_registry so newly enabled/disabled
@@ -4115,18 +4298,19 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                 TOOLS[_k] = _spec
     except Exception:
         pass
-    # Avoid double-injecting 6k tokens of generic skills when the Kitty already loaded its curated skills.
-    _loaded_spec_skills = bool(agent_spec is not None and getattr(agent_spec, "skills", None))
-    if not fast and not _loaded_spec_skills:
+    # Progressive disclosure: inject ONLY task-relevant skills (including `.agents/skills` & `.cat/skills`)
+    # within a tight context budget, skipping already-loaded skills and audit-isolated auto-runs.
+    if not fast:
         try:
-            from .skills.engine import get_skills_engine
+            from .skills.engine import get_skills_engine, skill_allows_autorun
             _skills_eng = get_skills_engine()
-            _detected_sids = _skills_eng.detect_relevant_skills(user_text, active_mode=mode, max_skills=3)
-            _skills_block = _skills_eng.get_skill_prompts_for_agent(mode)
-            if _skills_block:
-                system_prompt += f"\n\n{_skills_block}"
-            elif _detected_sids:
-                _det_block = _skills_eng.load_skills_context(_detected_sids, max_tokens=3000)
+            _detected_sids = [
+                sid for sid in _skills_eng.detect_relevant_skills(user_text, active_mode=mode, max_skills=4)
+                if sid.lower() not in _loaded_skill_ids and skill_allows_autorun(sid)
+            ]
+            if _detected_sids:
+                _budget = 1800 if _loaded_skill_ids else 3000
+                _det_block = _skills_eng.load_skills_context(_detected_sids, max_tokens=_budget)
                 if _det_block:
                     system_prompt += f"\n\n{_det_block}"
         except Exception:
@@ -4373,10 +4557,19 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                 for name, args, obs, _c in steps:
                     target = (args.get("path") or args.get("command")
                               or args.get("expression") or "")
-                    parts.append(f"- {name}({target}): {obs[:200]}")
+                    parts.append(f"- {name}({target}): {str(obs or '')[:200]}")
                 cleaned = "Here's what I did:\n" + "\n".join(parts)
             else:
                 cleaned = (text or "").strip() or "I processed your request but have no summary to show."
+        # CAT Truth Engine postcondition verification: never leave false success claims unchallenged
+        try:
+            from .truth_engine import verify_postconditions
+            _ver = verify_postconditions(steps, cleaned)
+            meta["truth_verification"] = _ver
+            if _ver.get("notice"):
+                cleaned = cleaned.rstrip() + "\n\n" + _ver["notice"]
+        except Exception:
+            pass
         return cleaned, steps, meta
 
     def _execute_tool_call(name, args, raw):
@@ -4527,18 +4720,20 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
         except Exception:
             pass
 
-        proceed, denial_obs = _check_permission(name, args, permission_callback)
-        _trace("PERMISSION_RESULT", tool=name, allowed=proceed)
-        # resolve permission waiting activity
-        if _perm_act_id:
-            try:
-                from . import activity as _actp2
-                if proceed:
-                    _actp2.manager.update(_perm_act_id, status=_actp2.STATUS_COMPLETED, result="Allowed")
-                else:
-                    _actp2.manager.update(_perm_act_id, status=_actp2.STATUS_FAILED, result="Denied by user")
-            except Exception:
-                pass
+        proceed, denial_obs = False, "Permission check interrupted."
+        try:
+            proceed, denial_obs = _check_permission(name, args, permission_callback)
+            _trace("PERMISSION_RESULT", tool=name, allowed=proceed)
+        finally:
+            if _perm_act_id:
+                try:
+                    from . import activity as _actp2
+                    if proceed:
+                        _actp2.manager.update(_perm_act_id, status=_actp2.STATUS_COMPLETED, result="Allowed")
+                    else:
+                        _actp2.manager.update(_perm_act_id, status=_actp2.STATUS_FAILED, result="Denied by user")
+                except Exception:
+                    pass
         if not proceed:
             sound.play("error")
             obs = denial_obs
@@ -4571,7 +4766,8 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                     )
                 )
                 import concurrent.futures
-                with concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="cat-tool-exec") as _texec:
+                _texec = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="cat-tool-exec")
+                try:
                     _tfut = _texec.submit(spec["run"], args)
                     _tstart = time.perf_counter()
                     while not _tfut.done():
@@ -4591,11 +4787,13 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                             break
                     else:
                         obs = _tfut.result()
+                finally:
+                    _texec.shutdown(wait=False, cancel_futures=True)
                 if _mreq is not None:
                     _mreq.count_tool_call()
                     _mreq.mark_stage("tool_execution", _t_tool)
                 _trace("TOOL_FINISHED", tool=name,
-                       result=(obs or "")[:160].replace("\n", "\\n"))
+                       result=str(obs or "")[:160].replace("\n", "\\n"))
                 # success activity update with full canonical metrics
                 if _act_id:
                     try:
@@ -4856,8 +5054,9 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
             if steps_left <= 3:
                 nudge = (f"\n\n(You have about {steps_left} step(s) left — start wrapping up: "
                          "finish any remaining sub-calculations now and prepare the final answer.")
+            _obs_joined = " | ".join(str(o)[:8000] for o in observations)
             convo.append({"role": "user", "text": (
-                f"TOOL RESULT: {' | '.join(observations)}{_stale_note}{nudge}\n\n"
+                f"TOOL RESULT: {_obs_joined}{_stale_note}{nudge}\n\n"
                 "Continue: call another tool if needed, or reply with the final JSON action now."
             )})
             _trace("MODEL_CONTINUED", fed_back=True, tools_so_far=len(steps))
@@ -4900,8 +5099,11 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
             if steps_left <= 3:
                 nudge = (f"\n\n(You have about {steps_left} step(s) left — start wrapping up: "
                          "finish any remaining sub-calculations now and prepare the final answer.")
+            _obs_str = str(obs)
+            if len(_obs_str) > 8000:
+                _obs_str = _obs_str[:8000] + f"\n... [truncated {len(_obs_str) - 8000} chars]"
             convo.append({"role": "user", "text": (
-                f"TOOL RESULT [{name}]: {obs}{nudge}\n\n"
+                f"TOOL RESULT [{name}]: {_obs_str}{nudge}\n\n"
                 "Continue: call another tool if needed, or reply with the final JSON action now."
             )})
             _trace("MODEL_CONTINUED", fed_back=True, tools_so_far=len(steps))

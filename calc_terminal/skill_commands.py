@@ -1,33 +1,43 @@
 """
 CAT CLI — Skills Management Commands.
 
-Real discovery, installation from GitHub, updating, and removal of Kitty skills.
+Supports discovery, search, inspection, validation, conflict diagnostics,
+enable/disable, Kitty assignment, installation, updates, and removal across
+`.agents/skills/` (Vercel standard), `~/.agents/skills/`, `.cat/skills/`, and built-ins.
 """
 
 from __future__ import annotations
 
 import os
-from typing import List, Optional
+import subprocess
+from pathlib import Path
 
 
 def cmd_skill(arg: str) -> str:
-    """Manages Kitty skills and agent capabilities."""
-    parts = arg.strip().split(None, 1)
+    """Manage Kitty skills and Agent Skills compatibility."""
+    parts = (arg or "").strip().split(None, 1)
     sub = parts[0].lower() if parts else "list"
     rest = parts[1].strip() if len(parts) > 1 else ""
 
     from .skills.registry import get_skill_registry
+    from .skills.engine import get_skills_engine
     reg = get_skill_registry()
+    eng = get_skills_engine()
 
     if sub in ("help", "--help", "-h"):
         return (
             "🧠 **Kitty Skill Manager Commands:**\n"
-            "- `/skill list` — List all registered skills and their assigned Kitties\n"
-            "- `/skill search <query>` — Search available skills by tag or name\n"
-            "- `/skill info <skill_id>` — Inspect a skill's instructions and tools\n"
-            "- `/skill install <github_repo_or_slug>` — Install a skill from GitHub / Catalogue\n"
-            "- `/skill update <skill_id>` — Update an installed skill\n"
-            "- `/skill remove <skill_id>` — Delete or remove a custom skill"
+            "- `/skill list` — List all registered skills (scope, status, category)\n"
+            "- `/skill search <query>` — Search available skills by name, tag, or description\n"
+            "- `/skill info <skill_id>` — Inspect metadata, tools, resources, and instructions\n"
+            "- `/skill install <path_or_repo>` — Install a skill from local path, Extensions, or GitHub\n"
+            "- `/skill update <skill_id>` — Update a Git-backed skill or refresh discovery\n"
+            "- `/skill remove <skill_id>` — Remove a custom/non-builtin skill\n"
+            "- `/skill enable <skill_id>` / `/skill disable <skill_id>` — Toggle skill activation\n"
+            "- `/skill assign <skill_id> <kitty>` / `/skill unassign <skill_id> <kitty>` — Bind to a Kitty\n"
+            "- `/skill validate <skill_id_or_path>` — Validate SKILL.md frontmatter & resource safety\n"
+            "- `/skill conflicts` — Show shadowed/duplicate skills across scopes\n"
+            "- `/skill refresh` — Re-scan project & global skill directories"
         )
 
     if sub in ("list", "ls"):
@@ -36,71 +46,169 @@ def cmd_skill(arg: str) -> str:
             return "ℹ️ No skills registered yet. Try installing one with `/skill install <slug>`."
         lines = [
             f"🧠 **Registered Skills ({len(skills)} total):**\n",
-            "| ID | Name | Version | Category | Builtin |",
+            "| ID | Name | Version | Scope | Status |",
             "| :--- | :--- | :--- | :--- | :--- |",
         ]
         for s in skills:
-            cat = getattr(s, "category", "General") or "General"
-            b_str = "✅ Yes" if getattr(s, "builtin", False) else "Custom"
-            lines.append(f"| `{s.id}` | {s.name} | v{s.version} | {cat} | {b_str} |")
+            scope = getattr(s, "source_scope", "builtin" if s.builtin else "custom")
+            status = "✅ on" if s.is_enabled() else "⏸ off"
+            lines.append(f"| `{s.id}` | {s.name} | v{s.version} | `{scope}` | {status} |")
         return "\n".join(lines)
 
     if sub == "search":
         if not rest:
             return "Usage: `/skill search <query>`"
-        skills = reg.list_skills()
-        q = rest.lower()
-        matched = [s for s in skills if q in s.name.lower() or q in s.id.lower() or any(q in t.lower() for t in getattr(s, "tags", []))]
+        matched = reg.search(rest)
         if not matched:
             return f"🔍 No skills matching `{rest}` found."
-        lines = [f"🔍 **Search Results for `{rest}`:**\n"]
+        lines = [f"🔍 **Search Results for `{rest}` ({len(matched)}):**\n"]
         for s in matched:
-            lines.append(f"- **{s.name}** (`{s.id}` v{s.version}): {s.description}")
+            scope = getattr(s, "source_scope", "builtin" if s.builtin else "custom")
+            lines.append(f"- **{s.name}** (`{s.id}` v{s.version}, `{scope}`): {s.description}")
         return "\n".join(lines)
 
     if sub == "info":
         if not rest:
             return "Usage: `/skill info <skill_id>`"
-        s = reg.get_skill(rest.strip())
+        s = reg.get(rest.strip())
         if not s:
             return f"❌ Skill `{rest}` not found."
-        tools = ", ".join(getattr(s, "tool_requirements", [])) or "None"
-        agents = ", ".join(getattr(s, "applicable_modes", [])) or "All Agents"
+        tools = ", ".join(getattr(s, "required_tools", []) or getattr(s, "allowed_tools", [])) or "None"
+        agents = ", ".join(getattr(s, "applicable_modes", [])) or "All compatible agents"
+        instr = reg.get_instructions(s.id)
+        resources = eng.list_skill_resources(s.id)
+        res_summary = ", ".join(f"{k}:{len(v)}" for k, v in resources.items() if v) or "None"
+        scope = getattr(s, "source_scope", "builtin" if s.builtin else "custom")
+        preview = (instr[:400] + ("..." if len(instr) > 400 else "")) if instr else "(no body)"
         return (
             f"🧠 **Skill Details: {s.name}** (`{s.id}` v{s.version})\n"
-            f"- **Author**: {getattr(s, 'author', 'CAT Ecosystem')}\n"
+            f"- **Author**: {getattr(s, 'author', '') or 'CAT Ecosystem'}\n"
+            f"- **Scope**: `{scope}` | **Enabled**: `{s.is_enabled()}`\n"
             f"- **Description**: {s.description}\n"
-            f"- **Tools Required**: `{tools}`\n"
+            f"- **Tools Declared**: `{tools}` *(advisory — never widens Kitty permissions)*\n"
             f"- **Applicable Modes**: `{agents}`\n"
+            f"- **Resources**: {res_summary}\n"
             f"- **Instructions Preview**:\n"
-            f"```markdown\n{s.instructions[:400]}...\n```"
+            f"```markdown\n{preview}\n```"
         )
+
+    if sub == "enable":
+        if not rest:
+            return "Usage: `/skill enable <skill_id>`"
+        ok = reg.enable(rest.strip())
+        return f"✅ Skill `{rest.strip()}` enabled." if ok else f"❌ Skill `{rest.strip()}` not found."
+
+    if sub == "disable":
+        if not rest:
+            return "Usage: `/skill disable <skill_id>`"
+        ok = reg.disable(rest.strip())
+        return f"⏸ Skill `{rest.strip()}` disabled." if ok else f"❌ Skill `{rest.strip()}` not found."
+
+    if sub == "assign":
+        toks = rest.split()
+        if len(toks) < 2:
+            return "Usage: `/skill assign <skill_id> <kitty>`"
+        ok, msg = eng.assign_skill_to_agent(toks[0], toks[1])
+        return f"✅ {msg}" if ok else f"❌ {msg}"
+
+    if sub == "unassign":
+        toks = rest.split()
+        if len(toks) < 2:
+            return "Usage: `/skill unassign <skill_id> <kitty>`"
+        ok, msg = eng.unassign_skill_from_agent(toks[0], toks[1])
+        return f"✅ {msg}" if ok else f"❌ {msg}"
+
+    if sub == "validate":
+        if not rest:
+            return "Usage: `/skill validate <skill_id_or_path>`"
+        ok, errors, warnings = eng.validate_skill(rest.strip())
+        lines = [f"{'✅ Valid' if ok else '❌ Invalid'}: `{rest.strip()}`"]
+        for e in errors:
+            lines.append(f"- **Error**: {e}")
+        for w in warnings:
+            lines.append(f"- **Warning**: {w}")
+        return "\n".join(lines)
+
+    if sub == "conflicts":
+        conflicts = eng.get_conflicts()
+        if not conflicts:
+            return "✅ No duplicate or shadowed skill conflicts detected."
+        lines = [f"⚠️ **Skill Conflicts ({len(conflicts)}):**"]
+        for c in conflicts:
+            lines.append(
+                f"- `{c['skill_id']}`: `{c['winner_scope']}` won over `{c['shadowed_scope']}` (`{c['reason']}`)"
+            )
+        return "\n".join(lines)
+
+    if sub == "refresh":
+        count = reg.refresh()
+        return f"✅ Refreshed skill index ({count} skills indexed)."
+
+    if sub == "update":
+        if not rest:
+            count = reg.refresh()
+            return f"✅ Refreshed all skill metadata ({count} skills indexed)."
+        sid = rest.strip()
+        meta = eng.get_skill(sid)
+        if not meta:
+            return f"❌ Skill `{sid}` not found."
+        if meta.origin_dir and Path(meta.origin_dir, ".git").exists():
+            kwargs = {"capture_output": True, "text": True, "timeout": 30, "encoding": "utf-8", "errors": "replace"}
+            if os.name == "nt":
+                kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            try:
+                proc = subprocess.run(["git", "-C", meta.origin_dir, "pull", "--ff-only"], **kwargs)
+                reg.refresh()
+                if proc.returncode == 0:
+                    return f"✅ Updated `{sid}`: {(proc.stdout or 'Already up to date').strip()}"
+                return f"❌ Git update failed for `{sid}`: {(proc.stderr or proc.stdout).strip()}"
+            except Exception as e:
+                return f"❌ Failed updating `{sid}`: {e}"
+        reg.refresh()
+        return f"ℹ️ `{sid}` is not a standalone git clone; metadata and instruction cache were refreshed."
 
     if sub == "install":
         if not rest:
-            return "Usage: `/skill install <github_repo_slug_or_url>`"
+            return "Usage: `/skill install <github_repo_slug_or_url_or_local_path>`"
         try:
-            from . import extension_installer
-            insp = extension_installer.inspect_repository(rest)
-            if not insp.valid:
-                return f"❌ Validation failed for `{rest}`: {insp.error}"
+            target = rest.strip()
             from . import extensions as ext_mgr
-            ok, msg = ext_mgr.install_from_github(rest)
+            if os.path.exists(target):
+                if hasattr(ext_mgr, "import_custom_extension_package"):
+                    ok, msg = ext_mgr.import_custom_extension_package(target)
+                    if ok:
+                        reg.refresh()
+                    return f"✅ **Skill Installed:** {msg}" if ok else f"❌ Skill installation failed: {msg}"
+            if hasattr(ext_mgr, "install"):
+                for item in (ext_mgr.list_extensions() or []):
+                    if str(item.get("id", "")).lower() == target.lower() or str(item.get("name", "")).lower() == target.lower():
+                        ok, msg = ext_mgr.install(item["id"])
+                        if ok:
+                            reg.refresh()
+                        return f"✅ **Skill Enabled from Extensions:** `{item['id']}` — {msg}" if ok else f"❌ Failed: {msg}"
+            from . import extension_installer
+            insp = extension_installer.inspect_repository(target)
+            if not insp.valid:
+                return f"❌ Validation failed for `{target}`: {insp.error}"
+            ok, msg = ext_mgr.install_from_github(target)
             if ok:
+                reg.refresh()
                 return f"✅ **Skill Installed Successfully:** `{insp.name}` (v{insp.version})\nRegistered in CAT component ecosystem."
-            else:
-                return f"❌ Skill installation failed: {msg}"
+            return f"❌ Skill installation failed: {msg}"
         except Exception as e:
             return f"❌ Error during installation: {e}"
 
     if sub == "remove":
         if not rest:
             return "Usage: `/skill remove <skill_id>`"
-        ok = reg.delete_skill(rest.strip())
+        ok = reg.delete(rest.strip())
         if ok:
+            eng.refresh()
             return f"✅ Skill `{rest}` removed."
-        else:
-            return f"❌ Could not remove skill `{rest}` (may be a protected built-in skill)."
+        return f"❌ Could not remove skill `{rest}` (may be a protected built-in skill)."
 
     return f"Unknown skill subcommand `{sub}`. Type `/skill help` for options."
 
+
+# Backwards-compatible alias called by calc_terminal/agent.py
+handle_skill_command = cmd_skill

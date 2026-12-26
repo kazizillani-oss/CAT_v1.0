@@ -10,8 +10,7 @@ import sys
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
-pkg_dir = here / "CAT_v0.7.4"
-sys.path.insert(0, str(pkg_dir))
+sys.path.insert(0, str(here))
 
 import argparse
 from calc_terminal.git_sync import sync_and_publish

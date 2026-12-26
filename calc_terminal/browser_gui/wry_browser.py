@@ -106,6 +106,11 @@ class CATWryBrowser:
         self.task_monitor = WryTaskMonitor()
         self.history = BrowserHistoryStore(self._data_dir)
         self.monitor = AgentWorkflowMonitor(flush_callback=self._on_agent_snapshot, min_interval_ms=200)
+        try:
+            from .agent_pool import set_global_monitor
+            set_global_monitor(self.monitor)
+        except Exception:
+            pass
         self.agent_pool = AgentResearchPool(monitor=self.monitor, vault=self.vault, max_tier2_concurrency=2)
 
         self.layout: str = "drawer" if self.shell.is_drawer_mode else "left"  # legacy alias

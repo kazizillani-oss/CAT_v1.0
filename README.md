@@ -306,7 +306,7 @@ python -m twine check dist/*
 
 </details>
 
-### Option 4: VS Code Extension (v1.0.0)
+### Option 4: VS Code Extension (v1.0.2)
 
 Install the official **CAT — Coding Agent Terminal** extension for VS Code:
 - Search `CAT CLI` or `CAT — Coding Agent Terminal` in VS Code Extensions (`Ctrl+Shift+X`).
@@ -317,7 +317,7 @@ Install the official **CAT — Coding Agent Terminal** extension for VS Code:
 <details><summary>📋 Copy</summary>
 
 ```bash
-code --install-extension cat-cli/cat-cli-0.8.6.vsix
+code --install-extension release/vsix/cat-cli-1.0.2.vsix
 ```
 
 </details>

@@ -3,7 +3,7 @@
   "displayName": "CAT — Coding Agent Terminal",
   "description": "CAT — Coding Agent Terminal (also known as CCT) is an AI CLI and AI coding assistant for VS Code — a terminal AI and coding agent for terminal-first development, coding, debugging, research and planning. Launches the real CAT terminal assistant inside the VS Code integrated terminal.",
   "publisher": "KaziZillani",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "engines": {
     "vscode": "^1.100.0"
   },
@@ -51,12 +51,12 @@
   ],
   "badges": [
     {
-      "url": "https://img.shields.io/badge/Version-v1.0.0-blue.svg",
+      "url": "https://img.shields.io/badge/Version-v1.0.2-blue.svg",
       "href": "https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli",
       "description": "VS Code Extension Version"
     },
     {
-      "url": "https://img.shields.io/badge/CAT%20CLI-v1.0.0-ff79c6.svg",
+      "url": "https://img.shields.io/badge/CAT%20CLI-v1.0.2-ff79c6.svg",
       "href": "https://github.com/kazizillani-oss/CAT_v1.0",
       "description": "CAT CLI Display Version"
     },
@@ -267,6 +267,11 @@
           "type": "boolean",
           "default": false,
           "description": "Automatically start CAT — Coding Agent Terminal when VS Code opens."
+        },
+        "cat.openFullscreen": {
+          "type": "boolean",
+          "default": true,
+          "description": "Open CAT CLI in a full-screen maximized editor tab when launched."
         }
       }
     }

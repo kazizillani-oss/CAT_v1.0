@@ -1,23 +1,17 @@
 """
-CCT UI — WelcomeModal (v0.7.8.61 rebuild: ASCII CCT identity).
+CAT UI — WelcomeModal (Unified Retro Blue BIOS Boot Animation & Welcome Screen).
 
-A one-time, dismissible welcome screen shown on first launch of each
-version. v0.7.8.61 changes:
-
-  * the CCT ASCII logo (the same box-drawing "CCT" mark the main app
-    shows on launch) is the hero — color-pulsed between the active
-    mode's gradient stops;
-  * a short staged boot animation plays on mount ("Initializing CCT…
-    ██░░" progress bar → "✓ CCT ready") and is interruptible — any
-    key, click, or button press dismisses immediately;
-  * the highlights list is kept honest (only features this build
-    actually shipped) and scrolls when the terminal is short;
-  * "Let's Go  →" is the primary call-to-action.
-
-Shown at most once per version: a tiny marker file (~/.cct_welcome_seen)
-remembers the last version the user dismisses. Dismissing marks today's
-version; reopening mid-version is possible from the Main Menu's
-Dashboard without re-flagging anything.
+Single unified screen combining the retro BIOS POST boot animation and the
+CAT CLI Welcome Screen (no separate plain-text boot screen):
+  * Authentic deep cobalt BIOS blue (#0000aa), crisp white (#ffffff),
+    bright yellow highlights (#ffff55), and 3D tall-bevel raised outer frame
+    with a sunken (#000080) POST diagnostics bay;
+  * Live progressive POST checks (System, Workspace, AI Model, Kitties,
+    Hardware probe, background Fomoji status) synced to the boot bar;
+  * Responsive layout: full 6-line CAT block logo on taller screens and
+    compact 3-line cat badge on short terminals (< 28 rows);
+  * Instant dismiss on any key, click, tap, or the Enter Workspace button;
+    otherwise auto-transitions smoothly right after POST completes.
 """
 
 if __name__ == "__main__":
@@ -26,6 +20,7 @@ if __name__ == "__main__":
     sys.exit(1)
 
 import os
+import threading
 
 TEXTUAL_AVAILABLE = True
 try:
@@ -40,33 +35,41 @@ _MARKER = os.path.join(os.path.expanduser("~"), ".cct_welcome_seen")
 
 
 def _version():
-    """The welcome marker is keyed to the app's real version so a new
-    build automatically shows its once-per-version notice — the old
-    hardcoded '0.7.8.45' here could drift out of sync with
-    calc_terminal/app.py.VERSION (which is exactly the 'welcome screen
-    appears every launch' failure mode: marker written for 0.7.8.45
-    while the app reports a higher version, so has_seen_version()
-    never matched)."""
+    try:
+        from .. import identity
+        v = getattr(identity, "APP_VERSION", None)
+        if v:
+            return str(v)
+    except Exception:
+        pass
     try:
         from .. import app as _backend_app
         v = getattr(_backend_app, "VERSION", None)
         if v:
-            return v
+            return str(v)
     except Exception:
         pass
     return "1.0.0"
 
 
 _VERSION = _version()
+
+_HIGHLIGHTS = (
+    "Unified Retro Blue BIOS Boot & Welcome Screen",
+    "Universal Agent Skills (.agents/skills & .cat/skills) + Vercel Skills CLI bridge",
+    "CAT Genesis, Hive & Intelligence Fabric multi-agent orchestration",
+    "Truth Engine 2.0 evidence-based tool verification",
+)
+
+
 def _safe_int(s):
     try:
         return int(s)
     except (ValueError, TypeError):
         return 0
 
-_VERSION_TUPLE = tuple(_safe_int(p) for p in _VERSION.split("."))
 
-_HIGHLIGHTS = ()
+_VERSION_TUPLE = tuple(_safe_int(p) for p in _VERSION.split("."))
 
 
 def _marker_path() -> str:
@@ -82,7 +85,7 @@ def has_seen_version() -> bool:
         if os.path.exists(mp):
             with open(mp, "r", encoding="utf-8") as f:
                 seen = f.read().strip()
-            return tuple(int(p) for p in seen.split(".")) >= _VERSION_TUPLE
+            return tuple(_safe_int(p) for p in seen.split(".")) >= _VERSION_TUPLE
     except Exception:
         pass
     return False
@@ -98,126 +101,194 @@ def mark_seen():
         pass
 
 
+def _format_fomoji_status() -> str:
+    """Render live background Fomoji status line (never blocks startup)."""
+    try:
+        from ..fomoji_manager import get_fomoji_runtime_state
+        st = get_fomoji_runtime_state() or {}
+        status = str(st.get("status") or "").lower()
+        port = st.get("port") or 3000
+        if st.get("ready") or status == "ready":
+            return f"[#55ff55]●[/] Fomoji Server Online [dim](:{port})[/]"
+        step = str(st.get("step") or status or "initializing in background")
+        if status in ("starting", "installing", "booting"):
+            return f"[#ffff55]◐[/] Fomoji Server: {step}"
+        if status == "error":
+            return "[#ff9955]![/] Fomoji Server: offline (local mode)"
+        return "[#dbe7ff]○[/] Fomoji Server: background check ready"
+    except Exception:
+        return "[#dbe7ff]○[/] Fomoji Server: local mode"
+
+
+def _read_model_summary() -> str:
+    try:
+        from .. import aicore
+        cfg = aicore.load_config() or {}
+        prov = str(cfg.get("provider") or "").strip()
+        mdl = str(cfg.get("model") or "").strip()
+        if not mdl or mdl.lower() in ("none", "no model"):
+            return "[#ffdd77]No model configured[/] [dim](/model to select)[/]"
+        return f"[#ffffff]{prov.upper() if prov else 'AI'} / {mdl[:28]}[/]"
+    except Exception:
+        return "[#ffdd77]No model configured[/]"
+
+
+def _read_workspace_label(app_ref=None) -> str:
+    ws = None
+    if app_ref is not None:
+        ws = getattr(app_ref, "_workspace_root", None)
+    if not ws:
+        try:
+            ws = os.getcwd()
+        except Exception:
+            ws = "~"
+    base = os.path.basename(os.path.normpath(str(ws))) or str(ws)
+    return base[:34]
+
+
 if TEXTUAL_AVAILABLE:
-    from . import theme_css
-
-
     def _logo_lines():
-        """The app's own ASCII CCT mark (same source the dashboard and
-        the conversation welcome banner use). Imported lazily — the
-        backend app module is heavy and must not load at ui import."""
         try:
             from ..app import LOGO
             if LOGO:
                 return list(LOGO)
         except Exception:
             pass
-        try:
-            from ..model import CCT_LOGO
-            if CCT_LOGO:
-                return list(CCT_LOGO)
-        except Exception:
-            pass
-        return ["CAT"]
+        return [
+            " ██████╗ █████╗ ████████╗",
+            "██╔════╝██╔══██╗╚══██╔══╝",
+            "██║     ███████║   ██║   ",
+            "██║     ██╔══██║   ██║   ",
+            "╚██████╗██║  ██║   ██║   ",
+            " ╚═════╝╚═╝  ╚═╝   ╚═╝   ",
+        ]
 
+    _COMPACT_LOGO = [
+        "  /\\_/\\   CAT CLI — CODING AGENT TERMINAL",
+        " ( o.o )  UNIFIED BIOS POST & WELCOME SCREEN",
+        "  > ^ <   ----------------------------------",
+    ]
 
-    _SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
-
+    _SPINNER_FRAMES = ["|", "/", "-", "\\"]
 
     class WelcomeModal(Screen):
-        """Unified Startup Loader & Welcome Screen for CAT CLI.
-        Combines instant zero-blank rendering, animated shimmering ASCII mark,
-        hardware detection profile, real-time stage loader, progress bar,
-        and instant interruption via touch/keyboard/clicks."""
+        """Single unified Retro Blue BIOS POST Boot Animation & Welcome Screen."""
 
         CSS = """
         WelcomeModal {
             align: center middle;
-            background: $app-background 80%;
+            background: #0000aa;
+            color: #ffffff;
         }
         #wm-box {
             width: 78;
             max-width: 96%;
             height: auto;
-            max-height: 94%;
-            background: $surface;
-            border: double $accent;
-            padding: 1 2;
-            opacity: 1;
-            offset-y: 0;
-            content-align: center middle;
+            max-height: 98%;
+            background: #0000aa;
+            color: #ffffff;
+            border: tall #000044;
+            border-top: tall #dbe7ff;
+            border-left: tall #dbe7ff;
+            border-bottom: tall #000044;
+            border-right: tall #000044;
+            padding: 0 2 1 2;
         }
         #wm-titlebar {
-            height: 2;
-            padding: 0;
-            margin-bottom: 1;
-            border-bottom: solid $border;
-            content-align: center middle;
-        }
-        #wm-title {
+            height: 1;
+            width: 100%;
+            background: #c8d2e8;
+            color: #000080;
             text-style: bold;
-            width: 1fr;
+            content-align: center middle;
             text-align: center;
-            color: $accent;
+            margin-bottom: 1;
         }
         #wm-logo {
             height: auto;
+            width: 100%;
             content-align: center top;
             text-align: center;
+            color: #ffffff;
             margin-bottom: 1;
         }
-        #wm-hardware {
+        #wm-post-box {
             height: auto;
-            color: $text-muted;
-            padding: 0;
-            text-align: center;
+            width: 100%;
+            background: #000077;
+            border: tall #dbe7ff;
+            border-top: tall #000044;
+            border-left: tall #000044;
+            border-bottom: tall #dbe7ff;
+            border-right: tall #dbe7ff;
+            padding: 0 1;
             margin-bottom: 1;
+        }
+        .wm-post-line {
+            height: 1;
+            width: 100%;
+            color: #dbe7ff;
+            text-align: left;
         }
         #wm-status {
             height: 1;
+            width: 100%;
             text-align: center;
-            color: $text;
-            margin-bottom: 1;
+            color: #ffffff;
         }
         #wm-boot {
             height: 1;
+            width: 100%;
             text-align: center;
-            color: $accent;
+            color: #ffffff;
             text-style: bold;
-            margin-bottom: 1;
-        }
-        #wm-countdown {
-            height: 1;
-            text-align: center;
-            color: $text-faint;
             margin-bottom: 1;
         }
         #wm-actions {
             height: 3;
+            width: 100%;
             align-horizontal: center;
             content-align: center middle;
-            margin-top: 1;
         }
         #wm-btn-go {
-            border: tall $accent-light $accent-dark;
-            background: $accent;
+            background: #0a2472;
             color: #ffffff;
             text-style: bold;
-            min-width: 24;
+            min-width: 26;
             height: 3;
+            border: tall #000044;
+            border-top: tall #dbe7ff;
+            border-left: tall #dbe7ff;
+            border-bottom: tall #000044;
+            border-right: tall #000044;
         }
         #wm-btn-go:hover {
-            background: $accent-light;
-            color: #ffffff;
+            background: #dbe7ff;
+            color: #000080;
+            text-style: bold;
         }
         #wm-btn-go:focus {
-            border: double #ffffff;
+            background: #ffff55;
+            color: #000080;
+            text-style: bold;
         }
-        .wm-hint {
-            color: $text-faint;
-            text-align: center;
+        #wm-keybar {
             height: 1;
-            margin-top: 1;
+            width: 100%;
+            dock: bottom;
+            background: #000077;
+            color: #dbe7ff;
+            text-align: center;
+            content-align: center middle;
+        }
+        WelcomeModal.is-short #wm-post-box {
+            margin-bottom: 0;
+        }
+        WelcomeModal.is-short #wm-logo {
+            margin-bottom: 0;
+        }
+        WelcomeModal.is-short #wm-boot {
+            margin-bottom: 0;
         }
         """
 
@@ -228,62 +299,64 @@ if TEXTUAL_AVAILABLE:
         ]
 
         _BOOT_STEPS = 16
-        _BOOT_INTERVAL = 0.04   # ~0.6s smooth, fast boot progress with zero CPU/GPU stall
-        _PULSE_INTERVAL = 0.75
+        _BOOT_INTERVAL = 0.05   # ~0.8s crisp retro BIOS POST animation
+        _PULSE_INTERVAL = 0.40
+        _POST_HOLD_SECONDS = 0.55  # brief pause at 100% so user sees completed Welcome
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._logo_lines = _logo_lines()
+            self._hw_text = "[#ffff55]Probing CPU / RAM / GPU in background...[/]"
+            self._boot_step = 1
+            self._pulse_step = 0
+            self._is_boot_done = False
+            self._dismissed = False
+            self._boot_timer = None
+            self._pulse_timer = None
+
+        def _render_fomoji_line(self) -> str:
+            return _format_fomoji_status()
 
         def compose(self):
-            self._logo_lines = _logo_lines()
             with Vertical(id="wm-box"):
-                with Horizontal(id="wm-titlebar"):
-                    yield Static(f"🚀 CAT CLI — AI Coding Agent Terminal OS  [dim]v{_VERSION}[/dim]", id="wm-title")
+                yield Static(
+                    f" CAT-BIOS SETUP & POST UTILITY v{_VERSION}  ·  CODING AGENT TERMINAL ",
+                    id="wm-titlebar",
+                )
                 yield Static("", id="wm-logo")
-                
-                # Hardware detection line
-                try:
-                    from ..hardware_analyzer import HardwareAnalyzer
-                    prof = HardwareAnalyzer.analyze()
-                    gpu_str = f"{prof.gpu_name[:20]} ({prof.vram_gb:.1f}GB {prof.gpu_backend})" if prof.has_gpu else "CPU Only"
-                    is_low = HardwareAnalyzer.is_low_end(prof) or os.environ.get("CAT_ECO_MODE") == "1"
-                    perf_tag = f" \u00b7 [{theme_css.current_hex('accent')} b]⚡ Eco Engine Active[/]" if is_low else ""
-                    hw_line = f"⚡ [{theme_css.current_hex('accent')} b]Device Profile:[/] {prof.cpu_model[:22]} \u00b7 {prof.ram_total_gb:.0f}GB RAM \u00b7 {gpu_str} \u00b7 [{theme_css.current_hex('success')} b]Tier: {prof.local_ai_tier.value}[/]{perf_tag}"
-                    yield Static(hw_line, id="wm-hardware")
-                except Exception:
-                    yield Static("⚡ [b]Ready for Coding & Intelligent Agents[/b]", id="wm-hardware")
-
-                # Live stage spinner & status
-                yield Static(f"[bold #f9e2af]{_SPINNER_FRAMES[0]}[/] Mounting workspace & environment...", id="wm-status")
-
-                # Animated progress bar
-                yield Static(self._render_bar(0.08), id="wm-boot")
-
-                # Auto-countdown indicator
-                yield Static("", id="wm-countdown")
-
-                # Primary Action CTA
+                with Vertical(id="wm-post-box"):
+                    yield Static("", id="wm-row-sys", classes="wm-post-line")
+                    yield Static("", id="wm-row-ws", classes="wm-post-line")
+                    yield Static("", id="wm-row-ai", classes="wm-post-line")
+                    yield Static("", id="wm-row-hw", classes="wm-post-line")
+                    yield Static("", id="wm-row-fomoji", classes="wm-post-line")
+                yield Static(
+                    f"[bold #ffff55]\\[{_SPINNER_FRAMES[0]}][/] Initializing CAT BIOS POST...",
+                    id="wm-status",
+                )
+                yield Static(self._render_bar(1.0 / self._BOOT_STEPS), id="wm-boot")
                 with Horizontal(id="wm-actions"):
-                    yield Button("Let's Go  ➜", id="wm-btn-go", variant="primary")
+                    yield Button(" Enter Workspace  ↵ ", id="wm-btn-go")
+            yield Static(
+                " [bold #ffff55]Enter/Space[/] Continue   │   "
+                "[bold #ffff55]Esc[/] Skip POST   │   "
+                "[bold #ffff55]Any Key / Tap[/] Enter CAT CLI ",
+                id="wm-keybar",
+            )
 
-                yield Static("[dim]Tap screen or press any key to enter workspace[/dim]", classes="wm-hint")
-
-        def _accent_hex(self, role="accent"):
+        def _is_short_viewport(self) -> bool:
             try:
-                return theme_css.current_hex(role)
+                sz = getattr(self.app, "size", None)
+                return bool(sz and sz.height < 28)
             except Exception:
-                return "#89b4fa"
-
-        def _logo_colors(self):
-            try:
-                start, end = theme_css.gradient_hex()
-            except Exception:
-                start = end = self._accent_hex()
-            if getattr(self, "_pulse_step", 0) % 2 == 0:
-                return start, end
-            return end, start
+                return False
 
         def _draw_logo(self):
-            start, _end = self._logo_colors()
+            step = getattr(self, "_pulse_step", 0)
+            color = "#ffffff" if step % 2 == 0 else "#dbe7ff"
+            lines = _COMPACT_LOGO if self._is_short_viewport() else self._logo_lines
             try:
-                logo = "\n".join(f"[{start} b]{line}[/]" for line in self._logo_lines)
+                logo = "\n".join(f"[bold {color}]{line}[/]" for line in lines)
                 if logo == getattr(self, "_last_drawn_logo", None):
                     return
                 self._last_drawn_logo = logo
@@ -291,46 +364,57 @@ if TEXTUAL_AVAILABLE:
             except Exception:
                 pass
 
-        def _render_fomoji_line(self) -> str:
-            try:
-                from ..fomoji_manager import get_fomoji_runtime_state
-                state = get_fomoji_runtime_state()
-                if state.get("ready"):
-                    return f"● Fomoji Server Online (Port {state.get('port', 3000)})"
-                elif state.get("status") == "starting":
-                    step = state.get("step") or "starting"
-                    return f"⟳ Fomoji Server: {step} (Port {state.get('port', 3000)})"
-            except Exception:
-                pass
-            return "○ Fomoji Server Offline"
-
         def _render_bar(self, fraction: float) -> str:
             fraction = max(0.0, min(1.0, fraction))
-            total_width = 28
+            total_width = 34
             filled = int(round(fraction * total_width))
             empty = total_width - filled
             pct = int(round(fraction * 100))
-            return f"[bold #a6e3a1]{'█' * filled}[/][dim #45475a]{'░' * empty}[/] [bold #89b4fa]{pct:3d}%[/]"
+            return f"[bold #ffffff]{'█' * filled}[/][#3355cc]{'░' * empty}[/] [bold #ffff55]{pct:3d}%[/]"
 
         def _get_status_text(self, step: int) -> str:
             fraction = step / float(self._BOOT_STEPS)
             if fraction >= 1.0 or getattr(self, "_is_boot_done", False):
-                return "[bold #a6e3a1]✓ CAT CLI ready! Launching workspace...[/]"
-            elif fraction < 0.25:
-                return "Mounting workspace & environment..."
-            elif fraction < 0.50:
-                return "Calibrating touchscreen & finger gestures..."
-            elif fraction < 0.75:
-                return "Syncing AI providers & model runtime..."
-            else:
-                return "Finalizing CAT CLI interactive workspace..."
+                return "[bold #55ff55]✓ POST Complete — Welcome to CAT CLI! Ready.[/]"
+            if fraction < 0.25:
+                return "Initializing active workspace & runtime..."
+            if fraction < 0.50:
+                return "Checking hardware profile & memory..."
+            if fraction < 0.80:
+                return "Mounting AI Kitties, Skills & Fomoji status..."
+            return "Ready — opening CAT CLI developer workspace..."
+
+        def _badge(self, ready: bool) -> str:
+            return "[bold #55ff55][OK][/]" if ready else "[bold #ffff55][..][/]"
+
+        def _update_post_rows(self):
+            step = getattr(self, "_boot_step", 0)
+            frac = min(1.0, step / float(self._BOOT_STEPS))
+            try:
+                app_ref = self.app
+            except Exception:
+                app_ref = None
+            ws_label = _read_workspace_label(app_ref)
+            mdl_label = _read_model_summary()
+            rows = {
+                "#wm-row-sys": f"{self._badge(True)}  [bold #ffffff]SYSTEM   :[/] CAT CLI v{_VERSION}  ·  6 Kitties Ready",
+                "#wm-row-ws": f"{self._badge(frac >= 0.20)}  [bold #ffffff]WORKSPACE:[/] {ws_label}",
+                "#wm-row-ai": f"{self._badge(frac >= 0.50)}  [bold #ffffff]AI MODEL :[/] {mdl_label}",
+                "#wm-row-hw": f"{self._badge(frac >= 0.65 and 'Probing' not in self._hw_text)}  [bold #ffffff]HARDWARE :[/] {self._hw_text}",
+                "#wm-row-fomoji": f"{self._badge(frac >= 0.80)}  [bold #ffffff]FOMOJI   :[/] {self._render_fomoji_line()}",
+            }
+            for sel, text in rows.items():
+                try:
+                    self.query_one(sel, Static).update(text)
+                except Exception:
+                    pass
 
         def _update_boot_view(self):
             step = getattr(self, "_boot_step", 0)
             fraction = min(1.0, step / float(self._BOOT_STEPS))
-            spinner_char = _SPINNER_FRAMES[step % len(_SPINNER_FRAMES)]
+            ch = _SPINNER_FRAMES[step % len(_SPINNER_FRAMES)]
             status_text = self._get_status_text(step)
-
+            self._update_post_rows()
             try:
                 self.query_one("#wm-boot", Static).update(self._render_bar(fraction))
             except Exception:
@@ -339,72 +423,98 @@ if TEXTUAL_AVAILABLE:
                 if fraction >= 1.0:
                     self.query_one("#wm-status", Static).update(status_text)
                 else:
-                    self.query_one("#wm-status", Static).update(f"[bold #f9e2af]{spinner_char}[/] {status_text}")
+                    self.query_one("#wm-status", Static).update(
+                        f"[bold #ffff55]\\[{ch}][/] {status_text}"
+                    )
             except Exception:
                 pass
 
-        def _tick_boot(self):
-            self._boot_step = getattr(self, "_boot_step", 0) + 1
-            if self._boot_step >= self._BOOT_STEPS:
-                self._is_boot_done = True
+        def _load_hw_async(self):
+            def _probe():
                 try:
-                    self._boot_timer.stop()
+                    from ..hardware_analyzer import HardwareAnalyzer
+                    prof = HardwareAnalyzer.analyze()
+                    gpu_str = f"{prof.gpu_name[:16]} ({prof.vram_gb:.1f}GB)" if prof.has_gpu else "CPU Only"
+                    line = (
+                        f"[#ffffff]{prof.cpu_model[:18]}[/] · "
+                        f"[#ffffff]{prof.ram_total_gb:.0f}GB RAM[/] · "
+                        f"[#ffffff]{gpu_str}[/]"
+                    )
+                    app_ref = self.app
+                    if app_ref and getattr(app_ref, "_running", False):
+                        app_ref.call_from_thread(self._set_hw_line, line)
                 except Exception:
                     pass
-                self._update_boot_view()
 
-                # Seamlessly transition into workspace without forcing the user to wait through a 3-second countdown!
-                def _auto_dismiss():
+            threading.Thread(target=_probe, daemon=True, name="cat-bios-hw").start()
+
+        def _set_hw_line(self, line: str):
+            self._hw_text = line
+            self._update_post_rows()
+
+        def _tick_boot(self):
+            if self._dismissed:
+                return
+            self._boot_step = getattr(self, "_boot_step", 0) + 1
+            if self._boot_step >= self._BOOT_STEPS:
+                self._boot_step = self._BOOT_STEPS
+                self._is_boot_done = True
+                if self._boot_timer is not None:
                     try:
-                        self.dismiss("auto")
+                        self._boot_timer.stop()
                     except Exception:
                         pass
+                self._update_boot_view()
+
+                def _auto_dismiss():
+                    if not self._dismissed:
+                        self.dismiss("auto")
+
                 try:
-                    self.set_timer(0.12, _auto_dismiss)
+                    self.set_timer(self._POST_HOLD_SECONDS, _auto_dismiss)
                 except Exception:
                     _auto_dismiss()
                 return
-
             self._update_boot_view()
-
-        def _update_countdown(self):
-            try:
-                c = getattr(self, "_countdown", 0)
-                dot = "●" if c % 2 == 0 else "○"
-                bar = '█' * c + '░' * (3 - c)
-                self.query_one("#wm-countdown", Static).update(
-                    f"[{self._accent_hex()}]{dot}[/] Entering workspace in {c}s \u2014 [{self._accent_hex('text-faint')}]{bar}[/]")
-            except Exception:
-                pass
-
-        def _tick_countdown(self):
-            c = getattr(self, "_countdown", 0) - 1
-            self._countdown = max(0, c)
-            self._update_countdown()
-            if c <= 0:
-                try:
-                    self._countdown_timer.stop()
-                except Exception:
-                    pass
-                self.dismiss("auto")
 
         def _tick_pulse(self):
             self._pulse_step = getattr(self, "_pulse_step", 0) + 1
             self._draw_logo()
 
+        def _sync_layout_class(self):
+            short = self._is_short_viewport()
+            self.set_class(short, "is-short")
+            self._last_drawn_logo = None
+            self._draw_logo()
+
         def on_mount(self):
             self._pulse_step = 0
-            self._boot_step = 1
+            # Continue seamlessly from the frame-0 BIOS POST handoff percentage
+            # so boot animation and Welcome UI are literally one continuous progression.
+            handoff = os.environ.pop("CAT_BIOS_HANDOFF_PCT", None)
+            start_step = 1
+            if handoff:
+                try:
+                    pct = max(0, min(92, int(handoff)))
+                    start_step = max(1, min(self._BOOT_STEPS - 2, int(round((pct / 100.0) * self._BOOT_STEPS))))
+                except Exception:
+                    start_step = 1
+            self._boot_step = start_step
             self._is_boot_done = False
-            self._draw_logo()
+            self._dismissed = False
+            self._sync_layout_class()
             self._update_boot_view()
             self._boot_timer = self.set_interval(self._BOOT_INTERVAL, self._tick_boot)
             self._pulse_timer = self.set_interval(self._PULSE_INTERVAL, self._tick_pulse)
-            self.call_after_refresh(self._fit)
+            self._load_hw_async()
+            try:
+                self.query_one("#wm-btn-go", Button).focus()
+            except Exception:
+                pass
             mark_seen()
 
         def on_unmount(self):
-            for timer_name in ("_boot_timer", "_pulse_timer", "_countdown_timer"):
+            for timer_name in ("_boot_timer", "_pulse_timer"):
                 t = getattr(self, timer_name, None)
                 if t is not None:
                     try:
@@ -413,17 +523,9 @@ if TEXTUAL_AVAILABLE:
                         pass
 
         def on_resize(self, event):
-            self._fit()
-
-        def _fit(self):
-            try:
-                self.call_after_refresh(
-                    lambda: theme_css.fit_dialog(self, "wm-box", "wm-body"))
-            except Exception:
-                pass
+            self._sync_layout_class()
 
         def on_key(self, event):
-            # Any key press instantly dismisses and continues to dashboard
             self.dismiss("key")
 
         def action_cancel(self):
@@ -433,10 +535,12 @@ if TEXTUAL_AVAILABLE:
             self.dismiss("button")
 
         def on_click(self, event):
-            # Any click or touch tap dismisses immediately
             self.dismiss("click")
 
         def dismiss(self, result=None):
+            if self._dismissed:
+                return None
+            self._dismissed = True
             mark_seen()
             try:
                 super().dismiss(result)
@@ -446,4 +550,3 @@ if TEXTUAL_AVAILABLE:
 
 else:
     WelcomeModal = None
-

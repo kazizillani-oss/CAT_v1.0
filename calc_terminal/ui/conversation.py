@@ -84,17 +84,38 @@ _ALREADY_CODE_RE = re.compile(r"`[^`]*`")
 
 def _is_real_chem_formula(tok: str) -> bool:
     """True only if `tok` is a genuine chemical formula, not an ordinary
-    English acronym or programming abbreviation like URL, PM, API, HTML, JSON."""
+    English acronym or CamelCase identifier like GitHub, TypeScript, FastAPI, OpenAI."""
     if not tok or tok in _NON_CHEM_WORDS:
         return False
     # Pure uppercase letters with no digits/subscripts/superscripts/charges are acronyms
     if tok.isalpha() and tok.isupper():
         return False
-    # Must have digits, Unicode subscripts/superscripts, ionic charge, or mixed-case element pattern
     has_digit = any(c.isdigit() or '\u2080' <= c <= '\u2089' or '\u2070' <= c <= '\u2079' or c in '\u00b9\u00b2\u00b3' for c in tok)
     has_charge = any(c in '+-^' for c in tok)
-    has_mixed_element = bool(re.search(r'[A-Z][a-z]', tok))
-    return bool(has_digit or has_charge or has_mixed_element)
+    if has_digit or has_charge:
+        # Reject common versioned tech names like PyQt5, Http2, Python3, S3, ES6, OAuth2
+        if re.match(r"^(?:PyQt|Python|Http|Https|OAuth|Html|Css|Sha|Md|Base|Win|Node|Utf|Web|Es|Vue|React)\d+$", tok, re.IGNORECASE):
+            return False
+        # Require at least one valid chemical-like token with short lowercase element symbols (<=2)
+        if re.search(r"[a-z]{3,}", tok):
+            return False
+        return True
+    # Without digits/charges, only match short exact-case formulas like NaCl, HCl, LiBr, NaOH, MgO
+    if len(tok) > 6 or re.search(r"[a-z]{2,}", tok):
+        return False
+    # Reject known 2-word CamelCase words
+    if tok in ("GitHub", "TypeScript", "JavaScript", "FastAPI", "OpenAI", "PyQt", "WebUI", "DevOps", "NoSQL", "MySQL", "IoT", "SaAS", "PaAS", "IaAS", "MacOS", "IdE", "PhD"):
+        return False
+    parts = re.findall(r"[A-Z][a-z]?", tok)
+    if len(parts) < 2 or "".join(parts) != tok:
+        return False
+    _COMMON_ELEMENTS = {
+        "H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne",
+        "Na", "Mg", "Al", "Si", "P", "S", "Cl", "Ar", "K", "Ca",
+        "Ti", "Cr", "Mn", "Fe", "Co", "Ni", "Cu", "Zn", "Br", "Ag",
+        "Sn", "I", "Ba", "Pt", "Au", "Hg", "Pb", "U",
+    }
+    return all(p in _COMMON_ELEMENTS for p in parts)
 
 
 def _highlight_chemistry(text):
@@ -244,6 +265,7 @@ def _parse_activity_and_body(raw_text):
     raw_lines = raw_text.splitlines()
     act_items = []
     body_lines = []
+    in_fence = False
 
     _ACT_ICONS = (
         "🔧", "⚡", "🧠", "👁", "ℹ", "⚠", "🔬", "💻", "🔍", "🧪",
@@ -252,15 +274,28 @@ def _parse_activity_and_body(raw_text):
 
     for line in raw_lines:
         s = line.strip()
+        if s.startswith("```") or s.startswith("~~~"):
+            in_fence = not in_fence
+            body_lines.append(line)
+            continue
+        if in_fence:
+            body_lines.append(line)
+            continue
         if not s:
             if body_lines:
                 body_lines.append(line)
             continue
+        # Preserve markdown headings, tables, and normal bullet/numbered lists in body
+        if s.startswith("#") or s.startswith("|") or re.match(r"^(?:[-*+]|\d+\.)\s+", s):
+            body_lines.append(line)
+            continue
         clean_s = re.sub(r'^[>\s]+', '', s)
-        has_tool = any(x in clean_s for x in _ACT_ICONS)
+        # Only pull out genuine blockquote activity lines or explicit tool-status lines
+        is_quote = s.startswith(">")
+        has_tool = any(clean_s.startswith(x) or f"**{x}" in clean_s for x in _ACT_ICONS)
         has_mark = any(x in clean_s for x in ("✔ completed", "✖ failed", "⏳ running", "✅ complete"))
 
-        if has_tool or (s.startswith(">") and has_mark):
+        if (is_quote and (has_tool or has_mark)) or (clean_s.startswith(_ACT_ICONS) and has_mark):
             parts = re.split(r'(?<=[.)])\s+(?=[>\s]*[🔧⚡🧠👁ℹ⚠])', clean_s)
             for p in parts:
                 p_clean = re.sub(r'^[>\s]+', '', p.strip())

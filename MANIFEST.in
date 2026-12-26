@@ -1,32 +1,29 @@
-# Ensure runtime assets are included in the sdist in addition to the wheel.
-# (Wheels use [tool.setuptools.package-data] in pyproject.toml; the sdist
-# needs these explicit rules.)
-recursive-include CAT_v0.7.4/calc_terminal/models *.json
-recursive-include CAT_v0.7.4/calc_terminal/providers *.json
-recursive-include CAT_v0.7.4/calc_terminal/skills *
-recursive-include CAT_v0.7.4/calc_terminal/sdk *
-recursive-include CAT_v0.7.4/calc_terminal/browser_gui/icons *
-recursive-include CAT_v0.7.4/calc_terminal/web/static *
-recursive-include CAT_v0.7.4/calc_terminal/fomoji_server *
-recursive-include fomoji-updated/fomoji-server *
-include CAT_v0.7.4/calc_terminal/cat.ico
-include CAT_v0.7.4/calc_terminal/cat_browser.ico
-include CAT_v0.7.4/calc_terminal/cat_browser.png
-include CAT_v0.7.4/calc_terminal/cat.png
-include CAT_v0.7.4/calc_terminal/web/static/icons/cat.ico
+# Ensure runtime assets from root `calc_terminal/` are included in the sdist
+# in addition to the wheel (`[tool.setuptools.package-data]` in pyproject.toml).
+recursive-include calc_terminal/models *.json
+recursive-include calc_terminal/providers *.json
+recursive-include calc_terminal/skills *
+recursive-include calc_terminal/sdk *
+recursive-include calc_terminal/browser_gui/icons *
+recursive-include calc_terminal/web/static *
+recursive-include calc_terminal/fomoji_server *
+include calc_terminal/cat.ico
+include calc_terminal/cat_browser.ico
+include calc_terminal/cat_browser.png
+include calc_terminal/cat.png
+include calc_terminal/web/static/icons/cat.ico
 include README.md LICENSE
+# Keep historical releases and temporary experiments out of published sdists
+prune CAT_v0.7.4
+prune fomoji-updated
+prune scratch
+prune .venv
+prune .venv-cat-test
+prune .venv-package-test
+prune .venv-test
+prune .venv-test314
+prune calc_terminal/fomoji_server/node_modules
+prune calc_terminal/fomoji_server/data
 global-exclude __pycache__ *.pyc *.pyo *.pyd
-global-exclude .pytest_cache .venv-test .venv_test .venv-test314
-global-exclude .venv* venv* .tox .nox .coverage htmlcov
-# Never ship dev/test probes, local caches, node_modules, secrets, or OS junk in the sdist.
-global-exclude _probe_*.py _pilot_*.py _tmp_*.py *.sqlite* *.log .env
-prune CAT_v0.7.4/__pycache__
-prune CAT_v0.7.4/calc_terminal/__pycache__
-prune CAT_v0.7.4/cache
-prune CAT_v0.7.4/staged
-prune CAT_v0.7.4/workspaces
-prune fomoji-updated/fomoji-server/node_modules
-prune fomoji-updated/fomoji-server/data
-prune CAT_v0.7.4/calc_terminal/fomoji_server/node_modules
-prune CAT_v0.7.4/calc_terminal/fomoji_server/data
-
+global-exclude .pytest_cache .tox .nox .coverage htmlcov
+global-exclude _probe_*.py _pilot_*.py _tmp_*.py *.sqlite* *.log .env .env.*

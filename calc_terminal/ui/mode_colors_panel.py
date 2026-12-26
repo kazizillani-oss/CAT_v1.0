@@ -70,13 +70,13 @@ if TEXTUAL_AVAILABLE:
             super().__init__(classes="mcc-row", id=f"mcc-row-{mode_key}")
             self.mode_key = mode_key
             self._edit_expanded = False
+            self._edit_mounted = False
 
         def compose(self):
             m = ai_modes.MODE_META.get(self.mode_key, {})
             label = m.get("label", self.mode_key)
             icon = m.get("icon", "🐱")
             purpose = m.get("purpose", "")[:120]
-            prompt = m.get("system_prompt", "")
             accent = ai_modes.accent_hex(self.mode_key)
             g_start, g_end = ai_modes.gradient(self.mode_key)
             is_current = (self.mode_key == ai_modes.current_mode())
@@ -89,31 +89,52 @@ if TEXTUAL_AVAILABLE:
                 yield Static(purpose or "General coding & reasoning Kitty persona", classes="mcc-purpose")
                 yield Static(f"[{accent}]█[/] {accent}  grad [{g_start}]█[/][{g_end}]█[/] {g_start}→{g_end}", classes="mcc-preview", markup=True)
 
-                # Spacious 3D edit box (expands when '✎ Edit' is clicked)
-                with Vertical(classes="mcc-editbox", id=f"mcc-edit-{self.mode_key}"):
-                    yield Static(f"✎ Edit {label} Persona & Instructions:", classes="mcc-edit-title")
-                    with Horizontal(classes="mcc-edit-row"):
-                        yield Input(value=label, placeholder="Display Name", id=f"mcc-label-{self.mode_key}", classes="mcc-input-sm")
-                        yield Input(value=icon, placeholder="Icon", id=f"mcc-icon-{self.mode_key}", classes="mcc-input-sm mcc-input-icon")
-                        yield Input(value=accent, placeholder="#rrggbb", id=f"mcc-input-{self.mode_key}", classes="mcc-input")
-                    yield Input(value=purpose, placeholder="Purpose / Specialty (one-line summary)", id=f"mcc-purpose-{self.mode_key}", classes="mcc-input-wide")
-                    yield Static("System Prompt & Behavior Instructions (Multi-line):", classes="mcc-prompt-label")
-                    yield MultiLinePromptArea(text=prompt, id=f"mcc-prompt-{self.mode_key}", classes="mcc-prompt-area")
-                    with Horizontal(classes="mcc-edit-actions"):
-                        yield Button(" 💾 Save ", id=f"mcc-save-{self.mode_key}", variant="primary", classes="cct-btn-sm mcc-3d-btn")
-                        yield Button(" ↺ Default ", id=f"mcc-reset-{self.mode_key}", classes="cct-btn-sm mcc-3d-btn")
-                        if self.mode_key not in ("notebook", "research", "plan", "build", "debugger", "agent"):
-                            yield Button("   🗑  Delete   ", id=f"mcc-delete-{self.mode_key}", classes="cct-btn-sm mcc-3d-btn mcc-delete-btn")
+                # Lazy-mounted on first '✎ Edit Mode' click so opening Kitties stays instant (0 eager TextAreas).
+                yield Vertical(classes="mcc-editbox", id=f"mcc-edit-{self.mode_key}")
 
             with Vertical(classes="mcc-actions"):
                 yield Button("⚡ Activate", id=f"mcc-activate-{self.mode_key}", variant="default", classes="cct-btn-sm mcc-3d-btn")
                 yield Button("✎ Edit Mode", id=f"mcc-toggle-edit-{self.mode_key}", classes="cct-btn-sm mcc-3d-btn")
+
+        def _ensure_edit_mounted(self, eb):
+            if self._edit_mounted:
+                return
+            m = ai_modes.MODE_META.get(self.mode_key, {})
+            label = m.get("label", self.mode_key)
+            icon = m.get("icon", "🐱")
+            purpose = m.get("purpose", "")[:120]
+            prompt = m.get("system_prompt", "")
+            accent = ai_modes.accent_hex(self.mode_key)
+            eb.mount(
+                Static(f"✎ Edit {label} Persona & Instructions:", classes="mcc-edit-title"),
+                Horizontal(
+                    Input(value=label, placeholder="Display Name", id=f"mcc-label-{self.mode_key}", classes="mcc-input-sm"),
+                    Input(value=icon, placeholder="Icon", id=f"mcc-icon-{self.mode_key}", classes="mcc-input-sm mcc-input-icon"),
+                    Input(value=accent, placeholder="#rrggbb", id=f"mcc-input-{self.mode_key}", classes="mcc-input"),
+                    classes="mcc-edit-row",
+                ),
+                Input(value=purpose, placeholder="Purpose / Specialty (one-line summary)", id=f"mcc-purpose-{self.mode_key}", classes="mcc-input-wide"),
+                Static("System Prompt & Behavior Instructions (Multi-line):", classes="mcc-prompt-label"),
+                MultiLinePromptArea(text=prompt, id=f"mcc-prompt-{self.mode_key}", classes="mcc-prompt-area"),
+                Horizontal(
+                    Button(" 💾 Save ", id=f"mcc-save-{self.mode_key}", variant="primary", classes="cct-btn-sm mcc-3d-btn"),
+                    Button(" ↺ Default ", id=f"mcc-reset-{self.mode_key}", classes="cct-btn-sm mcc-3d-btn"),
+                    *(
+                        [Button("   🗑  Delete   ", id=f"mcc-delete-{self.mode_key}", classes="cct-btn-sm mcc-3d-btn mcc-delete-btn")]
+                        if self.mode_key not in ("notebook", "research", "plan", "build", "debugger", "agent")
+                        else []
+                    ),
+                    classes="mcc-edit-actions",
+                ),
+            )
+            self._edit_mounted = True
 
         def toggle_edit(self):
             self._edit_expanded = not self._edit_expanded
             try:
                 eb = self.query_one(f"#mcc-edit-{self.mode_key}", Vertical)
                 if self._edit_expanded:
+                    self._ensure_edit_mounted(eb)
                     eb.add_class("show")
                     try:
                         self.query_one(f"#mcc-label-{self.mode_key}", Input).focus()
@@ -512,11 +533,7 @@ if TEXTUAL_AVAILABLE:
         def __init__(self, initial_edit=None):
             super().__init__()
             self.initial_edit = (initial_edit or "").strip().lower()
-
-        def on_mount(self):
-            self._check_portrait()
-            if self.initial_edit:
-                self.call_after_refresh(self._open_initial_edit)
+            self._create_mounted = False
 
         def on_resize(self, event=None):
             self._check_portrait()
@@ -555,30 +572,8 @@ if TEXTUAL_AVAILABLE:
                 with VerticalScroll(id="mcc-scroll-body"):
                     yield Static("", id="mcc-error")
 
-                    # Create form (toggled via '＋ Create Agent' or quick templates)
-                    with Vertical(id="mcc-create"):
-                        with Horizontal(id="mcc-create-header"):
-                            yield Static("🤖 ＋ Create Custom AI Agent Bot", id="mcc-create-title")
-                            yield Button("✕ Cancel", id="mcc-create-close", classes="cct-btn-sm mcc-3d-btn")
-                        with Horizontal(id="mcc-create-templates"):
-                            yield Static("Quick Presets:", id="mcc-templates-label")
-                            yield Button("💻 Automator", id="mcc-tpl-laptop", classes="mcc-tpl-btn")
-                            yield Button("🧠 Thinker", id="mcc-tpl-thinker", classes="mcc-tpl-btn")
-                            yield Button("⚡ Coder", id="mcc-tpl-coder", classes="mcc-tpl-btn")
-                            yield Button("🔬 Researcher", id="mcc-tpl-researcher", classes="mcc-tpl-btn")
-                        with Horizontal(id="mcc-create-row1"):
-                            yield Input(placeholder="key (e.g. automator, coder_bot)", id="mcc-new-key", classes="mcc-input-sm")
-                            yield Input(placeholder="Label (e.g. Coder Bot, Automator)", id="mcc-new-label", classes="mcc-input-sm")
-                            yield Input(placeholder="Icon (⚡, 💻, 🧠, 🔬, 🐱)", id="mcc-new-icon", classes="mcc-input-sm mcc-input-icon")
-                            yield Input(placeholder="#rrggbb", id="mcc-new-color", classes="mcc-input")
-                        with Horizontal(id="mcc-create-row2"):
-                            yield Input(placeholder="Purpose (e.g. Autonomous agent with full CLI & laptop automation)", id="mcc-new-purpose", classes="mcc-input-sm")
-                        with Vertical(id="mcc-create-row3"):
-                            yield Static("System Prompt & Behavior Instructions (Multi-line):", classes="mcc-prompt-label")
-                            yield MultiLinePromptArea(id="mcc-new-prompt", classes="mcc-prompt-area")
-                        with Horizontal(id="mcc-create-actions"):
-                            yield Button("Create Kitty", id="mcc-create-btn", variant="primary", classes="mcc-3d-btn")
-                            yield Button("Clear", id="mcc-create-clear", classes="mcc-3d-btn")
+                    # Create form (lazy-mounted on '＋ Create Agent' / preset click for instant open)
+                    yield Vertical(id="mcc-create")
 
                     yield Static("── Active AI Modes & Autonomous AI Agents ────────────────────────", id="mcc-list-header")
 
@@ -594,7 +589,53 @@ if TEXTUAL_AVAILABLE:
                     with Horizontal(id="mcc-actions-right"):
                         yield Button("Done ↵", id="mcc-close2", variant="primary", classes="mcc-3d-btn")
 
+        def _ensure_create_form(self):
+            if getattr(self, "_create_mounted", False):
+                return
+            try:
+                cbox = self.query_one("#mcc-create", Vertical)
+                cbox.mount(
+                    Horizontal(
+                        Static("🤖 ＋ Create Custom AI Agent Bot", id="mcc-create-title"),
+                        Button("✕ Cancel", id="mcc-create-close", classes="cct-btn-sm mcc-3d-btn"),
+                        id="mcc-create-header",
+                    ),
+                    Horizontal(
+                        Static("Quick Presets:", id="mcc-templates-label"),
+                        Button("💻 Automator", id="mcc-tpl-laptop", classes="mcc-tpl-btn"),
+                        Button("🧠 Thinker", id="mcc-tpl-thinker", classes="mcc-tpl-btn"),
+                        Button("⚡ Coder", id="mcc-tpl-coder", classes="mcc-tpl-btn"),
+                        Button("🔬 Researcher", id="mcc-tpl-researcher", classes="mcc-tpl-btn"),
+                        id="mcc-create-templates",
+                    ),
+                    Horizontal(
+                        Input(placeholder="key (e.g. automator, coder_bot)", id="mcc-new-key", classes="mcc-input-sm"),
+                        Input(placeholder="Label (e.g. Coder Bot, Automator)", id="mcc-new-label", classes="mcc-input-sm"),
+                        Input(placeholder="Icon (⚡, 💻, 🧠, 🔬, 🐱)", id="mcc-new-icon", classes="mcc-input-sm mcc-input-icon"),
+                        Input(placeholder="#rrggbb", id="mcc-new-color", classes="mcc-input"),
+                        id="mcc-create-row1",
+                    ),
+                    Horizontal(
+                        Input(placeholder="Purpose (e.g. Autonomous agent with full CLI & laptop automation)", id="mcc-new-purpose", classes="mcc-input-sm"),
+                        id="mcc-create-row2",
+                    ),
+                    Vertical(
+                        Static("System Prompt & Behavior Instructions (Multi-line):", classes="mcc-prompt-label"),
+                        MultiLinePromptArea(id="mcc-new-prompt", classes="mcc-prompt-area"),
+                        id="mcc-create-row3",
+                    ),
+                    Horizontal(
+                        Button("Create Kitty", id="mcc-create-btn", variant="primary", classes="mcc-3d-btn"),
+                        Button("Clear", id="mcc-create-clear", classes="mcc-3d-btn"),
+                        id="mcc-create-actions",
+                    ),
+                )
+                self._create_mounted = True
+            except Exception:
+                pass
+
         def on_mount(self):
+            self._check_portrait()
             try:
                 self.query_one("#mcc-box").add_class("open")
             except Exception:
@@ -747,6 +788,7 @@ if TEXTUAL_AVAILABLE:
             # 3. Agent Workshop Actions & Quick Bot Presets
             if bid in ("mcc-action-new", "mcc-list-create-cta"):
                 try:
+                    self._ensure_create_form()
                     cbox = self.query_one("#mcc-create", Vertical)
                     is_shown = "show" in cbox.classes
                     if is_shown and bid == "mcc-action-new":
@@ -793,6 +835,7 @@ if TEXTUAL_AVAILABLE:
 
             if bid == "mcc-tpl-coder":
                 try:
+                    self._ensure_create_form()
                     self.query_one("#mcc-create", Vertical).add_class("show")
                     self.query_one("#mcc-action-new", Button).label = "✕ Hide Create Form"
                     self.query_one("#mcc-new-key", Input).value = "coder_bot"
@@ -813,6 +856,7 @@ if TEXTUAL_AVAILABLE:
 
             if bid == "mcc-tpl-researcher":
                 try:
+                    self._ensure_create_form()
                     self.query_one("#mcc-create", Vertical).add_class("show")
                     self.query_one("#mcc-action-new", Button).label = "✕ Hide Create Form"
                     self.query_one("#mcc-new-key", Input).value = "research_bot"
@@ -833,6 +877,7 @@ if TEXTUAL_AVAILABLE:
 
             if bid == "mcc-tpl-laptop":
                 try:
+                    self._ensure_create_form()
                     self.query_one("#mcc-create", Vertical).add_class("show")
                     self.query_one("#mcc-action-new", Button).label = "✕ Hide Create Form"
                     self.query_one("#mcc-new-key", Input).value = "laptop_automator"
@@ -853,6 +898,7 @@ if TEXTUAL_AVAILABLE:
 
             if bid == "mcc-tpl-thinker":
                 try:
+                    self._ensure_create_form()
                     self.query_one("#mcc-create", Vertical).add_class("show")
                     self.query_one("#mcc-action-new", Button).label = "✕ Hide Create Form"
                     self.query_one("#mcc-new-key", Input).value = "thinker_bot"
@@ -937,7 +983,13 @@ if TEXTUAL_AVAILABLE:
             if bid == "mcc-create-clear":
                 for iid in ["#mcc-new-key", "#mcc-new-label", "#mcc-new-icon", "#mcc-new-color", "#mcc-new-purpose", "#mcc-new-prompt"]:
                     try:
-                        self.query_one(iid, Input).value = ""
+                        w = self.query_one(iid)
+                        if hasattr(w, "load_text"):
+                            w.load_text("")
+                        elif hasattr(w, "text") and not isinstance(w, Input):
+                            w.text = ""
+                        else:
+                            w.value = ""
                     except Exception:
                         pass
                 self._show_error("")
@@ -961,11 +1013,35 @@ if TEXTUAL_AVAILABLE:
                         return
                     ok, msg = ai_modes.create_mode(key, label or key.title(), icon or "🐱", color, purpose, prompt)
                     if ok:
+                        try:
+                            from ..agents.registry import get_agent_registry
+                            from ..agents.agent_model import AgentSpec
+                            reg = get_agent_registry()
+                            if not reg.get(key):
+                                reg.register(AgentSpec(
+                                    id=key,
+                                    name=label or key.title(),
+                                    description=purpose or f"Custom Kitty: {label or key.title()}",
+                                    icon=icon or "🐱",
+                                    system_instructions=prompt or f"You are {label or key.title()}, a helpful CAT CLI Kitty.",
+                                    primary_mode=key,
+                                    allowed_modes=[key, "agent", "build", "notebook"],
+                                    tools=["read_file", "write_file", "edit_file", "search_workspace", "list_directory", "run_terminal", "web_search", "fetch_web_page", "install_skill", "manage_skills"],
+                                    builtin=False,
+                                ))
+                        except Exception:
+                            pass
                         self._show_info(f"✓ Kitty '{key}' created successfully!")
                         self._refresh_list()
                         for iid in ["#mcc-new-key", "#mcc-new-label", "#mcc-new-icon", "#mcc-new-color", "#mcc-new-purpose", "#mcc-new-prompt"]:
                             try:
-                                self.query_one(iid, Input).value = ""
+                                w = self.query_one(iid)
+                                if hasattr(w, "load_text"):
+                                    w.load_text("")
+                                elif hasattr(w, "text") and not isinstance(w, Input):
+                                    w.text = ""
+                                else:
+                                    w.value = ""
                             except Exception:
                                 pass
                         try:
@@ -1109,22 +1185,6 @@ if TEXTUAL_AVAILABLE:
                     self._show_info(f"Moved '{mode}' down")
                 else:
                     self._show_error("Already at bottom")
-                return
-
-            # 12. Reset Row
-            if bid.startswith("mcc-reset-"):
-                mode = bid.replace("mcc-reset-", "")
-                if mode == "all":
-                    return
-                if ai_modes.reset_mode_color(mode):
-                    self._refresh_row(mode)
-                    try:
-                        self.app._system_note(f"Kitty '{mode}' reset to default")
-                    except Exception:
-                        pass
-                    self._show_error("")
-                else:
-                    self._show_error(f"Cannot reset '{mode}' (custom Kitty — delete to remove)")
                 return
 
         def on_input_submitted(self, event):

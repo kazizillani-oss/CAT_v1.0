@@ -1294,7 +1294,7 @@ if TEXTUAL_OK:
             with CATRootViewport(id="provider-viewport", on_size_change=self._on_viewport_size):
                 # Minimalist Filter Bar (Sleek single row, horizontally scrollable on portrait)
                 with Horizontal(id="filter-bar"):
-                    filters = ["ALL", "VERIFIED", "LOCAL", "CLOUD", "OPEN-WEIGHT", "FREE", "REASONING", "CHINESE"]
+                    filters = ["ALL", "NO-KEY", "VERIFIED", "LOCAL", "CLOUD", "OPEN-WEIGHT", "FREE", "REASONING", "CHINESE"]
                     for f in filters:
                         cls = "active-filter" if f == self._active_filter else ""
                         yield Button(f, id=f"filter-{f.lower()}", classes=cls)
@@ -1485,6 +1485,13 @@ if TEXTUAL_OK:
                 filtered = [p for p in filtered if p.get("verification_status") == "verified"]
             elif f == "AVAILABLE":
                 filtered = [p for p in filtered if p.get("status") == "online"]
+            elif f in ("NO-KEY", "NOKEY"):
+                filtered = [p for p in filtered if not p.get("needs_key")]
+                filtered.sort(key=lambda p: (
+                    0 if p.get("verified_no_key") else (1 if p.get("status") == "online" else (2 if p.get("api_type") == "cli_harness" else 3)),
+                    0 if p.get("id") in ("pollinations", "ollama") else 1,
+                    p.get("name", "").lower(),
+                ))
             elif f == "API":
                 filtered = [p for p in filtered if p.get("needs_key")]
             elif f == "LOCAL":
@@ -1514,13 +1521,19 @@ if TEXTUAL_OK:
                 filtered = [p for p in filtered if p.get("id", "").startswith("custom")]
 
             if self._search:
-                filtered = [
-                    p for p in filtered
-                    if fuzzy_match(self._search, p["name"])
-                    or fuzzy_match(self._search, p.get("id", ""))
-                    or fuzzy_match(self._search, p.get("desc", ""))
-                    or any(fuzzy_match(self._search, m) for m in (p.get("models") or [])[:12])
-                ]
+                q_norm = self._search.strip().lower()
+                wants_no_key = q_norm in ("no key", "non key", "non-key", "no-key", "nokey", "keyless", "no api", "no api key", "without key")
+                if wants_no_key:
+                    filtered = [p for p in filtered if not p.get("needs_key")]
+                else:
+                    filtered = [
+                        p for p in filtered
+                        if fuzzy_match(self._search, p["name"])
+                        or fuzzy_match(self._search, p.get("id", ""))
+                        or fuzzy_match(self._search, p.get("desc", ""))
+                        or (not p.get("needs_key") and any(tok in q_norm for tok in ("no key", "non key", "non-key", "keyless", "no-key")))
+                        or any(fuzzy_match(self._search, m) for m in (p.get("models") or [])[:12])
+                    ]
 
             self._filtered = filtered
             self._selected_index = 0

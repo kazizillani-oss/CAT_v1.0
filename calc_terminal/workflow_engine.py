@@ -927,6 +927,12 @@ class WorkflowCLICustomizer:
                         ai_modes.set_mode(applied["default_ai_mode"])
                     except Exception:
                         pass
+                if "default_permission_mode" in applied:
+                    try:
+                        from . import permissions as _perm
+                        _perm.manager.set_mode(applied["default_permission_mode"])
+                    except Exception:
+                        pass
 
             tid = f"trace-cli-custom-{uuid.uuid4().hex[:8]}"
             desc = f"CLI Customized via Workflow: {', '.join(f'{k}={v}' for k, v in applied.items())}" if applied else "No valid CLI customizations provided"

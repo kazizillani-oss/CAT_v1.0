@@ -1,0 +1,90 @@
+diff --git a/README.md b/README.md
+index 952bdb6..bbe46f1 100644
+--- a/README.md
++++ b/README.md
+@@ -3,7 +3,7 @@
+ CLI for the open agent skills ecosystem. Discover reusable agent instructions at [skills.sh](https://skills.sh).
+ 
+ <!-- agent-list:start -->
+-Supports **OpenCode**, **Claude Code**, **Codex**, **Cursor**, and [74 more](docs/agents.md).
++Supports **OpenCode**, **Claude Code**, **Codex**, **Cursor**, and [75 more](docs/agents.md).
+ <!-- agent-list:end -->
+ 
+ <p>
+diff --git a/docs/agents.md b/docs/agents.md
+index 1bc725a..faccc78 100644
+--- a/docs/agents.md
++++ b/docs/agents.md
+@@ -8,7 +8,7 @@
+ | Agent | `--agent` | Project Path | Global Path |
+ |-------|-----------|--------------|-------------|
+ | AiderDesk | `aider-desk` | `.aider-desk/skills/` | `~/.aider-desk/skills/` |
+-| Amp, Antigravity CLI, Autohand Code CLI, Augment, Cline, Code Studio, Codex, Command Code, Crush, Cursor, Deep Agents, Devin for Terminal, Dexto, Droid, Firebender, fx, Gemini CLI, GitHub Copilot, Goose, Grok Build, Junie, Kilo Code, Kimchi, Kimi Code CLI, Kiro CLI, Loaf, MCPJam, MiniMax Code, Mistral Vibe, Mux, OpenCode, OpenHands, Pi, Posit Assistant, Qoder, Qoder CN, Qwen Code, Reasonix, Rovo Dev, Roo Code, Sarvam Code, Tabnine CLI, Warp, Windsurf, Zed, ZCode, Zencoder, Zenflow, Pochi | `amp`, `antigravity-cli`, `autohand-code`, `augment`, `cline`, `codestudio`, `codex`, `command-code`, `crush`, `cursor`, `deepagents`, `devin`, `dexto`, `droid`, `firebender`, `fx`, `gemini-cli`, `github-copilot`, `goose`, `grok`, `junie`, `kilo`, `kimchi`, `kimi-code-cli`, `kiro-cli`, `loaf`, `mcpjam`, `minimax-code`, `mistral-vibe`, `mux`, `opencode`, `openhands`, `pi`, `posit-assistant`, `qoder`, `qoder-cn`, `qwen-code`, `reasonix`, `rovodev`, `roo`, `sarvam-code`, `tabnine-cli`, `warp`, `windsurf`, `zed`, `zcode`, `zencoder`, `zenflow`, `pochi` | `.agents/skills/` | `~/.agents/skills/` |
++| Amp, Antigravity CLI, Autohand Code CLI, Augment, CAT CLI, Cline, Code Studio, Codex, Command Code, Crush, Cursor, Deep Agents, Devin for Terminal, Dexto, Droid, Firebender, fx, Gemini CLI, GitHub Copilot, Goose, Grok Build, Junie, Kilo Code, Kimchi, Kimi Code CLI, Kiro CLI, Loaf, MCPJam, MiniMax Code, Mistral Vibe, Mux, OpenCode, OpenHands, Pi, Posit Assistant, Qoder, Qoder CN, Qwen Code, Reasonix, Rovo Dev, Roo Code, Sarvam Code, Tabnine CLI, Warp, Windsurf, Zed, ZCode, Zencoder, Zenflow, Pochi | `amp`, `antigravity-cli`, `autohand-code`, `augment`, `cat-cli`, `cline`, `codestudio`, `codex`, `command-code`, `crush`, `cursor`, `deepagents`, `devin`, `dexto`, `droid`, `firebender`, `fx`, `gemini-cli`, `github-copilot`, `goose`, `grok`, `junie`, `kilo`, `kimchi`, `kimi-code-cli`, `kiro-cli`, `loaf`, `mcpjam`, `minimax-code`, `mistral-vibe`, `mux`, `opencode`, `openhands`, `pi`, `posit-assistant`, `qoder`, `qoder-cn`, `qwen-code`, `reasonix`, `rovodev`, `roo`, `sarvam-code`, `tabnine-cli`, `warp`, `windsurf`, `zed`, `zcode`, `zencoder`, `zenflow`, `pochi` | `.agents/skills/` | `~/.agents/skills/` |
+ | Antigravity | `antigravity` | `.agents/skills/` | `~/.gemini/config/skills/` |
+ | AstrBot | `astrbot` | `data/skills/` | `~/.astrbot/data/skills/` |
+ | IBM Bob | `bob` | `.bob/skills/` | `~/.bob/skills/` |
+diff --git a/package.json b/package.json
+index 188ae05..a6cb232 100644
+--- a/package.json
++++ b/package.json
+@@ -65,6 +65,7 @@
+     "autohand-code",
+     "augment",
+     "bob",
++    "cat-cli",
+     "claude-code",
+     "openclaw",
+     "cline",
+diff --git a/src/agents/definitions.test.ts b/src/agents/definitions.test.ts
+index 8b9ad4d..edfd056 100644
+--- a/src/agents/definitions.test.ts
++++ b/src/agents/definitions.test.ts
+@@ -183,6 +183,13 @@ describe('agent definitions (lazy registry)', () => {
+     expect(getVisibleUniversalAgents()).not.toContain('qoder-cn');
+     expect(AGENT_PROJECT_SKILL_DIRS).toContain('.qoder/skills');
+ 
++    expect(agents['cat-cli'].displayName).toBe('CAT CLI');
++    expect(agents['cat-cli'].skillsDir).toBe('.agents/skills');
++    expect(agents['cat-cli'].globalSkillsDir).toBe(join(home, '.agents', 'skills'));
++    expect(isUniversalAgent('cat-cli')).toBe(true);
++    expect(readsCanonicalGlobally('cat-cli')).toBe(true);
++    expect(AGENT_PROJECT_SKILL_DIRS).toContain('.cat/skills');
++
+     expect('kimi-code-cli' in agents).toBe(true);
+     expect('kimi-cli' in agents).toBe(false);
+     expect(agents['kimi-code-cli'].globalSkillsDir).toBe(join(home, '.agents', 'skills'));
+diff --git a/src/agents/definitions.ts b/src/agents/definitions.ts
+index 7f6d45d..d5f7b32 100644
+--- a/src/agents/definitions.ts
++++ b/src/agents/definitions.ts
+@@ -314,6 +314,17 @@ const AGENT_SPECS: Record<AgentType, AgentSpec> = {
+     globalSkillsDir: '.bob/skills',
+     detect: '.bob',
+   },
++  'cat-cli': {
++    displayName: 'CAT CLI',
++    skillsDir: '.agents/skills',
++    globalSkillsDir: '.agents/skills',
++    legacySkillsDirs: ['.cat/skills'],
++    legacyGlobalSkillsDirs: ['.cat/skills'],
++    detect: ({ home }) =>
++      existsSync(join(home, '.cat')) ||
++      existsSync(join(home, '.cct_data')) ||
++      existsSync(join(home, '.cct_welcome_seen')),
++  },
+   'claude-code': {
+     displayName: 'Claude Code',
+     skillsDir: '.claude/skills',
+diff --git a/src/types.ts b/src/types.ts
+index 34fd5a1..c4ae7f5 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -7,6 +7,7 @@ export type AgentType =
+   | 'autohand-code'
+   | 'augment'
+   | 'bob'
++  | 'cat-cli'
+   | 'claude-code'
+   | 'openclaw'
+   | 'cline'

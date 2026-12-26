@@ -2175,9 +2175,28 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
             )
             return
 
+        if (provider or "").lower() == "freebuff" and "freebuff.com" in str(base_url).lower():
+            import shutil as _sh
+            fb_bin = _sh.which("freebuff")
+            if fb_bin:
+                yield (
+                    f"Freebuff is an interactive CLI harness (found at `{fb_bin}`), not a public `/v1` OpenAI REST API "
+                    "(https://freebuff.com/v1 returns an HTML 404 page). "
+                    "To use Freebuff directly inside CAT chat, either run `freebuff` in your terminal / start a local "
+                    "OpenAI-compatible proxy (e.g. Freebuff2API on `http://localhost:8080/v1`) and update the base URL, "
+                    "or switch via `/model` to **Pollinations AI (`openai-fast`)** (verified free, no API key) or local **Ollama**."
+                )
+            else:
+                yield (
+                    "Freebuff does not expose a public OpenAI REST API at `https://freebuff.com/v1` (it returns an HTML 404 page). "
+                    "Install the CLI (`npm install -g freebuff`) or run a local OpenAI-compatible proxy, "
+                    "or switch via `/model` to **Pollinations AI (`openai-fast`)** (verified free, no API key) or local **Ollama**."
+                )
+            return
+
         if api_style == "openai":
             url = f"{base_url}/chat/completions"
-            headers = {"Content-Type": "application/json"}
+            headers = {"Content-Type": "application/json", "User-Agent": "CAT-CLI/1.0"}
             if api_key:
                 headers["Authorization"] = f"Bearer {api_key}"
             headers.update(extra_headers)
@@ -2260,6 +2279,10 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
             usage = None
             in_reasoning = False
             on_think_chunk, on_think_end = _create_think_tracker(model, provider)
+            _rep_buf = ""
+            _rep_last_line = ""
+            _rep_count = 0
+            _rep_aborted = False
 
             if pending_payload is not None:
                 line_source = ["data: " + json.dumps(pending_payload), "data: [DONE]"]
@@ -2300,6 +2323,26 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                             on_think_end()
                             full.append("\n</think>\n\n")
                             yield "\n</think>\n\n"
+                        # Real-time stream degeneration guard (stops e.g. "(testing environment)" x 500)
+                        _rep_buf += piece
+                        if "\n" in _rep_buf:
+                            _parts = _rep_buf.split("\n")
+                            _rep_buf = _parts.pop()
+                            for _ln in _parts:
+                                _norm = _ln.strip()
+                                if _norm and _norm == _rep_last_line:
+                                    _rep_count += 1
+                                    if _rep_count >= 6:
+                                        _rep_aborted = True
+                                        break
+                                elif _norm:
+                                    _rep_last_line = _norm
+                                    _rep_count = 1
+                        if _rep_aborted:
+                            _warn = "\n\n[Stream stopped: model entered a repetition loop]"
+                            full.append(_warn)
+                            yield _warn
+                            break
                         full.append(piece)
                         _FirstToken.hit()
                         yield piece
@@ -2313,11 +2356,18 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                 yield "\n</think>\n\n"
 
             completion_text = "".join(full)
+            _cached_tok = 0
+            if isinstance(usage, dict):
+                _ptd = usage.get("prompt_tokens_details")
+                if isinstance(_ptd, dict):
+                    _cached_tok = int(_ptd.get("cached_tokens") or 0)
             if usage:
                 record_usage(usage.get("prompt_tokens", estimate_tokens(usage_prompt_text)),
-                             usage.get("completion_tokens", estimate_tokens(completion_text)))
+                             usage.get("completion_tokens", estimate_tokens(completion_text)),
+                             model=model, provider=provider, cached_tokens=_cached_tok)
             else:
-                record_usage(estimate_tokens(usage_prompt_text), estimate_tokens(completion_text))
+                record_usage(estimate_tokens(usage_prompt_text), estimate_tokens(completion_text),
+                             model=model, provider=provider)
             return
 
         elif api_style == "anthropic":
@@ -2624,6 +2674,23 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
         elif "402" in err_msg or "quota" in err_msg.lower() or "insufficient" in err_msg.lower():
             yield (f"{provider} quota exceeded. Run `/model` to switch to a free provider "
                    "or add credits to your account.")
+        elif "ENDPOINT_HTML_404" in err_msg:
+            yield (
+                f"Endpoint on {provider} returned an HTML 404 webpage instead of an OpenAI API response. "
+                f"Check the provider base URL or run `/model` to switch to a live provider "
+                f"(e.g. **Pollinations AI / `openai-fast`** for free no-key access or local **Ollama**)."
+            )
+        elif "405" in err_msg or "method not allowed" in err_msg.lower():
+            yield (
+                f"{provider} rejected the OpenAI chat-completions POST request (HTTP 405 Method Not Allowed). "
+                "This endpoint is not a live OpenAI-compatible chat API. "
+                "Run `/model` and switch to **Pollinations AI (`openai-fast`)** (verified free no-key) or local **Ollama**."
+            )
+        elif "freeusagelimiterror" in err_msg.lower() or ("opencode" in (provider or "").lower() and "429" in err_msg):
+            yield (
+                f"OpenCode Zen rate-limited anonymous REST access for '{model}'. "
+                "Use the local `opencode` CLI or switch via `/model` to **Pollinations AI (`openai-fast`)** (free no-key) or local **Ollama**."
+            )
         elif "404" in err_msg or "not found" in err_msg.lower():
             yield (f"Model '{model}' not found on {provider}. "
                    "Run `/model` to pick an available model.")
@@ -2656,6 +2723,11 @@ def _raise_for_status(resp):
     code. This pulls that detail out so the user can actually fix the issue.
     """
     if resp.status_code >= 400:
+        ctype = str(resp.headers.get("Content-Type", "")).lower() if getattr(resp, "headers", None) else ""
+        if resp.status_code == 404:
+            preview = (resp.text or "")[:120].lstrip().lower()
+            if "text/html" in ctype or preview.startswith("<!doctype") or preview.startswith("<html"):
+                raise RuntimeError("HTTP 404 ENDPOINT_HTML_404: Endpoint returned an HTML page instead of a JSON API")
         try:
             body = resp.json()
             err = None

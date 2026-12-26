@@ -901,64 +901,50 @@ def _print_device_prompt(user_code: str, verification_url: str) -> None:
 
 
 def stop_fomoji_server() -> bool:
-    """Best-effort stop the auto-started Node.js Fomoji server.
-    Called on sign-out so the background node process does not linger.
-    Returns True if we attempted a stop."""
+    """Stop ONLY the tracked Fomoji Node.js server PID (never kill unrelated node.exe processes)."""
     stopped = False
-    # 1) Try graceful port-based kill via marker + common ports
+    pid_file = Path.home() / ".cat_fomoji_autostart.pid"
+    target_pid = None
+    try:
+        if pid_file.exists():
+            raw = pid_file.read_text(encoding="utf-8", errors="ignore").strip()
+            if raw.isdigit():
+                target_pid = int(raw)
+    except Exception:
+        target_pid = None
+
     try:
         import subprocess as _sp
-        import shutil as _sh
-        # Try to find node process running fomoji server
-        if sys.platform == "win32":
-            # taskkill any node running server.js
-            for cmd in [
-                'taskkill /F /IM node.exe 2>nul',
-                'wmic process where "commandline like \'%fomoji%server.js%\'" delete 2>nul',
-            ]:
+        if target_pid is not None:
+            if sys.platform == "win32":
+                _sp.run(
+                    ["taskkill", "/F", "/PID", str(target_pid)],
+                    timeout=4,
+                    stdout=_sp.DEVNULL,
+                    stderr=_sp.DEVNULL,
+                    creationflags=getattr(_sp, "CREATE_NO_WINDOW", 0),
+                )
+                stopped = True
+            else:
+                import signal
                 try:
-                    _sp.run(cmd, shell=True, timeout=4, stdout=_sp.DEVNULL, stderr=_sp.DEVNULL,
-                            creationflags=getattr(_sp, "CREATE_NO_WINDOW", 0))
+                    os.kill(target_pid, signal.SIGTERM)
                     stopped = True
-                except Exception:
+                except OSError:
                     pass
-            # Also try to kill by port 3000 via netstat
-            try:
-                out = _sp.check_output('netstat -ano | findstr :3000', shell=True, timeout=4, stderr=_sp.DEVNULL, text=True)
-                for line in out.splitlines():
-                    parts = line.strip().split()
-                    if parts:
-                        pid = parts[-1]
-                        if pid.isdigit():
-                            _sp.run(f'taskkill /F /PID {pid}', shell=True, timeout=3, stdout=_sp.DEVNULL, stderr=_sp.DEVNULL,
-                                    creationflags=getattr(_sp, "CREATE_NO_WINDOW", 0))
-                            stopped = True
-            except Exception:
-                pass
-        else:
-            # Unix: pkill / kill
-            for kcmd in [['pkill', '-f', 'fomoji.*server.js'], ['pkill', '-f', 'node.*server.js']]:
-                try:
-                    if _sh.which(kcmd[0]):
-                        _sp.run(kcmd, timeout=4, stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
-                        stopped = True
-                except Exception:
-                    pass
-            # Also try fuser on port 3000
-            try:
-                if _sh.which('fuser'):
-                    _sp.run(['fuser', '-k', '3000/tcp'], timeout=4, stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
-                    stopped = True
-            except Exception:
-                pass
+        elif sys.platform != "win32":
+            import shutil as _sh
+            if _sh.which("pkill"):
+                _sp.run(["pkill", "-f", "fomoji_server/src/server.js"], timeout=4, stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
+                stopped = True
     except Exception:
         pass
-    # Clean marker/log regardless
+
     try:
-        (Path.home() / ".cat_fomoji_autostart.pid").unlink(missing_ok=True)
+        pid_file.unlink(missing_ok=True)
     except Exception:
         try:
-            (Path.home() / ".cat_fomoji_autostart.pid").unlink()
+            pid_file.unlink()
         except Exception:
             pass
     try:

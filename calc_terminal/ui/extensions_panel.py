@@ -149,8 +149,20 @@ if TEXTUAL_AVAILABLE:
                     "DISABLING": ("⟳ Disabling…", "warning"),
                 }
                 status_text, tone = status_map.get(state, ("Unknown", "text-faint"))
+                scope = str(ext.get("source_scope") or "")
+                scope_labels = {
+                    "project_agents": " · [.agents]",
+                    "global_agents": " · [~/.agents]",
+                    "project_cat": " · [.cat]",
+                    "global_cat": " · [~/.cat]",
+                    "project_claude": " · [.claude]",
+                    "global_claude": " · [~/.claude]",
+                    "global_codex": " · [~/.codex]",
+                }
+                scope_badge = f" [#7dcfff]{scope_labels[scope]}[/]" if scope in scope_labels else ""
+                conflict_badge = "  [#ff9e64 b]⚠ conflict[/]" if ext.get("has_conflict") else ""
                 yield Static(
-                    f"{creator_str}  •  v{version}  •  {category}  •  {license_name}  •  [{_hex(tone)}]{status_text}[/]",
+                    f"{creator_str}  •  v{version}  •  {category}  •  {license_name}{scope_badge}{conflict_badge}  •  [{_hex(tone)}]{status_text}[/]",
                     classes="ext-meta",
                     markup=True
                 )
@@ -198,7 +210,19 @@ if TEXTUAL_AVAILABLE:
                 license_name = self.ext.get("license", "MIT")
 
                 meta_lbl = self.query_one(".ext-meta", Static)
-                meta_lbl.update(f"{creator_str}  •  v{version}  •  {category}  •  {license_name}  •  [{_hex(tone)}]{status_text}[/]")
+                scope = str(self.ext.get("source_scope") or "")
+                scope_labels = {
+                    "project_agents": " · [.agents]",
+                    "global_agents": " · [~/.agents]",
+                    "project_cat": " · [.cat]",
+                    "global_cat": " · [~/.cat]",
+                    "project_claude": " · [.claude]",
+                    "global_claude": " · [~/.claude]",
+                    "global_codex": " · [~/.codex]",
+                }
+                scope_badge = f" [#7dcfff]{scope_labels[scope]}[/]" if scope in scope_labels else ""
+                conflict_badge = "  [#ff9e64 b]⚠ conflict[/]" if self.ext.get("has_conflict") else ""
+                meta_lbl.update(f"{creator_str}  •  v{version}  •  {category}  •  {license_name}{scope_badge}{conflict_badge}  •  [{_hex(tone)}]{status_text}[/]")
 
                 actions_box = self.query_one(".ext-card-actions", Horizontal)
                 actions_box.remove_children()
@@ -374,6 +398,103 @@ if TEXTUAL_AVAILABLE:
                         self.app._system_note(f"Update available: v{cur_v} -> v{new_v}")
                     else:
                         self.app._system_note(f"'{self.ext_id}' is already up to date (v{cur_v})")
+
+        def on_key(self, event):
+            if event.key == "escape":
+                self.dismiss(None)
+
+    class _VercelSkillsModal(Screen):
+        """Manage Vercel Skills CLI (`cat-cli`) & Universal `.agents/skills/` integration."""
+
+        CSS = """
+        _VercelSkillsModal { align: center middle; background: rgba(0, 0, 0, 0.72); }
+        #vs-box {
+            width: 78; max-width: 96%; height: auto; max-height: 90%;
+            background: $surface; border: tall $accent; padding: 1 2; layout: vertical;
+        }
+        #vs-title { text-style: bold; color: $accent; height: 1; margin-bottom: 1; }
+        #vs-status { height: auto; padding: 1; background: $surface-dark; border: solid $border; margin-bottom: 1; }
+        #vs-input { width: 100%; height: 3; margin-bottom: 1; }
+        #vs-scope-row { height: 3; layout: horizontal; margin-bottom: 1; }
+        #vs-scope-row Button { margin-right: 1; height: 3; }
+        #vs-msg { height: auto; min-height: 1; color: $text-muted; margin-bottom: 1; }
+        #vs-actions { height: 3; layout: horizontal; align: right middle; }
+        #vs-actions Button { margin-left: 1; height: 3; }
+        """
+
+        def __init__(self):
+            super().__init__()
+            self._scope = "project"
+
+        def _render_status(self) -> str:
+            if not ext_mgr or not hasattr(ext_mgr, "vercel_skills_status"):
+                return "Vercel Skills status unavailable."
+            st = ext_mgr.vercel_skills_status()
+            npx_s = "[#5af78e]Ready[/]" if st["npx_available"] else "[#ff9e64]Not found (install Node.js)[/]"
+            c = st["counts"]
+            return (
+                f"[b]Agent Target:[/] `cat-cli` (Universal `.agents/skills/`)\n"
+                f"[b]npx / Node:[/] {npx_s}\n"
+                f"[b]Project `.agents/skills/`:[/] {c.get('project_agents', 0)}   ·   "
+                f"[b]Global `~/.agents/skills/`:[/] {c.get('global_agents', 0)}\n"
+                f"[b]Project `.cat/skills/`:[/] {c.get('project_cat', 0)}   ·   "
+                f"[b]Global `~/.cat/skills/`:[/] {c.get('global_cat', 0)}\n"
+                f"[b]Indexed Skills:[/] {st['total_indexed_skills']}   ·   "
+                f"[b]Conflicts:[/] {st['conflicts_count']}"
+            )
+
+        def compose(self):
+            with Vertical(id="vs-box"):
+                yield Static("▲  Vercel Skills CLI × CAT Extensions", id="vs-title")
+                yield Static(self._render_status(), id="vs-status", markup=True)
+                yield Input(
+                    placeholder="owner/repo or owner/repo@skill (e.g. vercel-labs/agent-skills)",
+                    id="vs-input",
+                )
+                with Horizontal(id="vs-scope-row"):
+                    yield Button("Project (.agents/skills)", id="vs-scope-project", variant="primary")
+                    yield Button("Global (~/.agents/skills)", id="vs-scope-global")
+                yield Static("Installs using `npx skills add <pkg> --agent cat-cli` (shell=False).", id="vs-msg")
+                with Horizontal(id="vs-actions"):
+                    yield Button("Refresh Discovery", id="vs-refresh")
+                    yield Button("Install Skill", id="vs-install", variant="primary")
+                    yield Button("Close", id="vs-close")
+
+        def on_button_pressed(self, event):
+            bid = event.button.id or ""
+            msg = self.query_one("#vs-msg", Static)
+            if bid == "vs-close":
+                self.dismiss(None)
+                return
+            if bid == "vs-scope-project":
+                self._scope = "project"
+                self.query_one("#vs-scope-project", Button).variant = "primary"
+                self.query_one("#vs-scope-global", Button).variant = "default"
+                return
+            if bid == "vs-scope-global":
+                self._scope = "global"
+                self.query_one("#vs-scope-global", Button).variant = "primary"
+                self.query_one("#vs-scope-project", Button).variant = "default"
+                return
+            if bid == "vs-refresh":
+                try:
+                    from ..skills.registry import get_skill_registry
+                    cnt = get_skill_registry().refresh()
+                    self.query_one("#vs-status", Static).update(self._render_status())
+                    msg.update(f"✓ Refreshed ({cnt} skills indexed).")
+                except Exception as exc:
+                    msg.update(f"Refresh error: {exc}")
+                return
+            if bid == "vs-install":
+                spec = self.query_one("#vs-input", Input).value.strip()
+                if not ext_mgr or not hasattr(ext_mgr, "install_vercel_skill"):
+                    msg.update("Vercel Skills installer unavailable.")
+                    return
+                ok, out = ext_mgr.install_vercel_skill(spec, scope=self._scope)
+                self.query_one("#vs-status", Static).update(self._render_status())
+                msg.update(f"{'✓' if ok else '⚠'} {out}")
+                if ok:
+                    self.dismiss(("installed", spec, spec))
 
         def on_key(self, event):
             if event.key == "escape":
@@ -1266,9 +1387,10 @@ if TEXTUAL_AVAILABLE:
                 with Horizontal(id="ext-search-row"):
                     yield Input(placeholder="Search extensions, skills, commands, authors...", id="ext-search-input")
 
-                # Sub-filter chips (4 subfilters, Updates button removed as requested)
+                # Sub-filter chips (5 subfilters including Vercel Skills)
                 with Horizontal(id="ext-subfilters-bar"):
                     yield Button("All", id="sub-all", classes="ext-subfilter active")
+                    yield Button("▲ Vercel Skills", id="sub-vercel", classes="ext-subfilter")
                     yield Button("My Extensions", id="sub-my-ext", classes="ext-subfilter")
                     yield Button("Community", id="sub-community", classes="ext-subfilter")
                     yield Button("Imported Skills", id="sub-skills", classes="ext-subfilter")
@@ -1283,9 +1405,9 @@ if TEXTUAL_AVAILABLE:
                 # Bottom actions
                 with Horizontal(id="ext-actions"):
                     with Horizontal(id="ext-actions-left"):
+                        yield Button("▲ Vercel Skills", id="ext-vercel-btn", classes="cct-btn-sm")
                         yield Button("↓ GitHub Install", id="ext-gh-install-btn", classes="cct-btn-sm")
                         yield Button("＋ Create Extension", id="ext-create-btn", classes="cct-btn-sm")
-                        yield Button("Enable All", id="ext-enable-all", classes="cct-btn-sm")
                     yield Button("Close", id="ext-close2", variant="primary", classes="cct-btn-sm")
 
         def on_mount(self):
@@ -1317,12 +1439,19 @@ if TEXTUAL_AVAILABLE:
                 # Responsive button labels to prevent overflow in narrow or portrait windows
                 gh_btn = self.query_one("#ext-gh-install-btn", Button)
                 create_btn = self.query_one("#ext-create-btn", Button)
+                vs_btn = self.query_one("#ext-vercel-btn", Button)
+                sub_vs = self.query_one("#sub-vercel", Button)
                 want_gh = "↓ GitHub" if w < 76 else "↓ GitHub Install"
                 want_cr = "＋ Create" if w < 76 else "＋ Create Extension"
+                want_vs = "▲ Vercel" if w < 86 else "▲ Vercel Skills"
                 if str(gh_btn.label) != want_gh:
                     gh_btn.label = want_gh
                 if str(create_btn.label) != want_cr:
                     create_btn.label = want_cr
+                if str(vs_btn.label) != want_vs:
+                    vs_btn.label = want_vs
+                if str(sub_vs.label) != want_vs:
+                    sub_vs.label = want_vs
             except Exception:
                 pass
 
@@ -1363,6 +1492,14 @@ if TEXTUAL_AVAILABLE:
                     all_exts = [e for e in all_exts if not e.get("publisher_verified") and e.get("kind") != "builtin"]
                 elif self._active_subfilter == "skills":
                     all_exts = [e for e in all_exts if str(e.get("type", "")).lower() == "skill"]
+                elif self._active_subfilter == "vercel":
+                    all_exts = [
+                        e for e in all_exts
+                        if e.get("id") in ("vercel-skills", "find-skills")
+                        or str(e.get("source_scope", "")) in ("project_agents", "global_agents", "project_cat", "global_cat")
+                        or "vercel" in str(e.get("publisher", "")).lower()
+                        or "vercel" in " ".join(str(k) for k in (e.get("keywords") or [])).lower()
+                    ]
                 elif self._active_subfilter == "updates":
                     all_exts = [e for e in all_exts if e.get("has_update") or e.get("update_available")]
 
@@ -1587,20 +1724,16 @@ if TEXTUAL_AVAILABLE:
                 self._refresh()
                 return
 
+            if bid == "ext-vercel-btn":
+                self.app.push_screen(_VercelSkillsModal(), self._on_installed_component)
+                return
+
             if bid == "ext-create-btn":
                 self.app.push_screen(_CreateExtensionModal(), self._on_created_extension)
                 return
 
             if bid == "ext-gh-install-btn":
                 self.app.push_screen(_InstallGitHubModal(), self._on_installed_component)
-                return
-
-            if bid == "ext-enable-all":
-                if ext_mgr:
-                    for ext in ext_mgr.list_extensions():
-                        if ext.get("installed") and not ext.get("enabled"):
-                            ext_mgr.enable(ext["id"])
-                self._refresh("✓ All extensions enabled")
                 return
 
             if bid.startswith("ext-install-"):

@@ -225,8 +225,9 @@ _terminal_guard_installed = False
 
 
 def prepare_terminal_for_tui() -> None:
-    """Disable Windows Console QuickEdit pause mode before boot animation / TUI
-    starts so accidental mouse clicks never lock stdout ('Not Responding')."""
+    """Disable Windows Console QuickEdit pause mode and enable VT truecolor
+    processing before the boot animation / TUI starts so accidental mouse
+    clicks never freeze stdout and `#0000AA` BIOS ANSI codes render faithfully."""
     if sys.platform != "win32":
         return
     try:
@@ -239,6 +240,12 @@ def prepare_terminal_for_tui() -> None:
                 # Clear ENABLE_QUICK_EDIT_MODE (0x0040), keep ENABLE_EXTENDED_FLAGS (0x0080)
                 tui_mode = (in_mode.value & ~0x0040) | 0x0080
                 kernel32.SetConsoleMode(std_in, tui_mode)
+        std_out = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+        if std_out != -1 and std_out != 0:
+            out_mode = ctypes.c_ulong()
+            if kernel32.GetConsoleMode(std_out, ctypes.byref(out_mode)):
+                # Enable ENABLE_VIRTUAL_TERMINAL_PROCESSING (0x0004)
+                kernel32.SetConsoleMode(std_out, out_mode.value | 0x0004)
     except Exception:
         pass
 

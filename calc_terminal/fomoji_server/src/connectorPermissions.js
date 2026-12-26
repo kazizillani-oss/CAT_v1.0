@@ -22,7 +22,7 @@ const IDENTITY_TYPES = ['PERSON', 'GROUP', 'STUDENT', 'GUEST', 'TEMPORARY'];
 // server-side, so a careless or compromised client can't just ask for
 // more (spec: "never give temporary identities unrestricted access").
 const RESTRICTED_IDENTITY_TYPES = new Set(['GUEST', 'TEMPORARY']);
-const RESTRICTED_PERMISSION_CEILING = new Set(['IDENTITY', 'PROFILE', 'PROJECT']);
+const RESTRICTED_PERMISSION_CEILING = new Set(['IDENTITY', 'PROFILE', 'PROJECT', 'CAT_ACCESS']);
 
 // Narrows `requested` down to (a) permissions that actually exist, and
 // (b) permissions the requesting application is even allowed to ask for

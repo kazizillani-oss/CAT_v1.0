@@ -75,25 +75,44 @@ if TEXTUAL_AVAILABLE:
                 self.post_message(PermissionGranted(self.request_id, self.key, remember=True))
                 tone = "success"
                 verb = "Always Allowed"
+                badge_done = " ✔ ALWAYS ALLOWED "
             elif bid == "allow-once":
                 self.post_message(PermissionGranted(self.request_id, self.key, remember=False))
                 tone = "success"
                 verb = "Accepted" if getattr(self, "_restricted", False) else "Allowed Once"
+                badge_done = " ✔ ALLOWED "
             elif bid == "always-deny":
                 self.post_message(PermissionDenied(self.request_id, self.key, remember=True))
                 tone = "error"
                 verb = "Always Denied"
+                badge_done = " ✖ ALWAYS DENIED "
             elif bid == "cancel":
                 self.post_message(PermissionCancelled(self.request_id, self.key))
                 tone = "warn"
                 verb = "Cancelled"
+                badge_done = " ⊘ CANCELLED "
             else:
                 self.post_message(PermissionDenied(self.request_id, self.key, remember=False))
                 tone = "error"
                 verb = "Rejected" if getattr(self, "_restricted", False) else "Denied"
+                badge_done = " ✖ DENIED "
+
+            # Replace the "PERMISSION REQUIRED" header and collapse the request details/buttons
+            # so a resolved prompt never continues displaying as pending.
+            try:
+                badge = self.query_one(".cct-permcard-badge", Static)
+                badge.update(f"[b]{badge_done}[/]")
+            except Exception:
+                pass
+            for sel in (".cct-permcard-action", ".cct-permcard-path", ".cct-permcard-reason", ".cct-permcard-buttons"):
+                for w in self.query(sel):
+                    try:
+                        w.display = False
+                    except Exception:
+                        pass
 
             color = theme_css.current_hex(tone)
-            self.mount(Static(f"[{color} bold]➜ Decision: {verb}[/]", classes="cct-permcard-verdict"))
+            self.mount(Static(f"[{color} bold]➜ {verb}:[/] [dim]{self._action_text}[/]", classes="cct-permcard-verdict"))
 
 
     class QuestionCard(Vertical):
@@ -242,6 +261,7 @@ if TEXTUAL_AVAILABLE:
 
         def __init__(self, id="cct-permission-panel"):
             super().__init__(id=id)
+            self._built = False
 
         @property
         def is_open(self) -> bool:
@@ -251,32 +271,56 @@ if TEXTUAL_AVAILABLE:
             mode = getattr(perm.manager, "mode", "ask")
             return perm.MODE_LABELS.get(mode, "🔒 Ask Every Time")
 
-        def compose(self):
-            # 1. Header Bar: Icon, Title, Mode Badge Cycler, and Close Button
-            with Horizontal(id="cct-perm-header"):
-                with Horizontal(id="cct-perm-title-box"):
-                    yield Static("🛡", id="cct-perm-icon")
-                    yield Static("Permissions & Security Controls", id="cct-perm-title")
-                yield Button(self._mode_badge_text(), id="cct-perm-mode-btn", tooltip="Click to cycle Security Mode (Ask / Restricted / Full)")
-                yield Static("", id="cct-perm-spacer")
-                yield Button("✕", id="cct-perm-close", classes="cct-perm-close-btn", tooltip="Close permissions panel (Esc)")
-
-            # 2. Body: Two organized 3D columns
+        def _build_children(self):
+            """Construct the permission controls list (used lazily for fast startup)."""
             exec_keys = {"read_files", "write_files", "execute_python", "shell_commands", "install_packages"}
             tools_keys = {"device_control", "internet", "browser_automation", "formula_library", "notebook", "calculator"}
+            header = Horizontal(
+                Horizontal(
+                    Static("🛡", id="cct-perm-icon"),
+                    Static("Permissions & Security Controls", id="cct-perm-title"),
+                    id="cct-perm-title-box",
+                ),
+                Button(self._mode_badge_text(), id="cct-perm-mode-btn", tooltip="Click to cycle Security Mode (Ask / Restricted / Full)"),
+                Static("", id="cct-perm-spacer"),
+                Button("✕", id="cct-perm-close", classes="cct-perm-close-btn", tooltip="Close permissions panel (Esc)"),
+                id="cct-perm-header",
+            )
+            snap = list(perm.manager.snapshot())
+            col_exec = Vertical(
+                Static("⚡ Files & Execution", classes="cct-perm-col-title"),
+                *[PermissionRow(key, label, is_on) for key, label, is_on in snap if key in exec_keys],
+                classes="cct-perm-col",
+            )
+            col_tools = Vertical(
+                Static("🌐 Network & Tools", classes="cct-perm-col-title"),
+                *[PermissionRow(key, label, is_on) for key, label, is_on in snap if key in tools_keys],
+                classes="cct-perm-col",
+            )
+            grid = Horizontal(col_exec, col_tools, id="cct-perm-grid")
+            return [header, grid]
 
-            with Horizontal(id="cct-perm-grid"):
-                with Vertical(classes="cct-perm-col"):
-                    yield Static("⚡ Files & Execution", classes="cct-perm-col-title")
-                    for key, label, is_on in perm.manager.snapshot():
-                        if key in exec_keys:
-                            yield PermissionRow(key, label, is_on)
+        def compose(self):
+            # Lazy-mount ~60 hidden controls only when opened (inline panel starts
+            # collapsed on every launch; modal screen starts with class "open").
+            if self.has_class("open"):
+                self._built = True
+                for widget in self._build_children():
+                    yield widget
 
-                with Vertical(classes="cct-perm-col"):
-                    yield Static("🌐 Network & Tools", classes="cct-perm-col-title")
-                    for key, label, is_on in perm.manager.snapshot():
-                        if key in tools_keys:
-                            yield PermissionRow(key, label, is_on)
+        def _ensure_built(self):
+            if self._built:
+                return
+            self._built = True
+            try:
+                self.mount(*self._build_children())
+            except Exception:
+                self._built = False
+
+        def open_panel(self):
+            self._ensure_built()
+            self.add_class("open")
+            self.refresh_rows()
 
         def on_button_pressed(self, event: Button.Pressed):
             bid = event.button.id
@@ -304,8 +348,15 @@ if TEXTUAL_AVAILABLE:
             self.remove_class("open")
             if self.parent and hasattr(self.parent, "_on_permission_panel_toggled"):
                 self.parent._on_permission_panel_toggled(False)
+            elif hasattr(self.screen, "dismiss") and isinstance(self.screen, PermissionsModalScreen):
+                try:
+                    self.screen.dismiss(None)
+                except Exception:
+                    pass
 
         def refresh_rows(self):
+            if not self._built:
+                self._ensure_built()
             from . import theme_css
             try:
                 mode_btn = self.query_one("#cct-perm-mode-btn", Button)
@@ -327,9 +378,59 @@ if TEXTUAL_AVAILABLE:
                 except Exception:
                     pass
 
+    from textual.screen import Screen as _PermScreen
+    from textual.binding import Binding as _PermBinding
+
+    class PermissionsModalScreen(_PermScreen):
+        """Full-visibility centered modal screen for /permissions and UserPanel."""
+
+        BINDINGS = [_PermBinding("escape", "close_modal", "Close", show=False)]
+
+        CSS = """
+        PermissionsModalScreen {
+            align: center middle;
+            background: rgba(8, 12, 24, 0.72);
+        }
+        #cct-perm-modal-wrap {
+            width: 82;
+            max-width: 96%;
+            height: auto;
+            max-height: 88%;
+            background: $surface;
+            border: tall $accent;
+            padding: 1 2;
+            overflow-y: auto;
+        }
+        #cct-perm-modal-wrap #cct-permission-panel {
+            display: block;
+            width: 100%;
+            height: auto;
+        }
+        """
+
+        def compose(self):
+            with Vertical(id="cct-perm-modal-wrap"):
+                panel = PermissionsSettingsPanel(id="cct-permission-panel")
+                panel.add_class("open")
+                yield panel
+
+        def on_mount(self):
+            try:
+                self.query_one(PermissionsSettingsPanel).refresh_rows()
+            except Exception:
+                pass
+
+        def action_close_modal(self):
+            self.dismiss(None)
+
+        def on_click(self, event):
+            if getattr(event, "widget", None) is self:
+                self.dismiss(None)
+
 else:
     PermissionCard = None
     QuestionCard = None
     Toggle3D = None
     PermissionRow = None
     PermissionsSettingsPanel = None
+    PermissionsModalScreen = None
