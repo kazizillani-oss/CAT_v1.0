@@ -332,7 +332,7 @@ BUILTIN_EXTENSIONS: Dict[str, Dict[str, Any]] = {
         "name": "Vercel Skills CLI",
         "display_name": "Vercel Skills CLI — Universal Agent Skills Bridge",
         "type": "integration",
-        "description": "Connects CAT Extensions directly to the Vercel Skills CLI (`npx skills`) using Universal `.agents/skills/` and `~/.agents/skills/` discovery with agent target `cat-cli`.",
+        "description": "Connects CAT Extensions directly to the Vercel Skills CLI (`npx skills`) using `.cat/skills/` / `~/.cat/skills/` and Universal `.agents/skills/` / `~/.agents/skills/` discovery with agent target `cat-cli`.",
         "icon": "▲",
         "publisher": "Vercel Labs",
         "publisher_id": "@vercel-labs",

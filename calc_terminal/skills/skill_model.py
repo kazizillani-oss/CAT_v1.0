@@ -265,8 +265,9 @@ def validate_skill_frontmatter(
                 continue
             try:
                 sub_resolved = sub_dir.resolve()
-                if not str(sub_resolved).startswith(str(root)):
-                    errors.append(f"Resource directory '{sub}' escapes skill root via symlink.")
+                sub_resolved.relative_to(root)
+            except ValueError:
+                errors.append(f"Resource directory '{sub}' escapes skill root via symlink.")
             except OSError:
                 warnings.append(f"Could not resolve resource directory '{sub}'.")
 

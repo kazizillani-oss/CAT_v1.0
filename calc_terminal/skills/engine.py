@@ -168,9 +168,32 @@ class SkillsEngine:
         self._active_skill_ids: set[str] = set()
         self._conflicts: List[Dict[str, Any]] = []
         self._agent_assignments: Dict[str, List[str]] = {}
+        self._last_workspace_root: Optional[str] = None
         self._loaded: bool = False
         self._load_assignments()
         self._bootstrap_metadata()
+
+    def _current_workspace_root(self) -> Optional[str]:
+        try:
+            from .. import workspace as _ws
+            return _ws.root_dir()
+        except Exception:
+            return None
+
+    def sync_workspace(self, workspace_root: Optional[str] = None) -> int:
+        """Reload project skill discovery if the active CAT workspace changed."""
+        if not self._auto_discover_personal:
+            return 0
+        ws_root = workspace_root or self._current_workspace_root()
+        if not ws_root or ws_root == self._last_workspace_root:
+            return 0
+        with _ENGINE_LOCK:
+            prev = self._last_workspace_root
+            self._last_workspace_root = ws_root
+            if prev is not None and prev != ws_root:
+                # Full refresh restores any built-in/global skill previously shadowed by the old project.
+                return self.refresh(workspace_root=ws_root)
+        return self.load_personal_skills(workspace_root=ws_root)
 
     def _load_assignments(self) -> None:
         try:
@@ -279,15 +302,9 @@ class SkillsEngine:
             specs.extend(self._extra_search_dirs)
 
         if self._auto_discover_personal:
-            ws_root = workspace_root
-            if not ws_root:
-                try:
-                    from .. import workspace as _ws
-                    ws_root = _ws.root_dir()
-                except Exception:
-                    ws_root = None
-
+            ws_root = workspace_root or self._current_workspace_root()
             if ws_root:
+                self._last_workspace_root = ws_root
                 wp = Path(ws_root)
                 specs.extend([
                     (wp / ".cat" / "skills", "Workspace (.cat)", "project_cat"),
@@ -358,7 +375,12 @@ class SkillsEngine:
                     fm: Dict[str, Any] = {}
 
                     try:
-                        raw = resolved_md.read_text(encoding="utf-8", errors="replace")
+                        with open(resolved_md, "rb") as _fh:
+                            raw_bytes = _fh.read(131072)
+                        if b"\x00" in raw_bytes:
+                            logger.debug(f"Skipping binary SKILL.md at {resolved_md}")
+                            continue
+                        raw = raw_bytes.decode("utf-8", errors="replace")
                         fm, _ = parse_skill_frontmatter(raw)
                         if fm.get("name"):
                             name = str(fm["name"]).strip()
@@ -416,6 +438,12 @@ class SkillsEngine:
                             continue
                         if existing.local_path == str(skill_md):
                             continue
+                        # Treat symlinked aliases (e.g. `.cat/skills/foo` -> `.agents/skills/foo`) as the same skill.
+                        try:
+                            if existing.local_path and Path(existing.local_path).resolve() == resolved_md:
+                                continue
+                        except OSError:
+                            pass
                         if candidate.priority > existing.priority:
                             self._record_conflict(sid, candidate, existing, reason="precedence_override")
                             # Preserve official upstream attribution when a user override leaves it blank.
@@ -484,11 +512,13 @@ class SkillsEngine:
 
     def list_skills(self) -> List[SkillMetadata]:
         """Return list of all registered skill metadata descriptors."""
+        self.sync_workspace()
         with _ENGINE_LOCK:
             return list(self._skills.values())
 
     def search_skills(self, query: str) -> List[SkillMetadata]:
         """Search skills by id, name, description, category, or tags."""
+        self.sync_workspace()
         q = (query or "").strip().lower()
         with _ENGINE_LOCK:
             if not q:
@@ -512,6 +542,7 @@ class SkillsEngine:
 
     def get_skill(self, skill_id: str) -> Optional[SkillMetadata]:
         """Lookup skill metadata by ID (supports canonical short aliases)."""
+        self.sync_workspace()
         with _ENGINE_LOCK:
             return self._skills.get(self._resolve_id(skill_id))
 
@@ -779,6 +810,7 @@ class SkillsEngine:
 
     def detect_relevant_skills(self, prompt: str, active_mode: str = "nova", max_skills: int = 4) -> List[str]:
         """Dynamically detect relevant skills across built-in AND discovered `.agents/skills` / `.cat/skills`."""
+        self.sync_workspace()
         p_low = (prompt or "").lower()
         matched_scores: Dict[str, int] = {}
 

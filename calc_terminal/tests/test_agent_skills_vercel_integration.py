@@ -351,3 +351,94 @@ def test_checkpoint_persistence_sandbox_honesty_and_doctor_section_17(tmp_path, 
     assert "api_key=SET" in captured
     assert fake_secret not in captured
 
+
+def test_symlink_dedup_binary_skip_prefix_safety_and_honest_remove(tmp_path, monkeypatch):
+    # 1. Binary SKILL.md is safely skipped without crashing indexing
+    bad_dir = tmp_path / "proj" / ".cat" / "skills"
+    _write_skill(bad_dir, "binary-skill", "ok")
+    (bad_dir / "binary-skill" / "SKILL.md").write_bytes(b"---\nname: binary-skill\n---\x00\xff\xfe")
+
+    # 2. Symlinked `.cat/skills/linked-skill` -> `.agents/skills/linked-skill` creates zero spurious conflicts
+    canon_dir = tmp_path / "proj" / ".agents" / "skills"
+    canon_skill = _write_skill(
+        canon_dir,
+        "linked-skill",
+        "---\nname: linked-skill\ndescription: Shared symlinked skill.\n---\nSYMLINK BODY\n",
+    )
+    linked_target = bad_dir / "linked-skill"
+    symlink_created = False
+    try:
+        os.symlink(canon_skill, linked_target, target_is_directory=True)
+        symlink_created = True
+    except OSError:
+        # Windows without Developer Mode / symlink privilege: test still validates binary skip & other checks
+        pass
+
+    eng = SkillsEngine(
+        extra_search_dirs=[
+            (bad_dir, "Workspace (.cat)", "project_cat"),
+            (canon_dir, "Workspace (.agents)", "project_agents"),
+        ],
+        auto_discover_personal=False,
+        assignments_path=tmp_path / "assign.json",
+    )
+    assert eng.get_skill("binary-skill") is None
+    assert eng.get_skill("linked-skill") is not None
+    if symlink_created:
+        assert not any(c["skill_id"] == "linked-skill" for c in eng.get_conflicts())
+
+    # 3. Prefix-sibling symlink escape rejected by validate_skill_frontmatter
+    root_dir = tmp_path / "skill"
+    sibling_dir = tmp_path / "skill-evil"
+    root_dir.mkdir()
+    sibling_dir.mkdir()
+    (root_dir / "SKILL.md").write_text("---\nname: skill\ndescription: Root.\n---\nBody\n", encoding="utf-8")
+    try:
+        os.symlink(sibling_dir, root_dir / "references", target_is_directory=True)
+        fm, body = parse_skill_frontmatter((root_dir / "SKILL.md").read_text(encoding="utf-8"))
+        ok_sym, errs_sym, _ = validate_skill_frontmatter(fm, skill_dir=root_dir, body=body)
+        assert ok_sym is False
+        assert any("escapes skill root" in e for e in errs_sym)
+    except OSError:
+        pass
+
+    # 4. Honest `/skill remove` for directory-backed skills disables instead of faking deletion
+    import calc_terminal.skills.engine as eng_mod
+    import calc_terminal.skills.registry as reg_mod
+    monkeypatch.setattr(eng_mod, "get_skills_engine", lambda: eng)
+    fake_reg = reg_mod.SkillRegistry(storage_dir=str(tmp_path / "reg"))
+    monkeypatch.setattr(reg_mod, "get_skill_registry", lambda: fake_reg)
+    rm_out = skill_commands.cmd_skill("remove linked-skill")
+    assert "Disabled directory-backed skill" in rm_out
+    assert "npx skills remove linked-skill -a cat-cli" in rm_out
+    assert eng.is_active("linked-skill") is False
+
+
+def test_sync_workspace_reloads_and_prunes_stale_project_skills(tmp_path, monkeypatch):
+    from calc_terminal import workspace as ws_mod
+
+    ws_a = tmp_path / "ws_a"
+    ws_b = tmp_path / "ws_b"
+    _write_skill(
+        ws_a / ".cat" / "skills",
+        "alpha-only",
+        "---\nname: alpha-only\ndescription: Alpha workspace skill.\n---\nALPHA BODY\n",
+    )
+    _write_skill(
+        ws_b / ".agents" / "skills",
+        "beta-only",
+        "---\nname: beta-only\ndescription: Beta workspace skill.\n---\nBETA BODY\n",
+    )
+
+    current = {"root": str(ws_a)}
+    monkeypatch.setattr(ws_mod, "root_dir", lambda **kw: current["root"])
+
+    eng = SkillsEngine(auto_discover_personal=True, assignments_path=tmp_path / "assign.json")
+    assert eng.get_skill("alpha-only") is not None
+    assert eng.get_skill("beta-only") is None
+
+    current["root"] = str(ws_b)
+    assert eng.get_skill("beta-only") is not None
+    assert eng.get_skill("alpha-only") is None
+
+

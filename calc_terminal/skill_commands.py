@@ -201,11 +201,22 @@ def cmd_skill(arg: str) -> str:
     if sub == "remove":
         if not rest:
             return "Usage: `/skill remove <skill_id>`"
-        ok = reg.delete(rest.strip())
+        sid = rest.strip()
+        meta = eng.get_skill(sid)
+        if meta and (meta.source_scope.startswith("project") or meta.source_scope.startswith("global")):
+            reg.disable(meta.skill_id)
+            scope_flag = " -g" if meta.source_scope.startswith("global") else ""
+            return (
+                f"⏸ Disabled directory-backed skill `{meta.skill_id}` (`{meta.source_scope}`). "
+                f"CAT does not delete external/shared skill folders automatically.\n"
+                f"To remove it from disk, run `npx skills remove {meta.skill_id}{scope_flag} -a cat-cli` "
+                f"or delete `{meta.origin_dir}`."
+            )
+        ok = reg.delete(sid)
         if ok:
             eng.refresh()
-            return f"✅ Skill `{rest}` removed."
-        return f"❌ Could not remove skill `{rest}` (may be a protected built-in skill)."
+            return f"✅ Skill `{sid}` removed."
+        return f"❌ Could not remove skill `{sid}` (may be a protected built-in skill)."
 
     return f"Unknown skill subcommand `{sub}`. Type `/skill help` for options."
 
