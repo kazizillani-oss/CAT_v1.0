@@ -65,10 +65,10 @@ class _AgentMenuRow(Static):
 
         if self.mode_key not in ("notebook", "research", "plan", "build", "debugger", "agent"):
             try:
-                self.styles.border_top = ("tall", "#cdd6f4")
-                self.styles.border_left = ("tall", accent)
-                self.styles.border_bottom = ("tall", "#585b70")
-                self.styles.border_right = ("tall", "#45475a")
+                self.styles.border_top = ("none", "transparent")
+                self.styles.border_bottom = ("none", "transparent")
+                self.styles.border_right = ("none", "transparent")
+                self.styles.border_left = ("thick", accent)
                 self.styles.background = "#201a2e"
             except Exception:
                 pass
@@ -97,8 +97,8 @@ class _ManageAgentsRow(Static):
 
     def __init__(self):
         super().__init__(
-            "[#fab387 b]⚙ Config Kitties[/]  [#565f89]· Kitties Studio & System Prompt Editor \u21b5[/]\n"
-            "  [#565f89]Manage custom personas, system prompts & agent skills[/]",
+            "[#facc15 b]⚙ Config Kitties[/]  [#94a3b8]· Prompts, Personas & Skills ↵[/]\n"
+            "  [#7982a9]Manage custom Kitties, tools & system prompts[/]",
             classes="cct-agentmenu-row cct-agentmenu-manage",
         )
 
@@ -127,20 +127,20 @@ class AgentModeMenu(Screen):
     DEFAULT_CSS = """
     AgentModeMenu {
         align: left top;
-        background: rgba(0, 0, 0, 0.65);
+        background: rgba(0, 0, 0, 0.58);
     }
     #cct-agentmenu-box {
-        width: 74;
+        width: 72;
         max-width: 96%;
         height: auto;
-        max-height: 94%;
-        background: #13141f;
+        max-height: 92%;
+        background: #131726;
         border: tall;
-        border-top: tall #8b92b2;
-        border-left: tall #6e7594;
-        border-bottom: tall #585b70;
-        border-right: tall #45475a;
-        padding: 0 1;
+        border-top: tall #c9d4ff;
+        border-left: tall #9aaeff;
+        border-bottom: tall #060812;
+        border-right: tall #060812;
+        padding: 0;
         layout: vertical;
         overflow: hidden;
     }
@@ -149,330 +149,111 @@ class AgentModeMenu(Screen):
         width: 96%;
         max-width: 98%;
         max-height: 94%;
-        padding: 0;
-    }
-    AgentModeMenu.is-portrait .cct-agentmenu-row,
-    .is-portrait .cct-agentmenu-row {
-        height: auto;
-        min-height: 3;
-        max-height: 4;
-        padding: 0 1;
     }
     #cct-agentmenu-titlebar {
-        height: 3;
-        min-height: 3;
-        max-height: 3;
-        padding: 0 1;
+        height: 2;
+        min-height: 2;
+        max-height: 2;
+        padding: 0 1 0 2;
         layout: horizontal;
         align-vertical: middle;
-        background: #1c1e2d;
-        color: #fab387;
-        border-top: tall #fab387;
-        border-left: tall #fab387;
-        border-bottom: tall #585b70;
-        border-right: tall #45475a;
-        margin: 1 0 0 0;
+        background: #1a2038;
+        color: #facc15;
+        border-bottom: solid #45527a;
     }
     #cct-agentmenu-title {
         text-style: bold;
         width: 1fr;
-        align-vertical: middle;
-        color: #fab387;
+        height: 1;
+        color: #facc15;
     }
     Button#cct-agentmenu-close, Button.cct-agentmenu-close-btn, #cct-agentmenu-close, .cct-agentmenu-close-btn {
-        width: 5;
-        min-width: 0;
-        max-width: 5;
+        width: 3;
+        min-width: 3;
+        max-width: 3;
         height: 1;
-        min-height: 0;
+        min-height: 1;
         max-height: 1;
         padding: 0;
         margin: 0;
-        background: #2b1d24;
-        color: #ff7b72;
+        background: #991b1b;
+        color: #ffffff;
         border: none;
-        border-left: tall #ffa198;
-        border-right: tall #c73859;
         content-align: center middle;
         text-style: bold;
     }
     Button#cct-agentmenu-close:hover, Button.cct-agentmenu-close-btn:hover, #cct-agentmenu-close:hover, .cct-agentmenu-close-btn:hover {
-        background: #e06c75;
+        background: #ef4444;
         color: #ffffff;
         border: none;
-        border-left: tall #ffffff;
-        border-right: tall #801020;
-    }
-    Button#cct-agentmenu-close:focus, Button#cct-agentmenu-close.-active, #cct-agentmenu-close:focus, #cct-agentmenu-close.-active {
-        background: #201018;
-        color: #f38ba8;
-        border: none;
-        border-left: tall #801020;
-        border-right: tall #ffa5b5;
     }
     #cct-agentmenu-list {
         height: auto;
         min-height: 6;
-        max-height: 18;
-        padding: 1 0 0 0;
+        max-height: 22;
+        padding: 0 1;
         margin: 0;
         overflow-y: auto;
         scrollbar-gutter: stable;
         scrollbar-size-vertical: 1;
-        scrollbar-color: #fab387 #1c1e2d;
-        scrollbar-background: #13141f;
-        scrollbar-corner-color: #13141f;
-        scrollbar-color-hover: #ffd7a8 #25283c;
+        scrollbar-color: #7aa2f7 #131726;
+        scrollbar-color-hover: #facc15 #1a2038;
     }
     .cct-agentmenu-row {
-        height: 4;
+        height: auto;
+        min-height: 2;
         padding: 0 1;
-        margin: 0 0 1 0;
-        background: #25283c;
-        border-top: tall #cdd6f4;
-        border-left: tall #89b4fa;
-        border-bottom: tall #585b70;
-        border-right: tall #45475a;
-        transition: none;
+        margin: 1 0 0 0;
+        background: #1a1f33;
+        border: none;
+        border-left: thick #7aa2f7;
         overflow: hidden;
     }
     .cct-agentmenu-row:hover, .cct-agentmenu-row-focused {
-        background: #383d5c;
-        border-top: tall #ffffff;
-        border-left: tall #f9e2af;
-        border-bottom: tall #6e7594;
-        border-right: tall #585b70;
+        background: #27304f;
+        border-left: thick #facc15;
     }
     .cct-agentmenu-row.-active {
-        border-top: tall #1c1e2e;
-        border-left: tall #1c1e2e;
-        border-bottom: tall #cdd6f4;
-        border-right: tall #89b4fa;
-        background: #161724;
+        background: #0f1322;
     }
     .cct-agentmenu-row-active {
-        border-left: tall #7aa2f7;
+        background: #1f2b4d;
+        border-left: thick #38bdf8;
     }
-
-    /* --- Agent-Specific 3D Effects, Background Highlights & Tall Color Modes --- */
-
-    /* Qala (Notebook & Science) — Electric Blue */
-    .cct-agentmenu-row-notebook {
-        background: #18223c;
-        border-top: tall #a5c3ff;
-        border-left: tall #7aa2f7;
-        border-bottom: tall #587ab0;
-        border-right: tall #587ab0;
-    }
-    .cct-agentmenu-row-notebook:hover,
-    .cct-agentmenu-row-notebook.cct-agentmenu-row-focused {
-        background: #28365e;
-        border-top: tall #ffffff;
-        border-left: tall #c2d8ff;
-        border-bottom: tall #608bc7;
-        border-right: tall #608bc7;
-    }
-    .cct-agentmenu-row-notebook.-active {
-        border-top: tall #0e1220;
-        border-left: tall #0e1220;
-        border-bottom: tall #a5c3ff;
-        border-right: tall #7aa2f7;
-        background: #0e1220;
-    }
-    .cct-agentmenu-row-notebook.cct-agentmenu-row-active {
-        background: #202d4e;
-        border-top: tall #c2d8ff;
-        border-left: tall #7aa2f7;
-        border-bottom: tall #547eb8;
-        border-right: tall #547eb8;
-    }
-
-    /* Sage (Research Agent) — Vivid Pink */
-    .cct-agentmenu-row-research {
-        background: #2a1626;
-        border-top: tall #f5c2e7;
-        border-left: tall #f38ba8;
-        border-bottom: tall #994483;
-        border-right: tall #994483;
-    }
-    .cct-agentmenu-row-research:hover,
-    .cct-agentmenu-row-research.cct-agentmenu-row-focused {
-        background: #401f3a;
-        border-top: tall #ffffff;
-        border-left: tall #ffb3d9;
-        border-bottom: tall #994483;
-        border-right: tall #994483;
-    }
-    .cct-agentmenu-row-research.-active {
-        border-top: tall #140912;
-        border-left: tall #140912;
-        border-bottom: tall #f5c2e7;
-        border-right: tall #f38ba8;
-        background: #140912;
-    }
-    .cct-agentmenu-row-research.cct-agentmenu-row-active {
-        background: #361b31;
-        border-top: tall #ffc0cb;
-        border-left: tall #f38ba8;
-        border-bottom: tall #8a3c75;
-        border-right: tall #8a3c75;
-    }
-
-    /* Mira (Planning Agent) — Emerald Green */
-    .cct-agentmenu-row-plan {
-        background: #18281d;
-        border-top: tall #b9f27c;
-        border-left: tall #a6e3a1;
-        border-bottom: tall #528c5e;
-        border-right: tall #528c5e;
-    }
-    .cct-agentmenu-row-plan:hover,
-    .cct-agentmenu-row-plan.cct-agentmenu-row-focused {
-        background: #263e2d;
-        border-top: tall #ffffff;
-        border-left: tall #d4ff9c;
-        border-bottom: tall #599965;
-        border-right: tall #599965;
-    }
-    .cct-agentmenu-row-plan.-active {
-        border-top: tall #0c1610;
-        border-left: tall #0c1610;
-        border-bottom: tall #b9f27c;
-        border-right: tall #a6e3a1;
-        background: #0c1610;
-    }
-    .cct-agentmenu-row-plan.cct-agentmenu-row-active {
-        background: #203527;
-        border-top: tall #d4ff9c;
-        border-left: tall #a6e3a1;
-        border-bottom: tall #508c5b;
-        border-right: tall #508c5b;
-    }
-
-    /* Aria (Build Agent) — Amber / Warm Peach */
-    .cct-agentmenu-row-build {
-        background: #281e14;
-        border-top: tall #ffe2a8;
-        border-left: tall #fab387;
-        border-bottom: tall #9c6537;
-        border-right: tall #9c6537;
-    }
-    .cct-agentmenu-row-build:hover,
-    .cct-agentmenu-row-build.cct-agentmenu-row-focused {
-        background: #3e2e1e;
-        border-top: tall #ffffff;
-        border-left: tall #ffecd0;
-        border-bottom: tall #9c6537;
-        border-right: tall #9c6537;
-    }
-    .cct-agentmenu-row-build.-active {
-        border-top: tall #140d07;
-        border-left: tall #140d07;
-        border-bottom: tall #ffe2a8;
-        border-right: tall #fab387;
-        background: #140d07;
-    }
-    .cct-agentmenu-row-build.cct-agentmenu-row-active {
-        background: #35271a;
-        border-top: tall #ffecd0;
-        border-left: tall #fab387;
-        border-bottom: tall #8c5b32;
-        border-right: tall #8c5b32;
-    }
-
-    /* Dex (Debugger Agent) — Crimson Red */
-    .cct-agentmenu-row-debugger {
-        background: #2a151b;
-        border-top: tall #ffa0a0;
-        border-left: tall #eba0ac;
-        border-bottom: tall #9c3b4d;
-        border-right: tall #9c3b4d;
-    }
-    .cct-agentmenu-row-debugger:hover,
-    .cct-agentmenu-row-debugger.cct-agentmenu-row-focused {
-        background: #401f28;
-        border-top: tall #ffffff;
-        border-left: tall #ffc2c2;
-        border-bottom: tall #9c3b4d;
-        border-right: tall #9c3b4d;
-    }
-    .cct-agentmenu-row-debugger.-active {
-        border-top: tall #14080b;
-        border-left: tall #14080b;
-        border-bottom: tall #ffa0a0;
-        border-right: tall #eba0ac;
-        background: #14080b;
-    }
-    .cct-agentmenu-row-debugger.cct-agentmenu-row-active {
-        background: #361a22;
-        border-top: tall #ffc2c2;
-        border-left: tall #eba0ac;
-        border-bottom: tall #8a3443;
-        border-right: tall #8a3443;
-    }
-
-    /* Nova (Autonomous Agent) — Purple / Lavender */
-    .cct-agentmenu-row-agent {
-        background: #241638;
-        border-top: tall #dbc5fa;
-        border-left: tall #cba6f7;
-        border-bottom: tall #894cc4;
-        border-right: tall #894cc4;
-    }
-    .cct-agentmenu-row-agent:hover,
-    .cct-agentmenu-row-agent.cct-agentmenu-row-focused {
-        background: #382156;
-        border-top: tall #ffffff;
-        border-left: tall #ecdcfc;
-        border-bottom: tall #894cc4;
-        border-right: tall #894cc4;
-    }
-    .cct-agentmenu-row-agent.-active {
-        border-top: tall #12091c;
-        border-left: tall #12091c;
-        border-bottom: tall #dbc5fa;
-        border-right: tall #cba6f7;
-        background: #12091c;
-    }
-    .cct-agentmenu-row-agent.cct-agentmenu-row-active {
-        background: #2f1c48;
-        border-top: tall #ecdcfc;
-        border-left: tall #cba6f7;
-        border-bottom: tall #7c44b5;
-        border-right: tall #7c44b5;
-    }
+    .cct-agentmenu-row-notebook { border-left: thick #7aa2f7; background: #141e38; }
+    .cct-agentmenu-row-notebook:hover, .cct-agentmenu-row-notebook.cct-agentmenu-row-focused { background: #1e2d54; }
+    .cct-agentmenu-row-research { border-left: thick #f38ba8; background: #261425; }
+    .cct-agentmenu-row-research:hover, .cct-agentmenu-row-research.cct-agentmenu-row-focused { background: #3b1e38; }
+    .cct-agentmenu-row-plan { border-left: thick #a6e3a1; background: #14261c; }
+    .cct-agentmenu-row-plan:hover, .cct-agentmenu-row-plan.cct-agentmenu-row-focused { background: #1e3a2b; }
+    .cct-agentmenu-row-build { border-left: thick #fab387; background: #281c12; }
+    .cct-agentmenu-row-build:hover, .cct-agentmenu-row-build.cct-agentmenu-row-focused { background: #3d2a1b; }
+    .cct-agentmenu-row-debugger { border-left: thick #f87171; background: #29131a; }
+    .cct-agentmenu-row-debugger:hover, .cct-agentmenu-row-debugger.cct-agentmenu-row-focused { background: #3e1d27; }
+    .cct-agentmenu-row-agent { border-left: thick #cba6f7; background: #211433; }
+    .cct-agentmenu-row-agent:hover, .cct-agentmenu-row-agent.cct-agentmenu-row-focused { background: #331f4f; }
 
     #cct-agentmenu-footer {
-        height: 5;
-        min-height: 5;
-        max-height: 5;
-        padding: 0 1 1 1;
-        margin: 0;
+        height: auto;
+        min-height: 3;
+        padding: 1 1 1 1;
+        margin: 1 0 0 0;
+        border-top: solid #45527a;
+        background: #171d30;
         layout: vertical;
     }
     .cct-agentmenu-manage {
-        height: 4;
+        height: auto;
+        min-height: 2;
         margin: 0;
-        background: #25283c;
-        border-top: tall #fab387;
-        border-left: tall #fab387;
-        border-bottom: tall #585b70;
-        border-right: tall #45475a;
+        background: #1e253d;
+        border: none;
+        border-left: thick #facc15;
         padding: 0 1;
     }
     .cct-agentmenu-manage:hover, .cct-agentmenu-manage.cct-agentmenu-manage-focused {
-        background: #38334a;
-        border-top: tall #ffffff;
-        border-left: tall #ffffff;
-        border-bottom: tall #7a5030;
-        border-right: tall #585b70;
-    }
-    .cct-agentmenu-manage.-active {
-        border-top: tall #1c1e2e;
-        border-left: tall #1c1e2e;
-        border-bottom: tall #fab387;
-        border-right: tall #f9e2af;
-        background: #171520;
+        background: #2b3454;
+        border-left: thick #ffffff;
     }
     """
     CSS = DEFAULT_CSS

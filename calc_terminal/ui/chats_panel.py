@@ -61,7 +61,7 @@ if TEXTUAL_AVAILABLE:
         CSS = """
         ChatsPanel {
             align: center middle;
-            background: $app-background 65%;
+            background: rgba(0, 0, 0, 0.72);
         }
         #chats-shell {
             width: 100%;
@@ -72,14 +72,19 @@ if TEXTUAL_AVAILABLE:
             padding: 1 2;
         }
         #chats-box {
-            width: 86;
+            width: 88;
             max-width: 96%;
             height: 88%;
             max-height: 92%;
-            min-height: 14;
-            min-width: 38;
-            background: $surface;
-            border: round $border;
+            min-height: 15;
+            min-width: 40;
+            background: #0b1636;
+            color: #e6ecff;
+            border: tall;
+            border-top: tall #dbe7ff;
+            border-left: tall #9bbcff;
+            border-bottom: tall #030712;
+            border-right: tall #050a1a;
             padding: 0;
             layout: vertical;
             overflow: hidden;
@@ -89,22 +94,23 @@ if TEXTUAL_AVAILABLE:
             min-height: 2;
             max-height: 2;
             padding: 0 1 0 2;
-            border-bottom: solid $border;
+            border-bottom: solid #4a63a8;
             layout: horizontal;
             align-vertical: middle;
-            background: $surface-alt 45%;
+            background: #0d2260;
+            color: #ffffff;
         }
         #chats-title {
             width: auto;
             height: 1;
             text-style: bold;
-            color: $accent;
-            margin-right: 1;
+            color: #ffffff;
+            margin-right: 2;
         }
         #chats-ws-path {
             width: 1fr;
             height: 1;
-            color: $text-faint;
+            color: #a8c0ff;
             overflow: hidden;
         }
         #chats-ws-switch {
@@ -117,14 +123,14 @@ if TEXTUAL_AVAILABLE:
             padding: 0 1;
             margin: 0 1 0 1;
             border: none;
-            background: $surface-alt;
-            color: $text-muted;
+            background: #1d398a;
+            color: #ffffff;
             text-style: bold;
             content-align: center middle;
         }
         #chats-ws-switch:hover {
-            background: $accent 22%;
-            color: $accent;
+            background: #ffffff;
+            color: #000080;
             border: none;
         }
         #chats-close, .chats-close-btn {
@@ -137,13 +143,13 @@ if TEXTUAL_AVAILABLE:
             padding: 0;
             margin: 0;
             border: none;
-            background: $error 20%;
-            color: $error;
+            background: #991b1b;
+            color: #ffffff;
             content-align: center middle;
             text-style: bold;
         }
         #chats-close:hover, .chats-close-btn:hover {
-            background: $error;
+            background: #ef4444;
             color: #ffffff;
             border: none;
         }
@@ -159,13 +165,20 @@ if TEXTUAL_AVAILABLE:
             width: 1fr;
             height: 3;
             min-height: 3;
-            background: $app-background;
-            border: solid $border;
-            color: $text;
+            background: #060d24;
+            border: tall;
+            border-top: tall #02050f;
+            border-left: tall #02050f;
+            border-bottom: tall #6f94e8;
+            border-right: tall #6f94e8;
+            color: #ffffff;
             padding: 0 1;
         }
         #chats-search:focus {
-            border: solid $accent;
+            border-top: tall #02050f;
+            border-left: tall #02050f;
+            border-bottom: tall #facc15;
+            border-right: tall #facc15;
         }
         #chats-scope {
             width: auto;
@@ -174,38 +187,48 @@ if TEXTUAL_AVAILABLE:
             min-height: 3;
             margin-left: 1;
             padding: 0 1;
-            border: solid $border;
-            background: $surface-alt;
-            color: $text-muted;
+            border: tall;
+            border-top: tall #c9dbff;
+            border-left: tall #9bbcff;
+            border-bottom: tall #04091a;
+            border-right: tall #04091a;
+            background: #173078;
+            color: #ffffff;
+            text-style: bold;
         }
         #chats-scope:hover {
-            border: solid $accent;
-            color: $text;
+            background: #2548ad;
+            border-top: tall #ffffff;
         }
         #chats-new-top {
             width: auto;
-            min-width: 8;
+            min-width: 9;
             height: 3;
             min-height: 3;
             margin-left: 1;
             padding: 0 1;
-            border: none;
-            background: $accent;
-            color: #ffffff;
+            border: tall;
+            border-top: tall #fff3a1;
+            border-left: tall #ffe870;
+            border-bottom: tall #6e5200;
+            border-right: tall #6e5200;
+            background: #ca8a04;
+            color: #090d16;
             text-style: bold;
         }
         #chats-new-top:hover {
-            background: $accent-highlight;
-            color: #ffffff;
+            background: #facc15;
+            color: #000000;
         }
         #chats-filters {
             height: 2;
             min-height: 2;
             padding: 0 2;
-            margin: 0 0 0 0;
-            border-bottom: solid $border;
+            margin: 1 0 0 0;
+            border-bottom: solid #4a63a8;
             layout: horizontal;
             align-vertical: middle;
+            background: #0a1430;
         }
         .chats-filter-btn {
             width: auto;
@@ -217,20 +240,20 @@ if TEXTUAL_AVAILABLE:
             padding: 0 1;
             border: none;
             background: transparent;
-            color: $text-muted;
+            color: #a8c0ff;
             offset: 0 0;
         }
         .chats-filter-btn:hover {
-            background: $accent 14%;
-            color: $text;
+            background: #1d398a;
+            color: #ffffff;
             border: none;
         }
         .chats-filter-btn.-active,
         .chats-filter-btn.-active:focus,
         .chats-filter-btn.-active:hover {
-            background: $accent 20%;
-            color: $accent;
-            text-style: bold underline;
+            background: #facc15;
+            color: #050a1a;
+            text-style: bold;
             border: none;
         }
         #chats-list {
@@ -238,12 +261,15 @@ if TEXTUAL_AVAILABLE:
             min-height: 4;
             overflow-y: auto;
             margin: 0;
-            padding: 0 1 0 1;
+            padding: 0 1;
+            background: #08122e;
             scrollbar-gutter: stable;
             scrollbar-size-vertical: 1;
+            scrollbar-color: #9bbcff #060d24;
+            scrollbar-color-hover: #facc15 #0d2260;
         }
         .chats-section-title {
-            color: $text-faint;
+            color: #facc15;
             text-style: bold;
             height: 1;
             padding: 1 1 0 1;
@@ -253,16 +279,16 @@ if TEXTUAL_AVAILABLE:
             min-height: 1;
             padding: 0 1;
             margin: 1 1 0 0;
-            color: $accent;
-            background: $surface-alt 45%;
+            color: #ffffff;
+            background: #132866;
             text-style: bold;
         }
         .chats-ws-header:hover {
-            background: $accent 14%;
+            background: #1f3c94;
         }
-        .chats-ws-header.-collapsed { opacity: 0.78; }
+        .chats-ws-header.-collapsed { opacity: 0.8; }
         .chats-date-label {
-            color: $text-faint;
+            color: #7ea0eb;
             height: 1;
             padding: 1 1 0 2;
         }
@@ -270,26 +296,31 @@ if TEXTUAL_AVAILABLE:
             height: auto;
             min-height: 2;
             background: transparent;
+            border: none;
             border-left: thick transparent;
             padding: 0 1;
             margin: 0 1 0 0;
+            color: #e6ecff;
         }
         .chats-row:hover {
-            background: $surface-alt 60%;
-            border-left: thick $border-active;
+            background: #152b69;
+            border-left: thick #9bbcff;
+            color: #ffffff;
         }
         .chats-row-sel {
             height: auto;
             min-height: 2;
-            background: $accent 16%;
-            border-left: thick $accent;
+            background: #2346ad;
+            color: #ffffff;
+            border: none;
+            border-left: thick #facc15;
             padding: 0 1;
             margin: 0 1 0 0;
             text-style: bold;
         }
-        .chats-row-pin { color: $warning; }
+        .chats-row-pin { color: #fde047; }
         #chats-empty {
-            color: $text-faint;
+            color: #a8c0ff;
             padding: 3 2;
             text-align: center;
             height: auto;
@@ -300,7 +331,7 @@ if TEXTUAL_AVAILABLE:
             max-height: 1;
             padding: 0 1;
             margin: 0;
-            background: $surface-alt 45%;
+            background: #0d2260;
             layout: horizontal;
             align-vertical: middle;
         }
@@ -308,9 +339,9 @@ if TEXTUAL_AVAILABLE:
             height: 3;
             min-height: 3;
             max-height: 3;
-            border-top: solid $border;
+            border-top: solid #4a63a8;
             layout: vertical;
-            background: $surface-alt 35%;
+            background: #0d2260;
         }
         #chats-btns Button {
             width: auto;
@@ -321,37 +352,38 @@ if TEXTUAL_AVAILABLE:
             margin-right: 1;
             padding: 0 1;
             border: none;
-            background: transparent;
-            color: $text-muted;
+            background: #173078;
+            color: #e6ecff;
             offset: 0 0;
         }
         #chats-btns Button:hover {
-            background: $accent 18%;
-            color: $text;
+            background: #ffffff;
+            color: #050a1a;
             border: none;
         }
         #chats-btns Button.cct-btn-primary {
-            background: $accent;
-            color: #ffffff;
+            background: #facc15;
+            color: #050a1a;
             text-style: bold;
             border: none;
         }
         #chats-btns Button.cct-btn-primary:hover {
-            background: $accent-highlight;
-            color: #ffffff;
+            background: #fef08a;
+            color: #000000;
             border: none;
         }
         #chats-btns Button.cct-btn-danger {
-            color: $error;
+            background: #7f1d1d;
+            color: #ffffff;
             border: none;
         }
         #chats-btns Button.cct-btn-danger:hover {
-            background: $error;
+            background: #ef4444;
             color: #ffffff;
             border: none;
         }
         #chats-hint {
-            color: $text-faint;
+            color: #9bbcff;
             height: 1;
             min-height: 1;
             max-height: 1;
@@ -435,7 +467,7 @@ if TEXTUAL_AVAILABLE:
             with Vertical(id="chats-shell"):
                 with Vertical(id="chats-box"):
                     with Horizontal(id="chats-titlebar"):
-                        yield Static("Chats", id="chats-title")
+                        yield Static("═ CAT BIOS :: CHATS ═", id="chats-title")
                         yield Static("", id="chats-ws-path")
                         yield Button("⇄ WS", id="chats-ws-switch", tooltip="Switch workspace (W)")
                         yield Button("✕", id="chats-close", classes="cct-popup-close chats-close-btn", tooltip="Close (Esc)")

@@ -163,6 +163,27 @@ if (!userColumns.includes('password_hash')) {
 if (!userColumns.includes('recovery_code_hash')) {
   db.exec(`ALTER TABLE users ADD COLUMN recovery_code_hash TEXT`);
 }
+if (!userColumns.includes('created_ip')) {
+  db.exec(`ALTER TABLE users ADD COLUMN created_ip TEXT`);
+}
+
+// Persistent IP ban & abuse tracking (survives server restarts)
+db.exec(`
+CREATE TABLE IF NOT EXISTS ip_bans (
+  ip           TEXT PRIMARY KEY,
+  reason       TEXT,
+  banned_until INTEGER NOT NULL,
+  updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS ip_events (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  ip         TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  user_id    TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ip_events_lookup ON ip_events(ip, event_type, created_at);
+`);
 
 // ---------------------------------------------------------------------
 // Migration: OAuth/OIDC identity providers (Google/Apple/Microsoft/

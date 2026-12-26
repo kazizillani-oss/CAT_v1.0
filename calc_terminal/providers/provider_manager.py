@@ -999,7 +999,9 @@ def load_config() -> dict:
             cfg = {}
     if not cfg:
         cfg = {"provider": None, "api_key": None,
-               "model": _default_model_id(), "ollama_url": "http://localhost:11434"}
+               "model": None, "ollama_url": "http://localhost:11434"}
+    if not cfg.get("provider"):
+        cfg["model"] = None
     
     # Auto-resolve API key from environment if not set
     prov = cfg.get("provider")

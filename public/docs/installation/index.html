@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Installation Guide (All Platforms) · CAT CLI v1.0.0 Docs</title>
-<meta name="description" content="Install CAT CLI v1.0.0 across Windows, macOS, Linux, PyPI, Homebrew, npm wrapper, Arch AUR, or VS Code.">
+<meta name="description" content="Recommended npm install (@fomojiauth/catcli@1.0.2-a) plus PyPI, Windows, macOS, Linux, Homebrew, and VS Code.">
 <meta name="author" content="Kazi Zillani">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0c0e16" id="cx-meta-theme">
@@ -17,11 +17,11 @@
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="CATX · CAT CLI v1.0.0 Knowledge Hub">
 <meta property="og:title" content="Installation Guide (All Platforms) · CAT CLI v1.0.0 Docs">
-<meta property="og:description" content="Install CAT CLI v1.0.0 across Windows, macOS, Linux, PyPI, Homebrew, npm wrapper, Arch AUR, or VS Code.">
+<meta property="og:description" content="Recommended npm install (@fomojiauth/catcli@1.0.2-a) plus PyPI, Windows, macOS, Linux, Homebrew, and VS Code.">
 <meta property="og:url" content="https://catx.vercel.app/docs/installation/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Installation Guide (All Platforms) · CAT CLI v1.0.0 Docs">
-<meta name="twitter:description" content="Install CAT CLI v1.0.0 across Windows, macOS, Linux, PyPI, Homebrew, npm wrapper, Arch AUR, or VS Code.">
+<meta name="twitter:description" content="Recommended npm install (@fomojiauth/catcli@1.0.2-a) plus PyPI, Windows, macOS, Linux, Homebrew, and VS Code.">
 
 <script>try{var t=localStorage.getItem("cat-theme")||"tokyo";document.documentElement.dataset.theme=t;var mc={tokyo:"#0c0e16",day:"#f4f3ee",amber:"#120d06",green:"#06110a",synth:"#140826"};var mt=document.getElementById("cx-meta-theme");if(mt)mt.content=navigator.onLine===false?"#000000":(mc[t]||"#0c0e16");}catch(e){}if("serviceWorker" in navigator){var swR=false;navigator.serviceWorker.addEventListener("controllerchange",function(){if(!swR&&sessionStorage.getItem("cat-sw-v")!=="1.0.6"){swR=true;sessionStorage.setItem("cat-sw-v","1.0.6");location.reload();}});window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js",{scope:"/"}).then(function(r){r.update().catch(function(){});}).catch(function(){});});}</script>
 <style id="cx-boot-critical">#cx-boot-loader{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg,#0c0e16);color:var(--ink,#ecf0ff);font:700 11px/1.4 ui-monospace,Consolas,monospace;transition:opacity .38s ease,transform .42s cubic-bezier(.22,1,.36,1)}html[data-theme="day"] #cx-boot-loader{background:#f4f3ee;color:#161822}html.is-offline #cx-boot-loader{background:#000!important;color:#fff!important}#cx-boot-loader.done{opacity:0;transform:scale(1.04);pointer-events:none}</style>
@@ -82,9 +82,24 @@
       <article class="cx-content">
         <div class="cx-crumbs"><a href="/">Home</a><span>/</span><a href="/docs/">Docs</a><span>/</span><span>Installation</span></div>
         <h1>Installation Guide (All Platforms)</h1>
-        <p class="cx-lead">Install CAT CLI v1.0.0 across Windows, macOS, Linux, PyPI, Homebrew, npm wrapper, Arch AUR, or VS Code.</p>
+        <p class="cx-lead">Recommended npm install (@fomojiauth/catcli@1.0.2-a) plus PyPI, Windows, macOS, Linux, Homebrew, and VS Code.</p>
+<h2 id="npm-install">Recommended · npm / Bun / pnpm (<code>@fomojiauth/catcli@1.0.2-a</code>)</h2>
+<p>Install the official cross-platform launcher from <a href="https://www.npmjs.com/package/@fomojiauth/catcli" target="_blank" rel="noopener">npm (<code>@fomojiauth/catcli</code>)</a>. Note: npm enforces strict SemVer, so the prerelease alpha is versioned <code>1.0.2-a</code> (rather than literal <code>1.0.a</code>).</p>
+<div class="cx-code"><div class="cx-code-head"><span class="cx-code-lang">bash</span><button type="button" class="cx-copy-btn">Copy</button></div><pre><code><span class="tok-cmt"># Recommended global install (zero blocked scripts on npm 12+)</span>
+npm install <span class="tok-flag">-g</span> @fomojiauth/catcli
+<span class="tok-cmt"># Or with Bun / pnpm:</span>
+bun add <span class="tok-flag">-g</span> @fomojiauth/catcli
+pnpm add <span class="tok-flag">-g</span> @fomojiauth/catcli
+
+<span class="tok-cmt"># Or run without installing globally (npx):</span>
+npx <span class="tok-flag">--yes</span> <span class="tok-flag">--package</span> @fomojiauth/catcli <span class="tok-cmd">catx</span>
+
+<span class="tok-cmt"># Verify &amp; launch:</span>
+<span class="tok-cmd">catx</span> <span class="tok-flag">--version</span>
+<span class="tok-cmd">catx</span></code></pre></div>
+<div class="cx-callout done"><strong>Recommended Install:</strong> Use <code>npm install -g @fomojiauth/catcli</code> (Node.js 18+ or Bun 1.0+ with Python 3.10+). Zero blocked install scripts on npm 12+. On Windows PowerShell, launch with <code>catx</code> so it never collides with <code>Get-Content</code>.</div>
 <h2 id="pypi-install">Option 1 · PyPI (<code>cct-cli</code>)</h2>
-<p>PyPI hosts the canonical Python package under the distribution name <code>cct-cli</code> (<code>1.0.0</code>, requires Python 3.10–3.13). Optional feature groups cover <code>[web]</code>, <code>[science]</code>, <code>[browser]</code>, and <code>[all]</code>.</p>
+<p>PyPI hosts the canonical Python package under the distribution name <code>cct-cli</code> (<code>1.0.2</code>, requires Python 3.10–3.13). Optional feature groups cover <code>[web]</code>, <code>[science]</code>, <code>[browser]</code>, and <code>[all]</code>.</p>
 <div class="cx-code"><div class="cx-code-head"><span class="cx-code-lang">bash</span><button type="button" class="cx-copy-btn">Copy</button></div><pre><code><span class="tok-cmt"># Core installation (Textual TUI, Rich, Requests, Watchdog, FastAPI)</span>
 <span class="tok-cmd">python</span> <span class="tok-flag">-m</span> <span class="tok-cmd">pip</span> install <span class="tok-cmd">cct</span>-cli
 
@@ -112,7 +127,10 @@ powershell <span class="tok-flag">-ExecutionPolicy</span> Bypass <span class="to
 <div class="cx-code"><div class="cx-code-head"><span class="cx-code-lang">bash</span><button type="button" class="cx-copy-btn">Copy</button></div><pre><code><span class="tok-cmd">git</span> clone https://github.com/kazizillani-oss/CAT_v1.0.<span class="tok-cmd">git</span>
 cd CAT_v1.0
 <span class="tok-cmd">python</span> <span class="tok-flag">-m</span> <span class="tok-cmd">pip</span> install <span class="tok-flag">-e</span> .
-<span class="tok-cmd">catx</span> <span class="tok-flag">--version</span></code></pre></div><div class="cx-pager"><a href="/docs/getting-started/"><small>← Previous</small><span>Getting Started</span></a><a class="next" href="/docs/first-launch/"><small>Next →</small><span>First Launch</span></a></div>      </article>
+<span class="tok-cmd">catx</span> <span class="tok-flag">--version</span></code></pre></div>
+<h2 id="implementation-news">Latest News, Changelog &amp; Implementation Log</h2>
+<p><strong>2026-12-26 (v1.0.2 / npm 1.0.2-a):</strong> npm launcher fixed for npm 12+ (removed blocking <code>postinstall</code>, safe <code>execFileSync</code> with spaces, PEP 668 <code>--user</code> fallback), Extensions integrated with Vercel Skills CLI (<code>cat-cli</code>), blank blue BIOS screen &amp; startup widget lag fixed (<code>217 → 172</code> widgets), VS Code extension opens CAT full screen, and Python 3.10/3.11 CI lint fixed.</p>
+<p>See the complete timeline on the <a href="/releases/">Releases &amp; Implementation Log page</a>.</p><div class="cx-pager"><a href="/docs/getting-started/"><small>← Previous</small><span>Getting Started</span></a><a class="next" href="/docs/first-launch/"><small>Next →</small><span>First Launch</span></a></div>      </article>
       <aside class="cx-toc" aria-label="On This Page"><h4>On This Page</h4><div id="cx-toc-links"></div></aside>
     </div>
   </div>
@@ -156,7 +174,8 @@ cd CAT_v1.0
       <h4>Official Resources</h4>
       <ul>
         <li><a href="https://github.com/kazizillani-oss/CAT_v1.0" target="_blank" rel="noopener">GitHub · kazizillani-oss/CAT_v1.0</a></li>
-        <li><a href="https://pypi.org/project/cct-cli/" target="_blank" rel="noopener">PyPI · cct-cli (1.0.0)</a></li>
+        <li><a href="https://pypi.org/project/cct-cli/" target="_blank" rel="noopener">PyPI · cct-cli</a></li>
+        <li><a href="https://www.npmjs.com/package/@fomojiauth/catcli" target="_blank" rel="noopener">npm · @fomojiauth/catcli</a></li>
         <li><a href="https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli" target="_blank" rel="noopener">VS Code Extension</a></li>
         <li><a href="https://github.com/kazizillani-oss/CAT_v1.0/releases/download/v1.0/CAT-Setup.exe" target="_blank" rel="noopener">Windows CAT-Setup.exe (v1.0)</a></li>
       </ul>

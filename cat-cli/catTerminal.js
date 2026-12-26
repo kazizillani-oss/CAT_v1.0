@@ -59,7 +59,8 @@ class CatTerminalManager {
 			autoDetectPython: cfg.get('autoDetectPython', true),
 			reuseTerminal: cfg.get('reuseTerminal', true),
 			autoStart: cfg.get('autoStart', false),
-			terminalName: 'CAT CLI v1.0.0',
+			openFullscreen: cfg.get('openFullscreen', true),
+			terminalName: 'CAT CLI v1.0.2',
 		};
 	}
 
@@ -132,7 +133,18 @@ class CatTerminalManager {
 		}
 		entry.at = Date.now();
 		entry.terminal.show(false);
+		if (this.getConfig().openFullscreen) {
+			this._maximizeTerminalEditor();
+		}
 		return entry.terminal;
+	}
+
+	async _maximizeTerminalEditor() {
+		try {
+			await vscode.commands.executeCommand('workbench.action.maximizeEditorGroup');
+		} catch {
+			// Safe fallback if running in an environment without maximizeEditorGroup.
+		}
 	}
 
 	/**
@@ -216,15 +228,15 @@ class CatTerminalManager {
 		const launch = this.buildLaunchArgs(python, launcher, workspaceRoot);
 		this.log(`launching CAT: ${this.describeLaunch(launch, python)}`);
 
-		// 4. Create the dedicated editor terminal in Editor Group 2.
-		// Uses native VS Code Terminal API with location.viewColumn: vscode.ViewColumn.Two
+		// 4. Create the dedicated editor terminal (maximized full-screen by default).
+		const viewCol = config.openFullscreen ? vscode.ViewColumn.Active : vscode.ViewColumn.Two;
 		const terminalOptions = {
 			name: config.terminalName,
 			cwd: cwd || undefined,
 			env: { CAT_VSCODE_LAUNCH: '1' },
 			isTransient: false,
 			location: {
-				viewColumn: vscode.ViewColumn.Two,
+				viewColumn: viewCol,
 				preserveFocus: false,
 			},
 		};
@@ -243,6 +255,9 @@ class CatTerminalManager {
 
 		const terminal = vscode.window.createTerminal(terminalOptions);
 		terminal.show(false);
+		if (config.openFullscreen) {
+			await this._maximizeTerminalEditor();
+		}
 		let command = launch.command;
 		if (process.platform === 'win32' && command.toLowerCase() === 'cat') {
 			command = 'cat.exe';

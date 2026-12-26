@@ -95,6 +95,7 @@ class HealthMonitor:
         error_message: str = "",
         is_rate_limit: bool = False,
         cooldown_seconds: Optional[float] = None,
+        force_open: bool = False,
     ) -> None:
         """Record a failure without leaking any credential details."""
         now = time.time()
@@ -117,14 +118,13 @@ class HealthMonitor:
                 cd = cooldown_seconds or 60.0
                 state.cooldown_until = now + cd
                 state.circuit_open = True
+            elif force_open or state.consecutive_failures >= self._breaker.failure_threshold:
+                state.status = "offline"
+                cd = cooldown_seconds or self._breaker.default_cooldown
+                state.cooldown_until = now + cd
+                state.circuit_open = True
             else:
-                if state.consecutive_failures >= self._breaker.failure_threshold:
-                    state.status = "offline"
-                    cd = cooldown_seconds or self._breaker.default_cooldown
-                    state.cooldown_until = now + cd
-                    state.circuit_open = True
-                else:
-                    state.status = "slow"
+                state.status = "slow"
 
         self._breaker.record_failure(
             provider,
@@ -132,6 +132,7 @@ class HealthMonitor:
             error=safe_msg,
             is_rate_limit=is_rate_limit,
             cooldown_seconds=cooldown_seconds,
+            force_open=force_open,
         )
 
     def get_health(self, provider: str, model: str) -> ProviderHealthState:

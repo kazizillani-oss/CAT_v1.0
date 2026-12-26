@@ -1813,7 +1813,7 @@ Button.cct-status-tab-btn.-active,
 /* UI Diagnostics Popover Modal */
 UIDiagnosticsModal {
     align: right bottom;
-    background: rgba(0, 0, 0, 0.45);
+    background: transparent;
 }
 #cct-uidiag-box {
     width: 50;
@@ -1863,7 +1863,7 @@ UIDiagnosticsModal {
 /* Tools Popover Modal matching Image 2 */
 ToolsModal {
     align: right bottom;
-    background: rgba(0, 0, 0, 0.45);
+    background: transparent;
 }
 #cct-tools-box {
     width: 44;
@@ -2016,7 +2016,7 @@ Button.cct-tools-toggle-btn.-active {
     height: auto;
     max-height: 8;
     overflow-y: auto;
-    scrollbar-size: 0 0;
+    scrollbar-size: 1 0;
 }
 .cct-filetree .tree--guides {
     color: #565f89;
@@ -2176,19 +2176,40 @@ _EditorArea .text-area--gutter,
     min-height: 2;
     max-height: 2;
     padding: 0 1;
+    background: $surface;
+    border: none;
     border-bottom: solid $border;
 }
 #cct-brandheader.is-portrait #cct-header-top {
     height: 1;
     min-height: 1;
     max-height: 1;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+    align-vertical: middle;
 }
 #cct-brandheader.is-portrait #cct-header-left {
+    dock: left;
     width: auto;
     min-width: 0;
     height: 1;
     min-height: 1;
     max-height: 1;
+    padding: 0;
+    margin: 0;
+    align-vertical: middle;
+}
+#cct-brandheader.is-portrait #cct-perm-pill {
+    width: 1fr;
+    height: 1;
+    min-height: 1;
+    max-height: 1;
+    padding: 0 1;
+    margin: 0;
+    background: transparent;
+    border: none;
+    content-align: center middle;
     align-vertical: middle;
 }
 #cct-brandheader.is-portrait #cct-header-right,
@@ -2198,17 +2219,25 @@ _EditorArea .text-area--gutter,
     min-height: 1;
     max-height: 1;
     padding: 0 1;
+    margin: 0;
+    background: transparent;
     border: none;
-    max-width: 14;
+    max-width: 16;
+    content-align: right middle;
+    text-overflow: ellipsis;
 }
 #cct-brandheader.is-portrait #cct-header-right-box,
 .is-portrait #cct-header-right-box {
+    dock: right;
     height: 1;
     min-height: 1;
     max-height: 1;
     width: auto;
     layout: horizontal;
     align: right middle;
+    background: transparent;
+    padding: 0;
+    margin: 0;
 }
 
 /* Portrait Fullscreen Explorer & Code Editor */
@@ -2777,7 +2806,7 @@ Button:ansi.-style-flat,
     padding: 0;
     scrollbar-size: 1 1;
     scrollbar-gutter: auto;
-    scrollbar-color: #fab387 #181926;
+    scrollbar-color: $accent $surface;
     scrollbar-background: transparent;
 }
 #cct-cmdpalette.open { display: block; }
@@ -2860,6 +2889,7 @@ Button:ansi.-style-flat,
 .cct-touch-mode Button#chats-close,
 .cct-touch-mode Button#pc-close,
 .cct-touch-mode Button#gestures-close,
+.cct-touch-mode Button#cct-agentmenu-close,
 .cct-touch-mode Button.cct-session-close-btn,
 .cct-touch-mode Button.cct-session-new-btn,
 .cct-touch-mode Button.cct-exp-quick-btn,
@@ -2877,7 +2907,8 @@ Button:ansi.-style-flat,
 .cct-touch-mode Button.chats-close-btn:hover,
 .cct-touch-mode Button#chats-close:hover,
 .cct-touch-mode Button#pc-close:hover,
-.cct-touch-mode Button#gestures-close:hover {
+.cct-touch-mode Button#gestures-close:hover,
+.cct-touch-mode Button#cct-agentmenu-close:hover {
     background: $error;
     color: #ffffff;
     border: none;

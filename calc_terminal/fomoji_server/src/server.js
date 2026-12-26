@@ -82,6 +82,24 @@ app.use(express.static(path.join(__dirname, '..', 'public'), { dotfiles: 'ignore
 // Production-grade centralized error handler (sanitizes all 500 errors and includes correlationId)
 app.use(errorHandler);
 
+// Periodic TTL reaper: permanently delete expired guest/temporary accounts (2h TTL)
+// and prune stale IP ban/event history so the SQLite DB stays clean and bounded.
+const db = require('./db');
+function _reapExpiredRecords() {
+  try {
+    const nowIso = new Date().toISOString();
+    db.prepare(
+      `DELETE FROM users WHERE identity_type IN ('TEMPORARY', 'GUEST') AND expires_at IS NOT NULL AND expires_at <= ?`
+    ).run(nowIso);
+    const nowMs = Date.now();
+    db.prepare(`DELETE FROM ip_bans WHERE banned_until <= ?`).run(nowMs);
+    db.prepare(`DELETE FROM ip_events WHERE created_at <= ?`).run(nowMs - 7 * 24 * 60 * 60 * 1000);
+  } catch (_) {}
+}
+_reapExpiredRecords();
+const _reaperTimer = setInterval(_reapExpiredRecords, 60 * 1000);
+if (_reaperTimer.unref) _reaperTimer.unref();
+
 app.listen(PORT, () => {
   console.log(`Fomoji server running at ${ORIGIN} [mode: ${IS_PRODUCTION ? 'production' : 'development'}]`);
   console.log(`WebAuthn RP ID: ${RP_ID}`);

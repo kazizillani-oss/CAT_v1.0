@@ -66,6 +66,22 @@
 </header>
 
 <main class="dash">
+  <div class="dash-card reveal-on-scroll" id="catCard" style="margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
+    <div>
+      <div class="dash-card-label" style="display:flex; align-items:center;">
+        <span>CAT CLI</span>
+        <span id="fattyStatusPill" style="margin-left:8px; font-size:11px; padding:2px 8px; border-radius:10px; background:rgba(0, 212, 170, 0.15); color:#00d4aa; font-weight:normal;">ONLINE</span>
+      </div>
+      <div style="font-size:15px; font-weight:600; margin-top:6px;" id="catCardHeadline">Connect CAT CLI</div>
+      <div class="dash-card-sub" id="catCardSub">Connect once to sign in to CAT with this identity.</div>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <a href="help.html" class="btn btn-ghost btn-inline">Help</a>
+      <button type="button" class="btn btn-primary btn-inline" id="homeCatConnectBtn">Connect CAT CLI</button>
+      <button type="button" class="btn btn-danger btn-inline is-hidden" id="homeCatDisconnectBtn">Disconnect</button>
+    </div>
+  </div>
+
   <div id="guestCardHost" style="margin-bottom:18px; display:none;"></div>
 
   <div class="dash-greet" id="greet">Welcome back.</div>
@@ -81,22 +97,6 @@
       <div class="dash-card-label">Session expires</div>
       <div class="dash-card-value" id="expiresValue">—</div>
       <div class="dash-card-sub" id="expiresSub">Local browser session.</div>
-    </div>
-  </div>
-
-  <div class="dash-card reveal-on-scroll" id="catCard" style="margin-top:14px; display:none; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; transition-delay:120ms;">
-    <div>
-      <div class="dash-card-label" style="display:flex; align-items:center;">
-        <span>CAT CLI</span>
-        <span id="fattyStatusPill" style="margin-left:8px; font-size:11px; padding:2px 8px; border-radius:10px; background:rgba(0, 212, 170, 0.15); color:#00d4aa; font-weight:normal;">ONLINE</span>
-      </div>
-      <div style="font-size:15px; font-weight:600; margin-top:6px;" id="catCardHeadline">Not connected</div>
-      <div class="dash-card-sub" id="catCardSub">Connect once to sign in to CAT with this identity.</div>
-    </div>
-    <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <a href="help.html" class="btn btn-ghost btn-inline">Help</a>
-      <button type="button" class="btn btn-primary btn-inline" id="homeCatConnectBtn">Connect CAT CLI</button>
-      <button type="button" class="btn btn-danger btn-inline is-hidden" id="homeCatDisconnectBtn">Disconnect</button>
     </div>
   </div>
 
@@ -223,31 +223,22 @@ function fallbackCopy(text, label) {
 
   function renderCatCard() {
     const connections = FomojiAPI.getConnections(account);
-    if (account && !connections.cat) {
-      try {
-        FomojiAPI.connectApp(account, 'cat');
-        connections.cat = { connectedAt: new Date().toISOString() };
-      } catch (e) {}
-    }
     const connected = !!connections.cat;
 
     const catCard = document.getElementById('catCard');
-    // If authentication / sign-in is already completed, hide this section completely
-    if (account || connected) {
-      if (catCard) catCard.style.display = 'none';
-      const connVal = document.getElementById('connectedValue');
-      if (connVal) connVal.textContent = '1 / 1';
-      const connSub = document.getElementById('connectedSub');
-      if (connSub) connSub.textContent = 'CAT CLI is authenticated and connected.';
-      return;
-    }
     if (catCard) catCard.style.display = 'flex';
 
-    document.getElementById('connectedValue').textContent = '0 / 1';
-    document.getElementById('connectedSub').textContent = "CAT hasn't been connected yet.";
+    document.getElementById('connectedValue').textContent = connected ? '1 / 1' : '0 / 1';
+    document.getElementById('connectedSub').textContent = connected
+      ? 'CAT CLI is connected to this identity.'
+      : "CAT hasn't been connected yet.";
 
-    document.getElementById('catCardHeadline').textContent = 'Not connected';
-    document.getElementById('catCardSub').textContent = 'Connect once to sign in to CAT with this identity.';
+    document.getElementById('catCardHeadline').textContent = connected
+      ? 'Connected to CAT CLI'
+      : 'Connect CAT CLI';
+    document.getElementById('catCardSub').textContent = connected
+      ? 'Signed in and ready to use in your terminal.'
+      : 'Connect once to sign in to CAT with this identity.';
     homeCatConnectBtn.classList.toggle('is-hidden', connected);
     homeCatDisconnectBtn.classList.toggle('is-hidden', !connected);
 

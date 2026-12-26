@@ -29,7 +29,7 @@ TAP_MAX_DURATION = 0.65        # Max seconds between down and up for a single ta
 DOUBLE_TAP_MAX_DELAY = 0.40    # Max seconds between taps for double-tap
 DOUBLE_TAP_MAX_DISTANCE = 4.0  # Max distance between consecutive taps
 LONG_PRESS_DURATION = 0.55     # Seconds required to trigger long-press
-SCROLL_DRAG_THRESHOLD = 4.5    # Movement cells required to switch into scroll mode (above tap jitter)
+SCROLL_DRAG_THRESHOLD = 2.0    # Movement cells required to switch into scroll mode (snappy finger drag)
 
 
 class TouchTapRecognizer:
@@ -315,9 +315,9 @@ class TouchScrollHandler:
         if start_widget is None:
             return None
 
-        # Single-line text input fields and buttons shouldn't trigger drag-scroll
-        from textual.widgets import Input, Button, Select
-        if isinstance(start_widget, (Input, Button, Select)):
+        # Single-line text inputs, multiline editors, and buttons shouldn't trigger drag-scroll
+        from textual.widgets import Input, TextArea, Button, Select
+        if isinstance(start_widget, (Input, TextArea, Button, Select)):
             return None
 
         cur = start_widget

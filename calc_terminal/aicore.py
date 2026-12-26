@@ -1219,12 +1219,14 @@ def request_timeouts(config=None, size_class="normal"):
                 idle = max(idle, 120.0)
         except Exception:
             pass
-        # Nemotron 3 Ultra defaults to a long reasoning pass and can stay
-        # silent before its first SSE event. Give it room to start while
-        # bounding how long an unresponsive request can hold the chat.
+        # Nemotron models default to long reasoning passes and can stay silent
+        # before or between SSE chunks. Give them room while bounding stalls.
         if prov in ("nvidia", "nim") and "ultra" in mod:
             idle = max(idle, 150.0)
             total = max(total, 300.0)
+        elif prov in ("nvidia", "nim") and "nemotron" in mod:
+            idle = max(idle, 90.0)
+            total = max(total, 180.0)
         # Cloud providers connect timeout should be resilient against latency/proxies
         connect = max(5.0, min(15.0, idle))
         # Ollama connect needs longer on cold start (model load from disk into RAM/VRAM)
@@ -1255,10 +1257,13 @@ def _provider_key(cfg):
             str((cfg or {}).get("model") or "?"))
 
 
-def _mark_provider_failed(cfg):
+def _mark_provider_failed(cfg, cooldown_seconds=None):
     try:
         with _RETRY_STATE_LOCK:
-            _PROVIDER_LAST_FAILURE[_provider_key(cfg)] = time.monotonic()
+            _PROVIDER_LAST_FAILURE[_provider_key(cfg)] = (
+                time.monotonic(),
+                float(cooldown_seconds) if cooldown_seconds is not None else None,
+            )
     except Exception:
         pass
 
@@ -1274,13 +1279,18 @@ def _mark_provider_ok(cfg):
 def _provider_in_cooldown(cfg):
     try:
         from . import config as _cfgmod
-        cooldown = float(getattr(_cfgmod.get_config(), "model_provider_cooldown", 20.0))
+        default_cd = float(getattr(_cfgmod.get_config(), "model_provider_cooldown", 20.0))
     except Exception:
-        cooldown = 20.0
+        default_cd = 20.0
     with _RETRY_STATE_LOCK:
-        last = _PROVIDER_LAST_FAILURE.get(_provider_key(cfg))
-    if last is None:
+        rec = _PROVIDER_LAST_FAILURE.get(_provider_key(cfg))
+    if rec is None:
         return False
+    if isinstance(rec, tuple):
+        last, custom_cd = rec
+        cooldown = custom_cd if custom_cd is not None else default_cd
+    else:
+        last, cooldown = float(rec), default_cd
     return (time.monotonic() - last) < cooldown
 
 
@@ -1379,7 +1389,7 @@ def _failover_targets(primary_cfg=None, requirements=None):
             pass
         chain.append((dict(bcfg), entry, True))
 
-    fresh = [c for c in chain if not c[2] or not _provider_in_cooldown(c[0])]
+    fresh = [c for c in chain if not _provider_in_cooldown(c[0])]
     cooled = [c for c in chain if c not in fresh]
     return fresh + cooled
 
@@ -1513,6 +1523,26 @@ def log_request_event(request_id, event, provider=None, model=None,
         pass
 
 
+_TERMINAL_STREAM_PREFIXES = (
+    "The AI request timed out before the provider finished responding.",
+    "Ollama took too long to respond \u2014",
+    "Could not reach your local Ollama server.",
+    "Error connecting to ",
+)
+
+
+def _is_terminal_stream_error(piece: str) -> bool:
+    if not piece or not isinstance(piece, str):
+        return False
+    if piece.startswith(_TERMINAL_STREAM_PREFIXES):
+        return True
+    if piece.startswith("Request to ") and "timed out. Try again, use a faster model" in piece:
+        return True
+    if piece.startswith("Could not reach ") and "Check your internet connection and API URL" in piece:
+        return True
+    return False
+
+
 def _query_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                    history=None, config=None, attachments=None,
                    size_class="normal"):
@@ -1529,6 +1559,10 @@ def _query_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                                  attachments=attachments,
                                  size_class=size_class):
         pieces.append(piece)
+    if len(pieces) > 1 and _is_terminal_stream_error(pieces[-1]):
+        # Never concatenate a mid-stream timeout/connection error onto partial raw JSON/text;
+        # return the clean error so query_ai() can retry/fail over cleanly.
+        return pieces[-1]
     return "".join(pieces)
 
 
@@ -1636,18 +1670,28 @@ def query_ai(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                 _backoff_sleep(attempt)
                 continue
             break  # non-retryable → next provider
-        _mark_provider_failed(cfg)
+        _ft_cd = None
+        _ft_force = False
         try:
             from .resilience.health_monitor import get_health_monitor
             from .resilience.failover_engine import get_failover_engine
             from .resilience.types import FailureType
             ft = get_failover_engine().classify_failure(result)
+            if ft == FailureType.MODEL_UNAVAILABLE:
+                _ft_cd = 600.0
+                _ft_force = True
+            elif ft == FailureType.AUTH_ERROR:
+                _ft_cd = 300.0
+                _ft_force = True
             get_health_monitor().record_failure(
                 provider, model, error_message=result,
-                is_rate_limit=(ft == FailureType.RATE_LIMIT)
+                is_rate_limit=(ft == FailureType.RATE_LIMIT),
+                cooldown_seconds=_ft_cd,
+                force_open=_ft_force,
             )
         except Exception:
             pass
+        _mark_provider_failed(cfg, cooldown_seconds=_ft_cd)
         log_request_event(_short_id(), "provider_exhausted",
                           provider=provider, detail=result[:160],
                           size_class=size_class, fallback=True)
@@ -2045,20 +2089,30 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
     vision = _prepare_attachments(attachments, config)
 
     # ---- lifecycle instrumentation (v0.7.9.5) --------------------------
-    t_connect_idle = request_timeouts(config, size_class)[:2]
-    deadline = time.monotonic() + request_timeouts(config, size_class)[2]
+    _timeouts = request_timeouts(config, size_class)
+    t_connect_idle = _timeouts[:2]
+    _idle_s = _timeouts[1]
+    _total_s = _timeouts[2]
+    deadline = time.monotonic() + _total_s
+    _hard_cap = time.monotonic() + max(_total_s * 3.0, 300.0)
+    _last_token_at = [t_start]
     log_request_event(request_id, "start", provider=provider, model=model,
                       size_class=size_class)
 
     def _check_deadline():
-        if time.monotonic() > deadline:
+        now = time.monotonic()
+        if now > _hard_cap:
+            raise _TotalTimeout()
+        if not _FirstToken.fired:
+            if now > deadline:
+                raise _TotalTimeout()
+        elif now - _last_token_at[0] > _idle_s:
             raise _TotalTimeout()
 
     def _lines_with_deadline(iterator):
-        """Wraps resp.iter_lines() so the TOTAL deadline is enforced
-        between chunks. Bytes keep flowing → no timeout (an actively
-        streaming model is never misclassified as frozen); true silence
-        is already bounded by the socket idle timeout."""
+        """Wraps resp.iter_lines() so hung/empty streams time out at `deadline`
+        while actively streaming replies keep going (bounded by `_idle_s`
+        silence between real tokens and `_hard_cap` runaway protection)."""
         for line in iterator:
             _check_deadline()
             yield line
@@ -2143,6 +2197,7 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
 
         @classmethod
         def hit(cls):
+            _last_token_at[0] = time.monotonic()
             if not cls.fired:
                 cls.fired = True
                 _metrics_note_first_token()
@@ -2175,9 +2230,28 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
             )
             return
 
+        if (provider or "").lower() == "freebuff" and "freebuff.com" in str(base_url).lower():
+            import shutil as _sh
+            fb_bin = _sh.which("freebuff")
+            if fb_bin:
+                yield (
+                    f"Freebuff is an interactive CLI harness (found at `{fb_bin}`), not a public `/v1` OpenAI REST API "
+                    "(https://freebuff.com/v1 returns an HTML 404 page). "
+                    "To use Freebuff directly inside CAT chat, either run `freebuff` in your terminal / start a local "
+                    "OpenAI-compatible proxy (e.g. Freebuff2API on `http://localhost:8080/v1`) and update the base URL, "
+                    "or switch via `/model` to **Pollinations AI (`openai-fast`)** (verified free, no API key) or local **Ollama**."
+                )
+            else:
+                yield (
+                    "Freebuff does not expose a public OpenAI REST API at `https://freebuff.com/v1` (it returns an HTML 404 page). "
+                    "Install the CLI (`npm install -g freebuff`) or run a local OpenAI-compatible proxy, "
+                    "or switch via `/model` to **Pollinations AI (`openai-fast`)** (verified free, no API key) or local **Ollama**."
+                )
+            return
+
         if api_style == "openai":
             url = f"{base_url}/chat/completions"
-            headers = {"Content-Type": "application/json"}
+            headers = {"Content-Type": "application/json", "User-Agent": "CAT-CLI/1.0"}
             if api_key:
                 headers["Authorization"] = f"Bearer {api_key}"
             headers.update(extra_headers)
@@ -2260,6 +2334,10 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
             usage = None
             in_reasoning = False
             on_think_chunk, on_think_end = _create_think_tracker(model, provider)
+            _rep_buf = ""
+            _rep_last_line = ""
+            _rep_count = 0
+            _rep_aborted = False
 
             if pending_payload is not None:
                 line_source = ["data: " + json.dumps(pending_payload), "data: [DONE]"]
@@ -2300,6 +2378,26 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                             on_think_end()
                             full.append("\n</think>\n\n")
                             yield "\n</think>\n\n"
+                        # Real-time stream degeneration guard (stops e.g. "(testing environment)" x 500)
+                        _rep_buf += piece
+                        if "\n" in _rep_buf:
+                            _parts = _rep_buf.split("\n")
+                            _rep_buf = _parts.pop()
+                            for _ln in _parts:
+                                _norm = _ln.strip()
+                                if _norm and _norm == _rep_last_line:
+                                    _rep_count += 1
+                                    if _rep_count >= 6:
+                                        _rep_aborted = True
+                                        break
+                                elif _norm:
+                                    _rep_last_line = _norm
+                                    _rep_count = 1
+                        if _rep_aborted:
+                            _warn = "\n\n[Stream stopped: model entered a repetition loop]"
+                            full.append(_warn)
+                            yield _warn
+                            break
                         full.append(piece)
                         _FirstToken.hit()
                         yield piece
@@ -2313,11 +2411,18 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                 yield "\n</think>\n\n"
 
             completion_text = "".join(full)
+            _cached_tok = 0
+            if isinstance(usage, dict):
+                _ptd = usage.get("prompt_tokens_details")
+                if isinstance(_ptd, dict):
+                    _cached_tok = int(_ptd.get("cached_tokens") or 0)
             if usage:
                 record_usage(usage.get("prompt_tokens", estimate_tokens(usage_prompt_text)),
-                             usage.get("completion_tokens", estimate_tokens(completion_text)))
+                             usage.get("completion_tokens", estimate_tokens(completion_text)),
+                             model=model, provider=provider, cached_tokens=_cached_tok)
             else:
-                record_usage(estimate_tokens(usage_prompt_text), estimate_tokens(completion_text))
+                record_usage(estimate_tokens(usage_prompt_text), estimate_tokens(completion_text),
+                             model=model, provider=provider)
             return
 
         elif api_style == "anthropic":
@@ -2624,6 +2729,23 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
         elif "402" in err_msg or "quota" in err_msg.lower() or "insufficient" in err_msg.lower():
             yield (f"{provider} quota exceeded. Run `/model` to switch to a free provider "
                    "or add credits to your account.")
+        elif "ENDPOINT_HTML_404" in err_msg:
+            yield (
+                f"Endpoint on {provider} returned an HTML 404 webpage instead of an OpenAI API response. "
+                f"Check the provider base URL or run `/model` to switch to a live provider "
+                f"(e.g. **Pollinations AI / `openai-fast`** for free no-key access or local **Ollama**)."
+            )
+        elif "405" in err_msg or "method not allowed" in err_msg.lower():
+            yield (
+                f"{provider} rejected the OpenAI chat-completions POST request (HTTP 405 Method Not Allowed). "
+                "This endpoint is not a live OpenAI-compatible chat API. "
+                "Run `/model` and switch to **Pollinations AI (`openai-fast`)** (verified free no-key) or local **Ollama**."
+            )
+        elif "freeusagelimiterror" in err_msg.lower() or ("opencode" in (provider or "").lower() and "429" in err_msg):
+            yield (
+                f"OpenCode Zen rate-limited anonymous REST access for '{model}'. "
+                "Use the local `opencode` CLI or switch via `/model` to **Pollinations AI (`openai-fast`)** (free no-key) or local **Ollama**."
+            )
         elif "404" in err_msg or "not found" in err_msg.lower():
             yield (f"Model '{model}' not found on {provider}. "
                    "Run `/model` to pick an available model.")
@@ -2656,6 +2778,11 @@ def _raise_for_status(resp):
     code. This pulls that detail out so the user can actually fix the issue.
     """
     if resp.status_code >= 400:
+        ctype = str(resp.headers.get("Content-Type", "")).lower() if getattr(resp, "headers", None) else ""
+        if resp.status_code == 404:
+            preview = (resp.text or "")[:120].lstrip().lower()
+            if "text/html" in ctype or preview.startswith("<!doctype") or preview.startswith("<html"):
+                raise RuntimeError("HTTP 404 ENDPOINT_HTML_404: Endpoint returned an HTML page instead of a JSON API")
         try:
             body = resp.json()
             err = None

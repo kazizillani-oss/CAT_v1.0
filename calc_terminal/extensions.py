@@ -327,6 +327,33 @@ BUILTIN_EXTENSIONS: Dict[str, Dict[str, Any]] = {
         "dependencies": [],
         "compatibility": ">=0.9.0",
     },
+    "vercel-skills": {
+        "id": "vercel-skills",
+        "name": "Vercel Skills CLI",
+        "display_name": "Vercel Skills CLI — Universal Agent Skills Bridge",
+        "type": "integration",
+        "description": "Connects CAT Extensions directly to the Vercel Skills CLI (`npx skills`) using `.cat/skills/` / `~/.cat/skills/` and Universal `.agents/skills/` / `~/.agents/skills/` discovery with agent target `cat-cli`.",
+        "icon": "▲",
+        "publisher": "Vercel Labs",
+        "publisher_id": "@vercel-labs",
+        "publisher_type": "organization",
+        "publisher_verified": True,
+        "verified": True,
+        "trusted": True,
+        "version": "1.0.0",
+        "category": "Integrations",
+        "keywords": ["vercel", "vercel-skills", "skills", "cat-cli", "agents", "npx", "universal"],
+        "size_bytes": 1024 * 24,
+        "size_display": "24.0 KB",
+        "action": "vercel_skills",
+        "kind": "builtin",
+        "published_at": "2026-12-26",
+        "url": "https://github.com/vercel-labs/skills",
+        "credits": "Universal Agent Skills standard by Vercel Labs (@vercel-labs) — https://github.com/vercel-labs/skills.",
+        "permissions": ["read_files", "network", "process_spawn"],
+        "dependencies": [],
+        "compatibility": ">=1.0.0",
+    },
 }
 
 # For size, map each builtin to its source files/dirs
@@ -368,12 +395,12 @@ def _load_registry() -> Dict[str, Dict[str, Any]]:
         reg_str = str(REGISTRY_FILE)
         try:
             exists = REGISTRY_FILE.exists()
-            mtime = REGISTRY_FILE.stat().st_mtime if exists else 0.0
+            mtime = REGISTRY_FILE.stat().st_mtime_ns if exists else 0
             if _cached_state is not None and _cached_reg_path == reg_str and mtime == _cached_mtime:
                 return dict(_cached_state)
         except Exception:
             exists = False
-            mtime = 0.0
+            mtime = 0
 
         data: Dict[str, Dict[str, Any]] = {}
         if REGISTRY_FILE.exists():
@@ -481,9 +508,9 @@ def _save_registry(data: Dict[str, Dict[str, Any]]):
             _cached_state = dict(data)
             _cached_reg_path = str(REGISTRY_FILE)
             try:
-                _cached_mtime = REGISTRY_FILE.stat().st_mtime
+                _cached_mtime = REGISTRY_FILE.stat().st_mtime_ns
             except Exception:
-                _cached_mtime = 0.0
+                _cached_mtime = 0
             # Sync to config.extensions for backward compat
             try:
                 from . import config as _cfg
@@ -604,6 +631,14 @@ def get_metadata(extension_id: str, _registry_data: Optional[Dict[str, Dict[str,
                         custom_manifest = {}
                 is_custom = bool(custom_manifest) or sk_eng.category == "personal"
                 nbytes = _calc_size([custom_dir]) if custom_dir.exists() else (1024 * 32)
+                src_scope = str(getattr(sk_eng, "source_scope", "") or "")
+                origin_dir = str(getattr(sk_eng, "origin_dir", "") or "")
+                local_path = str(getattr(sk_eng, "local_path", "") or "")
+                try:
+                    conflicts = _skills_eng.get_conflicts() if hasattr(_skills_eng, "get_conflicts") else []
+                    has_conflict = any(str(c.get("skill_id", "")).lower() == cid.lower() for c in conflicts)
+                except Exception:
+                    has_conflict = False
                 return {
                     "id": cid,
                     "name": custom_manifest.get("name") or sk_eng.name,
@@ -613,7 +648,7 @@ def get_metadata(extension_id: str, _registry_data: Optional[Dict[str, Dict[str,
                     "icon": custom_manifest.get("icon") or sk_eng.icon,
                     "publisher": custom_manifest.get("publisher") or sk_eng.creator,
                     "publisher_id": sk_eng.github_username,
-                    "publisher_type": "organization" if any(k in sk_eng.github_username.lower() for k in ("anthropic", "microsoft", "cloudflare", "cat", "remotion")) else "individual",
+                    "publisher_type": "organization" if any(k in sk_eng.github_username.lower() for k in ("anthropic", "microsoft", "cloudflare", "cat", "remotion", "vercel")) else "individual",
                     "publisher_verified": not is_custom,
                     "verified": not is_custom,
                     "trusted": True,
@@ -627,6 +662,10 @@ def get_metadata(extension_id: str, _registry_data: Optional[Dict[str, Dict[str,
                     "install_time": rec.get("install_time", 0) if rec else 0,
                     "updated_at": rec.get("updated_at", 0) if rec else 0,
                     "install_source": "local" if bool(custom_manifest) else ("personal" if sk_eng.category == "personal" else "builtin"),
+                    "source_scope": src_scope,
+                    "origin_dir": origin_dir,
+                    "local_path": local_path,
+                    "has_conflict": has_conflict,
                     "permissions": list(custom_manifest.get("permissions") or ["read_files"]),
                     "dependencies": [],
                     "cat_compatibility": ">=0.9.0",
@@ -657,16 +696,19 @@ def get_metadata(extension_id: str, _registry_data: Optional[Dict[str, Dict[str,
             manifest = rec["manifest"]
 
         if manifest or rec:
-            nbytes = _calc_size([ext_dir]) if ext_dir.exists() else int(rec.get("size_bytes", 1024 * 100))
+            cached_sz = rec.get("size_bytes") if rec else None
+            nbytes = int(cached_sz) if cached_sz else (_calc_size([ext_dir]) if ext_dir.exists() else 1024 * 64)
             display_name = manifest.get("display_name") or manifest.get("name") or extension_id.title()
             ctype = str(manifest.get("type") or rec.get("type") or "extension").lower()
+            src_scope = str(manifest.get("source_scope") or rec.get("source_scope") or ("personal" if ctype == "skill" else "local"))
+            local_path = str(manifest.get("local_path") or rec.get("local_path") or (str(ext_dir) if ext_dir.exists() else ""))
             return {
                 "id": extension_id,
                 "name": display_name,
                 "display_name": display_name,
                 "type": ctype,
                 "description": manifest.get("description", rec.get("description", "Custom user component")),
-                "icon": manifest.get("icon", "🧩"),
+                "icon": manifest.get("icon", "🧠" if ctype == "skill" else "🧩"),
                 "publisher": manifest.get("publisher", rec.get("publisher", "Unknown")),
                 "publisher_type": manifest.get("publisher_type", "individual"),
                 "publisher_verified": False,
@@ -674,7 +716,7 @@ def get_metadata(extension_id: str, _registry_data: Optional[Dict[str, Dict[str,
                 "trusted": bool(manifest.get("trusted", rec.get("trusted", False))),
                 "version": manifest.get("version", rec.get("version", "1.0.0")),
                 "category": manifest.get("category", "Custom"),
-                "keywords": manifest.get("keywords", ["custom", extension_id]),
+                "keywords": manifest.get("keywords", ["custom", ctype, extension_id]),
                 "size_bytes": nbytes,
                 "size_display": _format_size(nbytes),
                 "installed": bool(rec.get("installed", False)),
@@ -683,6 +725,8 @@ def get_metadata(extension_id: str, _registry_data: Optional[Dict[str, Dict[str,
                 "published_at": manifest.get("published_at", rec.get("published_at")),
                 "updated_at": rec.get("updated_at", 0),
                 "install_source": rec.get("source", "local"),
+                "source_scope": src_scope,
+                "local_path": local_path,
                 "permissions": list(manifest.get("permissions") or rec.get("permissions") or []),
                 "dependencies": list(manifest.get("dependencies") or rec.get("dependencies") or []),
                 "cat_compatibility": manifest.get("compatibility", ">=0.7.0"),
@@ -691,7 +735,7 @@ def get_metadata(extension_id: str, _registry_data: Optional[Dict[str, Dict[str,
                 "runtime_error": rec.get("runtime_error"),
                 "state": _reg_flags(data, extension_id)[2],
                 "kind": "custom",
-                "action": manifest.get("action", f"ext_{extension_id}"),
+                "action": manifest.get("action", f"skill_{extension_id}" if ctype == "skill" else f"ext_{extension_id}"),
             }
         try:
             from .skills.registry import get_skill_registry
@@ -741,6 +785,27 @@ def get_metadata(extension_id: str, _registry_data: Optional[Dict[str, Dict[str,
         nbytes = _get_size_for(extension_id)
 
     meta = dict(base)
+    src_scope = "builtin"
+    origin_dir = ""
+    local_path = ""
+    has_conflict = False
+    if base.get("type") == "skill":
+        try:
+            if _skills_eng is None:
+                from .skills.engine import get_skills_engine
+                _skills_eng = get_skills_engine()
+            sk_eng = _skills_eng.get_skill(cid) or _skills_eng.get_skill(extension_id)
+            if sk_eng is not None:
+                src_scope = str(getattr(sk_eng, "source_scope", "builtin") or "builtin")
+                origin_dir = str(getattr(sk_eng, "origin_dir", "") or "")
+                local_path = str(getattr(sk_eng, "local_path", "") or "")
+                conflicts = _skills_eng.get_conflicts() if hasattr(_skills_eng, "get_conflicts") else []
+                has_conflict = any(
+                    str(c.get("skill_id", "")).lower() in (cid.lower(), extension_id.lower())
+                    for c in conflicts
+                )
+        except Exception:
+            pass
     meta.update({
         "size_bytes": nbytes,
         "size_display": _format_size(nbytes),
@@ -750,6 +815,10 @@ def get_metadata(extension_id: str, _registry_data: Optional[Dict[str, Dict[str,
         "install_time": rec.get("install_time", 0) if rec else 0,
         "updated_at": rec.get("updated_at", 0) if rec else 0,
         "install_source": "builtin",
+        "source_scope": src_scope,
+        "origin_dir": origin_dir,
+        "local_path": local_path,
+        "has_conflict": has_conflict,
         "install_error": rec.get("install_error"),
         "runtime_error": rec.get("runtime_error"),
     })
@@ -1123,6 +1192,146 @@ def check_for_dependencies(extension_id: str) -> List[str]:
         if extension_id in deps:
             dependents.append(ext["id"])
     return dependents
+
+
+def vercel_skills_status(workspace_root: Optional[str] = None) -> Dict[str, Any]:
+    """Inspect live Vercel Skills CLI (`cat-cli`) and Universal `.agents/skills/` integration state."""
+    ws = Path(workspace_root) if workspace_root else Path.cwd()
+    home = Path.home()
+    skill_dirs = {
+        "project_agents": ws / ".agents" / "skills",
+        "global_agents": home / ".agents" / "skills",
+        "project_cat": ws / ".cat" / "skills",
+        "global_cat": home / ".cat" / "skills",
+    }
+    counts: Dict[str, int] = {}
+    for key, dpath in skill_dirs.items():
+        cnt = 0
+        try:
+            if dpath.is_dir():
+                for child in dpath.iterdir():
+                    if child.is_dir() and any((child / nm).is_file() for nm in ("SKILL.md", "skill.md")):
+                        cnt += 1
+        except Exception:
+            cnt = 0
+        counts[key] = cnt
+
+    total_indexed = 0
+    conflicts_count = 0
+    try:
+        from .skills.engine import get_skills_engine
+        eng = get_skills_engine()
+        total_indexed = len(eng.list_skills())
+        conflicts_count = len(eng.get_conflicts())
+    except Exception:
+        pass
+
+    node_bin = shutil.which("node")
+    npx_bin = shutil.which("npx")
+    return {
+        "agent_id": "cat-cli",
+        "node_available": bool(node_bin),
+        "npx_available": bool(npx_bin),
+        "node_path": node_bin or "",
+        "npx_path": npx_bin or "",
+        "dirs": {k: str(v) for k, v in skill_dirs.items()},
+        "counts": counts,
+        "total_indexed_skills": total_indexed,
+        "conflicts_count": conflicts_count,
+    }
+
+
+def _validate_vercel_skill_spec(spec: str) -> Tuple[bool, str]:
+    """Validate package spec for `npx skills add <spec>` against injection and path traversal."""
+    import re as _re
+    s = (spec or "").strip()
+    if not s:
+        return False, "Package spec cannot be empty (use e.g. owner/repo or owner/repo@skill)."
+    if len(s) > 200:
+        return False, "Package spec is too long (max 200 chars)."
+    if s.startswith("-"):
+        return False, "Package spec cannot start with '-'."
+    if any(bad in s for bad in (";", "&", "|", "$", "`", "\n", "\r", "\x00", "..", "\\", " ")):
+        return False, "Package spec contains unsafe characters or path traversal."
+    if _re.fullmatch(r"[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+(@[A-Za-z0-9_.\-]+)?", s):
+        return True, s
+    if _re.fullmatch(r"https://github\.com/[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+(\.git)?", s):
+        return True, s
+    return False, "Unsupported spec format. Use owner/repo, owner/repo@skill, or https://github.com/owner/repo."
+
+
+def install_vercel_skill(
+    spec: str,
+    scope: str = "project",
+    workspace_root: Optional[str] = None,
+    _runner=None,
+) -> Tuple[bool, str]:
+    """Install a skill via Vercel Skills CLI (`npx skills add <spec> --agent cat-cli`).
+
+    Uses strict input validation, `shell=False`, no-window flags on Windows,
+    a 90s timeout, and refreshes CAT's skill registry on success.
+    """
+    import subprocess as _sp
+
+    ok_spec, clean_or_err = _validate_vercel_skill_spec(spec)
+    if not ok_spec:
+        return False, clean_or_err
+    clean_spec = clean_or_err
+
+    scope_norm = (scope or "project").strip().lower()
+    if scope_norm not in ("project", "global"):
+        return False, "Scope must be 'project' or 'global'."
+
+    npx_bin = shutil.which("npx") if _runner is None else "npx"
+    if not npx_bin:
+        return False, "npx / Node.js is not installed. Install Node.js 18+ to use Vercel Skills CLI."
+
+    cmd = [npx_bin, "--yes", "skills", "add", clean_spec, "--agent", "cat-cli", "--yes"]
+    if scope_norm == "global":
+        cmd.append("--global")
+
+    cwd = str(Path(workspace_root)) if workspace_root else os.getcwd()
+    run_kwargs: Dict[str, Any] = {
+        "cwd": cwd,
+        "capture_output": True,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+        "timeout": 90,
+        "shell": False,
+    }
+    if os.name == "nt":
+        run_kwargs["creationflags"] = getattr(_sp, "CREATE_NO_WINDOW", 0)
+
+    try:
+        runner = _runner or _sp.run
+        proc = runner(cmd, **run_kwargs)
+    except _sp.TimeoutExpired:
+        return False, "Vercel Skills CLI timed out after 90s."
+    except Exception as exc:
+        return False, f"Failed to run Vercel Skills CLI: {exc}"
+
+    out = ((getattr(proc, "stdout", "") or "") + "\n" + (getattr(proc, "stderr", "") or "")).strip()
+    if getattr(proc, "returncode", 1) != 0:
+        low = out.lower()
+        if "unknown agent" in low or "invalid agent" in low or "cat-cli" in low and "not found" in low:
+            return (
+                False,
+                "The published npm `skills` package does not yet include the `cat-cli` agent target "
+                "(fork patch prepared locally at docs/patches/vercel-skills-cat-cli.patch). "
+                "You can install into `.agents/skills/` directly and CAT will auto-discover it.",
+            )
+        snippet = (out[-360:] if out else f"exit code {getattr(proc, 'returncode', 1)}").replace("\r", " ")
+        return False, f"Vercel Skills CLI failed: {snippet}"
+
+    try:
+        from .skills.engine import get_skills_engine
+        from .skills.registry import get_skill_registry
+        get_skills_engine().load_personal_skills(workspace_root=cwd)
+        get_skill_registry().refresh()
+    except Exception:
+        pass
+    return True, f"✓ Installed '{clean_spec}' via Vercel Skills CLI ({scope_norm}) and refreshed CAT skills."
 
 
 def uninstall(extension_id: str, force: bool = False) -> Tuple[bool, str]:
@@ -1773,6 +1982,341 @@ def inspect_local_skill_package(
         return {"valid": False, "error": "Invalid or corrupted ZIP archive."}
     except Exception as e:
         return {"valid": False, "error": f"Failed to inspect package: {e}"}
+
+
+def install_skills_bundle(
+    source_path: str,
+    scope: str = "global",
+    workspace_root: Optional[str] = None,
+    auto_enable: bool = True,
+    on_progress: Optional[Any] = None,
+) -> Tuple[bool, str, List[Dict[str, Any]]]:
+    """Fast, safe single- or multi-skill installer for `.zip`, `.md`/`SKILL.md`, or folders.
+
+    Installs every valid `SKILL.md` directory directly into `~/.cat/skills/<slug>/`
+    (global) or `<workspace>/.cat/skills/<slug>/` (project), skips unrelated folders
+    (e.g. `prompts/`, `downloads/`, `.git/`), updates Extensions registry in ONE atomic
+    write, refreshes SkillsEngine/SkillRegistry ONCE, and returns a verified summary table.
+    """
+    import posixpath
+    import re as _re
+    import zipfile
+    from .extension_installer import is_safe_relpath
+    from .skills.skill_model import parse_skill_frontmatter, validate_skill_frontmatter
+
+    t0 = time.perf_counter()
+    cleaned = _clean_dropped_path(source_path or "")
+    if not cleaned:
+        return False, "No skill path provided.", []
+    src = Path(cleaned)
+    if not src.exists():
+        return False, f"Path not found: '{cleaned}'.", []
+
+    scope_norm = "project" if str(scope or "").lower() == "project" else "global"
+    if scope_norm == "project":
+        ws_root = workspace_root
+        if not ws_root:
+            try:
+                from . import workspace as _ws
+                ws_root = _ws.root_dir()
+            except Exception:
+                ws_root = os.getcwd()
+        target_base = Path(ws_root) / ".cat" / "skills"
+    else:
+        target_base = Path.home() / ".cat" / "skills"
+    target_base.mkdir(parents=True, exist_ok=True)
+
+    max_file_bytes = 5 * 1024 * 1024
+    max_total_bytes = 50 * 1024 * 1024
+    total_written = 0
+    installed: List[Dict[str, Any]] = []
+    skipped_invalid: List[str] = []
+
+    def _safe_slug(raw_name: str) -> str:
+        s = _re.sub(r"[^a-zA-Z0-9_\-]+", "-", str(raw_name or "").strip().lower()).strip("-_")
+        return s[:64]
+
+    def _is_zip_symlink(info: zipfile.ZipInfo) -> bool:
+        return ((info.external_attr >> 16) & 0o170000) == 0o120000
+
+    # Case 1: single .md / SKILL.md file
+    if src.is_file() and src.suffix.lower() == ".md":
+        raw_bytes = src.read_bytes()[:max_file_bytes]
+        text = raw_bytes.decode("utf-8", errors="replace")
+        fm, body = parse_skill_frontmatter(text)
+        fallback = src.parent.name if src.name.lower() == "skill.md" else src.stem
+        slug = _safe_slug(fm.get("name") or fallback)
+        if not slug:
+            return False, f"Could not determine a valid skill id from '{src.name}'.", []
+        dest_dir = target_base / slug
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest_md = dest_dir / "SKILL.md"
+        dest_md.write_bytes(raw_bytes)
+        ok_val, errs, warns = validate_skill_frontmatter(fm, skill_dir=dest_dir, body=body)
+        installed.append({
+            "id": slug,
+            "name": str(fm.get("name") or slug),
+            "description": str(fm.get("description") or "").strip(),
+            "version": str(fm.get("version") or (fm.get("metadata", {}) or {}).get("version") or "1.0.0"),
+            "publisher": str(fm.get("author") or (fm.get("metadata", {}) or {}).get("author") or "Imported"),
+            "category": str(fm.get("category") or "Imported Skills"),
+            "support_files": [],
+            "path": str(dest_dir),
+            "valid": ok_val,
+            "warnings": warns,
+            "errors": errs,
+        })
+
+    # Case 2: ZIP archive (single skill OR multi-skill bundle like motion-graphics-skills-main.zip)
+    elif src.is_file() and src.suffix.lower() == ".zip":
+        try:
+            with zipfile.ZipFile(src, "r") as zf:
+                members = [m for m in zf.infolist() if not m.is_dir() and not _is_zip_symlink(m)]
+                skill_md_entries = []
+                for m in members:
+                    norm_name = m.filename.replace("\\", "/")
+                    parts = [p for p in posixpath.normpath(norm_name).split("/") if p and p != "."]
+                    if not parts or any(p == ".." for p in parts):
+                        continue
+                    if any(p.lower() in (".git", "__pycache__", "node_modules") for p in parts):
+                        continue
+                    if parts[-1].lower() == "skill.md":
+                        skill_md_entries.append((tuple(parts[:-1]), m))
+
+                if not skill_md_entries:
+                    # Fallback to legacy single-package import (manifest.json / plain .md)
+                    ok, msg, meta = import_custom_extension_package(source_path=str(src), auto_install=True, auto_enable=auto_enable)
+                    if not ok:
+                        return False, msg, []
+                    return True, msg, ([meta] if meta else [])
+
+                # Deduplicate & sort by folder name
+                skill_roots = sorted({root_parts for root_parts, _ in skill_md_entries}, key=lambda rp: "/".join(rp).lower())
+                total_skills = len(skill_roots)
+                for _idx, root_parts in enumerate(skill_roots, start=1):
+                    prefix_len = len(root_parts)
+                    raw_folder = root_parts[-1] if root_parts else src.stem
+                    slug = _safe_slug(raw_folder)
+                    if not slug:
+                        continue
+                    if on_progress:
+                        try:
+                            on_progress(_idx, total_skills, slug)
+                        except Exception:
+                            pass
+                    dest_dir = target_base / slug
+                    support_files: List[str] = []
+                    skill_md_text = ""
+                    written_for_skill = 0
+                    for m in members:
+                        norm_name = m.filename.replace("\\", "/")
+                        parts = [p for p in posixpath.normpath(norm_name).split("/") if p and p != "."]
+                        if len(parts) <= prefix_len or tuple(parts[:prefix_len]) != root_parts:
+                            continue
+                        rel_parts = parts[prefix_len:]
+                        rel_posix = "/".join(rel_parts)
+                        if not rel_parts or not is_safe_relpath(rel_posix):
+                            continue
+                        if any(p.lower() in (".git", "__pycache__", "node_modules") for p in rel_parts):
+                            continue
+                        if m.file_size > max_file_bytes or total_written + m.file_size > max_total_bytes:
+                            continue
+                        dest_file = (dest_dir / Path(*rel_parts)).resolve()
+                        try:
+                            dest_file.relative_to(dest_dir.resolve())
+                        except ValueError:
+                            continue
+                        dest_file.parent.mkdir(parents=True, exist_ok=True)
+                        data = zf.read(m)[:max_file_bytes]
+                        dest_file.write_bytes(data)
+                        total_written += len(data)
+                        written_for_skill += 1
+                        if rel_posix.lower() == "skill.md":
+                            skill_md_text = data.decode("utf-8", errors="replace")
+                        else:
+                            support_files.append(rel_posix)
+
+                    if not skill_md_text:
+                        skipped_invalid.append(slug)
+                        continue
+                    fm, body = parse_skill_frontmatter(skill_md_text)
+                    ok_val, errs, warns = validate_skill_frontmatter(fm, skill_dir=dest_dir, body=body)
+                    meta_block = fm.get("metadata") if isinstance(fm.get("metadata"), dict) else {}
+                    installed.append({
+                        "id": slug,
+                        "name": str(fm.get("name") or slug),
+                        "description": str(fm.get("description") or "").strip(),
+                        "version": str(fm.get("version") or meta_block.get("version") or "1.0.0"),
+                        "publisher": str(fm.get("author") or meta_block.get("author") or "Imported"),
+                        "category": str(fm.get("category") or "Imported Skills"),
+                        "support_files": sorted(support_files),
+                        "path": str(dest_dir),
+                        "valid": ok_val,
+                        "warnings": warns,
+                        "errors": errs,
+                    })
+        except zipfile.BadZipFile:
+            return False, f"Invalid or corrupted ZIP archive: '{src}'.", []
+        except Exception as exc:
+            return False, f"Failed extracting ZIP '{src}': {exc}", []
+
+    # Case 3: Local directory (single skill OR multi-skill bundle directory)
+    elif src.is_dir():
+        found_dirs: List[Path] = []
+        for dirpath, dirnames, filenames in os.walk(src):
+            dirnames[:] = [d for d in dirnames if d.lower() not in (".git", "__pycache__", "node_modules")]
+            if any(fn.lower() == "skill.md" for fn in filenames):
+                found_dirs.append(Path(dirpath))
+                dirnames[:] = []  # do not recurse inside a skill folder
+        if not found_dirs:
+            ok, msg, meta = import_custom_extension_package(source_path=str(src), auto_install=True, auto_enable=auto_enable)
+            if not ok:
+                return False, msg, []
+            return True, msg, ([meta] if meta else [])
+
+        src_root_resolved = src.resolve()
+        sorted_dirs = sorted(found_dirs, key=lambda d: d.name.lower())
+        total_dirs = len(sorted_dirs)
+        for _idx, sdir in enumerate(sorted_dirs, start=1):
+            slug = _safe_slug(sdir.name)
+            if not slug:
+                continue
+            if on_progress:
+                try:
+                    on_progress(_idx, total_dirs, slug)
+                except Exception:
+                    pass
+            dest_dir = target_base / slug
+            support_files = []
+            skill_md_text = ""
+            for fpath in sorted(sdir.rglob("*")):
+                if not fpath.is_file():
+                    continue
+                try:
+                    f_res = fpath.resolve()
+                    f_res.relative_to(src_root_resolved)
+                    rel = fpath.relative_to(sdir)
+                except (OSError, ValueError):
+                    continue
+                if any(p.lower() in (".git", "__pycache__", "node_modules") for p in rel.parts):
+                    continue
+                if f_res.stat().st_size > max_file_bytes or total_written + f_res.stat().st_size > max_total_bytes:
+                    continue
+                dest_file = dest_dir / rel
+                dest_file.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(f_res, dest_file)
+                total_written += f_res.stat().st_size
+                rel_posix = rel.as_posix()
+                if rel_posix.lower() == "skill.md":
+                    skill_md_text = dest_file.read_text(encoding="utf-8", errors="replace")
+                else:
+                    support_files.append(rel_posix)
+            if not skill_md_text:
+                skipped_invalid.append(slug)
+                continue
+            fm, body = parse_skill_frontmatter(skill_md_text)
+            ok_val, errs, warns = validate_skill_frontmatter(fm, skill_dir=dest_dir, body=body)
+            meta_block = fm.get("metadata") if isinstance(fm.get("metadata"), dict) else {}
+            installed.append({
+                "id": slug,
+                "name": str(fm.get("name") or slug),
+                "description": str(fm.get("description") or "").strip(),
+                "version": str(fm.get("version") or meta_block.get("version") or "1.0.0"),
+                "publisher": str(fm.get("author") or meta_block.get("author") or "Imported"),
+                "category": str(fm.get("category") or "Imported Skills"),
+                "support_files": sorted(support_files),
+                "path": str(dest_dir),
+                "valid": ok_val,
+                "warnings": warns,
+                "errors": errs,
+            })
+    else:
+        return False, f"Unsupported skill package format: '{src}'. Use a .zip, .md/SKILL.md, or skill folder.", []
+
+    if not installed:
+        return False, f"No valid SKILL.md entries found in '{src}'.", []
+
+    # Single atomic Extensions registry update (no O(N^2) disk thrashing)
+    now = time.time()
+    try:
+        reg_state = _load_registry()
+        scope_tag = "project_cat" if scope_norm == "project" else "global_cat"
+        for item in installed:
+            reg_state[item["id"]] = {
+                "installed": True,
+                "enabled": bool(auto_enable),
+                "version": item["version"],
+                "install_time": now,
+                "size_bytes": _calc_size([Path(item["path"])]),
+                "type": "skill",
+                "published_at": None,
+                "updated_at": now,
+                "source": str(src),
+                "source_scope": scope_tag,
+                "local_path": item["path"],
+                "permissions": ["read_files"],
+                "dependencies": [],
+                "manifest": {
+                    "id": item["id"],
+                    "name": item["name"],
+                    "display_name": item["name"],
+                    "description": item["description"],
+                    "publisher": item["publisher"],
+                    "category": item["category"],
+                    "version": item["version"],
+                    "type": "skill",
+                    "icon": "🧠",
+                    "source_scope": scope_tag,
+                    "local_path": item["path"],
+                },
+                "install_error": None,
+                "runtime_error": None,
+            }
+        _save_registry(reg_state)
+    except Exception:
+        pass
+
+    # Single unified refresh so SkillsEngine, SkillRegistry, and Extensions see every skill immediately
+    verified_ids: List[str] = []
+    try:
+        from .skills.engine import get_skills_engine
+        from .skills.registry import get_skill_registry
+        eng = get_skills_engine()
+        eng.load_personal_skills(workspace_root=workspace_root)
+        for item in installed:
+            if auto_enable:
+                eng.activate_skill(item["id"])
+            else:
+                eng.deactivate_skill(item["id"])
+            if eng.get_skill(item["id"]) is not None and Path(item["path"], "SKILL.md").is_file():
+                verified_ids.append(item["id"])
+        get_skill_registry().refresh(workspace_root=workspace_root)
+    except Exception:
+        pass
+
+    if on_progress:
+        try:
+            on_progress(len(installed), len(installed), "done")
+        except Exception:
+            pass
+
+    elapsed_ms = int((time.perf_counter() - t0) * 1000)
+    lines = [
+        f"Installed **{len(installed)}** skill(s) in **{elapsed_ms} ms** — verified in CAT Skills & Extensions ({len(verified_ids)}/{len(installed)} indexed).\n",
+        f"**Location:** `{target_base}` (`{scope_norm}`)\n",
+        "| Skill | Supporting files | Status |",
+        "| :--- | :--- | :--- |",
+    ]
+    for item in installed:
+        sup = ", ".join(f"`{f}`" for f in item["support_files"][:6]) or "—"
+        if len(item["support_files"]) > 6:
+            sup += f" (+{len(item['support_files']) - 6} more)"
+        st = "✓ ready" if item["valid"] else f"⚠ {'; '.join(item['errors'])[:60]}"
+        lines.append(f"| `{item['id']}` | {sup} | {st} |")
+    if skipped_invalid:
+        lines.append(f"\nSkipped {len(skipped_invalid)} invalid folder(s): {', '.join(skipped_invalid)}")
+    lines.append("\nSkills are active immediately in this session — inspect with `/skill info <id>` or ask directly.")
+    return True, "\n".join(lines), installed
 
 
 def import_custom_extension_package(

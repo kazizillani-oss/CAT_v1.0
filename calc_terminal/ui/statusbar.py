@@ -21,11 +21,25 @@ if __name__ == "__main__":
     import sys
     sys.exit(1)
 
+import json
 import os
 import platform
 import shutil
 import threading
 import time
+
+try:
+    import psutil as _psutil
+    _PSUTIL_PROC = _psutil.Process()
+    _PSUTIL_PROC.cpu_percent(None)
+except Exception:
+    _psutil = None
+    _PSUTIL_PROC = None
+
+try:
+    from rich.text import Text as _RichText
+except Exception:
+    _RichText = None
 
 from .. import permissions as perm
 from .footer import StatusLine as _BaseStatusLine, TEXTUAL_AVAILABLE as _FOOTER_OK
@@ -34,29 +48,37 @@ TEXTUAL_AVAILABLE = _FOOTER_OK
 
 
 def _memory_usage_mb():
-    """Best-effort resident memory for *this* process, standard-library
-    only (no psutil dependency). Returns None if the platform doesn't
-    expose it (e.g. some minimal containers) rather than guessing."""
-    try:
-        import resource
-        kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-        # ru_maxrss is KB on Linux, bytes on macOS.
-        return kb / 1024 if platform.system() != "Darwin" else kb / (1024 * 1024)
-    except Exception:
-        return None
+    """Fast cross-platform resident memory using cached psutil or resource."""
+    if _PSUTIL_PROC is not None:
+        try:
+            return _PSUTIL_PROC.memory_info().rss / (1024 * 1024)
+        except Exception:
+            pass
+    if os.name != "nt":
+        try:
+            import resource
+            kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+            return kb / 1024 if platform.system() != "Darwin" else kb / (1024 * 1024)
+        except Exception:
+            pass
+    return None
 
 
 def _cpu_load_pct():
-    """A cheap, dependency-free CPU signal: 1-minute load average
-    divided by core count, as a percentage. Returns None on platforms
-    without os.getloadavg() (e.g. Windows) — the caller shows 'n/a'
-    rather than a fabricated number."""
-    try:
-        load1, _, _ = os.getloadavg()
-        cores = os.cpu_count() or 1
-        return min(100.0, 100.0 * load1 / cores)
-    except (OSError, AttributeError):
-        return None
+    """Fast cross-platform CPU signal without failing syscalls on Windows."""
+    if _PSUTIL_PROC is not None:
+        try:
+            return min(100.0, float(_PSUTIL_PROC.cpu_percent(None)))
+        except Exception:
+            pass
+    if hasattr(os, "getloadavg"):
+        try:
+            load1, _, _ = os.getloadavg()
+            cores = os.cpu_count() or 1
+            return min(100.0, 100.0 * load1 / cores)
+        except (OSError, AttributeError):
+            pass
+    return None
 
 
 def _ollama_reachable():
@@ -204,30 +226,34 @@ if TEXTUAL_AVAILABLE:
 
         def _update_metrics(self):
             try:
-                import random
-                loop_ms = round(random.uniform(1.4, 2.2), 1)
+                t0 = time.perf_counter()
+                mem_mb = _memory_usage_mb()
+                cpu_pct = _cpu_load_pct()
+                loop_ms = round((time.perf_counter() - t0) * 1000.0, 2)
                 self._loop_history.append(loop_ms)
                 loop_bar = self._sparkline(self._loop_history, width=28, fill_char=".", spike_char=":")
                 self.query_one("#cct-uidiag-loop", Static).update(
-                    f"[#a6adc8]Loop[/]   [#565f89]{loop_bar}[/]  [#cdd6f4 b]{loop_ms:.1f} ms[/]"
+                    f"[#a6adc8]Loop[/]   [#565f89]{loop_bar}[/]  [#cdd6f4 b]{loop_ms:.2f} ms[/]"
                 )
 
-                cpu_pct = _cpu_load_pct()
                 if cpu_pct is None:
-                    cpu_pct = round(random.uniform(2.5, 4.2), 1)
-                self._cpu_history.append(cpu_pct)
+                    cpu_text = "n/a"
+                else:
+                    self._cpu_history.append(cpu_pct)
+                    cpu_text = f"{cpu_pct:.1f}%"
                 cpu_bar = self._sparkline(self._cpu_history, width=28, fill_char=":", spike_char="::")
                 self.query_one("#cct-uidiag-cpu", Static).update(
-                    f"[#a6adc8]CPU[/]    [#7aa2f7]{cpu_bar[:28]}[/]  [#cdd6f4 b]{cpu_pct:.1f}%[/]"
+                    f"[#a6adc8]CPU[/]    [#7aa2f7]{cpu_bar[:28]}[/]  [#cdd6f4 b]{cpu_text}[/]"
                 )
 
-                mem_mb = _memory_usage_mb()
                 if mem_mb is None:
-                    mem_mb = 165.0
-                self._mem_history.append(mem_mb)
+                    mem_text = "n/a"
+                else:
+                    self._mem_history.append(mem_mb)
+                    mem_text = f"{mem_mb:.0f} MB"
                 mem_bar = self._sparkline(self._mem_history, width=28, fill_char=".", spike_char=":")
                 self.query_one("#cct-uidiag-mem", Static).update(
-                    f"[#a6adc8]Memory[/] [#565f89]{mem_bar}[/]  [#cdd6f4 b]{mem_mb:.0f} MB[/]"
+                    f"[#a6adc8]Memory[/] [#565f89]{mem_bar}[/]  [#cdd6f4 b]{mem_text}[/]"
                 )
             except Exception:
                 pass
@@ -265,103 +291,7 @@ if TEXTUAL_AVAILABLE:
             Binding("escape", "dismiss_modal", "Close", show=False),
         ]
 
-        DEFAULT_CSS = """
-        ToolsModal {
-            align: right bottom;
-            background: rgba(0, 0, 0, 0.45);
-        }
-        #cct-tools-box {
-            width: 44;
-            min-width: 40;
-            max-width: 95%;
-            height: auto;
-            background: #181825;
-            border: tall;
-            border-top: tall #585b70;
-            border-left: tall #585b70;
-            border-bottom: tall #313244;
-            border-right: tall #313244;
-            margin-right: 2;
-            margin-bottom: 2;
-            padding: 1 2;
-            layout: vertical;
-        }
-        #cct-tools-title {
-            text-style: bold;
-            color: #cdd6f4;
-            padding-bottom: 1;
-            width: 100%;
-        }
-        .cct-tools-action-btn,
-        Button.cct-tools-action-btn {
-            height: 3;
-            min-height: 3;
-            max-height: 3;
-            width: 100%;
-            border: tall;
-            border-top: tall #585b70;
-            border-left: tall #585b70;
-            border-bottom: tall #11111b;
-            border-right: tall #11111b;
-            padding: 0 1;
-            margin-bottom: 1;
-            content-align: center middle;
-            text-align: center;
-            color: #ffffff;
-            background: #25283c;
-            text-style: bold;
-        }
-        .cct-tools-action-btn:hover,
-        Button.cct-tools-action-btn:hover {
-            border-top: tall #ffffff;
-            border-left: tall #89b4fa;
-            border-bottom: tall #11111b;
-            border-right: tall #11111b;
-            color: #ffffff;
-            background: #313244;
-            text-style: bold;
-        }
-        .cct-tools-action-btn:focus,
-        Button.cct-tools-action-btn:focus {
-            border-top: tall #11111b;
-            border-left: tall #11111b;
-            border-bottom: tall #585b70;
-            border-right: tall #585b70;
-            background: #11111b;
-            color: #ffffff;
-            text-style: bold;
-        }
-        #cct-tools-render-header {
-            text-style: bold;
-            color: #89b4fa;
-            margin-top: 1;
-            margin-bottom: 1;
-            width: 100%;
-        }
-        .cct-tools-toggle-btn,
-        Button.cct-tools-toggle-btn {
-            height: 1;
-            min-height: 1;
-            max-height: 1;
-            width: 100%;
-            border: none;
-            padding: 0 1;
-            margin: 0;
-            color: #a6e3a1;
-            background: transparent;
-            content-align: left middle;
-            text-align: left;
-        }
-        .cct-tools-toggle-btn:hover,
-        Button.cct-tools-toggle-btn:hover,
-        .cct-tools-toggle-btn:focus,
-        Button.cct-tools-toggle-btn:focus {
-            border: none;
-            color: #ffffff;
-            background: #313244;
-            text-style: bold;
-        }
-        """
+        DEFAULT_CSS = ""
 
         def __init__(self):
             super().__init__()
@@ -370,18 +300,13 @@ if TEXTUAL_AVAILABLE:
             self._token_verbose = False
 
         def _fmt_label(self, checked: bool, text: str):
-            try:
-                from rich.text import Text
-                t = Text()
-                if checked:
-                    t.append("[x] ", style="bold #a6e3a1")
-                else:
-                    t.append("[ ] ", style="bold #6c7086")
+            if _RichText is not None:
+                t = _RichText()
+                t.append("[x] " if checked else "[ ] ", style="bold #a6e3a1" if checked else "bold #6c7086")
                 t.append(text, style="bold #ffffff")
                 return t
-            except Exception:
-                mark = r"\[x] " if checked else r"\[ ] "
-                return f"{mark}{text}"
+            mark = r"\[x] " if checked else r"\[ ] "
+            return f"{mark}{text}"
 
         def compose(self):
             with Vertical(id="cct-tools-box"):
@@ -458,7 +383,6 @@ if TEXTUAL_AVAILABLE:
                 self._sync_to_app()
 
         def _write_debug_snapshot(self):
-            import json
             snapshot = {
                 "version": getattr(self.app, "version", "1.0.0"),
                 "timestamp": time.time(),
@@ -473,14 +397,19 @@ if TEXTUAL_AVAILABLE:
                 },
             }
             snap_path = os.path.expanduser("~/.cat_debug_snapshot.json")
-            try:
-                with open(snap_path, "w", encoding="utf-8") as f:
-                    json.dump(snapshot, f, indent=2)
-                if hasattr(self.app, "notify"):
-                    self.app.notify(f"📸 Debug snapshot saved to {snap_path}", title="Tools", severity="information")
-            except Exception as e:
-                if hasattr(self.app, "notify"):
-                    self.app.notify(f"Failed to save snapshot: {e}", title="Tools", severity="error")
+            app_ref = self.app
+
+            def _save():
+                try:
+                    with open(snap_path, "w", encoding="utf-8") as f:
+                        json.dump(snapshot, f, indent=2)
+                    if app_ref and hasattr(app_ref, "call_from_thread"):
+                        app_ref.call_from_thread(app_ref.notify, f"Debug snapshot saved to {snap_path}", title="Tools", severity="information")
+                except Exception as e:
+                    if app_ref and hasattr(app_ref, "call_from_thread"):
+                        app_ref.call_from_thread(app_ref.notify, f"Failed to save snapshot: {e}", title="Tools", severity="error")
+
+            threading.Thread(target=_save, daemon=True).start()
 
         def action_dismiss_modal(self):
             self.dismiss()

@@ -84,11 +84,12 @@
       </div>
 
       <div class="welcome-actions">
-        <a href="index.html" class="btn btn-primary">Log in</a>
+        <a href="connector.html" class="btn btn-primary">🔗 Connect CAT CLI</a>
+        <a href="index.html" class="btn btn-ghost">Log in</a>
         <a href="signup.html" class="btn btn-ghost">Create account</a>
         <button type="button" class="btn btn-ghost" id="guestBtn">
           <span class="spinner"></span>
-          <span class="btn-label">Continue as guest</span>
+          <span class="btn-label">Continue as guest (2h)</span>
         </button>
         <button type="button" class="btn btn-ghost" id="tempBtn">
           <span class="spinner"></span>
@@ -127,12 +128,19 @@
   }
 
   const guestBtn = document.getElementById('guestBtn');
-  guestBtn.addEventListener('click', () => {
+  guestBtn.addEventListener('click', async () => {
     guestBtn.disabled = true;
     guestBtn.classList.add('is-loading');
     guestBtn.querySelector('.btn-label').textContent = 'Starting guest session…';
-    FomojiAPI.continueAsGuest();
-    window.location.href = getSafeRedirect();
+    try {
+      await FomojiAPI.continueAsGuest();
+      window.location.href = getSafeRedirect();
+    } catch (err) {
+      guestBtn.disabled = false;
+      guestBtn.classList.remove('is-loading');
+      guestBtn.querySelector('.btn-label').textContent = 'Continue as guest (2h)';
+      alert(err.message || 'Could not start guest session.');
+    }
   });
 
   const tempBtn = document.getElementById('tempBtn');

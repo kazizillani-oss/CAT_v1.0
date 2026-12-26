@@ -441,24 +441,17 @@ def obscura_stealth_fetch(url: str, timeout: float = 12.0) -> str:
         import certifi
         ctx.load_verify_locations(certifi.where())
     except Exception:
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
+        pass
+    try:
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    except Exception:
+        pass
 
     try:
-        try:
-            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
-                raw_bytes = resp.read()
-                charset = resp.headers.get_content_charset() or "utf-8"
-                return raw_bytes.decode(charset, errors="replace")
-        except ssl.SSLError:
-            # Fallback to unverified context if local CA certs are missing
-            unverified_ctx = getattr(ssl, "_create_unverified_context", None)
-            if unverified_ctx:
-                with urllib.request.urlopen(req, timeout=timeout, context=unverified_ctx()) as resp:
-                    raw_bytes = resp.read()
-                    charset = resp.headers.get_content_charset() or "utf-8"
-                    return raw_bytes.decode(charset, errors="replace")
-            raise
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+            raw_bytes = resp.read()
+            charset = resp.headers.get_content_charset() or "utf-8"
+            return raw_bytes.decode(charset, errors="replace")
     except Exception as e:
         return f"[Obscura Stealth Error] Fetch failed for {clean_url}: {e}"
 

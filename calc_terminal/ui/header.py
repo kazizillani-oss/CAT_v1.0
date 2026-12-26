@@ -1250,19 +1250,22 @@ if TEXTUAL_AVAILABLE:
                     mb.styles.max_width = 3
                     mb.styles.height = 1
                     mb.styles.padding = (0, 0)
+                    mb.styles.margin = (0, 1, 0, 0)
                     mb.styles.border = ("none", "transparent")
                 except Exception:
                     pass
                 try:
                     lg = self.query_one(Logo)
                     lg.styles.height = 1
-                    lg.styles.padding = (0, 1)
+                    lg.styles.padding = (0, 0)
+                    lg.styles.margin = (0, 1, 0, 0)
                 except Exception:
                     pass
                 try:
                     pp = self.query_one(PermissionPill)
                     pp.styles.height = 1
                     pp.styles.padding = (0, 1)
+                    pp.styles.margin = (0, 1)
                     pp.styles.border = ("none", "transparent")
                 except Exception:
                     pass
@@ -1270,8 +1273,9 @@ if TEXTUAL_AVAILABLE:
                     ws_el = self.query_one("#cct-header-right", Static)
                     ws_el.styles.height = 1
                     ws_el.styles.padding = (0, 1)
+                    ws_el.styles.margin = (0, 0)
                     ws_el.styles.border = ("none", "transparent")
-                    ws_el.styles.max_width = 14
+                    ws_el.styles.max_width = 16 if w >= 60 else 12
                 except Exception:
                     pass
             else:

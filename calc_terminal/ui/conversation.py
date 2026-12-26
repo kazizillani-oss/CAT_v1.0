@@ -84,17 +84,38 @@ _ALREADY_CODE_RE = re.compile(r"`[^`]*`")
 
 def _is_real_chem_formula(tok: str) -> bool:
     """True only if `tok` is a genuine chemical formula, not an ordinary
-    English acronym or programming abbreviation like URL, PM, API, HTML, JSON."""
+    English acronym or CamelCase identifier like GitHub, TypeScript, FastAPI, OpenAI."""
     if not tok or tok in _NON_CHEM_WORDS:
         return False
     # Pure uppercase letters with no digits/subscripts/superscripts/charges are acronyms
     if tok.isalpha() and tok.isupper():
         return False
-    # Must have digits, Unicode subscripts/superscripts, ionic charge, or mixed-case element pattern
     has_digit = any(c.isdigit() or '\u2080' <= c <= '\u2089' or '\u2070' <= c <= '\u2079' or c in '\u00b9\u00b2\u00b3' for c in tok)
     has_charge = any(c in '+-^' for c in tok)
-    has_mixed_element = bool(re.search(r'[A-Z][a-z]', tok))
-    return bool(has_digit or has_charge or has_mixed_element)
+    if has_digit or has_charge:
+        # Reject common versioned tech names like PyQt5, Http2, Python3, S3, ES6, OAuth2
+        if re.match(r"^(?:PyQt|Python|Http|Https|OAuth|Html|Css|Sha|Md|Base|Win|Node|Utf|Web|Es|Vue|React)\d+$", tok, re.IGNORECASE):
+            return False
+        # Require at least one valid chemical-like token with short lowercase element symbols (<=2)
+        if re.search(r"[a-z]{3,}", tok):
+            return False
+        return True
+    # Without digits/charges, only match short exact-case formulas like NaCl, HCl, LiBr, NaOH, MgO
+    if len(tok) > 6 or re.search(r"[a-z]{2,}", tok):
+        return False
+    # Reject known 2-word CamelCase words
+    if tok in ("GitHub", "TypeScript", "JavaScript", "FastAPI", "OpenAI", "PyQt", "WebUI", "DevOps", "NoSQL", "MySQL", "IoT", "SaAS", "PaAS", "IaAS", "MacOS", "IdE", "PhD"):
+        return False
+    parts = re.findall(r"[A-Z][a-z]?", tok)
+    if len(parts) < 2 or "".join(parts) != tok:
+        return False
+    _COMMON_ELEMENTS = {
+        "H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne",
+        "Na", "Mg", "Al", "Si", "P", "S", "Cl", "Ar", "K", "Ca",
+        "Ti", "Cr", "Mn", "Fe", "Co", "Ni", "Cu", "Zn", "Br", "Ag",
+        "Sn", "I", "Ba", "Pt", "Au", "Hg", "Pb", "U",
+    }
+    return all(p in _COMMON_ELEMENTS for p in parts)
 
 
 def _highlight_chemistry(text):
@@ -244,6 +265,7 @@ def _parse_activity_and_body(raw_text):
     raw_lines = raw_text.splitlines()
     act_items = []
     body_lines = []
+    in_fence = False
 
     _ACT_ICONS = (
         "🔧", "⚡", "🧠", "👁", "ℹ", "⚠", "🔬", "💻", "🔍", "🧪",
@@ -252,15 +274,28 @@ def _parse_activity_and_body(raw_text):
 
     for line in raw_lines:
         s = line.strip()
+        if s.startswith("```") or s.startswith("~~~"):
+            in_fence = not in_fence
+            body_lines.append(line)
+            continue
+        if in_fence:
+            body_lines.append(line)
+            continue
         if not s:
             if body_lines:
                 body_lines.append(line)
             continue
+        # Preserve markdown headings, tables, and normal bullet/numbered lists in body
+        if s.startswith("#") or s.startswith("|") or re.match(r"^(?:[-*+]|\d+\.)\s+", s):
+            body_lines.append(line)
+            continue
         clean_s = re.sub(r'^[>\s]+', '', s)
-        has_tool = any(x in clean_s for x in _ACT_ICONS)
+        # Only pull out genuine blockquote activity lines or explicit tool-status lines
+        is_quote = s.startswith(">")
+        has_tool = any(clean_s.startswith(x) or f"**{x}" in clean_s for x in _ACT_ICONS)
         has_mark = any(x in clean_s for x in ("✔ completed", "✖ failed", "⏳ running", "✅ complete"))
 
-        if has_tool or (s.startswith(">") and has_mark):
+        if (is_quote and (has_tool or has_mark)) or (clean_s.startswith(_ACT_ICONS) and has_mark):
             parts = re.split(r'(?<=[.)])\s+(?=[>\s]*[🔧⚡🧠👁ℹ⚠])', clean_s)
             for p in parts:
                 p_clean = re.sub(r'^[>\s]+', '', p.strip())
@@ -1010,14 +1045,17 @@ if TEXTUAL_AVAILABLE:
                 pass
 
         def on_enter(self, event) -> None:
+            # Skip hover border/reflow mutations while streaming so chat buttons
+            # and hotkeys stay snappy without layout thrashing.
             try:
+                if self._streaming or getattr(self.app, "_is_streaming", False):
+                    return
                 from .. import theme as _theme
                 is_light = _theme.is_light()
                 t = _theme.get_theme_obj()
                 snap = self._mode_snapshot or {}
                 accent = snap.get("accent_hex") or "#38bdf8"
                 hi, sh = _bevel_colors(accent)
-                self.styles.offset = (0, 0)
                 if self.role == "system":
                     if is_light:
                         glow = t.hex("accent_alt") if t else "#007acc"
@@ -1043,7 +1081,8 @@ if TEXTUAL_AVAILABLE:
 
         def on_leave(self, event) -> None:
             try:
-                self.styles.offset = (0, 0)
+                if self._streaming or getattr(self.app, "_is_streaming", False):
+                    return
                 self._freeze_mode_style()
             except Exception:
                 pass
@@ -1182,11 +1221,16 @@ if TEXTUAL_AVAILABLE:
             self._text += fragment
             now = time.monotonic()
             last = getattr(self, "_last_chunk_update", 0.0)
-            if now - last >= 0.065:  # ~15 FPS max update rate while streaming for smooth UI thread responsiveness
+            # Adaptive render throttle: large growing Markdown/HTML blocks re-parse
+            # slower on the UI thread, so scale the frame interval to keep buttons
+            # and composer keys responsive while streaming.
+            tlen = len(self._text)
+            interval = 0.065 if tlen < 2000 else (0.16 if tlen < 6000 else 0.28)
+            if now - last >= interval:
                 self._last_chunk_update = now
                 try:
                     self.update(self._build_content())
-                except Exception as e_build:
+                except Exception:
                     try:
                         self.update(self._text)
                     except Exception:
@@ -1199,12 +1243,12 @@ if TEXTUAL_AVAILABLE:
                         self._last_chunk_update = time.monotonic()
                         try:
                             self.update(self._build_content())
-                        except Exception as e_build:
+                        except Exception:
                             try:
                                 self.update(self._text)
                             except Exception:
                                 pass
-                    self.set_timer(0.065, _delayed_update)
+                    self.set_timer(interval, _delayed_update)
 
         def set_text(self, text, attachments=None):
             """Rewrite (minor-bug-fix spec): updates THIS bubble's own

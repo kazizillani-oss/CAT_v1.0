@@ -1112,13 +1112,16 @@ def main(argv=None):
         os.environ["CAT_ECO_MODE"] = "0"
         argv = [a for a in argv if a not in ("--performance", "--no-eco")]
 
-    # Auto-detect low-end hardware if eco mode not explicitly configured
+    # Defer cold hardware probe so `cat` launches instantly (never blocks on nvidia-smi/wmic)
     if "CAT_ECO_MODE" not in os.environ:
         try:
-            from .hardware_analyzer import HardwareAnalyzer
-            prof = HardwareAnalyzer.analyze()
-            if HardwareAnalyzer.is_low_end(prof):
-                os.environ["CAT_ECO_MODE"] = "1"
+            _hp = os.path.join(os.path.expanduser("~"), ".cat_hardware_profile.json")
+            if os.path.exists(_hp):
+                import json as _json
+                with open(_hp, "r", encoding="utf-8") as _hf:
+                    _cached_hw = _json.load(_hf)
+                if _cached_hw.get("is_low_end"):
+                    os.environ["CAT_ECO_MODE"] = "1"
         except Exception:
             pass
 
@@ -1837,8 +1840,7 @@ def _launch_cat_terminal():
     from .terminal_host import sanitize_terminal, install_terminal_guard, prepare_terminal_for_tui
     install_terminal_guard()
     prepare_terminal_for_tui()
-    boot_stop = None
-    boot_thread = None
+    bios_backdrop_active = False
     try:
         try:
             from .terminal_identity import init_terminal_identity
@@ -1853,57 +1855,224 @@ def _launch_cat_terminal():
         except Exception:
             pass
 
-        # Immediate pre-Textual startup indicator to eliminate the initial blank screen
-        try:
-            if sys.stdout.isatty():
-                sys.stdout.write("\033[?25l")  # hide cursor
-                import threading
-                boot_stop = threading.Event()
+        # Instant unified Retro Blue BIOS Boot & Welcome Screen on interactive TTY launch.
+        # Heavy Python imports run in a background thread while millisecond-0 renders the
+        # EXACT same truecolor #0000AA BIOS POST + Welcome frame as WelcomeModal (zero
+        # blank blue screen, zero ANSI 44 palette wash-out, exact box-width padding).
+        import_box = {}
+        bios_thread = None
+        if sys.stdout.isatty():
+            import threading as _thr
+            import shutil as _shutil
 
-                def _animate_boot():
-                    width, block, frame = 22, 6, 0
-                    while not boot_stop.wait(0.09):
-                        pos = frame % (width - block + 1)
-                        bar = "·" * pos + "━" * block + "·" * (width - pos - block)
-                        sys.stdout.write(
-                            "\r\033[K  \033[38;2;137;180;250m✦\033[0m "
-                            "\033[1;38;2;203;166;247mCAT CLI\033[0m "
-                            "\033[2mStarting workspace and AI runtime\033[0m  "
-                            f"\033[38;2;137;180;250m[{bar}]\033[0m"
-                        )
-                        sys.stdout.flush()
-                        frame += 1
+            _import_done = _thr.Event()
 
-                boot_thread = threading.Thread(target=_animate_boot, name="cat-cli-boot", daemon=True)
-                boot_thread.start()
+            def _bg_load_runtime():
+                try:
+                    import_box["stage"] = "Loading CAT CLI core runtime..."
+                    import_box["pct"] = 22
+                    from .app import App as _App
+                    import_box["stage"] = "Loading Textual UI & workspace..."
+                    import_box["pct"] = 58
+                    from .ui.app import launch_chat_app as _lca
+                    import_box["stage"] = "Initializing AI config & shell..."
+                    import_box["pct"] = 78
+                    _repl = _App()
+                    _cfg = {}
+                    try:
+                        from . import aicore as _aicore
+                        _cfg = _aicore.load_config() or {}
+                    except Exception:
+                        pass
+                    import_box["repl"] = _repl
+                    import_box["cfg"] = _cfg
+                    import_box["launch"] = _lca
+                    import_box["pct"] = 85
+                except BaseException as _exc:
+                    import_box["error"] = _exc
+                finally:
+                    _import_done.set()
+
+            def _row_line(text: str, inner_w: int, bg_sgr: str, fg_sgr: str) -> str:
+                vis = text[:inner_w]
+                pad = max(0, inner_w - len(vis))
+                return f"{bg_sgr}{fg_sgr}{vis}{' ' * pad}"
+
+            def _draw_bios_frame(frame: int, pct: int, stage: str) -> None:
+                sz = _shutil.get_terminal_size((80, 24))
+                tw = max(52, sz.columns)
+                th = max(18, sz.lines)
+                box_w = min(78, tw - 2)
+                inner_w = box_w - 4  # border chars + 1-col inner margins
+                bar_w = max(16, min(34, inner_w - 18))
+                filled = int(round((max(0, min(100, pct)) / 100.0) * bar_w))
+                bar = "█" * filled + "░" * (bar_w - filled)
+                spin = "|/-\\"[frame % 4]
+                ver = _version()
+                ws_name = os.path.basename(os.path.normpath(os.getcwd())) or os.getcwd()
+                ws_name = ws_name[:max(10, inner_w - 22)]
+
+                BG = "\033[48;2;0;0;170m"
+                SUNKEN = "\033[48;2;0;0;119m"
+                HDR_BG = "\033[48;2;200;210;232m"
+                HDR_FG = "\033[38;2;0;0;128m\033[1m"
+                WHT = "\033[38;2;255;255;255m\033[1m"
+                ICE = "\033[38;2;219;231;255m\033[22m"
+                YEL = "\033[38;2;255;255;85m\033[1m"
+                GRN = "\033[38;2;85;255;85m\033[1m"
+                TRK = "\033[38;2;51;85;204m\033[22m"
+                SHD = "\033[38;2;0;0;68m\033[22m"
+
+                title_txt = f" CAT-BIOS SETUP & POST UTILITY v{ver}  ·  CODING AGENT TERMINAL "
+                title_line = title_txt[:inner_w].center(inner_w)
+
+                logo = [
+                    "  ██████╗ █████╗ ████████╗",
+                    " ██╔════╝██╔══██╗╚══██╔══╝",
+                    " ██║     ███████║   ██║   ",
+                    " ██║     ██╔══██║   ██║   ",
+                    " ╚██████╗██║  ██║   ██║   ",
+                    "  ╚═════╝╚═╝  ╚═╝   ╚═╝   ",
+                ] if th >= 26 else [
+                    "  /\\_/\\   CAT CLI — CODING AGENT TERMINAL",
+                    " ( o.o )  UNIFIED BIOS POST & WELCOME SCREEN",
+                    "  > ^ <   ----------------------------------",
+                ]
+
+                ok_ws = "[OK]" if pct >= 20 else "[..]"
+                ok_rt = "[OK]" if pct >= 58 else "[..]"
+                ok_ai = "[OK]" if pct >= 78 else "[..]"
+                post_rows = [
+                    (GRN, "[OK]", f"  SYSTEM   : CAT CLI v{ver}  ·  6 Kitties Ready"),
+                    (GRN if pct >= 20 else YEL, ok_ws, f"  WORKSPACE: {ws_name}"),
+                    (GRN if pct >= 58 else YEL, ok_rt, f"  RUNTIME  : {stage}"),
+                    (GRN if pct >= 78 else YEL, ok_ai, "  FOMOJI   : background check ready"),
+                ]
+
+                left_pad = max(1, (tw - box_w) // 2)
+                content_h = 1 + 1 + len(logo) + 1 + len(post_rows) + 2 + 2 + 2
+                top_pad = max(1, (th - content_h - 1) // 2)
+
+                out = [f"\033[H{BG}"]
+                row_idx = top_pad
+
+                def _at(r: int, c: int, s: str) -> None:
+                    out.append(f"\033[{r};{c}H{s}")
+
+                _at(row_idx, left_pad, f"{BG}{ICE}╔{'═' * (box_w - 2)}╗")
+                row_idx += 1
+                _at(row_idx, left_pad, f"{BG}{ICE}║ {HDR_BG}{HDR_FG}{title_line}{BG}{SHD} ║")
+                row_idx += 1
+                _at(row_idx, left_pad, f"{BG}{ICE}║{' ' * (box_w - 2)}{SHD}║")
+                row_idx += 1
+                logo_fg = WHT if (frame // 3) % 2 == 0 else f"{ICE}\033[1m"
+                for ln in logo:
+                    _at(row_idx, left_pad, f"{BG}{ICE}║ {logo_fg}{ln[:inner_w].center(inner_w)}{BG}{SHD} ║")
+                    row_idx += 1
+                _at(row_idx, left_pad, f"{BG}{ICE}║ {SUNKEN}{SHD}┌{'─' * (inner_w - 2)}┐{BG}{SHD} ║")
+                row_idx += 1
+                for bcol, btxt, rtxt in post_rows:
+                    body = (rtxt)[:max(0, inner_w - 8)]
+                    pad_n = max(0, inner_w - 2 - len(btxt) - len(body))
+                    _at(
+                        row_idx,
+                        left_pad,
+                        f"{BG}{ICE}║ {SUNKEN}{SHD}│{bcol}{btxt}{WHT}{body}{' ' * pad_n}{ICE}│{BG}{SHD} ║",
+                    )
+                    row_idx += 1
+                _at(row_idx, left_pad, f"{BG}{ICE}║ {SUNKEN}{ICE}└{'─' * (inner_w - 2)}┘{BG}{SHD} ║")
+                row_idx += 1
+                status_txt = f" [{spin}] {stage}"
+                _at(row_idx, left_pad, f"{BG}{ICE}║ {YEL}{status_txt[:inner_w].center(inner_w)}{BG}{SHD} ║")
+                row_idx += 1
+                bar_plain_len = bar_w + 5
+                bl = max(0, (inner_w - bar_plain_len) // 2)
+                br = max(0, inner_w - bar_plain_len - bl)
+                _at(
+                    row_idx,
+                    left_pad,
+                    f"{BG}{ICE}║ {' ' * bl}{WHT}{'█' * filled}{TRK}{'░' * (bar_w - filled)} {YEL}{pct:3d}%{' ' * br}{BG}{SHD} ║",
+                )
+                row_idx += 1
+                _at(row_idx, left_pad, f"{BG}{SHD}╚{'═' * (box_w - 2)}╝")
+
+                keybar = " Enter/Space Continue  │  Esc Skip POST  │  Any Key / Tap Enter CAT CLI "
+                _at(th, 1, f"{SUNKEN}{ICE}{keybar[:tw].center(tw)}")
+                sys.stdout.write("".join(out))
                 sys.stdout.flush()
-        except Exception:
-            pass
 
-        from .app import App
-        from .ui.app import launch_chat_app
-        repl = App()
-        config = {}
-        try:
-            from . import aicore
-            config = aicore.load_config()
-        except Exception:
-            pass
+            try:
+                try:
+                    from . import theme as _bios_theme
+                    _bios_theme.enable_windows_ansi()
+                except Exception:
+                    pass
+                # Paint frame-0 BIOS POST box immediately in the same write as alt-screen
+                # switch so no blank solid-blue screen can flash before the first frame.
+                sys.stdout.write("\033[?1049h\033[?25l\033[48;2;0;0;170m\033[38;2;255;255;255m\033[2J\033[H")
+                bios_backdrop_active = True
+                import_box["pct"] = 8
+                import_box["stage"] = "Starting CAT BIOS POST..."
+                _draw_bios_frame(0, 8, "Starting CAT BIOS POST...")
+                bios_thread = _thr.Thread(target=_bg_load_runtime, name="cat-bios-load", daemon=True)
+                bios_thread.start()
+                frame = 1
+                shown_pct = 8
+                while not _import_done.is_set():
+                    target_pct = int(import_box.get("pct", 12))
+                    if shown_pct < target_pct:
+                        shown_pct = min(target_pct, shown_pct + 4)
+                    else:
+                        shown_pct = min(84, shown_pct + (1 if frame % 2 == 0 else 0))
+                    _draw_bios_frame(frame, shown_pct, str(import_box.get("stage", "Loading runtime...")))
+                    frame += 1
+                    _import_done.wait(0.06)
+                os.environ["CAT_BIOS_HANDOFF_PCT"] = str(max(25, min(90, shown_pct)))
+                _draw_bios_frame(frame, max(85, shown_pct), "Launching CAT CLI interface...")
+            except Exception as _bios_exc:
+                # Never leave users on a silent blank blue screen — restore and print stage.
+                try:
+                    sys.stdout.write(f"\033[0m\033[H\n  CAT CLI v{_version()} — Loading runtime...\n")
+                    sys.stdout.flush()
+                    log_dir = pathlib.Path.home() / ".cat" / "logs"
+                    log_dir.mkdir(parents=True, exist_ok=True)
+                    with open(log_dir / "crash.log", "a", encoding="utf-8") as _lf:
+                        _lf.write(f"[bios_frame_error] {type(_bios_exc).__name__}: {_bios_exc}\n")
+                except Exception:
+                    pass
+
+        if "error" in import_box:
+            raise import_box["error"]
+        if "launch" in import_box:
+            repl = import_box["repl"]
+            config = import_box.get("cfg") or {}
+            launch_chat_app = import_box["launch"]
+        else:
+            from .app import App
+            from .ui.app import launch_chat_app
+            repl = App()
+            config = {}
+            try:
+                from . import aicore
+                config = aicore.load_config()
+            except Exception:
+                pass
         stats = {
             "solved": len(repl.history),
             "provider": config.get("provider") or "none",
             "model": config.get("model") or "none",
         }
-        if boot_stop is not None:
-            boot_stop.set()
-            if boot_thread is not None:
-                boot_thread.join(timeout=0.3)
-            sys.stdout.write("\r\033[K\033[?25h")
-            sys.stdout.flush()
         while True:
             ok, msg = launch_chat_app(repl, repl.history, stats)
             if ok:
                 break
+            if bios_backdrop_active:
+                try:
+                    sys.stdout.write("\033[0m\033[?25h\033[?1049l")
+                    sys.stdout.flush()
+                except Exception:
+                    pass
+                bios_backdrop_active = False
             try:
                 from . import theme
                 theme.enable_windows_ansi()
@@ -1928,10 +2097,12 @@ def _launch_cat_terminal():
                 break
         return 0
     finally:
-        if boot_stop is not None:
-            boot_stop.set()
-            if boot_thread is not None and boot_thread.is_alive():
-                boot_thread.join(timeout=0.3)
+        if bios_backdrop_active:
+            try:
+                sys.stdout.write("\033[0m\033[?25h\033[?1049l")
+                sys.stdout.flush()
+            except Exception:
+                pass
         sanitize_terminal()
 
 
@@ -1956,20 +2127,18 @@ def bootstrap():
         DEFAULT_PERMISSIONS,
     )
 
-    # Ensure server is running first with proper dependency checks and auto-start
+    # Start Fomoji server/install in background so CAT CLI opens instantaneously
     from .fomoji_manager import initialize_fomoji_subsystem
-    server_ok = initialize_fomoji_subsystem(interactive=True)
-    if not server_ok and not check_server_reachable(timeout=3):
-        # Fomoji is an optional component — CAT starts in standalone/offline mode without crashing!
+    try:
+        initialize_fomoji_subsystem(interactive=False, background=True)
+    except Exception:
+        pass
+    if os.environ.get("CAT_REQUIRE_AUTH") != "1":
+        if not check_server_reachable(timeout=0.4):
+            os.environ["CAT_ALLOW_NO_AUTH"] = "1"
+            return _launch_cat_terminal()
+    elif not check_server_reachable(timeout=3):
         os.environ["CAT_ALLOW_NO_AUTH"] = "1"
-        try:
-            from . import theme
-            theme.enable_windows_ansi()
-            print(theme.orange("  ⚠ Fomoji identity server is unavailable."))
-            print(theme.dim("    Launching CAT CLI in standalone offline mode...\n"))
-        except Exception:
-            print("  ⚠ Fomoji identity server is unavailable.")
-            print("    Launching CAT CLI in standalone offline mode...\n")
         return _launch_cat_terminal()
 
     # Check if user is already authenticated

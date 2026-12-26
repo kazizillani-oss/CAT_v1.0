@@ -303,7 +303,6 @@ function fallbackCopy(text, label) {
 
     list.querySelectorAll('[data-connect]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        if (account.isGuest) { alert('Create an account first — guest connections aren\u2019t supported here yet.'); return; }
         btn.disabled = true;
         try {
           const perms = JSON.parse(btn.dataset.perms || '[]');
@@ -374,7 +373,6 @@ function fallbackCopy(text, label) {
   });
 
   document.getElementById('pcApproveBtn').addEventListener('click', async () => {
-    if (account.isGuest) { alert('Create an account first \u2014 guest sessions can\u2019t approve app connections.'); return; }
     try {
       await FomojiConnector.approveDeviceCode(currentLookupCode);
       pendingCard.classList.add('is-hidden');

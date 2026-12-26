@@ -354,6 +354,7 @@ def _serialize_current_modes():
             "gradient": [_rgb_to_hex(grad[0]), _rgb_to_hex(grad[1])] if grad and len(grad)==2 else None,
             "purpose": v.get("purpose", ""),
             "system_prompt": v.get("system_prompt", ""),
+            "agent_id": v.get("agent_id", ""),
         }
     return out
 

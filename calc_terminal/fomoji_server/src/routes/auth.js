@@ -5,7 +5,18 @@ const express = require('express');
 const db = require('../db');
 const { randomFomojiId, randomInternalId } = require('../id');
 const { hashSecret, verifySecret, sha256Hex, randomRecoveryCode } = require('../password');
-const { loginRateLimiter, signupRateLimiter, passwordResetRateLimiter } = require('../security');
+const {
+  loginRateLimiter,
+  signupRateLimiter,
+  passwordResetRateLimiter,
+  getClientIp,
+  isIpBanned,
+  banIp,
+  recordIpEvent,
+  countDistinctUsersForIp,
+  countEventsForIp,
+  DAY_MS,
+} = require('../security');
 
 const router = express.Router();
 
@@ -233,10 +244,40 @@ router.post('/password/register', signupRateLimiter, (req, res) => {
 // server-side (see connectorPermissions.RESTRICTED_IDENTITY_TYPES) no
 // matter what an application asks for, and the account itself expires.
 // ---------------------------------------------------------------------
-const TEMP_MAX_HOURS = 24 * 7; // one week ceiling, whatever the caller requests
-const TEMP_DEFAULT_HOURS = 24;
+const TEMP_MAX_HOURS = 2; // strictly 2-hour maximum lifetime for temporary/guest accounts
+const TEMP_DEFAULT_HOURS = 2;
+
+function _checkBanResponse(res, ip) {
+  const ban = isIpBanned(ip);
+  if (ban.banned) {
+    res.setHeader('Retry-After', String(ban.retryAfterSeconds));
+    res.status(403).json({
+      error: 'ip_banned',
+      message: `This IP is blocked (${ban.reason}). Try again in ${Math.ceil(ban.retryAfterSeconds / 60)} min.`,
+      retryAfterSeconds: ban.retryAfterSeconds,
+    });
+    return true;
+  }
+  return false;
+}
 
 router.post('/temporary/create', signupRateLimiter, (req, res) => {
+  const ip = getClientIp(req);
+  if (_checkBanResponse(res, ip)) return;
+
+  // Enforce max 1 active guest/temporary account per IP; repeated attempts ban the IP.
+  const activeGuest = db.prepare(
+    `SELECT id FROM users WHERE created_ip = ? AND identity_type IN ('TEMPORARY', 'GUEST') AND (expires_at IS NULL OR expires_at > ?)`
+  ).get(ip, new Date().toISOString());
+  if (activeGuest) {
+    banIp(ip, 'multiple_guest_accounts', DAY_MS);
+    return res.status(403).json({
+      error: 'ip_banned',
+      message: 'Only 1 active guest account is allowed per IP. This IP has been blocked for 24 hours.',
+      retryAfterSeconds: Math.ceil(DAY_MS / 1000),
+    });
+  }
+
   const { name, hours } = req.body || {};
   const ttlHours = Math.min(Math.max(Number(hours) || TEMP_DEFAULT_HOURS, 1), TEMP_MAX_HOURS);
   const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000).toISOString();
@@ -248,8 +289,8 @@ router.post('/temporary/create', signupRateLimiter, (req, res) => {
 
   const internalId = randomInternalId();
   db.prepare(
-    `INSERT INTO users (id, fomoji_id, name, identity_type, expires_at) VALUES (?, ?, ?, 'TEMPORARY', ?)`
-  ).run(internalId, fomojiId, (name || '').trim() || 'Guest', expiresAt);
+    `INSERT INTO users (id, fomoji_id, name, identity_type, expires_at, created_ip) VALUES (?, ?, ?, 'TEMPORARY', ?, ?)`
+  ).run(internalId, fomojiId, (name || '').trim() || 'Guest', expiresAt, ip);
 
   req.session.userId = internalId;
   logEvent(internalId, 'account_created', 'temporary');
@@ -292,6 +333,9 @@ router.post('/temporary/upgrade', requireAuth, signupRateLimiter, (req, res) => 
 });
 
 router.post('/password/login', loginRateLimiter, (req, res) => {
+  const ip = getClientIp(req);
+  if (_checkBanResponse(res, ip)) return;
+
   const { identifier, password } = req.body || {};
   if (!identifier || !password) return res.status(400).json({ error: 'invalid_credentials' });
 
@@ -312,6 +356,16 @@ router.post('/password/login', loginRateLimiter, (req, res) => {
     return res.status(401).json({ error: 'invalid_credentials' });
   }
 
+  recordIpEvent(ip, 'login_user', user.id);
+  if (countDistinctUsersForIp(ip, DAY_MS) >= 3) {
+    banIp(ip, 'excessive_account_switching', DAY_MS);
+    return res.status(403).json({
+      error: 'ip_banned',
+      message: 'Repeated account switching detected. Blocked for 24 hours.',
+      retryAfterSeconds: Math.ceil(DAY_MS / 1000),
+    });
+  }
+
   clearFailures(identifier);
   req.session.userId = user.id;
   logEvent(user.id, 'login', 'password');
@@ -319,6 +373,9 @@ router.post('/password/login', loginRateLimiter, (req, res) => {
 });
 
 router.post('/password/reset', passwordResetRateLimiter, (req, res) => {
+  const ip = getClientIp(req);
+  if (_checkBanResponse(res, ip)) return;
+
   const { identifier, recoveryCode, newPassword } = req.body || {};
   if (!identifier || !recoveryCode || !newPassword) {
     return res.status(400).json({ error: 'invalid_recovery' });
@@ -349,6 +406,16 @@ router.post('/password/reset', passwordResetRateLimiter, (req, res) => {
     return res.status(401).json({ error: 'invalid_recovery' });
   }
 
+  recordIpEvent(ip, 'password_change', user.id);
+  if (countEventsForIp(ip, 'password_change', DAY_MS) >= 3) {
+    banIp(ip, 'excessive_password_changes', DAY_MS);
+    return res.status(403).json({
+      error: 'ip_banned',
+      message: 'Too many password changes detected. Blocked for 24 hours.',
+      retryAfterSeconds: Math.ceil(DAY_MS / 1000),
+    });
+  }
+
   clearFailures(identifier);
   const newPasswordHash = hashSecret(newPassword);
   const newRecoveryCode = randomRecoveryCode();
@@ -360,7 +427,10 @@ router.post('/password/reset', passwordResetRateLimiter, (req, res) => {
   res.json({ newRecoveryCode });
 });
 
-router.post('/password/change', requireAuth, (req, res) => {
+router.post('/password/change', requireAuth, passwordResetRateLimiter, (req, res) => {
+  const ip = getClientIp(req);
+  if (_checkBanResponse(res, ip)) return;
+
   const { currentPassword, newPassword } = req.body || {};
   const user = db.prepare(`SELECT * FROM users WHERE id = ?`).get(req.session.userId);
   if (!user) return res.status(401).json({ error: 'not_authenticated' });
@@ -372,6 +442,16 @@ router.post('/password/change', requireAuth, (req, res) => {
   }
   if (!newPassword || newPassword.length < 8) {
     return res.status(400).json({ error: 'invalid_password' });
+  }
+
+  recordIpEvent(ip, 'password_change', user.id);
+  if (countEventsForIp(ip, 'password_change', DAY_MS) >= 3) {
+    banIp(ip, 'excessive_password_changes', DAY_MS);
+    return res.status(403).json({
+      error: 'ip_banned',
+      message: 'Too many password changes detected. Blocked for 24 hours.',
+      retryAfterSeconds: Math.ceil(DAY_MS / 1000),
+    });
   }
 
   const newPasswordHash = hashSecret(newPassword);

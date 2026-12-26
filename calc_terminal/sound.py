@@ -37,6 +37,7 @@ _DEFAULT_SETTINGS = {
     "completion_sound": True,
     "close_sound": True,
     "notify_sound": True,
+    "agent_speak_enabled": False,
 }
 
 _SETTINGS = dict(_DEFAULT_SETTINGS)

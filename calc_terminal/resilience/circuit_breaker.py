@@ -94,8 +94,9 @@ class CircuitBreaker:
         error: str = "",
         is_rate_limit: bool = False,
         cooldown_seconds: Optional[float] = None,
+        force_open: bool = False,
     ) -> None:
-        """Increment failure counter and trip breaker if threshold exceeded."""
+        """Increment failure counter and trip breaker if threshold exceeded (or immediately if force_open)."""
         with self._lock:
             rec = self._get_record(provider, model)
             rec["consecutive_failures"] += 1
@@ -108,8 +109,8 @@ class CircuitBreaker:
                 self.rate_limit_cooldown if is_rate_limit else self.default_cooldown
             )
 
-            # In HALF_OPEN, any failure immediately trips back to OPEN with full cooldown
-            if rec["state"] == CircuitBreakerState.HALF_OPEN:
+            # In HALF_OPEN or permanent failure (404 / 401 / 403), immediately trip to OPEN
+            if force_open or rec["state"] == CircuitBreakerState.HALF_OPEN:
                 rec["state"] = CircuitBreakerState.OPEN
                 rec["cooldown_until"] = now + cooldown
             elif is_rate_limit or rec["consecutive_failures"] >= self.failure_threshold:

@@ -1,0 +1,240 @@
+From 75610de676769244bfc88a90268319cc0ea04d57 Mon Sep 17 00:00:00 2001
+From: Kazi_Zillani/codezx <kazizillani@gmail.com>
+Date: Sat, 26 Dec 2026 19:48:49 +0530
+Subject: [PATCH] feat(agents): add CAT CLI (cat-cli) agent definition
+
+---
+ README.md                           |  2 +-
+ docs/agents.md                      |  2 ++
+ docs/creating-skills.md             |  1 +
+ package.json                        |  1 +
+ src/agents/definitions.test.ts      | 15 ++++++++
+ src/agents/definitions.ts           |  9 +++++
+ src/commands/add/add-prompt.test.ts | 21 +++++++++++
+ src/commands/add/add.test.ts        | 55 +++++++++++++++++++++++++++++
+ src/types.ts                        |  1 +
+ 9 files changed, 106 insertions(+), 1 deletion(-)
+
+diff --git a/README.md b/README.md
+index 952bdb6..bbe46f1 100644
+--- a/README.md
++++ b/README.md
+@@ -3,7 +3,7 @@
+ CLI for the open agent skills ecosystem. Discover reusable agent instructions at [skills.sh](https://skills.sh).
+ 
+ <!-- agent-list:start -->
+-Supports **OpenCode**, **Claude Code**, **Codex**, **Cursor**, and [74 more](docs/agents.md).
++Supports **OpenCode**, **Claude Code**, **Codex**, **Cursor**, and [75 more](docs/agents.md).
+ <!-- agent-list:end -->
+ 
+ <p>
+diff --git a/docs/agents.md b/docs/agents.md
+index 1bc725a..a3dfd73 100644
+--- a/docs/agents.md
++++ b/docs/agents.md
+@@ -12,6 +12,7 @@
+ | Antigravity | `antigravity` | `.agents/skills/` | `~/.gemini/config/skills/` |
+ | AstrBot | `astrbot` | `data/skills/` | `~/.astrbot/data/skills/` |
+ | IBM Bob | `bob` | `.bob/skills/` | `~/.bob/skills/` |
++| CAT CLI | `cat-cli` | `.cat/skills/` | `~/.cat/skills/` |
+ | Claude Code | `claude-code` | `.claude/skills/` | `~/.claude/skills/` |
+ | OpenClaw | `openclaw` | `.agents/skills/` | `~/.openclaw/skills/` |
+ | CodeArts Agent | `codearts-agent` | `.codeartsdoer/skills/` | `~/.codeartsdoer/skills/` |
+@@ -67,6 +68,7 @@ All agents follow the [Agent Skills specification](https://agentskills.io). Opti
+ Agent skill docs:
+ [Amp](https://ampcode.com/manual#agent-skills),
+ [Antigravity](https://antigravity.google/docs/skills),
++[CAT CLI](https://github.com/kazizillani-oss/CAT_v1.0),
+ [Claude Code](https://code.claude.com/docs/en/skills),
+ [Cline](https://docs.cline.bot/features/skills),
+ [CodeBuddy](https://www.codebuddy.ai/docs/ide/Features/Skills),
+diff --git a/docs/creating-skills.md b/docs/creating-skills.md
+index 5cbe27c..41ba79d 100644
+--- a/docs/creating-skills.md
++++ b/docs/creating-skills.md
+@@ -58,6 +58,7 @@ metadata:
+ - `.agents/skills/`
+ - `data/skills/`
+ - `.bob/skills/`
++- `.cat/skills/`
+ - `.claude/skills/`
+ - `.codeartsdoer/skills/`
+ - `.codebuddy/skills/`
+diff --git a/package.json b/package.json
+index 188ae05..a6cb232 100644
+--- a/package.json
++++ b/package.json
+@@ -65,6 +65,7 @@
+     "autohand-code",
+     "augment",
+     "bob",
++    "cat-cli",
+     "claude-code",
+     "openclaw",
+     "cline",
+diff --git a/src/agents/definitions.test.ts b/src/agents/definitions.test.ts
+index 8b9ad4d..ef03ec0 100644
+--- a/src/agents/definitions.test.ts
++++ b/src/agents/definitions.test.ts
+@@ -183,6 +183,13 @@ describe('agent definitions (lazy registry)', () => {
+     expect(getVisibleUniversalAgents()).not.toContain('qoder-cn');
+     expect(AGENT_PROJECT_SKILL_DIRS).toContain('.qoder/skills');
+ 
++    expect(agents['cat-cli'].displayName).toBe('CAT CLI');
++    expect(agents['cat-cli'].skillsDir).toBe('.cat/skills');
++    expect(agents['cat-cli'].globalSkillsDir).toBe(join(home, '.cat', 'skills'));
++    expect(isUniversalAgent('cat-cli')).toBe(false);
++    expect(readsCanonicalGlobally('cat-cli')).toBe(false);
++    expect(AGENT_PROJECT_SKILL_DIRS).toContain('.cat/skills');
++
+     expect('kimi-code-cli' in agents).toBe(true);
+     expect('kimi-cli' in agents).toBe(false);
+     expect(agents['kimi-code-cli'].globalSkillsDir).toBe(join(home, '.agents', 'skills'));
+@@ -355,6 +362,14 @@ describe('agent definitions (lazy registry)', () => {
+       rmSync(join(home, '.rovo'), { recursive: true });
+       mkdirSync(join(home, '.rovodev'));
+       await expect(agents.rovodev.detectInstalled()).resolves.toBe(true);
++      rmSync(join(home, '.rovodev'), { recursive: true });
++
++      await expect(agents['cat-cli'].detectInstalled()).resolves.toBe(false);
++      for (const marker of ['.cat', '.cct_data', '.cct_welcome_seen']) {
++        mkdirSync(join(home, marker));
++        await expect(agents['cat-cli'].detectInstalled()).resolves.toBe(true);
++        rmSync(join(home, marker), { recursive: true });
++      }
+     } finally {
+       rmSync(temp, { recursive: true, force: true });
+     }
+diff --git a/src/agents/definitions.ts b/src/agents/definitions.ts
+index 7f6d45d..2749f38 100644
+--- a/src/agents/definitions.ts
++++ b/src/agents/definitions.ts
+@@ -314,6 +314,15 @@ const AGENT_SPECS: Record<AgentType, AgentSpec> = {
+     globalSkillsDir: '.bob/skills',
+     detect: '.bob',
+   },
++  'cat-cli': {
++    displayName: 'CAT CLI',
++    skillsDir: '.cat/skills',
++    globalSkillsDir: '.cat/skills',
++    detect: ({ home }) =>
++      existsSync(join(home, '.cat')) ||
++      existsSync(join(home, '.cct_data')) ||
++      existsSync(join(home, '.cct_welcome_seen')),
++  },
+   'claude-code': {
+     displayName: 'Claude Code',
+     skillsDir: '.claude/skills',
+diff --git a/src/commands/add/add-prompt.test.ts b/src/commands/add/add-prompt.test.ts
+index 7cc45bd..50aa0c3 100644
+--- a/src/commands/add/add-prompt.test.ts
++++ b/src/commands/add/add-prompt.test.ts
+@@ -139,6 +139,27 @@ describe('selectAgentsInteractive', () => {
+     const itemValues = values(promptArgs().items);
+     expect(itemValues.slice(0, 2)).toEqual(expect.arrayContaining(['continue', 'trae']));
+   });
++
++  it('offers CAT CLI as a selectable agent in both project and global scopes and prioritizes it when detected', async () => {
++    await selectAgentsInteractive({ global: false, installedAgents: ['cat-cli'] });
++    const projectArgs = promptArgs();
++    expect(projectArgs.items).toContainEqual({
++      value: 'cat-cli',
++      label: agents['cat-cli'].displayName,
++      hint: '.cat/skills',
++    });
++    expect(projectArgs.items[0]?.value).toBe('cat-cli');
++
++    vi.mocked(searchMultiselectModule.searchMultiselect).mockClear();
++    await selectAgentsInteractive({ global: true, installedAgents: ['cat-cli'] });
++    const globalArgs = promptArgs();
++    expect(globalArgs.items).toContainEqual({
++      value: 'cat-cli',
++      label: agents['cat-cli'].displayName,
++      hint: agents['cat-cli'].globalSkillsDir,
++    });
++    expect(globalArgs.items[0]?.value).toBe('cat-cli');
++  });
+ });
+ 
+ describe('promptForInstallScope', () => {
+diff --git a/src/commands/add/add.test.ts b/src/commands/add/add.test.ts
+index 42717c9..fb4e07c 100644
+--- a/src/commands/add/add.test.ts
++++ b/src/commands/add/add.test.ts
+@@ -789,6 +789,61 @@ Instructions here.
+         true
+       );
+     });
++
++    it('installs, lists, and removes skills for cat-cli across project, global, and multi-agent modes', () => {
++      const env = { HOME: agentHome, USERPROFILE: agentHome };
++
++      // Project install into .cat/skills even when .cat/ does not exist yet
++      const projAdd = runCli(
++        ['add', source, '-a', 'cat-cli', '-a', 'claude-code', '--copy', '-y'],
++        project,
++        env
++      );
++      expect(projAdd.exitCode, projAdd.stderr).toBe(0);
++      expect(existsSync(join(project, '.cat', 'skills', 'scope-skill', 'SKILL.md'))).toBe(true);
++      expect(existsSync(join(project, '.claude', 'skills', 'scope-skill', 'SKILL.md'))).toBe(true);
++
++      const projList = runCli(['list', '-a', 'cat-cli', '--json'], project, env);
++      expect(projList.exitCode, projList.stderr).toBe(0);
++      const projItems = JSON.parse(projList.stdout);
++      expect(projItems).toEqual(
++        expect.arrayContaining([
++          expect.objectContaining({
++            name: 'scope-skill',
++            agents: expect.arrayContaining(['CAT CLI']),
++          }),
++        ])
++      );
++
++      const projRemove = runCli(['remove', 'scope-skill', '-a', 'cat-cli', '-y'], project, env);
++      expect(projRemove.exitCode, projRemove.stderr).toBe(0);
++      expect(existsSync(join(project, '.cat', 'skills', 'scope-skill'))).toBe(false);
++      expect(existsSync(join(project, '.claude', 'skills', 'scope-skill', 'SKILL.md'))).toBe(true);
++
++      // Global install into ~/.cat/skills
++      const globAdd = runCli(['add', source, '-a', 'cat-cli', '-g', '--copy', '-y'], project, env);
++      expect(globAdd.exitCode, globAdd.stderr).toBe(0);
++      expect(existsSync(join(agentHome, '.cat', 'skills', 'scope-skill', 'SKILL.md'))).toBe(true);
++
++      const globList = runCli(['list', '-g', '-a', 'cat-cli', '--json'], project, env);
++      expect(globList.exitCode, globList.stderr).toBe(0);
++      expect(JSON.parse(globList.stdout)).toEqual(
++        expect.arrayContaining([
++          expect.objectContaining({
++            name: 'scope-skill',
++            agents: expect.arrayContaining(['CAT CLI']),
++          }),
++        ])
++      );
++
++      const globRemove = runCli(
++        ['remove', 'scope-skill', '-g', '-a', 'cat-cli', '-y'],
++        project,
++        env
++      );
++      expect(globRemove.exitCode, globRemove.stderr).toBe(0);
++      expect(existsSync(join(agentHome, '.cat', 'skills', 'scope-skill'))).toBe(false);
++    });
+   });
+ 
+   it('reports an unmatched skill glob without writing an installation or lock', () => {
+diff --git a/src/types.ts b/src/types.ts
+index 34fd5a1..c4ae7f5 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -7,6 +7,7 @@ export type AgentType =
+   | 'autohand-code'
+   | 'augment'
+   | 'bob'
++  | 'cat-cli'
+   | 'claude-code'
+   | 'openclaw'
+   | 'cline'
+-- 
+2.54.0.windows.1
+

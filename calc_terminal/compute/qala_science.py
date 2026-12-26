@@ -161,6 +161,13 @@ def create_notebook(path: str, title: str = "Notebook", cells: Optional[List[Dic
     return {"status": "created", "path": path, "total_cells": len(cells or []) + 1}
 
 
+def _to_source_lines(src: Any) -> List[str]:
+    if isinstance(src, list):
+        return [str(x) for x in src]
+    text = str(src or "")
+    return text.splitlines(keepends=True) if text else []
+
+
 def edit_notebook_cell(path: str, cell_index: int, new_source: str, cell_type: Optional[str] = None) -> Dict[str, Any]:
     """Edits a specific cell in an existing notebook without altering other cells."""
     if not os.path.exists(path):
@@ -174,7 +181,7 @@ def edit_notebook_cell(path: str, cell_index: int, new_source: str, cell_type: O
         return {"error": f"Cell index {cell_index} out of range (notebook has {len(cells)} cells)."}
 
     target = cells[cell_index]
-    target["source"] = new_source
+    target["source"] = _to_source_lines(new_source)
     if cell_type:
         target["cell_type"] = cell_type
 
@@ -196,7 +203,7 @@ def add_notebook_cell(path: str, source: str, cell_type: str = "code", position:
     new_cell = {
         "cell_type": cell_type,
         "metadata": {},
-        "source": source,
+        "source": _to_source_lines(source),
     }
     if cell_type == "code":
         new_cell["outputs"] = []
@@ -216,8 +223,9 @@ def add_notebook_cell(path: str, source: str, cell_type: str = "code", position:
 
 
 def execute_notebook_cell(code: str, timeout_sec: int = 20) -> Dict[str, Any]:
-    """Executes a snippet of Python code in a safe execution scope and captures output, return value, or errors."""
+    """Executes a snippet of Python code in a safe execution scope with enforced timeout."""
     import contextlib
+    import threading
 
     stdout_buf = io.StringIO()
     stderr_buf = io.StringIO()
@@ -234,27 +242,41 @@ def execute_notebook_cell(code: str, timeout_sec: int = 20) -> Dict[str, Any]:
     if _HAS_SCIPY:
         exec_globals["scipy"] = scipy
 
-    result_val = None
-    error_info = None
+    outcome: Dict[str, Any] = {"result": None, "error": None}
 
-    try:
-        with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
-            # Parse AST to capture the expression value if the last statement is an expression
-            import ast
-            tree = ast.parse(code)
-            if tree.body and isinstance(tree.body[-1], ast.Expr):
-                last_expr = tree.body.pop()
-                if tree.body:
+    def _run():
+        try:
+            with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+                import ast
+                tree = ast.parse(code)
+                if tree.body and isinstance(tree.body[-1], ast.Expr):
+                    last_expr = tree.body.pop()
+                    if tree.body:
+                        exec(compile(tree, "<qala_cell>", "exec"), exec_globals)
+                    outcome["result"] = eval(compile(ast.Expression(body=last_expr.value), "<qala_cell>", "eval"), exec_globals)
+                else:
                     exec(compile(tree, "<qala_cell>", "exec"), exec_globals)
-                result_val = eval(compile(ast.Expression(body=last_expr.value), "<qala_cell>", "eval"), exec_globals)
-            else:
-                exec(compile(tree, "<qala_cell>", "exec"), exec_globals)
-    except Exception as e:
-        error_info = {
-            "type": type(e).__name__,
-            "message": str(e),
-            "traceback": traceback.format_exc(),
+        except Exception as e:
+            outcome["error"] = {
+                "type": type(e).__name__,
+                "message": str(e),
+                "traceback": traceback.format_exc(),
+            }
+
+    t = threading.Thread(target=_run, daemon=True)
+    t.start()
+    t.join(timeout=max(0.5, float(timeout_sec or 20)))
+    if t.is_alive():
+        return {
+            "success": False,
+            "stdout": stdout_buf.getvalue(),
+            "stderr": stderr_buf.getvalue(),
+            "result": None,
+            "error": {"type": "TimeoutError", "message": f"Cell execution timed out after {timeout_sec}s"},
         }
+
+    result_val = outcome["result"]
+    error_info = outcome["error"]
 
     return {
         "success": error_info is None,

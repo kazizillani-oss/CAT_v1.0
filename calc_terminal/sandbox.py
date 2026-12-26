@@ -17,8 +17,8 @@ import sys
 import tempfile
 
 CPU_SECONDS = 10
-MEMORY_BYTES = 256 * 1024 * 1024  # 256MB
-MAX_PROCESSES = 16
+MEMORY_BYTES = 512 * 1024 * 1024  # 512MB (safe floor for Python 3.12/3.13 on Linux CI)
+MAX_PROCESSES = 64  # Caps fork bombs while tolerating shared-UID Linux CI runners
 WALL_TIMEOUT = 15
 
 _IS_POSIX = os.name == "posix"
@@ -85,12 +85,16 @@ def run_sandboxed(code, timeout=WALL_TIMEOUT, working_dir=None):
         kwargs = dict(
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
             cwd=isolated_dir,
             env=_get_scrubbed_env(),
         )
         if _IS_POSIX:
             kwargs["preexec_fn"] = _limit_resources
+        else:
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
         # -I runs in isolated mode: ignores PYTHONPATH, PYTHONHOME, and user site packages
         result = subprocess.run([sys.executable, "-I", tmp_path], **kwargs)
@@ -102,7 +106,9 @@ def run_sandboxed(code, timeout=WALL_TIMEOUT, working_dir=None):
             "returncode": result.returncode,
             "timed_out": False,
             "killed_by_limit": killed_by_limit,
-            "sandboxed": True,
+            "sandboxed": _IS_POSIX,
+            "os_rlimits": _IS_POSIX,
+            "isolated_mode": True,
             "isolated_env": True,
         }
     except subprocess.TimeoutExpired as e:
@@ -112,7 +118,9 @@ def run_sandboxed(code, timeout=WALL_TIMEOUT, working_dir=None):
             "returncode": -1,
             "timed_out": True,
             "killed_by_limit": False,
-            "sandboxed": True,
+            "sandboxed": _IS_POSIX,
+            "os_rlimits": _IS_POSIX,
+            "isolated_mode": True,
             "isolated_env": True,
         }
     except Exception as e:
@@ -122,7 +130,9 @@ def run_sandboxed(code, timeout=WALL_TIMEOUT, working_dir=None):
             "returncode": -1,
             "timed_out": False,
             "killed_by_limit": False,
-            "sandboxed": True,
+            "sandboxed": _IS_POSIX,
+            "os_rlimits": _IS_POSIX,
+            "isolated_mode": True,
             "isolated_env": True,
         }
     finally:

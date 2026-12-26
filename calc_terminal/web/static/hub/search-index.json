@@ -9,8 +9,8 @@
   {
     "cat": "doc",
     "title": "Installation Guide (All Platforms)",
-    "summary": "Install CAT CLI v1.0.0 across Windows, macOS, Linux, PyPI, Homebrew, npm wrapper, Arch AUR, or VS Code.",
-    "tags": "pip install cct-cli irm curl brew sudo vscode setup.exe pkgbuild",
+    "summary": "Recommended npm install (@fomojiauth/catcli@1.0.2-a) plus PyPI, Windows, macOS, Linux, Homebrew, and VS Code.",
+    "tags": "npm install @fomojiauth/catcli recommended pip cct-cli irm curl brew sudo vscode setup.exe",
     "url": "/docs/installation/"
   },
   {
@@ -285,6 +285,13 @@
     "summary": "Launch the local CAT Web documentation server / interactive mascot view. [Local Server]",
     "tags": "cli command safety",
     "url": "/docs/cli-commands/"
+  },
+  {
+    "cat": "release",
+    "title": "v1.0.2 (npm: 1.0.2-a) \u00b7 CAT CLI v1.0.2 \u2014 Recommended npm Launcher, Vercel Skills Bridge, BIOS/UI Speedups & VS Code Fullscreen",
+    "summary": "**Recommended Install (`@fomojiauth/catcli@1.0.2-a`):** Removed blocking `postinstall` hook (zero npm 12+ `allowScripts` warnings), replaced unquoted `execSync` with `execFileSync(..., { shell: false })`, added PEP 668 `--user` retry, and added animated README SVGs.",
+    "tags": "2026-12-26",
+    "url": "/releases/"
   },
   {
     "cat": "release",

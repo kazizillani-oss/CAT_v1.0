@@ -33,7 +33,7 @@ import re
 APP_NAME = "Coding Agent Terminal"
 SHORT_NAME = "CAT"
 APP_TAGLINE = "a terminal-based AI-powered coding and scientific workspace"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.2"
 
 CLI_TITLE = "CAT CLI"
 CLI_EMOJI = "🐱"

@@ -64,6 +64,154 @@ from .task_manager import WryTaskMonitor, terminate_owned_child_process
 
 logger = logging.getLogger("cat_browser.wry")
 
+# Injected into EVERY webpage loaded in CAT Browser (document_start + SPA guard).
+# Renders CAT's animated Liquid Glass scrollbar on every site without altering page layout.
+CUSTOM_SCROLLBAR_INIT_SCRIPT = r"""
+(function () {
+  if (window.__catScrollbarInstalled) return;
+  window.__catScrollbarInstalled = true;
+  var STYLE_ID = "cat-browser-custom-scrollbar";
+  var CSS = [
+    "@keyframes catSbFlow {",
+    "  0%   { background-position: 0% 0%; }",
+    "  50%  { background-position: 0% 100%; }",
+    "  100% { background-position: 0% 0%; }",
+    "}",
+    "@keyframes catSbFlowH {",
+    "  0%   { background-position: 0% 0%; }",
+    "  50%  { background-position: 100% 0%; }",
+    "  100% { background-position: 0% 0%; }",
+    "}",
+    ":root { --cat-sb-pos: 0%; }",
+    ":root, html, body, * {",
+    "  scrollbar-width: thin !important;",
+    "  scrollbar-color: rgba(110, 168, 254, 0.50) transparent !important;",
+    "}",
+    "@media (prefers-color-scheme: light) {",
+    "  :root, html, body, * {",
+    "    scrollbar-color: rgba(37, 99, 235, 0.42) transparent !important;",
+    "  }",
+    "}",
+    "html[data-theme='light'], html[data-theme='light'] * {",
+    "  scrollbar-color: rgba(37, 99, 235, 0.42) transparent !important;",
+    "}",
+    "::-webkit-scrollbar { width: 11px !important; height: 11px !important; background: transparent !important; }",
+    "::-webkit-scrollbar-track { background: transparent !important; border-radius: 999px !important; margin: 3px !important; }",
+    "::-webkit-scrollbar-thumb {",
+    "  border-radius: 999px !important;",
+    "  border: 3px solid transparent !important;",
+    "  background-clip: padding-box !important;",
+    "  background-image: linear-gradient(180deg, rgba(96, 165, 250, 0.58) 0%, rgba(129, 140, 248, 0.52) 32%, rgba(192, 132, 252, 0.48) 62%, rgba(251, 191, 36, 0.52) 100%) !important;",
+    "  background-size: 100% 280% !important;",
+    "  background-position: 0% var(--cat-sb-pos, 0%) !important;",
+    "  background-color: rgba(110, 168, 254, 0.22) !important;",
+    "  min-height: 36px !important;",
+    "  min-width: 36px !important;",
+    "  transition: border-width 180ms cubic-bezier(.2,.8,.2,1), background-color 220ms ease, box-shadow 220ms ease !important;",
+    "}",
+    "::-webkit-scrollbar-thumb:horizontal {",
+    "  background-image: linear-gradient(90deg, rgba(96, 165, 250, 0.58) 0%, rgba(192, 132, 252, 0.48) 50%, rgba(251, 191, 36, 0.52) 100%) !important;",
+    "  background-size: 280% 100% !important;",
+    "  background-position: var(--cat-sb-pos, 0%) 0% !important;",
+    "}",
+    "@media (prefers-color-scheme: light) {",
+    "  ::-webkit-scrollbar-thumb {",
+    "    background-image: linear-gradient(180deg, rgba(37, 99, 235, 0.48) 0%, rgba(99, 102, 241, 0.44) 45%, rgba(14, 165, 233, 0.46) 100%) !important;",
+    "    background-color: rgba(15, 23, 42, 0.14) !important;",
+    "  }",
+    "  ::-webkit-scrollbar-thumb:horizontal {",
+    "    background-image: linear-gradient(90deg, rgba(37, 99, 235, 0.48) 0%, rgba(99, 102, 241, 0.44) 50%, rgba(14, 165, 233, 0.46) 100%) !important;",
+    "  }",
+    "}",
+    "html[data-theme='light'] ::-webkit-scrollbar-thumb {",
+    "  background-image: linear-gradient(180deg, rgba(37, 99, 235, 0.48) 0%, rgba(99, 102, 241, 0.44) 45%, rgba(14, 165, 233, 0.46) 100%) !important;",
+    "  background-color: rgba(15, 23, 42, 0.14) !important;",
+    "}",
+    "html.cat-is-scrolling ::-webkit-scrollbar-thumb {",
+    "  border-width: 1px !important;",
+    "  background-image: linear-gradient(180deg, #60a5fa 0%, #818cf8 32%, #c084fc 60%, #fbbf24 85%, #34d399 100%) !important;",
+    "  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.68), inset 0 -1px 1px rgba(15, 23, 42, 0.28) !important;",
+    "  animation: catSbFlow 2.6s ease-in-out infinite !important;",
+    "}",
+    "html.cat-is-scrolling ::-webkit-scrollbar-thumb:horizontal {",
+    "  background-image: linear-gradient(90deg, #60a5fa 0%, #c084fc 50%, #fbbf24 100%) !important;",
+    "  animation: catSbFlowH 2.6s ease-in-out infinite !important;",
+    "}",
+    "::-webkit-scrollbar-thumb:hover {",
+    "  border-width: 1px !important;",
+    "  background-image: linear-gradient(180deg, #60a5fa 0%, #a78bfa 48%, #fbbf24 100%) !important;",
+    "  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.72), inset 0 -1px 1px rgba(15, 23, 42, 0.30) !important;",
+    "  animation: catSbFlow 2.2s ease-in-out infinite !important;",
+    "}",
+    "::-webkit-scrollbar-thumb:active {",
+    "  border-width: 0px !important;",
+    "  background-image: linear-gradient(180deg, #3b82f6 0%, #a855f7 50%, #f59e0b 100%) !important;",
+    "  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.80) !important;",
+    "}",
+    "::-webkit-scrollbar-corner { background: transparent !important; }",
+  ].join("\n");
+
+  function ensureStyle() {
+    try {
+      var host = document.head || document.documentElement;
+      if (!host) return;
+      var el = document.getElementById(STYLE_ID);
+      if (!el) {
+        el = document.createElement("style");
+        el.id = STYLE_ID;
+        el.type = "text/css";
+        el.textContent = CSS;
+        host.appendChild(el);
+      } else if (el.textContent !== CSS) {
+        el.textContent = CSS;
+      }
+    } catch (_) {}
+  }
+
+  ensureStyle();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", ensureStyle, { once: true });
+  }
+  window.addEventListener("load", ensureStyle, { once: true });
+
+  var scrollTimer = null;
+  var rafPending = false;
+  window.addEventListener("scroll", function (ev) {
+    try {
+      var root = document.documentElement;
+      if (!root) return;
+      if (!rafPending) {
+        rafPending = true;
+        requestAnimationFrame(function () {
+          rafPending = false;
+          try {
+            var target = (ev && ev.target && ev.target !== document && ev.target.scrollHeight) ? ev.target : root;
+            var maxScroll = Math.max(1, (target.scrollHeight || 0) - (target.clientHeight || window.innerHeight || 0));
+            var curScroll = target === root ? (window.scrollY || root.scrollTop || 0) : (target.scrollTop || 0);
+            var pct = Math.max(0, Math.min(100, Math.round((curScroll / maxScroll) * 100)));
+            root.style.setProperty("--cat-sb-pos", pct + "%");
+          } catch (_) {}
+        });
+      }
+      root.classList.add("cat-is-scrolling");
+      if (scrollTimer) clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(function () {
+        try { root.classList.remove("cat-is-scrolling"); } catch (_) {}
+      }, 720);
+    } catch (_) {}
+  }, { passive: true, capture: true });
+
+  try {
+    var obs = new MutationObserver(function () {
+      if (!document.getElementById(STYLE_ID)) ensureStyle();
+    });
+    if (document.documentElement) {
+      obs.observe(document.documentElement, { childList: true });
+    }
+  } catch (_) {}
+})();
+"""
+
 NEWTAB_URL = "cat://localhost/newtab.html"
 SHELL_URL = "cat://localhost/shell.html"
 OPAQUE_BG_RGBA = (11, 14, 20, 255)  # #0b0e14 opaque (A=255, R=11, G=14, B=20)
@@ -106,12 +254,19 @@ class CATWryBrowser:
         self.task_monitor = WryTaskMonitor()
         self.history = BrowserHistoryStore(self._data_dir)
         self.monitor = AgentWorkflowMonitor(flush_callback=self._on_agent_snapshot, min_interval_ms=200)
+        try:
+            from .agent_pool import set_global_monitor
+            set_global_monitor(self.monitor)
+        except Exception:
+            pass
         self.agent_pool = AgentResearchPool(monitor=self.monitor, vault=self.vault, max_tier2_concurrency=2)
 
         self.layout: str = "drawer" if self.shell.is_drawer_mode else "left"  # legacy alias
         self.tab_style: str = "vertical"  # "separate" | "compact" | "vertical"
         self.tab_position: str = "left"   # "top" | "bottom" | "left" | "right"
         self.rail_w: int = 220
+        self.rail_expanded: bool = False
+        self.rail_pinned: bool = False
         self.popover_open: bool = False
         self.agent_open: bool = False
         self.tm_open: bool = False
@@ -185,10 +340,11 @@ class CATWryBrowser:
         bottom_inset = 0.0
 
         if not self.shell.is_drawer_mode:
+            active_rail_w = float(self.rail_w if (self.rail_expanded or self.rail_pinned) else LEFT_RAIL_WIDTH)
             if self.tab_position == "left":
-                x = float(LEFT_RAIL_WIDTH)
+                x = active_rail_w
             elif self.tab_position == "right":
-                right_inset = float(LEFT_RAIL_WIDTH)
+                right_inset = active_rail_w
             elif self.tab_position == "top" and self.tab_style == "separate":
                 y = float(TITLE_BAR_HEIGHT + TOP_STRIP_HEIGHT)
             elif self.tab_position == "bottom":
@@ -322,7 +478,7 @@ class CATWryBrowser:
             autoplay=True,
             javascript_enabled=True,
             hotkeys_zoom=True,
-            initialization_script=LOCKDOWN_INIT_SCRIPT,
+            initialization_script=LOCKDOWN_INIT_SCRIPT + "\n" + CUSTOM_SCROLLBAR_INIT_SCRIPT,
             custom_protocols={"cat": self._proto_handler},
             web_context=self._web_context,
             ipc_handler=self._handle_ipc,
@@ -445,6 +601,11 @@ class CATWryBrowser:
         if rec is not None and wv is not None and rec.scroll_y > 0:
             try:
                 wv.eval_js(f"window.scrollTo(0, {int(rec.scroll_y)});")
+            except Exception:
+                pass
+        if wv is not None:
+            try:
+                wv.eval_js(CUSTOM_SCROLLBAR_INIT_SCRIPT)
             except Exception:
                 pass
         if wv is not None and self.adaptive_dark:
@@ -644,6 +805,10 @@ class CATWryBrowser:
                     self.rail_w = max(48, min(280, int(data["rail_w"])))
                 except Exception:
                     pass
+            if "rail_expanded" in data:
+                self.rail_expanded = bool(data["rail_expanded"])
+            if "rail_pinned" in data:
+                self.rail_pinned = bool(data["rail_pinned"])
             if "popover_open" in data:
                 self.popover_open = bool(data["popover_open"])
             if "agent_open" in data:
@@ -658,6 +823,16 @@ class CATWryBrowser:
             self._resize_active_views()
         elif cmd == "tm_refresh":
             self._push_task_snapshot()
+        elif cmd == "install_app":
+            ok, msg = install_browser_as_app()
+            payload = json.dumps(msg, ensure_ascii=False)
+            if self._shell_view is not None and not self._closing:
+                try:
+                    self._shell_view.eval_js(f"window.__catToast && window.__catToast({payload});")
+                except Exception:
+                    pass
+            if self.tm_open:
+                self._push_task_snapshot(toast=msg)
         elif cmd == "tm_pause":
             self.tm_paused = bool(data.get("paused", not self.tm_paused))
             self._push_task_snapshot()
@@ -860,6 +1035,61 @@ class CATWryBrowser:
 
     def run(self) -> int:
         return self.shell.run()
+
+
+def install_browser_as_app() -> tuple[bool, str]:
+    """Create real CAT Browser desktop and Start Menu app shortcuts using the official logo."""
+    try:
+        import subprocess
+        from ..terminal_identity import get_browser_icon_path
+
+        ico = get_browser_icon_path() or ""
+        local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
+        bin_dir = os.path.join(local_app, "Programs", "CAT", "bin")
+        lib_dir = os.path.join(local_app, "Programs", "CAT", "lib")
+        os.makedirs(bin_dir, exist_ok=True)
+        launcher = os.path.join(bin_dir, "cat-browser.cmd")
+
+        py_exe = sys.executable or "python"
+        pyw_candidate = os.path.join(os.path.dirname(py_exe), "pythonw.exe")
+        runner = pyw_candidate if os.path.isfile(pyw_candidate) else py_exe
+        if not os.path.isfile(launcher):
+            with open(launcher, "w", encoding="utf-8") as f:
+                f.write("@echo off\r\n")
+                f.write(f'set "PYTHONPATH={lib_dir};%PYTHONPATH%"\r\n')
+                f.write(f'start "" "{runner}" -m calc_terminal.browser_gui %*\r\n')
+
+        if sys.platform != "win32":
+            return True, f"Launcher ready at {launcher}"
+
+        ps_script = (
+            "$ws = New-Object -ComObject WScript.Shell; "
+            "$desk = [Environment]::GetFolderPath('Desktop'); "
+            "$sm = [Environment]::GetFolderPath('Programs'); "
+            "foreach ($dir in @($desk, $sm)) { "
+            "  if ($dir -and (Test-Path $dir)) { "
+            "    $lnk = $ws.CreateShortcut((Join-Path $dir 'CAT Browser.lnk')); "
+            f"    $lnk.TargetPath = '{launcher.replace(chr(39), chr(39)*2)}'; "
+            "    $lnk.WorkingDirectory = $env:USERPROFILE; "
+            "    $lnk.WindowStyle = 7; "
+            "    $lnk.Description = 'CAT Browser — Lightweight Agent-Ready Browser'; "
+            + (f"    $lnk.IconLocation = '{ico.replace(chr(39), chr(39)*2)},0'; " if ico and os.path.isfile(ico) else "")
+            + "    $lnk.Save(); "
+            "  } "
+            "}"
+        )
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        if res.returncode != 0:
+            return False, f"Shortcut error: {(res.stderr or res.stdout).strip()[:120]}"
+        return True, "✓ CAT Browser installed to Desktop & Start Menu!"
+    except Exception as exc:
+        return False, f"Install failed: {exc}"
 
 
 def launch_wry_browser(start_url: str = NEWTAB_URL) -> int:
