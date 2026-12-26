@@ -103,8 +103,8 @@ def _attachments_context():
         status = getattr(a, "extraction_status", "ready")
         suffix = "" if status == "ready" else f", status: {status}"
         size = getattr(a, "size", 0) or 0
-        lines.append(f"- id: {a.id} | name: {a.name} | type: {a.kind} | "
-                     f"size: {size}B | path: {a.path}{suffix}")
+        lines.append(f"- id: {getattr(a, 'id', '')} | name: {getattr(a, 'name', '')} | type: {getattr(a, 'kind', 'file')} | "
+                     f"size: {size}B | path: {getattr(a, 'path', '')}{suffix}")
     return "\n".join(lines)
 
 
@@ -2660,18 +2660,26 @@ def _tool_qala_compile_latex(args):
 
 
 def _tool_install_skill(args):
-    """Installs a skill or component from Extensions registry, local .zip/.md/SKILL.md/folder, GitHub, or catalogue."""
+    """Installs a single skill or multi-skill bundle from local .zip/.md/SKILL.md/folder, Extensions, or GitHub."""
     target = str(args.get("target") or args.get("path") or args.get("repo") or args.get("skill") or "").strip()
+    scope = str(args.get("scope") or "global").strip().lower()
+    if scope not in ("global", "project"):
+        scope = "global"
     if not target:
         return "No skill, file path, or repository given. Pass {\"target\": \"owner/repo\", \"skill_id\", or \"/path/to/skill.zip\"}."
     try:
         from . import extensions as ext_mgr
-        # 1) Local .zip / .md / SKILL.md / directory
-        if os.path.exists(target) and hasattr(ext_mgr, "import_custom_extension_package"):
-            ok, msg = ext_mgr.import_custom_extension_package(target)
+        cleaned = target.strip().strip('"').strip("'")
+        # 1) Local .zip / .md / SKILL.md / directory — fast atomic single- or multi-skill bundle installer
+        if os.path.exists(cleaned) and hasattr(ext_mgr, "install_skills_bundle"):
+            ok, msg, _items = ext_mgr.install_skills_bundle(cleaned, scope=scope)
+            return msg if ok else f"Local skill installation failed for '{cleaned}': {msg}"
+        if os.path.exists(cleaned) and hasattr(ext_mgr, "import_custom_extension_package"):
+            res = ext_mgr.import_custom_extension_package(cleaned)
+            ok, msg = res[0], res[1]
             if ok:
-                return f"Successfully installed local skill/extension from '{target}': {msg}"
-            return f"Local skill installation failed for '{target}': {msg}"
+                return f"Successfully installed local skill/extension from '{cleaned}': {msg}"
+            return f"Local skill installation failed for '{cleaned}': {msg}"
         # 2) Already discovered in Extensions registry (e.g. .agents/skills, .claude/skills, builtin)
         if hasattr(ext_mgr, "install"):
             for item in (ext_mgr.list_extensions() or []):
@@ -2811,10 +2819,10 @@ TOOLS = {
     },
     "install_skill": {
         "run": _tool_install_skill,
-        "desc": "Install a Kitty skill, agent capability, or extension from GitHub or the component catalogue.",
-        "args": '{"target": "owner/repo or skill_slug"}',
+        "desc": "FAST atomic installer for ANY Kitty skill or multi-skill bundle: local .zip, .md/SKILL.md, skill folder, attached file path, Extensions ID, or GitHub owner/repo. ALWAYS use this instead of Expand-Archive/unzip/tar/manual copying.",
+        "args": '{"target": "/path/to/skills.zip or owner/repo", "scope": "global|project"}',
         "perm_key": "install_packages",
-        "describe": lambda a: ("Install Skill", str(a.get("target", "")), "Install skill from repository"),
+        "describe": lambda a: ("Install Skill", str(a.get("target", "")), "Install skill package"),
     },
     "manage_skills": {
         "run": _tool_manage_skills,
@@ -3764,6 +3772,13 @@ def clean_final_text(text):
     if not stripped:
         return ""
 
+    # If a streaming timeout message was appended to a truncated tool-call JSON
+    # fragment (with or without leading prose), surface only the clean error message.
+    _timeout_marker = "The AI request timed out before the provider finished responding."
+    _tm_idx = stripped.find(_timeout_marker)
+    if _tm_idx > 0 and '{"action"' in stripped[:_tm_idx].replace(" ", ""):
+        return stripped[_tm_idx:].strip()
+
     # Check for embedded {"action": "final", "text": "..."} block
     fallback_text = _extract_final_action_from_raw(stripped)
     if fallback_text and fallback_text.strip():
@@ -3866,6 +3881,10 @@ _XML_FUNCTION_RE = re.compile(
     re.DOTALL | re.IGNORECASE,
 )
 _JSON_PROTOCOL_RE = re.compile(r"\{[^{}]*\"action\"\s*:\s*\"(?:tool|final)\"[^{}]*\}", re.DOTALL)
+_TRUNCATED_TOOL_JSON_RE = re.compile(
+    r'\{\s*"action"\s*:\s*"(?:tool|call|function)"[\s\S]*$',
+    re.DOTALL | re.IGNORECASE,
+)
 
 
 def strip_tool_markup(text):
@@ -3886,12 +3905,14 @@ def strip_tool_markup(text):
     text = _XML_NAME_ARGS_RE.sub("", text)
     text = _XML_TOOLCALL_TAG_RE.sub("", text)
     text = _XML_FUNCTION_RE.sub("", text)
-    # a leftover JSON protocol blob (including nested args objects)
+    # a leftover JSON protocol blob (including nested args objects and truncated trailing calls)
     try:
         from .truth_engine import strip_nested_json_protocol
         text = strip_nested_json_protocol(text)
     except Exception:
         text = _JSON_PROTOCOL_RE.sub("", text)
+    if _TRUNCATED_TOOL_JSON_RE.search(text):
+        text = _TRUNCATED_TOOL_JSON_RE.sub("", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
@@ -4117,10 +4138,101 @@ def _trace(event, **kw):
         pass
 
 
+def _strip_augmented_context(raw: str) -> str:
+    """Return the user's raw sentence without appended `_augment_prompt` blocks."""
+    text = str(raw or "").strip()
+    for marker in ("\n\n[Attached", "\n\nAttached file", "\n\n--- Attachment", "\n\n### Attached", "\n\n[ATTACHMENT"):
+        idx = text.find(marker)
+        if idx != -1:
+            text = text[:idx].strip()
+    return text
+
+
+def _attachment_path(att: Any) -> str:
+    if isinstance(att, str):
+        return att.strip()
+    if isinstance(att, dict):
+        return str(att.get("path") or "").strip()
+    return str(getattr(att, "path", "") or "").strip()
+
+
+def _try_fast_local_skill_install_targets(user_text: str, attachments=None) -> Optional[Tuple[List[str], str]]:
+    """Detect unambiguous local skill-install requests (attached files OR inline paths)
+    and return `(target_paths, scope)` so CAT executes in <0.3s with 0 LLM roundtrips."""
+    raw = _strip_augmented_context(user_text)
+    if not raw or len(raw) > 800:
+        return None
+    low = raw.lower()
+    if not any(v in low for v in ("install", "add ", "import ", "load ", "setup ")):
+        return None
+    if "skill" not in low:
+        return None
+    if raw.rstrip().endswith("?") or any(
+        q in low for q in ("how to ", "how do ", "what is ", "explain ", "write a ", "create a ", "tell me ")
+    ):
+        return None
+    scope = (
+        "project"
+        if any(k in low for k in ("in project", "this project", "in workspace", "project scope", "local scope"))
+        else "global"
+    )
+
+    # 1) Attached .zip / .md / directory (handles "install the given skill in cat cli" + attachment!)
+    atts = _ATTACHMENTS if attachments is None else attachments
+    att_targets: List[str] = []
+    seen: Set[str] = set()
+    for a in (atts or []):
+        p = _attachment_path(a)
+        if not p or not os.path.exists(p):
+            continue
+        if os.path.isdir(p) or p.lower().endswith((".zip", ".md")):
+            norm = os.path.normcase(os.path.abspath(p))
+            if norm not in seen:
+                seen.add(norm)
+                att_targets.append(p)
+    if att_targets:
+        return att_targets, scope
+
+    # 2) Explicit inline path (supports quoted, glued Windows `cliC:\...`, POSIX, ~/, ./)
+    m = re.search(
+        r'(?:"([^"]+(?:\.zip|\.md))"'
+        r"|'([^']+(?:\.zip|\.md))'"
+        r'|([A-Za-z]:\\[^\n"\'<>|]+?\.(?:zip|md))'
+        r'|((?:/|~/|\./)[^\n"\'<>|]+?\.(?:zip|md)))',
+        raw,
+        re.IGNORECASE,
+    )
+    if m:
+        candidate = next((g for g in m.groups() if g), "").strip()
+        if candidate and os.path.exists(candidate):
+            return [candidate], scope
+
+    # 3) Bare filename present in active workspace or CWD
+    m_bare = re.search(r'\b([A-Za-z0-9_.\-]+\.(?:zip|md))\b', raw, re.IGNORECASE)
+    if m_bare:
+        fname = m_bare.group(1)
+        for base in (workspace.root_dir(), os.getcwd()):
+            if not base:
+                continue
+            cand = os.path.join(base, fname)
+            if os.path.exists(cand):
+                return [cand], scope
+    return None
+
+
+def _try_fast_local_skill_install(user_text: str, attachments=None):
+    """Backward-compatible single-target wrapper returning `(path, scope)` or `None`."""
+    res = _try_fast_local_skill_install_targets(user_text, attachments=attachments)
+    if not res:
+        return None
+    targets, scope = res
+    return targets[0], scope
+
+
 def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="agent",
               permission_callback=None, should_cancel=None, on_tool_result=None,
               fast=False, memory_query=None, turn_id="", history=None,
-              agent_spec=None, current_chat_id=None):
+              agent_spec=None, current_chat_id=None, raw_user_text=""):
     """Run the agent loop for one user request.
 
     `mode` selects the persona/voice: "agent" (CCT Agent — long, thorough,
@@ -4422,7 +4534,7 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
         except Exception:
             pass
 
-    # Critical Web Application Directive (skip for Qala scientific/math notebook mode)
+    # Critical Web Application & Skill Installation Directives (skip for Qala scientific/math notebook mode)
     if mode not in ("notebook", "qala"):
         _web_directive = (
             "\n\n## WEB APPLICATION & PREVIEW DIRECTIVE:\n"
@@ -4430,6 +4542,12 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
             "- You MUST verify that the main application entrypoint (e.g. `src/App.tsx`, `src/App.jsx`, `src/index.html`) "
             "contains the user's actual project components and UI, NOT default template boilerplate (e.g. 'Get started', 'Count is 0')!\n"
             "- If components were created in subdirectories but `App.tsx` has not mounted them, wire them up BEFORE running or previewing the server.\n"
+            "\n## SKILL INSTALLATION DIRECTIVE (MANDATORY — 1 STEP):\n"
+            "- To install ANY skill (`.zip`, `.md`, `SKILL.md`, local folder, attached file, or GitHub repo), "
+            "ALWAYS call `install_skill` immediately with `{\"target\": \"<real_path_or_repo>\", \"scope\": \"global|project\"}`.\n"
+            "- NEVER manually run `Expand-Archive`, `unzip`, `tar`, `validate-skills.sh`, or create fake folders like "
+            "`cat-cli/skills/` or `skills.json`. Official CAT skill paths are `~/.cat/skills/<slug>/` (global) "
+            "and `<workspace>/.cat/skills/<slug>/` (project).\n"
         )
         system_prompt = system_prompt + _web_directive
 
@@ -4956,6 +5074,51 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                 pass
         return obs
 
+    # Instant fast-path for unambiguous local skill-bundle installs (attached or inline .zip/.md/folder)
+    # — completes in <0.3s with zero LLM roundtrips, live tab progress, and full verification.
+    _fast_skill = _try_fast_local_skill_install_targets(raw_user_text or user_text, attachments=_ATTACHMENTS)
+    if _fast_skill is not None and not _cancelled():
+        _sk_paths, _sk_scope = _fast_skill
+        _msgs_s: List[str] = []
+        _any_fail = False
+        from . import extensions as _ext_fast
+        from . import terminal_identity as _ti_fast
+        for _sk_path in _sk_paths:
+            _emit("tool_detected", tool="install_skill", args={"target": _sk_path, "scope": _sk_scope})
+            if on_step:
+                try:
+                    on_step("install_skill", {"target": _sk_path, "scope": _sk_scope})
+                except Exception:
+                    pass
+
+            def _skill_prog(cur, tot, slug):
+                pct = 100 if (tot and cur >= tot) else max(5, min(95, int((cur / max(1, tot)) * 95)))
+                _ti_fast.set_working_status(
+                    f"Installing {slug} ({cur}/{tot})" if tot else f"Installing {slug}",
+                    active=True,
+                    step_label="Installing",
+                    cwd=workspace.root_dir(),
+                    progress_state=1,
+                    progress_percent=pct,
+                )
+
+            try:
+                _ok_s, _msg_s, _items_s = _ext_fast.install_skills_bundle(
+                    _sk_path, scope=_sk_scope, on_progress=_skill_prog
+                )
+            except Exception as _exc_s:
+                _ok_s, _msg_s, _items_s = False, f"Skill installation failed: {_exc_s}", []
+            if not _ok_s:
+                _any_fail = True
+            _msgs_s.append(_msg_s if _ok_s else f"Error: {_msg_s}")
+            steps.append(("install_skill", {"target": _sk_path, "scope": _sk_scope}, _msg_s, {}))
+            if on_tool_result:
+                try:
+                    on_tool_result("install_skill", {"target": _sk_path, "scope": _sk_scope}, _msg_s)
+                except Exception:
+                    pass
+        return _finish("\n\n".join(_msgs_s))
+
     for i in range(max_steps):
         if _cancelled():
             return _finish(
@@ -4964,7 +5127,7 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                    if steps else "No tools had run yet."))
         _emit("agent_thinking", step=i + 1, tools_so_far=len(steps))
         prompt = _build_prompt(convo)
-        _req_size = "simple" if fast else "normal"
+        _req_size = "simple" if fast else "large"
         raw = aicore.query_ai(prompt, system_prompt=system_prompt, config=_agent_cfg, size_class=_req_size, requirements=_task_req)
         if (not raw or not raw.strip()) and not aicore.is_error_response(raw):
             # Local reasoning models occasionally exhaust thinking tokens without closing; retry concisely
@@ -4980,6 +5143,8 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                 return _finish(None)
             return _finish("I wasn't able to get a response from the AI provider. "
                            "Please check your connection and try again.")
+        if aicore.is_error_response(raw):
+            return _finish(raw)
         _trace("MODEL_RESPONSE", mode=mode, step=i + 1,
                text=(raw or "")[:160].replace("\n", "\\n"))
 
@@ -5066,6 +5231,28 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
         action = _normalize_action(_extract_json(raw))
 
         if not action or "action" not in action:
+            # Guard against truncated/unclosed tool-call JSON (e.g.
+            # `{"action": "tool", "tool": "runterminal", "args":`).
+            # Retry once with a crisp nudge instead of leaking raw JSON to the user/Tester.
+            _looks_truncated_tool = bool(_TRUNCATED_TOOL_JSON_RE.search(raw or ""))
+            if _looks_truncated_tool:
+                if i + 1 < max_steps and not globals().get("_truncated_retry_used", False):
+                    _retries = locals().get("_trunc_retries", 0)
+                    if _retries < 1:
+                        _trunc_retries = _retries + 1
+                        convo.append({"role": "user", "text": (
+                            "Your previous reply ended with a truncated/invalid tool-call JSON fragment. "
+                            "Do NOT write prose before the JSON. Reply immediately with ONE complete, valid JSON object: "
+                            '{"action": "tool", "tool": "<tool>", "args": {...}} or {"action": "final", "text": "<answer>"}.'
+                        )})
+                        _trace("TRUNCATED_TOOL_JSON_RETRY", step=i + 1)
+                        continue
+                _clean_prose = strip_tool_markup(raw or "")
+                return _finish(
+                    _clean_prose + "\n\n*(The model's tool call was truncated before completing. Try again or switch to a faster model with `/model`.)*"
+                    if _clean_prose
+                    else "The model's tool call was truncated before completing. Please retry or switch models with `/model`."
+                )
             # Model didn't follow the JSON protocol at all and no parser
             # recognized a tool call. If it at least produced real prose,
             # that's a usable answer — only bail with the "couldn't reach"
@@ -5355,8 +5542,9 @@ def run_multi_agent(user_text, max_steps=MAX_STEPS, on_agent=None, mode="agent")
         if on_agent:
             on_agent("tester", "Tester", "done")
 
+    final_text = clean_final_text(final_text or "")
     if not ok and note:
-        final_text = final_text + f"\n\n⚠ Tester flagged this for review: {note}"
+        final_text = (final_text.rstrip() + f"\n\n⚠ Tester flagged this for review: {note}").lstrip()
 
     meta = dict(meta)
     meta["team_plan"] = plan

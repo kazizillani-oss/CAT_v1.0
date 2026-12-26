@@ -1356,12 +1356,30 @@ if TEXTUAL_AVAILABLE:
             Binding("down", "scroll_down", "Scroll Down", show=False),
         ]
 
-        def __init__(self):
+        def __init__(self, initial_tab=None):
             super().__init__()
             self._busy: dict = {}
             self._spinner_index: int = 0
             self._search_query: str = ""
-            self._active_tab: str = "builtin"
+            if initial_tab:
+                self._active_tab = initial_tab
+            else:
+                # Land on Installed automatically when custom/user-installed skills exist
+                # so skills added via CAT AI are immediately visible.
+                has_custom_installed = False
+                try:
+                    if ext_mgr:
+                        reg = ext_mgr._load_registry()
+                        has_custom_installed = any(
+                            isinstance(v, dict)
+                            and v.get("installed")
+                            and (v.get("source_scope") in ("global_cat", "project_cat", "personal") or str(v.get("type", "")).lower() == "skill")
+                            and k not in ext_mgr.BUILTIN_EXTENSIONS
+                            for k, v in reg.items()
+                        )
+                except Exception:
+                    pass
+                self._active_tab = "installed" if has_custom_installed else "builtin"
             self._active_subfilter: str = "all"
             self._spin_timer = None
 
@@ -1382,10 +1400,10 @@ if TEXTUAL_AVAILABLE:
 
                 # Top-level Tabs (4 categories, fluid non-overlapping with dynamic badge counts)
                 with Horizontal(id="ext-tabs-bar"):
-                    yield Button(f"⭐ Built-in ({builtin_cnt})", id="tab-builtin", classes="ext-tab active")
-                    yield Button(f"📦 Installed ({installed_cnt})", id="tab-installed", classes="ext-tab")
-                    yield Button(f"🔌 MCP Servers ({mcp_cnt})", id="tab-mcp", classes="ext-tab")
-                    yield Button("🌐 Discover", id="tab-discover", classes="ext-tab")
+                    yield Button(f"⭐ Built-in ({builtin_cnt})", id="tab-builtin", classes="ext-tab active" if self._active_tab == "builtin" else "ext-tab")
+                    yield Button(f"📦 Installed ({installed_cnt})", id="tab-installed", classes="ext-tab active" if self._active_tab == "installed" else "ext-tab")
+                    yield Button(f"🔌 MCP Servers ({mcp_cnt})", id="tab-mcp", classes="ext-tab active" if self._active_tab == "mcp" else "ext-tab")
+                    yield Button("🌐 Discover", id="tab-discover", classes="ext-tab active" if self._active_tab == "discover" else "ext-tab")
 
                 # Search row
                 with Horizontal(id="ext-search-row"):
@@ -1423,6 +1441,14 @@ if TEXTUAL_AVAILABLE:
             self._check_portrait()
             try:
                 self.query_one("#ext-search-input", Input).focus()
+            except Exception:
+                pass
+
+        def on_screen_resume(self, event=None):
+            try:
+                if skills_engine_mod:
+                    skills_engine_mod.get_skills_engine().load_personal_skills()
+                self._refresh()
             except Exception:
                 pass
 

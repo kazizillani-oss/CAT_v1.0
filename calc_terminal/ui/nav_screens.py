@@ -192,7 +192,17 @@ if TEXTUAL_AVAILABLE:
                 mark = "\u203a "
             else:
                 mark = " " * self.MARK_W
-            self.update(f"{mark}{self.label}")
+            # Separate leading emoji/glyph cleanly from name so narrow-width
+            # variation-selector emojis (e.g. Tokyo Night Storm, Nord, Monokai Dimmed)
+            # never jam against the label in Windows Terminal / PowerShell.
+            raw = str(self.label or "").strip()
+            parts = raw.split(None, 1)
+            if len(parts) == 2 and any(ord(ch) > 127 for ch in parts[0]):
+                icon_clean = parts[0].replace("\ufe0f", "")
+                display = f"{icon_clean}  {parts[1]}"
+            else:
+                display = raw
+            self.update(f"{mark}{display}")
 
         def sync_current(self, current_name):
             """Called after a click/apply so the single ✓ always tracks
@@ -211,52 +221,107 @@ if TEXTUAL_AVAILABLE:
             self.post_message(ThemePreviewEnded())
 
         def on_click(self, event):
+            import time as _t
+            if _t.monotonic() < getattr(self.app, "_suppress_click_until", 0.0):
+                return
             self.screen.dismiss(self.theme_name)
 
     class ThemesPanel(_CenteredPanel):
         """NavPanel item "Themes" — the FULL theme catalog from the one
-        authoritative registry (theme.available_themes()). Hovering a
-        row live-previews it; clicking applies + persists it; exactly
-        one row carries the permanent ✓. Scrollable so all themes fit
-        on short terminals."""
+        authoritative registry (theme.available_themes()). Touch-friendly:
+        finger drag-to-scroll, ▲/▼ scroll buttons, header ✕ close button,
+        Apply/Cancel actions, and fixed emoji spacing."""
 
         CSS = _CenteredPanel.CSS + """
         ThemesPanel { align: center middle; background: $app-background 60%; width: 100%; height: 100%; }
         #cct-navpanel-box {
-            width: 92%; max-width: 56; max-height: 30; overflow: hidden hidden;
+            width: 92%; max-width: 60; max-height: 86%; overflow: hidden hidden;
             border-top: tall $surface-highlight;
             border-left: tall $surface-highlight;
             border-bottom: tall $border;
             border-right: tall $border;
+            padding: 1 2;
         }
+        #themes-header {
+            height: 3; min-height: 3; width: 100%; layout: horizontal;
+            align-vertical: middle; border-bottom: solid $border; margin-bottom: 1;
+        }
+        #themes-header-title { width: 1fr; text-style: bold; color: $accent; }
+        #themes-close { min-width: 5; width: 5; height: 3; margin: 0; padding: 0; }
+        #themes-list-scroll {
+            height: 1fr; width: 100%; overflow-y: auto;
+            scrollbar-gutter: stable;
+            scrollbar-size: 2 1;
+            scrollbar-color: $accent $surface;
+            scrollbar-color-hover: $surface-highlight $surface;
+            scrollbar-color-active: $accent $surface;
+            scrollbar-background: $surface;
+            padding-right: 1;
+        }
+        .cct-themerow { height: 2; padding: 0 1; content-align: left middle; }
+        .cct-themerow:hover { background: $surface-hover; color: $accent; }
+        #themes-actions {
+            height: 3; min-height: 3; width: 100%; layout: horizontal;
+            border-top: solid $border; margin-top: 1; padding-top: 0;
+        }
+        #themes-actions Button { width: 1fr; min-width: 6; height: 3; margin: 0 1 0 0; padding: 0; }
+        #themes-actions #themes-cancel { margin-right: 0; }
         ThemesPanel.is-portrait #cct-navpanel-box,
         .is-portrait #cct-navpanel-box {
-            width: 92%; max-width: 48; max-height: 85%; padding: 1 1;
-            border-top: tall $surface-highlight;
-            border-left: tall $surface-highlight;
-            border-bottom: tall $border;
-            border-right: tall $border;
+            width: 96%; max-width: 52; max-height: 92%; padding: 1 1;
         }
         """
 
         def __init__(self, current_theme):
             self._current = current_theme
+            self._selected_theme = current_theme
             super().__init__()
             self.title = "Themes"
 
-        def compose_body(self):
+        def compose(self):
             from .. import theme
-            yield Static("Hover/Arrows = preview · Click/Enter = apply",
-                         classes="cct-navpanel-hint")
-            for name in theme.available_themes():
-                yield _ThemeRow(name, theme.theme_label(name), self._current)
+            with Vertical(classes="cct-navpanel-box", id="cct-navpanel-box"):
+                with Horizontal(id="themes-header"):
+                    yield Static("🎨  Themes", id="themes-header-title")
+                    yield Button("✕", id="themes-close", classes="cct-popup-close")
+                yield Static("Tap/Click to apply · Drag or ▲/▼ to scroll", classes="cct-navpanel-hint")
+                with ScrollableContainer(id="themes-list-scroll", classes="cct-navpanel-body"):
+                    for name in theme.available_themes():
+                        yield _ThemeRow(name, theme.theme_label(name), self._current)
+                with Horizontal(id="themes-actions"):
+                    yield Button("▲ Up", id="themes-up", classes="cct-btn cct-btn-sm")
+                    yield Button("▼ Down", id="themes-down", classes="cct-btn cct-btn-sm")
+                    yield Button("✓ Apply", id="themes-apply", variant="primary", classes="cct-btn cct-btn-sm")
+                    yield Button("✕ Cancel", id="themes-cancel", classes="cct-btn cct-btn-sm")
 
         def sync_marks(self, current_name):
+            self._selected_theme = current_name
             for row in self.query(_ThemeRow):
                 row.sync_current(current_name)
 
+        def on_button_pressed(self, event):
+            bid = event.button.id
+            if bid in ("themes-close", "themes-cancel"):
+                self.post_message(ThemePreviewEnded())
+                self.dismiss(None)
+            elif bid == "themes-apply":
+                self.dismiss(self._selected_theme or self._current)
+            elif bid == "themes-up":
+                try:
+                    sc = self.query_one("#themes-list-scroll", ScrollableContainer)
+                    sc.scroll_page_up(animate=False)
+                except Exception:
+                    pass
+            elif bid == "themes-down":
+                try:
+                    sc = self.query_one("#themes-list-scroll", ScrollableContainer)
+                    sc.scroll_page_down(animate=False)
+                except Exception:
+                    pass
+
         def on_key(self, event):
             if event.key == "escape":
+                self.post_message(ThemePreviewEnded())
                 self.dismiss(None)
                 return
             rows = list(self.query(_ThemeRow))
@@ -272,6 +337,7 @@ if TEXTUAL_AVAILABLE:
                 for i, r in enumerate(rows):
                     r._hovered = (i == next_idx)
                     r._render_mark()
+                self._selected_theme = rows[next_idx].theme_name
                 rows[next_idx].scroll_visible(animate=False)
                 self.post_message(ThemePreviewRequested(rows[next_idx].theme_name))
             elif event.key in ("up", "k"):
@@ -280,6 +346,7 @@ if TEXTUAL_AVAILABLE:
                 for i, r in enumerate(rows):
                     r._hovered = (i == prev_idx)
                     r._render_mark()
+                self._selected_theme = rows[prev_idx].theme_name
                 rows[prev_idx].scroll_visible(animate=False)
                 self.post_message(ThemePreviewRequested(rows[prev_idx].theme_name))
             elif event.key in ("enter", "space"):

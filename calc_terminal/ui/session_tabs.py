@@ -161,7 +161,12 @@ class ChatSessionTabBar(Horizontal if TEXTUAL_AVAILABLE else object):
         title = str(session.get("title", "Tab")).strip()
         if len(title) > 12:
             title = title[:11] + "…"
-        icon = _safe_glyph("●", "*") if session.get("unread") else _safe_glyph("○", "-")
+        if session.get("working"):
+            icon = _safe_glyph("◐", "~")
+        elif session.get("unread"):
+            icon = _safe_glyph("●", "*")
+        else:
+            icon = _safe_glyph("○", "-")
         return f"{icon} {title}"
 
     def _render_tabs(self):
@@ -172,10 +177,22 @@ class ChatSessionTabBar(Horizontal if TEXTUAL_AVAILABLE else object):
             is_active = (sid == self.active_id)
             tab_label = self._format_tab_label(s)
             cls = "cct-session-tab cct-session-tab-active" if is_active else "cct-session-tab"
-            yield Button(tab_label, id=f"cct-stab-{sid}", classes=cls)
+            tip = str(s.get("tooltip") or s.get("title") or "Session")
+            yield Button(tab_label, id=f"cct-stab-{sid}", classes=cls, tooltip=tip)
             if is_active:
                 yield Button(close_icon, id=f"cct-sclose-{sid}", classes="cct-session-close-btn", tooltip="Close Session (Ctrl+Alt+W)")
         yield Button(new_icon, id="cct-snew-btn", classes="cct-session-new-btn", tooltip="New Session (+)")
+
+    def set_working(self, session_id: Optional[str] = None, working: bool = True, cwd: str = ""):
+        target = session_id or self.active_id
+        for s in self.sessions:
+            if s["id"] == target:
+                s["working"] = bool(working)
+                if cwd:
+                    state = "Working" if working else "Ready"
+                    s["tooltip"] = f"{state} · {cwd}"
+                break
+        self.refresh_tabs()
 
     def set_active_title(self, title: str):
         for s in self.sessions:
@@ -215,6 +232,8 @@ class ChatSessionTabBar(Horizontal if TEXTUAL_AVAILABLE else object):
                     sid = s["id"]
                     btn = existing_tabs[f"cct-stab-{sid}"]
                     btn.label = self._format_tab_label(s)
+                    if s.get("tooltip"):
+                        btn.tooltip = str(s["tooltip"])
                     btn.set_class(sid == self.active_id, "cct-session-tab-active")
                 return
             # Structure changed: rebuild asynchronously so remove_children() finishes

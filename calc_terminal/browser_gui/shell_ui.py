@@ -147,40 +147,48 @@ SHELL_HTML = r"""<!doctype html>
   }
 
   /* ── Custom Animated Liquid Glass Scrollbars ── */
+  @keyframes catChromeSbFlow {
+    0%   { background-position: 0% 0%; }
+    50%  { background-position: 0% 100%; }
+    100% { background-position: 0% 0%; }
+  }
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(110, 168, 254, 0.34) transparent;
+    scrollbar-color: rgba(110, 168, 254, 0.44) transparent;
   }
   html[data-theme="light"] * {
-    scrollbar-color: rgba(37, 99, 235, 0.28) transparent;
+    scrollbar-color: rgba(37, 99, 235, 0.36) transparent;
   }
-  *::-webkit-scrollbar { width: 8px; height: 6px; }
+  *::-webkit-scrollbar { width: 10px; height: 8px; background: transparent; }
   *::-webkit-scrollbar-track {
     background: transparent;
     border-radius: 999px;
-    margin: 4px;
+    margin: 3px;
   }
   *::-webkit-scrollbar-thumb {
     border-radius: 999px;
-    border: 2px solid transparent;
+    border: 3px solid transparent;
     background-clip: padding-box;
-    background-image: linear-gradient(180deg, rgba(110, 168, 254, 0.42), rgba(245, 192, 99, 0.32));
-    background-color: rgba(255, 255, 255, 0.16);
-    transition: background-color 220ms ease, border-width 180ms ease;
+    background-image: linear-gradient(180deg, rgba(96, 165, 250, 0.56) 0%, rgba(167, 139, 250, 0.46) 50%, rgba(251, 191, 36, 0.50) 100%);
+    background-size: 100% 260%;
+    background-position: 0% 0%;
+    background-color: rgba(110, 168, 254, 0.20);
+    transition: border-width 180ms cubic-bezier(.2,.8,.2,1), background-color 220ms ease, box-shadow 220ms ease;
   }
   html[data-theme="light"] *::-webkit-scrollbar-thumb {
-    background-image: linear-gradient(180deg, rgba(37, 99, 235, 0.36), rgba(14, 165, 233, 0.28));
+    background-image: linear-gradient(180deg, rgba(37, 99, 235, 0.44) 0%, rgba(99, 102, 241, 0.40) 50%, rgba(14, 165, 233, 0.42) 100%);
     background-color: rgba(15, 23, 42, 0.14);
   }
   .is-scrolling::-webkit-scrollbar-thumb,
   *::-webkit-scrollbar-thumb:hover {
     border-width: 1px;
-    background-image: linear-gradient(180deg, #6ea8fe, #a78bfa, #f5c063);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    background-image: linear-gradient(180deg, #60a5fa 0%, #818cf8 32%, #c084fc 60%, #fbbf24 88%, #34d399 100%);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.65);
+    animation: catChromeSbFlow 2.4s ease-in-out infinite;
   }
   *::-webkit-scrollbar-thumb:active {
-    border-width: 1px;
-    background-image: linear-gradient(180deg, #3b82f6, #f5c063);
+    border-width: 0px;
+    background-image: linear-gradient(180deg, #3b82f6 0%, #a855f7 50%, #f59e0b 100%);
   }
   *::-webkit-scrollbar-corner { background: transparent; }
 
@@ -601,21 +609,34 @@ SHELL_HTML = r"""<!doctype html>
   .strip-tab .t-close { opacity: 0.6; font-size: 12px; padding: 0 2px; }
   .strip-tab .t-close:hover { opacity: 1; color: #ff5f57; }
 
-  /* ── Vertical Tab Rail (Left or Right, 48px collapsed -> 280px hover/drag) ── */
+  /* ── Vertical Tab Rail (Left or Right; instant lockstep sync with WebView2 bounds — zero slicing) ── */
+  @keyframes catRailReveal {
+    from { opacity: 0; transform: translateX(-4px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
   .rail {
     position: fixed; top: var(--title-h); bottom: 0; width: var(--rail-w);
-    left: 0; right: auto;
+    left: 0; right: auto; box-sizing: border-box;
     background: rgba(var(--glass-rgb), var(--glass-alpha));
     -webkit-backdrop-filter: blur(18px) saturate(150%);
     backdrop-filter: blur(18px) saturate(150%);
     display: none; flex-direction: column; align-items: stretch; gap: 5px; padding: 8px 6px;
     overflow-y: auto; overflow-x: hidden; z-index: 45;
-    transition: width 150ms cubic-bezier(.2,.8,.2,1);
+    scrollbar-width: none;
   }
+  .rail::-webkit-scrollbar { width: 0; height: 0; }
   html[data-tab-position="left"] .rail { display: flex; left: 0; right: auto; border-right: 1px solid var(--border-subtle); }
   html[data-tab-position="right"] .rail { display: flex; right: 0; left: auto; border-left: 1px solid var(--border-subtle); }
   .rail.is-hovered,
-  .rail.is-dragging { width: var(--rail-expanded-w); }
+  .rail.is-dragging,
+  .rail.is-pinned {
+    width: var(--rail-expanded-w);
+    padding: 8px 8px;
+    scrollbar-width: thin;
+  }
+  .rail.is-hovered::-webkit-scrollbar,
+  .rail.is-dragging::-webkit-scrollbar,
+  .rail.is-pinned::-webkit-scrollbar { width: 7px; height: 7px; }
   .rail-resizer {
     position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; z-index: 5;
   }
@@ -623,26 +644,44 @@ SHELL_HTML = r"""<!doctype html>
   html[data-tab-position="right"] .rail-resizer { left: 0; }
 
   .rail-tab {
-    height: 34px; border-radius: 11px; padding: 0 7px;
+    height: 34px; border-radius: 10px; padding: 0 9px;
     background: transparent; color: var(--text-muted);
     border: 1px solid transparent; cursor: pointer;
     display: flex; align-items: center; gap: 9px; overflow: hidden; white-space: nowrap;
     font-size: 12px; font-weight: 600; flex-shrink: 0;
+    width: 100%; min-width: 0; box-sizing: border-box;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
   }
   .rail-tab:hover { background: var(--surface-subtle); color: var(--text-primary); }
   .rail-tab.active { background: var(--surface-active); border-color: var(--accent); color: var(--text-primary); }
-  .rail-tab .r-fav { width: 20px; text-align: center; flex-shrink: 0; font-size: 13px; }
-  .rail-tab .r-title { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity 120ms ease; }
-  .rail-tab .r-close { opacity: 0; font-size: 12px; padding: 0 3px; flex-shrink: 0; transition: opacity 120ms ease; }
+  .rail-tab .r-fav { width: 20px; text-align: center; flex-shrink: 0; font-size: 13px; line-height: 1; }
+  .rail-tab .r-title { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: none; }
+  .rail-tab .r-close { font-size: 12px; padding: 0 3px; flex-shrink: 0; display: none; line-height: 1; }
+  .rail:not(.is-hovered):not(.is-dragging):not(.is-pinned) .rail-tab {
+    justify-content: center; gap: 0; padding: 0; width: 35px; align-self: center;
+  }
+  .rail:not(.is-hovered):not(.is-dragging):not(.is-pinned) .rail-tab .r-fav {
+    width: auto; margin: 0;
+  }
   .rail.is-hovered .rail-tab .r-title,
   .rail.is-dragging .rail-tab .r-title,
+  .rail.is-pinned .rail-tab .r-title,
   .rail.is-hovered .rail-tab .r-close,
-  .rail.is-dragging .rail-tab .r-close { opacity: 1; }
-  .rail-tab .r-close:hover { color: #ff5f57; }
-  .rail-add {
-    height: 30px; border-radius: 8px; background: var(--surface-subtle); color: var(--text-primary);
-    border: var(--capsule-border); cursor: pointer; font-size: 16px; font-weight: 700; flex-shrink: 0;
+  .rail.is-dragging .rail-tab .r-close,
+  .rail.is-pinned .rail-tab .r-close {
+    display: inline-block;
+    animation: catRailReveal 110ms ease-out;
   }
+  .rail-tab .r-close:hover { color: #ff5f57; }
+  .rail-add,
+  .rail-pin {
+    height: 30px; border-radius: 8px; background: var(--surface-subtle); color: var(--text-primary);
+    border: var(--capsule-border); cursor: pointer; font-size: 15px; font-weight: 700; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; width: 100%; box-sizing: border-box;
+  }
+  .rail-pin { font-size: 12px; opacity: 0.78; }
+  .rail-pin:hover,
+  .rail.is-pinned .rail-pin { opacity: 1; border-color: var(--accent); color: var(--accent); }
 
   /* Android slide-over drawer mode */
   html[data-layout="drawer"] .rail {
@@ -843,6 +882,36 @@ SHELL_HTML = r"""<!doctype html>
   .tm-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   .tm-toast { font-size: 9.5px; color: var(--text-muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+  /* ── Custom Right-Click Menu (New Tab / Install as App / Task Manager) ── */
+  .cat-ctx-menu {
+    position: fixed; z-index: 120; min-width: 220px; padding: 6px;
+    border-radius: 14px;
+    background: var(--popover-bg);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    backdrop-filter: blur(22px) saturate(160%);
+    border: var(--tl-pill-border);
+    box-shadow: var(--tl-pill-shadow);
+    display: none; flex-direction: column; gap: 2px;
+  }
+  .cat-ctx-menu.open { display: flex; }
+  .cat-ctx-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    width: 100%; border: 0; border-radius: 9px; padding: 7px 10px;
+    background: transparent; color: var(--text-primary);
+    font-size: 12px; font-weight: 600; cursor: pointer; text-align: left;
+  }
+  .cat-ctx-item:hover { background: var(--surface-active); color: var(--accent); }
+  .cat-ctx-item small { color: var(--text-muted); font-size: 10px; font-weight: 500; }
+  .cat-ctx-sep { height: 1px; background: var(--border-subtle); margin: 3px 6px; }
+  .cat-app-toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    z-index: 130; padding: 8px 16px; border-radius: 999px;
+    background: var(--popover-bg); border: var(--tl-pill-border);
+    box-shadow: var(--tl-pill-shadow); color: var(--text-primary);
+    font-size: 12px; font-weight: 600; display: none; pointer-events: none;
+  }
+  .cat-app-toast.show { display: block; }
+
   .is-inactive .addr-capsule::before,
   .is-inactive .fomoji-lock { animation-play-state: paused !important; }
   .rail, .tm-body, .agent-list { contain: layout style; }
@@ -1034,7 +1103,6 @@ SHELL_HTML = r"""<!doctype html>
     <div class="inline-tabs" id="inline-tabs" aria-label="Inline tabs"></div>
 
     <button type="button" class="icon-btn" id="tabs-btn" title="Appearance &amp; Tabs" aria-label="Appearance and tabs">⊞ Tabs</button>
-    <button type="button" class="icon-btn" id="tasks-btn" title="Real-Time Task Manager (Shift+Esc)" aria-label="Toggle Task Manager">◉ Tasks</button>
     <button type="button" class="icon-btn" title="New Tab" aria-label="New tab" data-cmd="new_tab">+</button>
     <button type="button" class="icon-btn" id="agent-btn" title="Agent Workflow Monitor" aria-label="Toggle Agent drawer">Agent</button>
   </header>
@@ -1148,10 +1216,20 @@ SHELL_HTML = r"""<!doctype html>
     </div>
     <div class="tm-body" id="tm-body"></div>
     <div class="tm-foot">
-      <span class="tm-toast" id="tm-toast">Shift+Esc toggles Task Manager · 1s live polling</span>
+      <span class="tm-toast" id="tm-toast">Shift+Esc / Ctrl+Shift+Esc · 1s live polling</span>
+      <button type="button" class="tm-btn-sm" id="tm-install-app" title="Add CAT Browser to Desktop &amp; Start Menu">＋ Add to Home Screen</button>
       <button type="button" class="tm-btn-sm" id="tm-free-btn">Free Idle RAM</button>
     </div>
   </aside>
+
+  <div class="cat-ctx-menu" id="cat-ctx-menu" role="menu" aria-label="CAT Browser menu">
+    <button type="button" class="cat-ctx-item" data-ctx="install_app"><span>📲 Install CAT Browser as App</span><small>Desktop</small></button>
+    <button type="button" class="cat-ctx-item" data-ctx="install_app"><span>📌 Add to Home Screen</span><small>Start Menu</small></button>
+    <div class="cat-ctx-sep"></div>
+    <button type="button" class="cat-ctx-item" data-ctx="new_tab"><span>＋ New Tab</span><small>Ctrl+T</small></button>
+    <button type="button" class="cat-ctx-item" data-ctx="open_tm"><span>◉ Task Manager</span><small>Shift+Esc</small></button>
+  </div>
+  <div class="cat-app-toast" id="cat-app-toast" role="status"></div>
 
   <!-- Inner child window: Slide-over Agent Drawer -->
   <aside class="agent-drawer" id="agent-drawer" data-window-id="agent-drawer" aria-label="Agent Workflow Monitor">
@@ -1215,11 +1293,16 @@ SHELL_HTML = r"""<!doctype html>
     });
   }
   function syncLayoutToHost() {
+    var railNode = document.getElementById("rail");
+    var railExp = !!(railNode && (railNode.classList.contains("is-hovered") || railNode.classList.contains("is-dragging")));
+    var railPin = !!(railNode && railNode.classList.contains("is-pinned"));
     send({
       cmd: "layout_sync",
       tab_style: prefs.tabStyle,
       tab_position: prefs.tabPosition,
       rail_w: prefs.railWidth,
+      rail_expanded: railExp,
+      rail_pinned: railPin,
       popover_open: popoverOpen,
       agent_open: agentOpen,
       tm_open: tmOpen,
@@ -1322,7 +1405,9 @@ SHELL_HTML = r"""<!doctype html>
       shtml += '<button type="button" class="strip-tab' + act + '" data-tab-id="' + id + '">' +
         '<span class="t-label">' + title + '</span><span class="t-close" data-close-id="' + id + '">×</span></button>';
     });
+    var pinGlyph = rail.classList.contains("is-pinned") ? "⇤" : "⇥";
     rhtml += '<button type="button" class="rail-add" data-cmd="new_tab" title="New Tab">+</button>';
+    rhtml += '<button type="button" class="rail-pin" id="rail-pin" title="Pin/Unpin Vertical Tabs">' + pinGlyph + '</button>';
     rail.innerHTML = rhtml;
     rail.appendChild(resizer);
     var addBtn = '<button type="button" class="icon-btn" style="height:24px;min-width:24px;padding:0 6px;" data-cmd="new_tab">+</button>';
@@ -1423,16 +1508,41 @@ SHELL_HTML = r"""<!doctype html>
     runWindowAction("zoom");
   });
 
-  // ── Vertical rail hover & divider drag (48px <-> 280px) ──
+  // ── Vertical rail hover, pin & divider drag (instant lockstep with WebView2 — zero clipping) ──
   var railEl = document.getElementById("rail");
   var railResizer = document.getElementById("rail-resizer");
-  var draggingRail = false, dragStartX = 0, dragStartW = prefs.railWidth;
-  railEl.addEventListener("mouseenter", function () { if (!isDrawerPlatform) railEl.classList.add("is-hovered"); });
-  railEl.addEventListener("mouseleave", function () { if (!draggingRail) railEl.classList.remove("is-hovered"); });
+  var draggingRail = false, dragStartX = 0, dragStartW = prefs.railWidth, lastRailSync = 0, railCollapseTimer = null;
+  railEl.addEventListener("mouseenter", function () {
+    if (isDrawerPlatform) return;
+    if (railCollapseTimer) { clearTimeout(railCollapseTimer); railCollapseTimer = null; }
+    if (!railEl.classList.contains("is-hovered")) {
+      railEl.classList.add("is-hovered");
+      syncLayoutToHost();
+    }
+  });
+  railEl.addEventListener("mouseleave", function () {
+    if (draggingRail || railEl.classList.contains("is-pinned")) return;
+    if (railCollapseTimer) clearTimeout(railCollapseTimer);
+    railCollapseTimer = setTimeout(function () {
+      railCollapseTimer = null;
+      if (draggingRail || railEl.classList.contains("is-pinned")) return;
+      railEl.classList.remove("is-hovered");
+      syncLayoutToHost();
+    }, 65);
+  });
+  railEl.addEventListener("click", function (e) {
+    var pinBtn = e.target.closest ? e.target.closest("#rail-pin") : null;
+    if (!pinBtn) return;
+    e.stopPropagation();
+    var pinned = railEl.classList.toggle("is-pinned");
+    pinBtn.textContent = pinned ? "⇤" : "⇥";
+    syncLayoutToHost();
+  });
   railResizer.addEventListener("pointerdown", function (e) {
     if (isDrawerPlatform) return;
     draggingRail = true; dragStartX = e.clientX; dragStartW = railEl.getBoundingClientRect().width;
     railEl.classList.add("is-dragging");
+    syncLayoutToHost();
     e.preventDefault(); e.stopPropagation();
   });
   window.addEventListener("pointermove", function (e) {
@@ -1441,6 +1551,8 @@ SHELL_HTML = r"""<!doctype html>
     var nw = Math.max(48, Math.min(280, Math.round(dragStartW + delta)));
     prefs.railWidth = nw;
     root.style.setProperty("--rail-expanded-w", nw + "px");
+    var now = Date.now();
+    if (now - lastRailSync >= 40) { lastRailSync = now; syncLayoutToHost(); }
   });
   window.addEventListener("pointerup", function () {
     if (!draggingRail) return;
@@ -1468,41 +1580,56 @@ SHELL_HTML = r"""<!doctype html>
     else if (agentOpen) setActiveWindow("agent-drawer");
     else setActiveWindow("main-window");
   }
+  function _syncDrawerBtns() {
+    var tmBtn = document.getElementById("tasks-btn");
+    if (tmBtn) tmBtn.classList.toggle("active", tmOpen);
+    document.getElementById("tabs-btn").classList.toggle("active", popoverOpen);
+    document.getElementById("agent-btn").classList.toggle("active", agentOpen);
+    document.getElementById("appearance-popover").classList.toggle("open", popoverOpen);
+    document.getElementById("agent-drawer").classList.toggle("open", agentOpen);
+    document.getElementById("task-manager").classList.toggle("open", tmOpen);
+  }
   function setPopoverOpen(open) {
     popoverOpen = Boolean(open);
     if (popoverOpen) { agentOpen = false; tmOpen = false; }
-    document.getElementById("appearance-popover").classList.toggle("open", popoverOpen);
-    document.getElementById("tabs-btn").classList.toggle("active", popoverOpen);
-    document.getElementById("agent-drawer").classList.toggle("open", agentOpen);
-    document.getElementById("agent-btn").classList.toggle("active", agentOpen);
-    document.getElementById("task-manager").classList.toggle("open", tmOpen);
-    document.getElementById("tasks-btn").classList.toggle("active", tmOpen);
+    _syncDrawerBtns();
     _focusKeyPanel();
     syncLayoutToHost();
   }
   function setAgentOpen(open) {
     agentOpen = Boolean(open);
     if (agentOpen) { popoverOpen = false; tmOpen = false; }
-    document.getElementById("agent-drawer").classList.toggle("open", agentOpen);
-    document.getElementById("agent-btn").classList.toggle("active", agentOpen);
-    document.getElementById("appearance-popover").classList.toggle("open", popoverOpen);
-    document.getElementById("tabs-btn").classList.toggle("active", popoverOpen);
-    document.getElementById("task-manager").classList.toggle("open", tmOpen);
-    document.getElementById("tasks-btn").classList.toggle("active", tmOpen);
+    _syncDrawerBtns();
     _focusKeyPanel();
     syncLayoutToHost();
   }
   function setTmOpen(open) {
     tmOpen = Boolean(open);
     if (tmOpen) { popoverOpen = false; agentOpen = false; }
-    document.getElementById("task-manager").classList.toggle("open", tmOpen);
-    document.getElementById("tasks-btn").classList.toggle("active", tmOpen);
-    document.getElementById("appearance-popover").classList.toggle("open", popoverOpen);
-    document.getElementById("tabs-btn").classList.toggle("active", popoverOpen);
-    document.getElementById("agent-drawer").classList.toggle("open", agentOpen);
-    document.getElementById("agent-btn").classList.toggle("active", agentOpen);
+    _syncDrawerBtns();
     _focusKeyPanel();
     syncLayoutToHost();
+  }
+  var appToastTimer = null;
+  window.__catToast = function (msg) {
+    var el = document.getElementById("cat-app-toast");
+    if (!el || !msg) return;
+    el.textContent = String(msg);
+    el.classList.add("show");
+    if (appToastTimer) clearTimeout(appToastTimer);
+    appToastTimer = setTimeout(function () { el.classList.remove("show"); }, 3200);
+    var tmToast = document.getElementById("tm-toast");
+    if (tmToast) tmToast.textContent = String(msg);
+  };
+  var ctxMenuEl = document.getElementById("cat-ctx-menu");
+  function hideCtxMenu() { if (ctxMenuEl) ctxMenuEl.classList.remove("open"); }
+  function showCtxMenu(x, y) {
+    if (!ctxMenuEl) return;
+    ctxMenuEl.classList.add("open");
+    var maxX = Math.max(8, window.innerWidth - 236);
+    var maxY = Math.max(8, window.innerHeight - 160);
+    ctxMenuEl.style.left = Math.max(8, Math.min(x, maxX)) + "px";
+    ctxMenuEl.style.top = Math.max(8, Math.min(y, maxY)) + "px";
   }
 
   document.getElementById("tabs-btn").addEventListener("click", function (e) {
@@ -1511,11 +1638,8 @@ SHELL_HTML = r"""<!doctype html>
     setPopoverOpen(!popoverOpen);
   });
   document.getElementById("popover-close").addEventListener("click", function () { setPopoverOpen(false); });
-  document.getElementById("tasks-btn").addEventListener("click", function (e) {
-    e.stopPropagation();
-    setTmOpen(!tmOpen);
-  });
   document.getElementById("tm-close").addEventListener("click", function () { setTmOpen(false); });
+  document.getElementById("tm-install-app").addEventListener("click", function () { send({cmd: "install_app"}); });
   document.getElementById("tm-refresh-btn").addEventListener("click", function () { send({cmd: "tm_refresh"}); });
   document.getElementById("tm-pause-btn").addEventListener("click", function () {
     tmPaused = !tmPaused;
@@ -1551,7 +1675,36 @@ SHELL_HTML = r"""<!doctype html>
   });
   document.getElementById("agent-close").addEventListener("click", function () { setAgentOpen(false); });
   window.addEventListener("keydown", function (e) {
-    if (e.shiftKey && e.key === "Escape") { e.preventDefault(); setTmOpen(!tmOpen); }
+    if ((e.shiftKey && e.key === "Escape") || (e.ctrlKey && e.shiftKey && e.key === "Escape")) {
+      e.preventDefault();
+      hideCtxMenu();
+      setTmOpen(!tmOpen);
+    } else if (e.key === "Escape") {
+      hideCtxMenu();
+    }
+  });
+  document.addEventListener("contextmenu", function (e) {
+    var onNewTab = e.target.closest && e.target.closest('#ntp-viewport, [data-cmd="new_tab"], .rail-add, .rail-tab, .strip-tab');
+    if (onNewTab) {
+      e.preventDefault();
+      e.stopPropagation();
+      showCtxMenu(e.clientX, e.clientY);
+    } else {
+      hideCtxMenu();
+    }
+  }, true);
+  document.addEventListener("click", function (e) {
+    var item = e.target.closest ? e.target.closest("[data-ctx]") : null;
+    if (item) {
+      e.stopPropagation();
+      var act = item.getAttribute("data-ctx");
+      hideCtxMenu();
+      if (act === "install_app") send({cmd: "install_app"});
+      else if (act === "new_tab") send({cmd: "new_tab"});
+      else if (act === "open_tm") setTmOpen(true);
+      return;
+    }
+    if (ctxMenuEl && !ctxMenuEl.contains(e.target)) hideCtxMenu();
   });
 
   document.querySelectorAll("#theme-seg button").forEach(function (b) {
@@ -1740,7 +1893,8 @@ SHELL_HTML = r"""<!doctype html>
     document.getElementById("agent-drawer").classList.toggle("open", agentOpen);
     document.getElementById("agent-btn").classList.toggle("active", agentOpen);
     document.getElementById("task-manager").classList.toggle("open", tmOpen);
-    document.getElementById("tasks-btn").classList.toggle("active", tmOpen);
+    var _tb = document.getElementById("tasks-btn");
+    if (_tb) _tb.classList.toggle("active", tmOpen);
     var disp = st.active_url_display || "";
     var isFomoji = Boolean(st.is_fomoji || disp === "FOMOJI");
     var addrCap = document.getElementById("addr-capsule");

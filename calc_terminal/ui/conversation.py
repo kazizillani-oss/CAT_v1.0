@@ -1045,14 +1045,17 @@ if TEXTUAL_AVAILABLE:
                 pass
 
         def on_enter(self, event) -> None:
+            # Skip hover border/reflow mutations while streaming so chat buttons
+            # and hotkeys stay snappy without layout thrashing.
             try:
+                if self._streaming or getattr(self.app, "_is_streaming", False):
+                    return
                 from .. import theme as _theme
                 is_light = _theme.is_light()
                 t = _theme.get_theme_obj()
                 snap = self._mode_snapshot or {}
                 accent = snap.get("accent_hex") or "#38bdf8"
                 hi, sh = _bevel_colors(accent)
-                self.styles.offset = (0, 0)
                 if self.role == "system":
                     if is_light:
                         glow = t.hex("accent_alt") if t else "#007acc"
@@ -1078,7 +1081,8 @@ if TEXTUAL_AVAILABLE:
 
         def on_leave(self, event) -> None:
             try:
-                self.styles.offset = (0, 0)
+                if self._streaming or getattr(self.app, "_is_streaming", False):
+                    return
                 self._freeze_mode_style()
             except Exception:
                 pass
@@ -1217,11 +1221,16 @@ if TEXTUAL_AVAILABLE:
             self._text += fragment
             now = time.monotonic()
             last = getattr(self, "_last_chunk_update", 0.0)
-            if now - last >= 0.065:  # ~15 FPS max update rate while streaming for smooth UI thread responsiveness
+            # Adaptive render throttle: large growing Markdown/HTML blocks re-parse
+            # slower on the UI thread, so scale the frame interval to keep buttons
+            # and composer keys responsive while streaming.
+            tlen = len(self._text)
+            interval = 0.065 if tlen < 2000 else (0.16 if tlen < 6000 else 0.28)
+            if now - last >= interval:
                 self._last_chunk_update = now
                 try:
                     self.update(self._build_content())
-                except Exception as e_build:
+                except Exception:
                     try:
                         self.update(self._text)
                     except Exception:
@@ -1234,12 +1243,12 @@ if TEXTUAL_AVAILABLE:
                         self._last_chunk_update = time.monotonic()
                         try:
                             self.update(self._build_content())
-                        except Exception as e_build:
+                        except Exception:
                             try:
                                 self.update(self._text)
                             except Exception:
                                 pass
-                    self.set_timer(0.065, _delayed_update)
+                    self.set_timer(interval, _delayed_update)
 
         def set_text(self, text, attachments=None):
             """Rewrite (minor-bug-fix spec): updates THIS bubble's own

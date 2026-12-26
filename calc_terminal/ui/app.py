@@ -3037,10 +3037,10 @@ if TEXTUAL_AVAILABLE:
             self._show_dashboard_home()
             self._refresh_header_breadcrumb()
             self._refresh_header_right()
-            # Set terminal and tab identity to CAT CLI
+            # Set terminal and tab identity (title + OSC 9;9 workspace path + OSC 7501 Idle)
             try:
-                from ..terminal_identity import set_terminal_title
-                set_terminal_title()
+                from ..terminal_identity import notify_session_ready
+                notify_session_ready(ws_paths.root_dir())
             except Exception:
                 pass
             # v0.7.8.2: paint the composer's mode badge from the restored
@@ -3206,16 +3206,27 @@ if TEXTUAL_AVAILABLE:
                         except Exception:
                             pass
 
-                # Handle active touch drag-to-scroll on Move only when NOT dragging a
-                # resizer handle and NOT interacting with a modal screen.
+                # Suppress trailing click right after a finger/drag-to-scroll gesture
+                # so releasing after scrolling never accidentally clicks a row or theme.
+                if isinstance(event, events.Click) and time.monotonic() < getattr(self, "_suppress_click_until", 0.0):
+                    try:
+                        event.stop()
+                        event.prevent_default()
+                    except Exception:
+                        pass
+                    return
+
+                # Handle active finger/mouse drag-to-scroll on Move across EVERY screen
+                # (main chat, sidebar, ThemesPanel, ExtensionsPanel, Backup Providers, etc.).
+                # Note: terminals emit normal SGR mouse drag events without pointer_type="touch".
                 mc_active = getattr(self, "mouse_captured", None)
                 dragging_handle = mc_active is not None and getattr(mc_active, "_dragging", False)
-                if isinstance(event, events.MouseMove) and not dragging_handle and len(self.screen_stack) == 1:
+                if isinstance(event, events.MouseMove) and not dragging_handle:
                     if hasattr(self, "_touch_scroll_handler") and self._touch_scroll_handler.is_scrolling:
                         self._touch_scroll_handler.on_mouse_move(event)
                         return
-                    elif (getattr(event, "button", 0) == 1 or getattr(event, "buttons", 0) & 1):
-                        if is_touch_ev and hasattr(self, "_touch_scroll_handler") and self._touch_scroll_handler.on_mouse_move(event):
+                    elif (getattr(event, "button", 0) == 1 or (getattr(event, "buttons", 0) & 1)):
+                        if hasattr(self, "_touch_scroll_handler") and self._touch_scroll_handler.on_mouse_move(event):
                             if hasattr(self, "_touch_tap_recognizer"):
                                 self._touch_tap_recognizer.cancel()
                             self._mouse_down_widget = None
@@ -3244,7 +3255,7 @@ if TEXTUAL_AVAILABLE:
                         down_target = getattr(self, "_mouse_down_widget", None)
                     self._mouse_down_widget = down_target
 
-                    if is_touch_ev and hasattr(self, "_touch_scroll_handler"):
+                    if hasattr(self, "_touch_scroll_handler"):
                         self._touch_scroll_handler.on_mouse_down(down_target, event)
                     if hasattr(self, "_touch_tap_recognizer"):
                         self._touch_tap_recognizer.on_mouse_down(down_target, event)
@@ -3255,6 +3266,8 @@ if TEXTUAL_AVAILABLE:
                     was_scrolling = False
                     if hasattr(self, "_touch_scroll_handler"):
                         was_scrolling = self._touch_scroll_handler.on_mouse_up(event)
+                    if was_scrolling:
+                        self._suppress_click_until = time.monotonic() + 0.22
 
                     if not was_scrolling and hasattr(self, "_touch_tap_recognizer"):
                         try:
@@ -8257,8 +8270,18 @@ if TEXTUAL_AVAILABLE:
                 # or duplicates while a model call runs).
                 self._set_ai_status("Working\u2026")
                 try:
-                    from ..terminal_identity import set_terminal_title
-                    set_terminal_title()
+                    from ..terminal_identity import set_working_status
+                    set_working_status(
+                        event.prompt,
+                        active=True,
+                        step_label="Working",
+                        cwd=ws_paths.root_dir(),
+                    )
+                except Exception:
+                    pass
+                try:
+                    from .session_tabs import ChatSessionTabBar
+                    self.query_one(ChatSessionTabBar).set_working(self._current_chat_id, True, cwd=ws_paths.root_dir())
                 except Exception:
                     pass
             except Exception as exc:
@@ -8270,6 +8293,27 @@ if TEXTUAL_AVAILABLE:
             without touching the conversation content itself."""
             try:
                 self.conversation.update_agent_activity(event.state)
+            except Exception:
+                pass
+            try:
+                from ..terminal_identity import set_working_status
+                _st_map = {
+                    "thinking": ("Thinking", 3),
+                    "tool_execution": ("Running", 3),
+                    "streaming": ("Replying", 3),
+                    "vision": ("Vision", 3),
+                    "multi_agent": ("Multi-AI", 3),
+                    "waiting_permission": ("Approve?", 4),
+                }
+                if event.state in _st_map:
+                    _lbl, _pst = _st_map[event.state]
+                    set_working_status(
+                        getattr(self, "_last_prompt_hint", "") or "",
+                        active=True,
+                        step_label=_lbl,
+                        cwd=ws_paths.root_dir(),
+                        progress_state=_pst,
+                    )
             except Exception:
                 pass
 
@@ -8571,6 +8615,22 @@ if TEXTUAL_AVAILABLE:
             def activity(state):
                 post(AgentActivity(turn_id, state))
 
+            def _tab_status(active=True, error=False, step_label="Working"):
+                try:
+                    from ..terminal_identity import set_working_status
+                    set_working_status(
+                        user_text,
+                        active=active,
+                        error=error,
+                        step_label=step_label,
+                        cwd=ws_paths.root_dir(),
+                    )
+                except Exception:
+                    pass
+
+            self._last_prompt_hint = user_text
+            _tab_status(active=True, step_label="Working")
+
             def status_line(text):
                 """One live-activity line in the chat bubble — always a
                 REAL backend crossing, never decorative filler."""
@@ -8580,6 +8640,50 @@ if TEXTUAL_AVAILABLE:
                 post(MessageChunk(turn_id, text))
 
             try:
+                # ---------------- INSTANT SKILL BUNDLE FAST-PATH --------
+                # Runs BEFORE model_router / history summarization / multi-agent
+                # so attached or pasted local skill archives install in <0.5s
+                # with 0 LLM roundtrips and live OSC 9;4 + OSC 7501 progress.
+                if attachments:
+                    cct_agent.set_attachments(attachments)
+                _fast_skill = cct_agent._try_fast_local_skill_install_targets(
+                    user_text, attachments=attachments or []
+                )
+                if _fast_skill is not None:
+                    _sk_paths, _sk_scope = _fast_skill
+                    from .. import extensions as _ext_fast
+                    from ..terminal_identity import set_working_status as _sws_fast
+                    for _sk_path in _sk_paths:
+                        if worker.is_cancelled:
+                            cancelled = True
+                            break
+                        activity("tool_execution")
+                        status_line(f"> 🔧 **install_skill**  `{_sk_path}`")
+
+                        def _prog_cb(cur, tot, slug):
+                            pct = 100 if (tot and cur >= tot) else max(5, min(95, int((cur / max(1, tot)) * 95)))
+                            _sws_fast(
+                                f"Installing {slug} ({cur}/{tot})" if tot else f"Installing {slug}",
+                                active=True,
+                                step_label="Installing",
+                                cwd=ws_paths.root_dir(),
+                                progress_state=1,
+                                progress_percent=pct,
+                            )
+
+                        try:
+                            _ok_s, _msg_s, _items_s = _ext_fast.install_skills_bundle(
+                                _sk_path,
+                                scope=_sk_scope,
+                                workspace_root=ws_paths.root_dir(),
+                                on_progress=_prog_cb,
+                            )
+                        except Exception as _exc_s:
+                            _ok_s, _msg_s = False, f"Skill installation failed: {_exc_s}"
+                        status_line(" — ✔ completed\n\n" if _ok_s else " — ✖ failed\n\n")
+                        status_line(_msg_s + "\n\n" if _ok_s else f"⚠ {_msg_s}\n\n")
+                    return
+
                 # ---------------- SMART ROUTING (requirement #6) --------
                 decision = model_router.route(user_text, attachments, mode)
                 try:
@@ -8721,6 +8825,7 @@ if TEXTUAL_AVAILABLE:
                         status_line(f"{prefix}> 🔧 **{name}**{suffix}")
                         _last_step_open = True
                         activity("tool_execution")
+                        _tab_status(active=True, step_label=name)
 
                     def _on_agent_tool_result(name, args, obs):
                         nonlocal _last_step_open
@@ -8764,7 +8869,8 @@ if TEXTUAL_AVAILABLE:
                         fast=decision.fast,
                         memory_query=user_text, turn_id=turn_id,
                         history=history,
-                        current_chat_id=self._current_chat_id)
+                        current_chat_id=self._current_chat_id,
+                        raw_user_text=user_text)
                     if self._workspace_shell is not None:
                         changed = self._changed_paths_from_steps(_steps)
                         if changed:
@@ -8882,6 +8988,7 @@ if TEXTUAL_AVAILABLE:
                         "simple" if decision.fast else "normal")
                     _last_flush_t = time.monotonic()
                     _chunk_buf = []
+                    _stream_tab_flipped = False
 
                     def _flush_buf():
                         nonlocal _last_flush_t
@@ -8896,6 +9003,9 @@ if TEXTUAL_AVAILABLE:
                                                   history=history, config=cfg,
                                                   attachments=attachments,
                                                   size_class=size_class):
+                        if not _stream_tab_flipped:
+                            _stream_tab_flipped = True
+                            _tab_status(active=True, step_label="Replying")
                         drain_failover_notes()
                         if worker.is_cancelled:
                             cancelled = True
@@ -8986,7 +9096,19 @@ if TEXTUAL_AVAILABLE:
                                 _sact_final.manager.update(sa.id, status=_sact_final.COMPLETED, result=f"{len(pieces)} chunks")
                     except Exception:
                         pass
-                # clear thread-local
+                # clear thread-local and Windows Terminal running/progress status
+                _turn_errored = (not cancelled) and bool(full_text) and aicore.is_error_response(full_text)
+                _tab_status(active=False, error=_turn_errored)
+                try:
+                    def _clear_tab_spinner():
+                        try:
+                            from .session_tabs import ChatSessionTabBar
+                            self.query_one(ChatSessionTabBar).set_working(self._current_chat_id, False, cwd=ws_paths.root_dir())
+                        except Exception:
+                            pass
+                    self.call_from_thread(_clear_tab_spinner)
+                except Exception:
+                    pass
                 try:
                     from .. import activity as _act_clear
                     _act_clear.clear_current_turn()
@@ -9314,7 +9436,7 @@ if TEXTUAL_AVAILABLE:
                 self._system_note("Available themes: " +
                                   ", ".join(theme.available_themes()))
                 return
-            if word == "/model":
+            if word in ("/model", "/provider", "/providers"):
                 if arg:
                     low_arg = arg.lower()
                     if low_arg in ("refresh",) or low_arg.startswith("search"):

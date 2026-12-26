@@ -19,11 +19,15 @@ Features:
 """
 
 import atexit
+import base64
+import json
 import os
+import shutil
+import subprocess
 import sys
 import threading
 import time
-from typing import Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 BRAND_NAME = "CAT CLI"
 BRAND_EMOJI = "🐱"
@@ -32,6 +36,10 @@ PLAIN_TITLE = BRAND_NAME
 WT_CAT_GUID = "{a3f2b4c1-d8e7-4f9a-8b1c-3d5e7f9a2b4c}"
 
 _current_active_title: str = DEFAULT_TITLE
+_current_active_cwd: str = ""
+_is_working: bool = False
+_last_wt_hook_key: str = ""
+_last_status_sig: Optional[Tuple[Any, ...]] = None
 _title_guard_thread: Optional[threading.Thread] = None
 _title_guard_stop_event = threading.Event()
 _title_guard_lock = threading.Lock()
@@ -250,6 +258,18 @@ def apply_browser_taskbar_icon(hwnd: int, ico_path: Optional[str] = None) -> boo
         return False
 
 
+def _active_tty_stream():
+    """Prefer sys.stdout when it is a TTY (keeps unit-test mocks working),
+    falling back to sys.__stdout__ when Textual owns stdout."""
+    for cand in (sys.stdout, sys.__stdout__):
+        try:
+            if cand is not None and bool(getattr(cand, "isatty", lambda: False)()):
+                return cand
+        except Exception:
+            continue
+    return None
+
+
 def _safe_write_osc(text: str) -> bool:
     """Write OSC title escape sequences using raw UTF-8 bytes to prevent
     Windows default cp1252 UnicodeEncodeError crashes."""
@@ -257,13 +277,8 @@ def _safe_write_osc(text: str) -> bool:
         if os.environ.get("TERM", "") == "dumb":
             return False
 
-        is_tty = False
-        try:
-            is_tty = bool(getattr(sys.stdout, "isatty", lambda: False)())
-        except Exception:
-            is_tty = False
-
-        if not is_tty:
+        stream = _active_tty_stream()
+        if stream is None:
             return False
 
         # Clean control characters
@@ -280,19 +295,312 @@ def _safe_write_osc(text: str) -> bool:
 
         payload = push_seq + osc_seq
         # Prefer writing directly to buffer for UTF-8 reliability
-        buf = getattr(sys.stdout, "buffer", None)
+        buf = getattr(stream, "buffer", None)
         if buf is not None:
             buf.write(payload)
             buf.flush()
         else:
             try:
-                sys.stdout.write(f"\x1b]0;{clean}\x07")
-                sys.stdout.flush()
+                stream.write(f"\x1b]0;{clean}\x07")
+                stream.flush()
             except UnicodeEncodeError:
                 fallback = clean.encode("ascii", errors="ignore").decode("ascii").strip()
-                sys.stdout.write(f"\x1b]0;{fallback}\x07")
-                sys.stdout.flush()
+                stream.write(f"\x1b]0;{fallback}\x07")
+                stream.flush()
         return True
+    except Exception:
+        return False
+
+
+def _write_raw_seq(seq_bytes: bytes) -> bool:
+    try:
+        if os.environ.get("TERM", "") == "dumb":
+            return False
+        stream = _active_tty_stream()
+        if stream is None:
+            return False
+        buf = getattr(stream, "buffer", None)
+        if buf is not None:
+            buf.write(seq_bytes)
+            buf.flush()
+        else:
+            stream.write(seq_bytes.decode("utf-8", errors="ignore"))
+            stream.flush()
+        return True
+    except Exception:
+        return False
+
+
+def _b64_utf8_capped(text: str, max_decoded_bytes: int) -> str:
+    clean = "".join(ch for ch in str(text or "") if ch.isprintable() and ch not in "\x07\x1b").strip()
+    if not clean:
+        return ""
+    raw = clean.encode("utf-8")
+    if len(raw) > max_decoded_bytes:
+        raw = raw[:max_decoded_bytes]
+        while raw:
+            try:
+                raw.decode("utf-8")
+                break
+            except UnicodeDecodeError:
+                raw = raw[:-1]
+    return base64.b64encode(raw).decode("ascii")
+
+
+def emit_osc_7501(
+    state: str,
+    *,
+    app: str = "cat-cli",
+    progress: Optional[int] = None,
+    kind: str = "",
+    title: str = "",
+    msg: str = "",
+) -> bool:
+    """Emit standard OSC 7501 Program Status Protocol sequence.
+
+    Supported natively by Microsoft Intelligent Terminal (>= v0.3.3213.0,
+    renders spinning arc + green Working / grey Idle / amber Blocked / red Error
+    cards with zero subprocess overhead), Ghostty, Contour, and tmux.
+    """
+    st = str(state or "").strip().lower()
+    if st not in ("idle", "working", "blocked", "done", "error", "clear"):
+        return False
+    safe_app = "".join(ch for ch in str(app or "cat-cli").lower() if ch.isalnum() or ch in "-_.")[:32] or "cat-cli"
+    fields = [f"state={st}", f"app={safe_app}"]
+    if progress is not None and st in ("working", "blocked"):
+        try:
+            pct = max(0, min(100, int(progress)))
+            fields.append(f"progress={pct}")
+        except (TypeError, ValueError):
+            pass
+    if st == "blocked" and kind in ("permission", "question", "auth"):
+        fields.append(f"kind={kind}")
+    t_b64 = _b64_utf8_capped(title, 192)
+    if t_b64:
+        fields.append(f"title={t_b64}")
+    m_b64 = _b64_utf8_capped(msg, 2048)
+    if m_b64:
+        fields.append(f"msg={m_b64}")
+    seq = f"\x1b]7501;{':'.join(fields)}\x1b\\".encode("ascii")
+    if len(seq) > 4096:
+        # Drop msg first, then title, to stay strictly inside spec's 4096B ceiling
+        fields = [f for f in fields if not f.startswith("msg=")]
+        seq = f"\x1b]7501;{':'.join(fields)}\x1b\\".encode("ascii")
+        if len(seq) > 4096:
+            fields = [f for f in fields if not f.startswith("title=")]
+            seq = f"\x1b]7501;{':'.join(fields)}\x1b\\".encode("ascii")
+    return _write_raw_seq(seq)
+
+
+def emit_wt_agent_hook(event: str, payload: Optional[Dict[str, Any]] = None, *, dedup_key: str = "") -> bool:
+    """Non-blocking bridge to Microsoft Intelligent Terminal's `wtcli agent-hook`.
+
+    No-op unless launched inside Intelligent Terminal (`WT_COM_CLSID` and
+    `WT_SESSION` set on Windows). Uses `cat-cli` as `--cli-source` by default
+    (never spoofs another agent).
+    """
+    global _last_wt_hook_key
+    try:
+        if sys.platform != "win32":
+            return False
+        if not (os.environ.get("WT_COM_CLSID") and os.environ.get("WT_SESSION")):
+            return False
+        if dedup_key and dedup_key == _last_wt_hook_key:
+            return False
+        exe = os.environ.get("WTCLI_PATH") or shutil.which("wtcli.exe")
+        if not exe:
+            return False
+        if dedup_key:
+            _last_wt_hook_key = dedup_key
+        cli_source = os.environ.get("CAT_WT_CLI_SOURCE") or "cat-cli"
+        body: Dict[str, Any] = {"session_id": os.environ.get("WT_SESSION", "cat-cli")}
+        if _current_active_cwd:
+            body["cwd"] = _current_active_cwd
+        if payload:
+            body.update(payload)
+        encoded = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+        def _send():
+            try:
+                proc = subprocess.Popen(
+                    [exe, "agent-hook", "--cli-source", cli_source, "--event", event],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=creationflags,
+                )
+                if proc.stdin is not None:
+                    try:
+                        proc.stdin.write(encoded)
+                    finally:
+                        proc.stdin.close()
+            except Exception:
+                pass
+
+        threading.Thread(target=_send, name="cat-wt-hook", daemon=True).start()
+        return True
+    except Exception:
+        return False
+
+
+def set_terminal_progress(state: int = 0, percent: int = 0) -> bool:
+    """Emit Windows Terminal / ConEmu OSC 9;4 tab progress indicator.
+
+    States:
+      0 = hidden / clear
+      1 = determinate progress (0-100)
+      2 = error state
+      3 = indeterminate spinning ring (matches OpenCode's running tab indicator)
+      4 = paused / warning
+    """
+    st = max(0, min(4, int(state)))
+    pct = max(0, min(100, int(percent)))
+    return _write_raw_seq(f"\x1b]9;4;{st};{pct}\x07".encode("ascii"))
+
+
+def _default_branded_title(with_icon: bool = True) -> str:
+    base = DEFAULT_TITLE if with_icon else PLAIN_TITLE
+    if _current_active_cwd:
+        folder = os.path.basename(_current_active_cwd.rstrip("\\/")) or _current_active_cwd
+        if folder:
+            return f"{base} · {folder}"
+    return base
+
+
+def _short_card_title(context: str = "") -> str:
+    if context:
+        return f"CAT | {context}"
+    if _current_active_cwd:
+        folder = os.path.basename(_current_active_cwd.rstrip("\\/")) or _current_active_cwd
+        if folder:
+            return f"{PLAIN_TITLE} · {folder}"
+    return PLAIN_TITLE
+
+
+def set_terminal_cwd(path: Optional[str], update_title: bool = True) -> bool:
+    """Update Windows Terminal's live tab path using OSC 9;9 and optionally
+    include the folder name in the tab title (for horizontal & vertical tabs)."""
+    global _current_active_cwd
+    try:
+        if not path:
+            _current_active_cwd = ""
+            if update_title and not _is_working:
+                return set_terminal_title()
+            return False
+        raw = os.path.abspath(os.path.expanduser(str(path)))
+        clean = "".join(ch for ch in raw if ch.isprintable() and ch not in "\x07\x1b")[:260]
+        if not clean:
+            return False
+        changed = (clean != _current_active_cwd)
+        _current_active_cwd = clean
+        osc_ok = _write_raw_seq(f"\x1b]9;9;{clean}\x07".encode("utf-8"))
+        if changed:
+            emit_wt_agent_hook("agent.cwd.changed", {"cwd": clean}, dedup_key=f"cwd:{clean}")
+        if update_title and not _is_working:
+            emit_osc_7501("idle", app="cat-cli", title=_short_card_title())
+            return set_terminal_title() or osc_ok
+        return osc_ok
+    except Exception:
+        return False
+
+
+def notify_session_ready(cwd: Optional[str] = None) -> bool:
+    """Report initial Idle state + workspace path so Intelligent Terminal
+    immediately renders `CAT CLI · <folder>` / `Idle` / `<cwd>` on launch."""
+    global _is_working, _last_status_sig
+    _is_working = False
+    if cwd:
+        set_terminal_cwd(cwd, update_title=False)
+    set_terminal_progress(0, 0)
+    card_title = _short_card_title()
+    _last_status_sig = (False, False, "", card_title, 0, 0)
+    # Omit msg on idle: Intelligent Terminal already renders `state=idle` as "Idle"
+    # (passing msg="Idle" caused duplicate "Idle Idle").
+    emit_osc_7501("idle", app="cat-cli", title=card_title)
+    emit_wt_agent_hook(
+        "agent.session.start",
+        {"cwd": _current_active_cwd, "title": card_title, "running": False},
+        dedup_key=f"start:{_current_active_cwd}",
+    )
+    return set_terminal_title()
+
+
+def set_working_status(
+    task: str = "",
+    active: bool = True,
+    error: bool = False,
+    step_label: str = "",
+    cwd: Optional[str] = None,
+    progress_state: Optional[int] = None,
+    progress_percent: int = 0,
+) -> bool:
+    """Update the terminal tab title, OSC 9;4 progress ring, OSC 7501 agent
+    status card, OSC 9;9 path, and Intelligent Terminal `wtcli` hook.
+
+    Active example: ``CAT | install skill`` + green ``Working · install skill`` + spinning arc.
+    Finished: clears OSC 9;4 progress, reports ``Idle`` once, and restores ``🐱 CAT CLI · <folder>``.
+    """
+    global _is_working, _last_status_sig
+    try:
+        if cwd:
+            set_terminal_cwd(cwd, update_title=False)
+        elif _current_active_cwd:
+            set_terminal_cwd(_current_active_cwd, update_title=False)
+
+        short = " ".join(str(task or "").split())
+        if len(short) > 42:
+            short = short[:39].rstrip() + "…"
+        context = short or (
+            os.path.basename(_current_active_cwd.rstrip("\\/")) if _current_active_cwd else ""
+        )
+        card_title = _short_card_title(context) if (active or error) else _short_card_title()
+        if active:
+            label = (step_label or "Working").strip()
+            st = 3 if progress_state is None else max(0, min(4, int(progress_state)))
+            pct = max(0, min(100, int(progress_percent)))
+            sig = (True, False, label, context, st, pct, _current_active_cwd)
+            if sig == _last_status_sig:
+                return True
+            was_working = _is_working
+            _is_working = True
+            _last_status_sig = sig
+            title = f"{DEFAULT_TITLE} | {label} · {context}" if context else f"{DEFAULT_TITLE} | {label}"
+            # Avoid duplicating "Working · Working · ..."; let Intelligent Terminal prefix "Working"
+            msg = context if (label.lower() == "working" and context) else (f"{label} · {context}" if context else label)
+            set_terminal_progress(st, pct)
+            if st == 4:
+                emit_osc_7501("blocked", app="cat-cli", kind="permission", title=card_title, msg=msg)
+                emit_wt_agent_hook("agent.notification", {"message": msg}, dedup_key=f"blocked:{msg}")
+            else:
+                emit_osc_7501(
+                    "working",
+                    app="cat-cli",
+                    progress=(pct if st == 1 else None),
+                    title=card_title,
+                    msg=msg,
+                )
+                hook_evt = "agent.tool.starting" if label.lower() == "running" else "agent.prompt.submit"
+                if not was_working or label.lower() == "running":
+                    emit_wt_agent_hook(hook_evt, {"title": card_title, "tool_name": label}, dedup_key=f"work:{hook_evt}:{label}:{context}")
+            return set_terminal_title(title)
+        sig = (False, bool(error), "", card_title, 2 if error else 0, 100 if error else 0, _current_active_cwd)
+        if sig == _last_status_sig and not _is_working:
+            return True
+        _is_working = False
+        _last_status_sig = sig
+        if error:
+            title = f"{DEFAULT_TITLE} | Error · {context}" if context else f"{DEFAULT_TITLE} | Error"
+            msg = context if context else "Error"
+            set_terminal_progress(2, 100)
+            emit_osc_7501("error", app="cat-cli", title=card_title, msg=msg)
+            emit_wt_agent_hook("agent.error", {"error": msg}, dedup_key=f"err:{msg}")
+            return set_terminal_title(title)
+        set_terminal_progress(0, 0)
+        # Omit msg on idle so Intelligent Terminal renders "Idle" once (not "Idle Idle").
+        emit_osc_7501("idle", app="cat-cli", title=card_title)
+        emit_wt_agent_hook("agent.stop", {"cwd": _current_active_cwd}, dedup_key=f"idle:{card_title}")
+        return set_terminal_title()
     except Exception:
         return False
 
@@ -307,7 +615,7 @@ def set_terminal_title(title: Optional[str] = None, with_icon: bool = True) -> b
     global _current_active_title
 
     if title is None or not str(title).strip():
-        chosen = DEFAULT_TITLE if with_icon else PLAIN_TITLE
+        chosen = _default_branded_title(with_icon=with_icon)
     else:
         t = str(title).strip()
         # If the user passed a sub-title like 'Starting' or 'Ready', brand it nicely

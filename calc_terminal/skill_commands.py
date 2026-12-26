@@ -174,8 +174,12 @@ def cmd_skill(arg: str) -> str:
             target = rest.strip()
             from . import extensions as ext_mgr
             if os.path.exists(target):
+                if hasattr(ext_mgr, "install_skills_bundle"):
+                    ok, msg, _items = ext_mgr.install_skills_bundle(target)
+                    return msg if ok else f"❌ Skill installation failed: {msg}"
                 if hasattr(ext_mgr, "import_custom_extension_package"):
-                    ok, msg = ext_mgr.import_custom_extension_package(target)
+                    res = ext_mgr.import_custom_extension_package(target)
+                    ok, msg = res[0], res[1]
                     if ok:
                         reg.refresh()
                     return f"✅ **Skill Installed:** {msg}" if ok else f"❌ Skill installation failed: {msg}"
