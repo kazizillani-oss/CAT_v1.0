@@ -454,7 +454,11 @@ if TEXTUAL_AVAILABLE:
                 with Horizontal(id="vs-scope-row"):
                     yield Button("Project (.agents/skills)", id="vs-scope-project", variant="primary")
                     yield Button("Global (~/.agents/skills)", id="vs-scope-global")
-                yield Static("Installs using `npx skills add <pkg> --agent cat-cli` (shell=False).", id="vs-msg")
+                yield Static(
+                    "Installs via `npx skills add <pkg> --agent cat-cli` (shell=False). "
+                    "In public `npx skills`, picking Universal (.agents/skills) auto-appears here too.",
+                    id="vs-msg",
+                )
                 with Horizontal(id="vs-actions"):
                     yield Button("Refresh Discovery", id="vs-refresh")
                     yield Button("Install Skill", id="vs-install", variant="primary")
@@ -1411,6 +1415,11 @@ if TEXTUAL_AVAILABLE:
                     yield Button("Close", id="ext-close2", variant="primary", classes="cct-btn-sm")
 
         def on_mount(self):
+            try:
+                if skills_engine_mod:
+                    skills_engine_mod.get_skills_engine().load_personal_skills()
+            except Exception:
+                pass
             self._check_portrait()
             try:
                 self.query_one("#ext-search-input", Input).focus()

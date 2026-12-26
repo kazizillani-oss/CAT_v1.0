@@ -780,6 +780,27 @@ def get_metadata(extension_id: str, _registry_data: Optional[Dict[str, Dict[str,
         nbytes = _get_size_for(extension_id)
 
     meta = dict(base)
+    src_scope = "builtin"
+    origin_dir = ""
+    local_path = ""
+    has_conflict = False
+    if base.get("type") == "skill":
+        try:
+            if _skills_eng is None:
+                from .skills.engine import get_skills_engine
+                _skills_eng = get_skills_engine()
+            sk_eng = _skills_eng.get_skill(cid) or _skills_eng.get_skill(extension_id)
+            if sk_eng is not None:
+                src_scope = str(getattr(sk_eng, "source_scope", "builtin") or "builtin")
+                origin_dir = str(getattr(sk_eng, "origin_dir", "") or "")
+                local_path = str(getattr(sk_eng, "local_path", "") or "")
+                conflicts = _skills_eng.get_conflicts() if hasattr(_skills_eng, "get_conflicts") else []
+                has_conflict = any(
+                    str(c.get("skill_id", "")).lower() in (cid.lower(), extension_id.lower())
+                    for c in conflicts
+                )
+        except Exception:
+            pass
     meta.update({
         "size_bytes": nbytes,
         "size_display": _format_size(nbytes),
@@ -789,6 +810,10 @@ def get_metadata(extension_id: str, _registry_data: Optional[Dict[str, Dict[str,
         "install_time": rec.get("install_time", 0) if rec else 0,
         "updated_at": rec.get("updated_at", 0) if rec else 0,
         "install_source": "builtin",
+        "source_scope": src_scope,
+        "origin_dir": origin_dir,
+        "local_path": local_path,
+        "has_conflict": has_conflict,
         "install_error": rec.get("install_error"),
         "runtime_error": rec.get("runtime_error"),
     })
