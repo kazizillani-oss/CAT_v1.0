@@ -232,8 +232,9 @@ def test_osc_9_4_progress_and_working_tab_status(monkeypatch):
     joined_ready = "".join(captured)
     assert f"\x1b]9;9;{sample_dir}\x07" in joined_ready
     assert "\x1b]9;4;0;0\x07" in joined_ready
-    assert "state=idle:app=cat-cli:" in joined_ready
-    assert "msg=" not in joined_ready.split("\x1b]7501;", 1)[1].split("\x1b\\", 1)[0]
+    idle_seg = joined_ready.split("\x1b]7501;", 1)[1].split("\x1b\\", 1)[0]
+    assert idle_seg == "state=idle:app=cat-cli"
+    assert "msg=" not in idle_seg and "title=" not in idle_seg
     assert "CAT CLI · My Cool App" in joined_ready
 
     # Reset global state so neighboring tests stay isolated

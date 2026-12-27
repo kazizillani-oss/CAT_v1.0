@@ -419,3 +419,107 @@ def test_history_store_masking_ranking_and_taskbar_icon(tmp_path):
     from calc_terminal.browser_gui.shell_ui import SHELL_HTML
     for tok in ("addr-suggest", "ntp-suggest", "__catApplySuggest", "suggest_state", "has-live-tab"):
         assert tok in SHELL_HTML, f"Missing history UI token: {tok}"
+
+
+def test_shell_ready_force_pushes_tabs_after_early_init_state():
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    from calc_terminal.browser_gui import wry_browser as wb
+    from calc_terminal.browser_gui.shell_ui import SHELL_HTML
+
+    posted = []
+    b = wb.CATWryBrowser.__new__(wb.CATWryBrowser)
+    b._shell_view = MagicMock()
+    b._closing = False
+    b._shell_ready = False
+    b._last_state_sig = ""
+    b._wryview = SimpleNamespace(PageLoadEvent=SimpleNamespace(Started="started", Finished="finished"))
+    b.shell = SimpleNamespace(post_to_main=posted.append)
+    b.monitor = MagicMock()
+    b.layout = "left"
+    b.active_tab_id = "t1"
+    b.agent_open = False
+    b.tm_open = False
+    b.tabs = [wb.TabRecord(id="t1", title="New Tab", url=wb.NEWTAB_URL)]
+
+    # 1. __init__ creates initial tab before shell.html parses -> must NOT poison _last_state_sig.
+    b._push_shell_state()
+    assert b._shell_view.eval_js.call_count == 0
+    assert b._last_state_sig == ""
+
+    # 2. shell.html finishes loading -> posts to main thread and force-pushes tab state.
+    b._on_shell_page_load("finished", wb.SHELL_URL)
+    assert len(posted) == 1
+    posted.pop(0)()
+    assert b._shell_view.eval_js.call_count == 1
+    assert '"id":"t1"' in b._shell_view.eval_js.call_args[0][0]
+
+    # 3. shell_ready marks shell ready and force-pushes tabs even if payload matches cached sig.
+    b._dispatch_ipc("shell_ready", {})
+    assert b._shell_ready is True
+    assert b._shell_view.eval_js.call_count == 2
+    assert '"tabs":[' in b._shell_view.eval_js.call_args[0][0]
+
+    # 4. Subsequent identical push deduplicates cleanly; Started resets ready & cache.
+    b._push_shell_state()
+    assert b._shell_view.eval_js.call_count == 2
+    b._on_shell_page_load("started", wb.SHELL_URL)
+    posted.pop(0)()
+    assert b._shell_ready is False
+    assert b._last_state_sig == ""
+
+    # 5. shell.html boots cleanly regardless of readyState and sanitizes invalid tab prefs.
+    assert "document.readyState === \"loading\"" in SHELL_HTML
+    assert "_validPos" in SHELL_HTML
+    assert "_validStyles" in SHELL_HTML
+    assert "if (resizer) rail.appendChild(resizer);" in SHELL_HTML
+
+
+def test_search_engine_switcher_and_cross_platform_installers(tmp_path, monkeypatch):
+    from calc_terminal.browser_gui.security_guard import (
+        is_search_result_url,
+        normalize_search_engine,
+        normalize_user_input_to_url,
+    )
+    from calc_terminal.browser_gui import wry_browser as wb
+    from calc_terminal.browser_gui.shell_ui import SHELL_HTML
+
+    assert normalize_search_engine("google") == "google"
+    assert normalize_search_engine("GOOGLE") == "google"
+    assert normalize_search_engine("duckduckgo") == "duckduckgo"
+    assert normalize_search_engine("invalid") == "duckduckgo"
+
+    ddg = normalize_user_input_to_url("quantum circuits", search_engine="duckduckgo")
+    ggl = normalize_user_input_to_url("quantum circuits", search_engine="google")
+    assert ddg == "https://duckduckgo.com/?q=quantum+circuits"
+    assert ggl == "https://www.google.com/search?q=quantum+circuits"
+    assert is_search_result_url(ddg) is True
+    assert is_search_result_url(ggl) is True
+    assert is_search_result_url("https://catx.vercel.app/") is False
+
+    # UI contains switcher controls & IPC command
+    for tok in ("search-engine-seg", 'data-search-engine="duckduckgo"', 'data-search-engine="google"', "set_search_engine"):
+        assert tok in SHELL_HTML, f"Missing search engine token: {tok}"
+
+    # macOS .app bundle installer & Linux .desktop installer
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    png = str(Path("calc_terminal/cat_browser.png").resolve())
+
+    ok_mac, msg_mac = wb._install_macos_app(str(tmp_path / "app"), str(tmp_path / "lib"), "/usr/bin/python3", png)
+    assert ok_mac and "CAT Browser.app" in msg_mac
+    plist = tmp_path / "Applications" / "CAT Browser.app" / "Contents" / "Info.plist"
+    mac_exec = tmp_path / "Applications" / "CAT Browser.app" / "Contents" / "MacOS" / "CAT Browser"
+    assert plist.is_file() and "com.cat.browser" in plist.read_text(encoding="utf-8")
+    assert mac_exec.is_file() and "browser_gui" in mac_exec.read_text(encoding="utf-8")
+
+    ok_lin, msg_lin = wb._install_linux_app(str(tmp_path / "lib"), "/usr/bin/python3", png)
+    assert ok_lin and "cat-browser.desktop" in msg_lin
+    desktop = tmp_path / ".local" / "share" / "applications" / "cat-browser.desktop"
+    assert desktop.is_file()
+    dt = desktop.read_text(encoding="utf-8")
+    assert "Categories=Network;WebBrowser;" in dt
+    assert "x-scheme-handler/https" in dt
+    assert (tmp_path / ".local" / "bin" / "cat-browser").is_file()
+
+

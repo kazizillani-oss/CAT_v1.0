@@ -292,6 +292,7 @@ if sys.platform == "win32":
 
             self._apply_dark_dwm_frame()
             self._load_window_icon()
+            self._apply_window_app_identity()
             self._refresh_dpi_scale()
             # Convert requested logical (width, height) into physical pixels clamped to the monitor work area.
             try:
@@ -414,6 +415,83 @@ if sys.platform == "win32":
                 shell32.SetCurrentProcessExplicitAppUserModelID.argtypes = [wintypes.LPCWSTR]
                 shell32.SetCurrentProcessExplicitAppUserModelID.restype = ctypes.c_long
                 shell32.SetCurrentProcessExplicitAppUserModelID("CAT.Browser.App.v1")
+            except Exception:
+                pass
+
+        def _apply_window_app_identity(self) -> None:
+            """Stamp Windows AppUserModel relaunch properties directly on the HWND
+            so Taskbar, Alt+Tab, and pinning identify the window as CAT Browser."""
+            try:
+                shell32 = ctypes.windll.shell32
+                ole32 = ctypes.windll.ole32
+                local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
+                exe_path = os.environ.get("CAT_BROWSER_EXE") or os.path.join(local_app, "Programs", "CAT", "CATBrowser.exe")
+                ico_path = os.path.join(local_app, "Programs", "CAT", "cat_browser.ico")
+                if not os.path.isfile(ico_path):
+                    ico_path = str(Path(__file__).resolve().parent.parent / "cat_browser.ico")
+
+                class _GUID(ctypes.Structure):
+                    _fields_ = [
+                        ("Data1", wintypes.DWORD),
+                        ("Data2", wintypes.WORD),
+                        ("Data3", wintypes.WORD),
+                        ("Data4", ctypes.c_ubyte * 8),
+                    ]
+
+                class _PROPERTYKEY(ctypes.Structure):
+                    _fields_ = [("fmtid", _GUID), ("pid", wintypes.DWORD)]
+
+                class _PROPVARIANT(ctypes.Structure):
+                    _fields_ = [
+                        ("vt", wintypes.WORD),
+                        ("wReserved1", wintypes.WORD),
+                        ("wReserved2", wintypes.WORD),
+                        ("wReserved3", wintypes.WORD),
+                        ("ptr", ctypes.c_void_p),
+                        ("pad", ctypes.c_uint64),
+                    ]
+
+                def _guid_from_str(s: str) -> _GUID:
+                    g = _GUID()
+                    ole32.CLSIDFromString.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(_GUID)]
+                    ole32.CLSIDFromString.restype = ctypes.c_long
+                    ole32.CLSIDFromString(s, ctypes.byref(g))
+                    return g
+
+                iid_ps = _guid_from_str("{886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99}")
+                fmtid_aumid = _guid_from_str("{9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}")
+
+                store_ptr = ctypes.c_void_p()
+                shell32.SHGetPropertyStoreForWindow.argtypes = [
+                    wintypes.HWND, ctypes.POINTER(_GUID), ctypes.POINTER(ctypes.c_void_p),
+                ]
+                shell32.SHGetPropertyStoreForWindow.restype = ctypes.c_long
+                hr = shell32.SHGetPropertyStoreForWindow(wintypes.HWND(self._hwnd), ctypes.byref(iid_ps), ctypes.byref(store_ptr))
+                if hr != 0 or not store_ptr.value:
+                    return
+
+                vtbl = ctypes.cast(store_ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+                _SetValue = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(_PROPERTYKEY), ctypes.POINTER(_PROPVARIANT))(vtbl[6])
+                _Commit = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p)(vtbl[7])
+                _Release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtbl[2])
+
+                def _set_str(pid: int, text: str) -> None:
+                    buf = ctypes.create_unicode_buffer(text)
+                    pv = _PROPVARIANT()
+                    pv.vt = 31  # VT_LPWSTR
+                    pv.ptr = ctypes.cast(buf, ctypes.c_void_p)
+                    pk = _PROPERTYKEY(fmtid_aumid, pid)
+                    _SetValue(store_ptr, ctypes.byref(pk), ctypes.byref(pv))
+
+                _set_str(5, "CAT.Browser.App.v1")
+                _set_str(4, "CAT Browser")
+                if os.path.isfile(exe_path):
+                    _set_str(2, f'"{exe_path}"')
+                    _set_str(3, f"{exe_path},0")
+                elif os.path.isfile(ico_path):
+                    _set_str(3, f"{ico_path},0")
+                _Commit(store_ptr)
+                _Release(store_ptr)
             except Exception:
                 pass
 

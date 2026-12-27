@@ -524,6 +524,10 @@ if TEXTUAL_AVAILABLE:
 
         def on_resize(self, event):
             self._sync_layout_class()
+            try:
+                self.refresh(layout=True)
+            except Exception:
+                pass
 
         def on_key(self, event):
             self.dismiss("key")

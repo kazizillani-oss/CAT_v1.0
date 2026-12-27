@@ -1898,19 +1898,31 @@ def _launch_cat_terminal():
                 pad = max(0, inner_w - len(vis))
                 return f"{bg_sgr}{fg_sgr}{vis}{' ' * pad}"
 
+            _last_term_size = [None]
+
+            def _read_model_label() -> str:
+                cfg = import_box.get("cfg") or {}
+                prov = str(cfg.get("provider") or "").strip()
+                mdl = str(cfg.get("model") or "").strip()
+                if not mdl or mdl.lower() in ("none", "no model"):
+                    return "No model configured (/model to select)"
+                return f"{prov.upper() if prov else 'AI'} / {mdl[:28]}"
+
             def _draw_bios_frame(frame: int, pct: int, stage: str) -> None:
                 sz = _shutil.get_terminal_size((80, 24))
-                tw = max(52, sz.columns)
-                th = max(18, sz.lines)
-                box_w = min(78, tw - 2)
-                inner_w = box_w - 4  # border chars + 1-col inner margins
-                bar_w = max(16, min(34, inner_w - 18))
+                tw = max(40, sz.columns)
+                th = max(16, sz.lines)
+                resized = _last_term_size[0] != (tw, th)
+                _last_term_size[0] = (tw, th)
+
+                box_w = min(78, max(38, tw - 2))
+                inner_w = max(20, box_w - 4)  # border chars + 1-col inner margins
+                bar_w = max(12, min(34, inner_w - 10))
                 filled = int(round((max(0, min(100, pct)) / 100.0) * bar_w))
-                bar = "█" * filled + "░" * (bar_w - filled)
                 spin = "|/-\\"[frame % 4]
                 ver = _version()
                 ws_name = os.path.basename(os.path.normpath(os.getcwd())) or os.getcwd()
-                ws_name = ws_name[:max(10, inner_w - 22)]
+                ws_name = ws_name[:max(8, inner_w - 20)]
 
                 BG = "\033[48;2;0;0;170m"
                 SUNKEN = "\033[48;2;0;0;119m"
@@ -1933,31 +1945,32 @@ def _launch_cat_terminal():
                     " ██║     ██╔══██║   ██║   ",
                     " ╚██████╗██║  ██║   ██║   ",
                     "  ╚═════╝╚═╝  ╚═╝   ╚═╝   ",
-                ] if th >= 26 else [
+                ] if th >= 28 else [
                     "  /\\_/\\   CAT CLI — CODING AGENT TERMINAL",
                     " ( o.o )  UNIFIED BIOS POST & WELCOME SCREEN",
                     "  > ^ <   ----------------------------------",
                 ]
 
-                ok_ws = "[OK]" if pct >= 20 else "[..]"
-                ok_rt = "[OK]" if pct >= 58 else "[..]"
-                ok_ai = "[OK]" if pct >= 78 else "[..]"
+                mdl_line = _read_model_label()
                 post_rows = [
                     (GRN, "[OK]", f"  SYSTEM   : CAT CLI v{ver}  ·  6 Kitties Ready"),
-                    (GRN if pct >= 20 else YEL, ok_ws, f"  WORKSPACE: {ws_name}"),
-                    (GRN if pct >= 58 else YEL, ok_rt, f"  RUNTIME  : {stage}"),
-                    (GRN if pct >= 78 else YEL, ok_ai, "  FOMOJI   : background check ready"),
+                    (GRN if pct >= 20 else YEL, "[OK]" if pct >= 20 else "[..]", f"  WORKSPACE: {ws_name}"),
+                    (GRN if pct >= 58 else YEL, "[OK]" if pct >= 58 else "[..]", f"  AI MODEL : {mdl_line}"),
+                    (GRN if pct >= 78 else YEL, "[OK]" if pct >= 78 else "[..]", f"  HARDWARE : {stage}"),
+                    (GRN if pct >= 82 else YEL, "[OK]" if pct >= 82 else "[..]", "  FOMOJI   : background check ready"),
                 ]
 
                 left_pad = max(1, (tw - box_w) // 2)
-                content_h = 1 + 1 + len(logo) + 1 + len(post_rows) + 2 + 2 + 2
+                content_h = 1 + 1 + len(logo) + 2 + len(post_rows) + 2 + 2 + 1
                 top_pad = max(1, (th - content_h - 1) // 2)
 
-                out = [f"\033[H{BG}"]
+                # Clear full terminal on every resize/maximize so no ghost borders remain.
+                out = [f"{BG}\033[2J\033[H"] if resized else [f"\033[H{BG}"]
                 row_idx = top_pad
 
                 def _at(r: int, c: int, s: str) -> None:
-                    out.append(f"\033[{r};{c}H{s}")
+                    if 1 <= r < th:
+                        out.append(f"\033[{r};{c}H{s}")
 
                 _at(row_idx, left_pad, f"{BG}{ICE}╔{'═' * (box_w - 2)}╗")
                 row_idx += 1
@@ -1972,7 +1985,7 @@ def _launch_cat_terminal():
                 _at(row_idx, left_pad, f"{BG}{ICE}║ {SUNKEN}{SHD}┌{'─' * (inner_w - 2)}┐{BG}{SHD} ║")
                 row_idx += 1
                 for bcol, btxt, rtxt in post_rows:
-                    body = (rtxt)[:max(0, inner_w - 8)]
+                    body = rtxt[:max(0, inner_w - 6)]
                     pad_n = max(0, inner_w - 2 - len(btxt) - len(body))
                     _at(
                         row_idx,
@@ -1997,7 +2010,7 @@ def _launch_cat_terminal():
                 _at(row_idx, left_pad, f"{BG}{SHD}╚{'═' * (box_w - 2)}╝")
 
                 keybar = " Enter/Space Continue  │  Esc Skip POST  │  Any Key / Tap Enter CAT CLI "
-                _at(th, 1, f"{SUNKEN}{ICE}{keybar[:tw].center(tw)}")
+                out.append(f"\033[{th};1H{SUNKEN}{ICE}{keybar[:tw].center(tw)}")
                 sys.stdout.write("".join(out))
                 sys.stdout.flush()
 
@@ -2007,12 +2020,21 @@ def _launch_cat_terminal():
                     _bios_theme.enable_windows_ansi()
                 except Exception:
                     pass
+                try:
+                    from .terminal_identity import apply_console_icon
+                    apply_console_icon()
+                except Exception:
+                    pass
                 # Paint frame-0 BIOS POST box immediately in the same write as alt-screen
                 # switch so no blank solid-blue screen can flash before the first frame.
                 sys.stdout.write("\033[?1049h\033[?25l\033[48;2;0;0;170m\033[38;2;255;255;255m\033[2J\033[H")
                 bios_backdrop_active = True
                 import_box["pct"] = 8
                 import_box["stage"] = "Starting CAT BIOS POST..."
+                _last_term_size[0] = (
+                    max(40, _shutil.get_terminal_size((80, 24)).columns),
+                    max(16, _shutil.get_terminal_size((80, 24)).lines),
+                )
                 _draw_bios_frame(0, 8, "Starting CAT BIOS POST...")
                 bios_thread = _thr.Thread(target=_bg_load_runtime, name="cat-bios-load", daemon=True)
                 bios_thread.start()

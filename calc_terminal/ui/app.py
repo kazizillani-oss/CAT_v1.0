@@ -3028,12 +3028,21 @@ if TEXTUAL_AVAILABLE:
                 _th.Thread(target=_ext.startup, daemon=True, name="cat-ext-startup").start()
             except Exception:
                 pass
-            # v0.7.9.0 startup flow (spec: 'Dashboard and Welcome Screen
-            # consistently available'):
-            #   launch → Welcome Screen (animated CAT art + boot bar,
-            #   EVERY fresh launch) → Dashboard (the primary startup
-            #   screen, mounted here first so it is already live behind
-            #   the modal) → ready for AI interaction.
+            # Unified Retro Blue BIOS Boot Animation & Welcome Screen:
+            # push WelcomeModal as the VERY FIRST frame in on_mount (before
+            # dashboard/header/autoload work) so there is zero blank blue flash
+            # or separate pre-welcome screen on launch.
+            _show_welcome = not (
+                os.environ.get("PYTEST_CURRENT_TEST")
+                or getattr(self, "is_headless", False)
+                or getattr(self, "_suppress_welcome_modal", False)
+            )
+            if _show_welcome:
+                try:
+                    from .welcome_modal import WelcomeModal
+                    self.push_screen(WelcomeModal(), self._on_welcome_finished)
+                except Exception:
+                    pass
             self._show_dashboard_home()
             self._refresh_header_breadcrumb()
             self._refresh_header_right()
@@ -3067,45 +3076,17 @@ if TEXTUAL_AVAILABLE:
             # status line when actually idle, so it never competes with
             # generation for CPU.
             self.set_interval(1.6, self._tick_idle_animation)
-            # v0.7.4 spec #2: "If a workspace already exists, detect and
-            # v0.7.9.4 fix: remove any protected system directory that an
-            # earlier buggy launch recorded as a "recent project" (e.g.
-            # C:\WINDOWS\System32 from PowerShell's default cwd) so the
-            # autoload below can never reopen it.
             try:
                 from .. import projects as _projects_mod
                 _projects_mod.forget_protected()
             except Exception:
                 pass
-            # v0.7.7 spec section 1 — automatic workspace detection on
-            # launch: cwd (when it isn't CCT's own folder / install
-            # tree) -> VS Code workspace -> git root -> launch dir ->
-            # last opened. v0.7.9.15: detection is a PASSIVE read — it
-            # sets the active project root (so the header/status show
-            # the right workspace from the first frame) but never
-            # writes recent history (only a real Open Folder / explicit
-            # `cat <folder>` records), so junk launches can't return as
-            # the "recent workspace".
-            # Auto-detect/confirm active workspace only if not already set from CLI launch cwd
             try:
                 if not ws_paths.active_project():
                     ws_paths.auto_load_workspace()
             except Exception:
                 pass
-            # Unified Retro Blue BIOS Boot Animation & Welcome Screen:
-            # push WelcomeModal BEFORE heavy workspace autoload on interactive launches
-            # so Textual paints the BIOS POST UI immediately with zero blank blue stall.
-            _show_welcome = not (
-                os.environ.get("PYTEST_CURRENT_TEST")
-                or getattr(self, "is_headless", False)
-                or getattr(self, "_suppress_welcome_modal", False)
-            )
             if _show_welcome:
-                try:
-                    from .welcome_modal import WelcomeModal
-                    self.push_screen(WelcomeModal(), self._on_welcome_finished)
-                except Exception:
-                    pass
                 self.call_after_refresh(self._autoload_last_workspace)
             else:
                 self._autoload_last_workspace()

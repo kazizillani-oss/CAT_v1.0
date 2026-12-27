@@ -38,6 +38,7 @@ from .platform_shell import (
     get_parent_hwnd_kind,
 )
 from .security_guard import (
+    DEFAULT_SEARCH_ENGINE,
     FomojiVaultStore,
     LOCKDOWN_INIT_SCRIPT,
     ProcessFailedGuard,
@@ -45,8 +46,10 @@ from .security_guard import (
     fomoji_enclave_headers,
     format_display_url,
     is_fomoji_url,
+    is_search_result_url,
     is_url_allowed,
     mask_fomoji_text,
+    normalize_search_engine,
     normalize_user_input_to_url,
     render_recovery_card_html,
 )
@@ -274,6 +277,7 @@ class CATWryBrowser:
         self.suggest_open: bool = False
         self._tm_tick_counter: int = 0
         self.adaptive_dark: bool = False
+        self.search_engine: str = self._load_saved_search_engine()
         self.tabs: List[TabRecord] = []
         self.active_tab_id: str = ""
         # Dehydrated-first: at most MAX_LIVE_CONTENT_VIEWS (1 active, max 2 toggling) live WebViews.
@@ -283,6 +287,7 @@ class CATWryBrowser:
         self._last_shell_size: Optional[tuple[int, int]] = None
         self._last_content_bounds: Optional[tuple[int, int, int, int]] = None
         self._last_state_sig: str = ""
+        self._shell_ready: bool = False
         self._resize_pending: bool = False
         self._last_resize_ts: float = 0.0
         self._closing = False
@@ -294,8 +299,46 @@ class CATWryBrowser:
         self.shell.on_close = self._on_close
         self.shell.on_tick_200ms = self._on_tick_200ms
 
-        initial = normalize_user_input_to_url(start_url) or NEWTAB_URL
+        initial = normalize_user_input_to_url(start_url, search_engine=self.search_engine) or NEWTAB_URL
         self.new_tab(initial, switch=True)
+
+    def _prefs_path(self) -> str:
+        return os.path.join(self._data_dir, "browser_prefs.json")
+
+    def _load_saved_search_engine(self) -> str:
+        try:
+            p = self._prefs_path()
+            if os.path.isfile(p):
+                with open(p, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                return normalize_search_engine(str(data.get("search_engine") or DEFAULT_SEARCH_ENGINE))
+        except Exception:
+            pass
+        return DEFAULT_SEARCH_ENGINE
+
+    def _save_search_engine(self, engine: str) -> str:
+        clean = normalize_search_engine(engine)
+        self.search_engine = clean
+        try:
+            os.makedirs(self._data_dir, exist_ok=True)
+            p = self._prefs_path()
+            tmp = p + ".tmp"
+            data = {}
+            if os.path.isfile(p):
+                try:
+                    with open(p, "r", encoding="utf-8") as f:
+                        loaded = json.load(f)
+                    if isinstance(loaded, dict):
+                        data = loaded
+                except Exception:
+                    data = {}
+            data["search_engine"] = clean
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+            os.replace(tmp, p)
+        except Exception:
+            pass
+        return clean
 
     # ── View creation & bounds ────────────────────────────────────────────
 
@@ -383,8 +426,13 @@ class CATWryBrowser:
         return "(function(){try{var s=document.getElementById('cat-adaptive-dark');if(s)s.remove();}catch(e){}})();"
 
     def _on_shell_page_load(self, event, _url: str) -> None:
-        if event == self._wryview.PageLoadEvent.Finished:
-            self._push_shell_state()
+        if event == self._wryview.PageLoadEvent.Started:
+            def _reset() -> None:
+                self._shell_ready = False
+                self._last_state_sig = ""
+            self.shell.post_to_main(_reset)
+        elif event == self._wryview.PageLoadEvent.Finished:
+            self.shell.post_to_main(lambda: self._push_shell_state(force=True))
 
     def _on_shell_new_window(self, url: str):
         if is_url_allowed(url):
@@ -668,11 +716,11 @@ class CATWryBrowser:
 
     def navigate_active(self, raw_url: str) -> None:
         raw_clean = (raw_url or "").strip()
-        url = normalize_user_input_to_url(raw_clean)
+        url = normalize_user_input_to_url(raw_clean, search_engine=getattr(self, "search_engine", DEFAULT_SEARCH_ENGINE))
         if not url:
             logger.warning("Rejected blocked URL input: %s", raw_url)
             return
-        if raw_clean and url.startswith("https://duckduckgo.com/?q="):
+        if raw_clean and is_search_result_url(url):
             try:
                 self.history.record_search(raw_clean)
             except Exception:
@@ -735,7 +783,8 @@ class CATWryBrowser:
 
     def _dispatch_ipc(self, cmd: str, data: dict) -> None:
         if cmd == "shell_ready":
-            self._push_shell_state()
+            self._shell_ready = True
+            self._push_shell_state(force=True)
             self.monitor.maybe_flush(force=True)
         elif cmd == "window_close":
             self.shell.close()
@@ -820,7 +869,23 @@ class CATWryBrowser:
                     self._push_task_snapshot()
             if "adaptive_dark" in data:
                 self.adaptive_dark = bool(data["adaptive_dark"])
+            if "search_engine" in data:
+                self._save_search_engine(str(data["search_engine"] or DEFAULT_SEARCH_ENGINE))
             self._resize_active_views()
+        elif cmd == "set_search_engine":
+            eng = self._save_search_engine(str(data.get("engine") or DEFAULT_SEARCH_ENGINE))
+            self._push_shell_state(force=True)
+            label = "Google" if eng == "google" else "DuckDuckGo"
+            if self._shell_view is not None and not self._closing:
+                try:
+                    self._shell_view.eval_js(f"window.__catToast && window.__catToast({json.dumps('Search engine: ' + label)});")
+                except Exception:
+                    pass
+        elif cmd == "show_ctx_menu":
+            cx = int(round(float(data.get("x") or 0)))
+            cy = int(round(float(data.get("y") or 0)))
+            tab_id = str(data.get("tab_id") or "")
+            self._show_native_context_menu(cx, cy, tab_id=tab_id)
         elif cmd == "tm_refresh":
             self._push_task_snapshot()
         elif cmd == "install_app":
@@ -971,14 +1036,19 @@ class CATWryBrowser:
             "show_ntp": show_ntp,
             "agent_open": self.agent_open,
             "tm_open": self.tm_open,
+            "search_engine": getattr(self, "search_engine", DEFAULT_SEARCH_ENGINE),
+            "native_ctx_menu": (sys.platform == "win32"),
             "tabs": tabs_safe,
         }
         sig = json.dumps(payload, separators=(",", ":"), sort_keys=True)
+        shell_ready = bool(getattr(self, "_shell_ready", True))
+        if not force and not shell_ready:
+            return
         if not force and sig == self._last_state_sig:
             return
-        self._last_state_sig = sig
         try:
             self._shell_view.eval_js(f"window.__catApplyState && window.__catApplyState({sig});")
+            self._last_state_sig = sig
         except Exception:
             pass
 
@@ -1011,6 +1081,79 @@ class CATWryBrowser:
         self._resize_pending = False
         self._resize_active_views()
 
+    def _show_native_context_menu(self, x: int, y: int, tab_id: str = "") -> None:
+        """Display a native Win32 popup menu above all child WebView2 HWNDs.
+
+        Prevents HTML dropdown clipping/slicing behind live tab WebView2 HWNDs
+        while keeping identical actions across homepage, vertical rail, horizontal
+        strip, and toolbar New Tab / Tabs buttons.
+        """
+        if sys.platform != "win32":
+            return
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            user32 = ctypes.windll.user32
+            hwnd = wintypes.HWND(int(self.shell.handle))
+            dpi = float(getattr(self.shell, "dpi_scale", 1.0) or 1.0)
+            pt = wintypes.POINT(int(round(x * dpi)), int(round(y * dpi)))
+            user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+            user32.ClientToScreen(hwnd, ctypes.byref(pt))
+
+            user32.CreatePopupMenu.restype = wintypes.HMENU
+            user32.AppendMenuW.argtypes = [wintypes.HMENU, wintypes.UINT, ctypes.c_size_t, wintypes.LPCWSTR]
+            user32.TrackPopupMenuEx.argtypes = [
+                wintypes.HMENU, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.HWND, ctypes.c_void_p,
+            ]
+            user32.TrackPopupMenuEx.restype = ctypes.c_int
+            user32.DestroyMenu.argtypes = [wintypes.HMENU]
+            user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+
+            MF_STRING = 0x0000
+            MF_SEPARATOR = 0x0800
+            TPM_RETURNCMD = 0x0100
+            TPM_RIGHTBUTTON = 0x0002
+            TPM_NONOTIFY = 0x0080
+
+            ID_INSTALL = 101
+            ID_ADD_HOME = 102
+            ID_NEW_TAB = 103
+            ID_CLOSE_TAB = 104
+            ID_TASK_MGR = 105
+
+            hmenu = user32.CreatePopupMenu()
+            if not hmenu:
+                return
+            try:
+                user32.AppendMenuW(hmenu, MF_STRING, ID_INSTALL, "Install CAT Browser as App")
+                user32.AppendMenuW(hmenu, MF_STRING, ID_ADD_HOME, "Add to Home Screen")
+                user32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
+                user32.AppendMenuW(hmenu, MF_STRING, ID_NEW_TAB, "New Tab\tCtrl+T")
+                if tab_id:
+                    user32.AppendMenuW(hmenu, MF_STRING, ID_CLOSE_TAB, "Close Tab")
+                user32.AppendMenuW(hmenu, MF_STRING, ID_TASK_MGR, "Task Manager\tShift+Esc")
+                user32.SetForegroundWindow(hwnd)
+                chosen = int(user32.TrackPopupMenuEx(hmenu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, pt.x, pt.y, hwnd, None) or 0)
+            finally:
+                user32.DestroyMenu(hmenu)
+
+            if chosen in (ID_INSTALL, ID_ADD_HOME):
+                self._dispatch_ipc("install_app", {})
+            elif chosen == ID_NEW_TAB:
+                self.new_tab(NEWTAB_URL, switch=True)
+            elif chosen == ID_CLOSE_TAB and tab_id:
+                self.close_tab(tab_id)
+            elif chosen == ID_TASK_MGR:
+                self.tm_open = not self.tm_open
+                self._resize_active_views()
+                self._push_shell_state()
+                if self.tm_open:
+                    self._tm_tick_counter = 0
+                    self._push_task_snapshot()
+        except Exception:
+            logger.exception("Native context menu failed")
+
     def _on_close(self) -> None:
         if self._closing:
             return
@@ -1037,46 +1180,429 @@ class CATWryBrowser:
         return self.shell.run()
 
 
-def install_browser_as_app() -> tuple[bool, str]:
-    """Create real CAT Browser desktop and Start Menu app shortcuts using the official logo."""
+def _find_unpackaged_python312_home() -> str:
+    """Locate a non-WindowsApps Python 3.12 runtime directory containing python312.dll."""
+    local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
+    candidates: List[str] = []
+    env_h = os.environ.get("CAT_PYTHON_HOME", "").strip()
+    if env_h:
+        candidates.append(env_h)
+    candidates.append(sys.base_prefix or "")
+    candidates.extend([
+        os.path.join(local_app, "Programs", "CAT", "python"),
+        os.path.join(local_app, "Programs", "Python", "Python312"),
+        r"C:\Python312",
+        r"C:\Program Files\Python312",
+    ])
+    for d in candidates:
+        if (
+            d
+            and "windowsapps" not in d.lower()
+            and os.path.isfile(os.path.join(d, "python312.dll"))
+        ):
+            return os.path.abspath(d)
+    return ""
+
+
+def _stamp_shortcut_app_id(lnk_path: str, app_id: str = "CAT.Browser.App.v1") -> bool:
+    """Write System.AppUserModel.ID onto a Windows .lnk shortcut via IPropertyStore."""
+    if sys.platform != "win32" or not os.path.isfile(lnk_path):
+        return False
     try:
+        import ctypes
+        from ctypes import wintypes
+
+        ole32 = ctypes.windll.ole32
+        shell32 = ctypes.windll.shell32
+        ole32.CoInitialize(None)
+
+        class _GUID(ctypes.Structure):
+            _fields_ = [
+                ("Data1", wintypes.DWORD),
+                ("Data2", wintypes.WORD),
+                ("Data3", wintypes.WORD),
+                ("Data4", ctypes.c_ubyte * 8),
+            ]
+
+        class _PROPERTYKEY(ctypes.Structure):
+            _fields_ = [("fmtid", _GUID), ("pid", wintypes.DWORD)]
+
+        class _PROPVARIANT(ctypes.Structure):
+            _fields_ = [
+                ("vt", wintypes.WORD),
+                ("wReserved1", wintypes.WORD),
+                ("wReserved2", wintypes.WORD),
+                ("wReserved3", wintypes.WORD),
+                ("ptr", ctypes.c_void_p),
+                ("pad", ctypes.c_uint64),
+            ]
+
+        def _guid(s: str) -> _GUID:
+            g = _GUID()
+            ole32.CLSIDFromString.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(_GUID)]
+            ole32.CLSIDFromString.restype = ctypes.c_long
+            ole32.CLSIDFromString(s, ctypes.byref(g))
+            return g
+
+        iid_ps = _guid("{886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99}")
+        fmtid_aumid = _guid("{9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}")
+        store_ptr = ctypes.c_void_p()
+        shell32.SHGetPropertyStoreFromParsingName.argtypes = [
+            wintypes.LPCWSTR, ctypes.c_void_p, wintypes.DWORD,
+            ctypes.POINTER(_GUID), ctypes.POINTER(ctypes.c_void_p),
+        ]
+        shell32.SHGetPropertyStoreFromParsingName.restype = ctypes.c_long
+        # GPS_READWRITE = 0x2
+        hr = shell32.SHGetPropertyStoreFromParsingName(
+            os.path.abspath(lnk_path), None, 2, ctypes.byref(iid_ps), ctypes.byref(store_ptr)
+        )
+        if hr != 0 or not store_ptr.value:
+            return False
+
+        vtbl = ctypes.cast(store_ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+        _SetValue = ctypes.WINFUNCTYPE(
+            ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(_PROPERTYKEY), ctypes.POINTER(_PROPVARIANT)
+        )(vtbl[6])
+        _Commit = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p)(vtbl[7])
+        _Release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtbl[2])
+
+        buf = ctypes.create_unicode_buffer(app_id)
+        pv = _PROPVARIANT()
+        pv.vt = 31  # VT_LPWSTR
+        pv.ptr = ctypes.cast(buf, ctypes.c_void_p)
+        pk = _PROPERTYKEY(fmtid_aumid, 5)
+        hr_set = _SetValue(store_ptr, ctypes.byref(pk), ctypes.byref(pv))
+        hr_com = _Commit(store_ptr) if hr_set >= 0 else hr_set
+        _Release(store_ptr)
+        return hr_com >= 0
+    except Exception:
+        return False
+
+
+def _register_windows_browser_app(exe_path: str, ico_path: str, app_root: str, uninstall_cmd: str) -> None:
+    """Register CAT Browser in HKCU as a real Windows app and web browser (zero UAC)."""
+    if sys.platform != "win32":
+        return
+    import winreg
+
+    icon_ref = f"{exe_path},0" if os.path.isfile(exe_path) else f"{ico_path},0"
+    open_cmd = f'"{exe_path}" "%1"'
+
+    def _set(root, subkey: str, name: str, value, kind=winreg.REG_SZ) -> None:
+        with winreg.CreateKeyEx(root, subkey, 0, winreg.KEY_SET_VALUE) as k:
+            winreg.SetValueEx(k, name, 0, kind, value)
+
+    # 1. Installed Apps (Settings -> Apps -> Installed apps)
+    uninst_key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\CATBrowser"
+    _set(winreg.HKEY_CURRENT_USER, uninst_key, "DisplayName", "CAT Browser")
+    _set(winreg.HKEY_CURRENT_USER, uninst_key, "DisplayIcon", icon_ref)
+    _set(winreg.HKEY_CURRENT_USER, uninst_key, "DisplayVersion", "1.0.0")
+    _set(winreg.HKEY_CURRENT_USER, uninst_key, "Publisher", "CAT")
+    _set(winreg.HKEY_CURRENT_USER, uninst_key, "InstallLocation", app_root)
+    _set(winreg.HKEY_CURRENT_USER, uninst_key, "URLInfoAbout", "https://catx.vercel.app")
+    _set(winreg.HKEY_CURRENT_USER, uninst_key, "NoModify", 1, winreg.REG_DWORD)
+    _set(winreg.HKEY_CURRENT_USER, uninst_key, "NoRepair", 1, winreg.REG_DWORD)
+    _set(winreg.HKEY_CURRENT_USER, uninst_key, "UninstallString", f'"{uninstall_cmd}"')
+
+    # 2. ProgId for URLs and HTML files
+    prog_id = r"Software\Classes\CATBrowserHTML"
+    _set(winreg.HKEY_CURRENT_USER, prog_id, "", "CAT Browser HTML Document")
+    _set(winreg.HKEY_CURRENT_USER, prog_id, "FriendlyTypeName", "CAT Browser HTML Document")
+    _set(winreg.HKEY_CURRENT_USER, prog_id, "URL Protocol", "")
+    _set(winreg.HKEY_CURRENT_USER, prog_id + r"\Application", "ApplicationName", "CAT Browser")
+    _set(winreg.HKEY_CURRENT_USER, prog_id + r"\Application", "ApplicationDescription", "Lightweight Agent-Ready Web Browser")
+    _set(winreg.HKEY_CURRENT_USER, prog_id + r"\Application", "ApplicationIcon", icon_ref)
+    _set(winreg.HKEY_CURRENT_USER, prog_id + r"\DefaultIcon", "", icon_ref)
+    _set(winreg.HKEY_CURRENT_USER, prog_id + r"\shell\open\command", "", open_cmd)
+
+    # 3. Applications\CATBrowser.exe (Open With & Taskbar identity)
+    app_key = r"Software\Classes\Applications\CATBrowser.exe"
+    _set(winreg.HKEY_CURRENT_USER, app_key, "FriendlyAppName", "CAT Browser")
+    _set(winreg.HKEY_CURRENT_USER, app_key + r"\DefaultIcon", "", icon_ref)
+    _set(winreg.HKEY_CURRENT_USER, app_key + r"\SupportedTypes", ".htm", "")
+    _set(winreg.HKEY_CURRENT_USER, app_key + r"\SupportedTypes", ".html", "")
+    _set(winreg.HKEY_CURRENT_USER, app_key + r"\shell\open\command", "", open_cmd)
+
+    # 4. StartMenuInternet & RegisteredApplications (Settings -> Apps -> Default apps)
+    smi_key = r"Software\Clients\StartMenuInternet\CATBrowser"
+    _set(winreg.HKEY_CURRENT_USER, smi_key, "", "CAT Browser")
+    _set(winreg.HKEY_CURRENT_USER, smi_key + r"\DefaultIcon", "", icon_ref)
+    _set(winreg.HKEY_CURRENT_USER, smi_key + r"\shell\open\command", "", f'"{exe_path}"')
+    cap_key = smi_key + r"\Capabilities"
+    _set(winreg.HKEY_CURRENT_USER, cap_key, "ApplicationName", "CAT Browser")
+    _set(winreg.HKEY_CURRENT_USER, cap_key, "ApplicationDescription", "CAT Browser — Lightweight Agent-Ready Web Browser")
+    _set(winreg.HKEY_CURRENT_USER, cap_key, "ApplicationIcon", icon_ref)
+    _set(winreg.HKEY_CURRENT_USER, cap_key + r"\Startmenu", "StartMenuInternet", "CATBrowser")
+    _set(winreg.HKEY_CURRENT_USER, cap_key + r"\URLAssociations", "http", "CATBrowserHTML")
+    _set(winreg.HKEY_CURRENT_USER, cap_key + r"\URLAssociations", "https", "CATBrowserHTML")
+    _set(winreg.HKEY_CURRENT_USER, cap_key + r"\FileAssociations", ".htm", "CATBrowserHTML")
+    _set(winreg.HKEY_CURRENT_USER, cap_key + r"\FileAssociations", ".html", "CATBrowserHTML")
+    _set(winreg.HKEY_CURRENT_USER, r"Software\RegisteredApplications", "CATBrowser", cap_key)
+
+
+def _install_macos_app(app_root: str, lib_dir: str, py_exe: str, pkg_png: str) -> tuple[bool, str]:
+    """Create ~/Applications/CAT Browser.app bundle with Info.plist, launcher, and icon."""
+    import shutil
+    import stat
+
+    apps_dir = os.path.join(os.path.expanduser("~"), "Applications")
+    bundle = os.path.join(apps_dir, "CAT Browser.app")
+    contents = os.path.join(bundle, "Contents")
+    macos_dir = os.path.join(contents, "MacOS")
+    res_dir = os.path.join(contents, "Resources")
+    os.makedirs(macos_dir, exist_ok=True)
+    os.makedirs(res_dir, exist_ok=True)
+
+    icon_file = "cat_browser.png"
+    if pkg_png and os.path.isfile(pkg_png):
+        icns_dst = os.path.join(res_dir, "cat_browser.icns")
+        try:
+            from PIL import Image
+            Image.open(pkg_png).convert("RGBA").save(icns_dst, format="ICNS")
+            icon_file = "cat_browser.icns"
+        except Exception:
+            shutil.copy2(pkg_png, os.path.join(res_dir, "cat_browser.png"))
+
+    plist = f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>CAT Browser</string>
+  <key>CFBundleDisplayName</key><string>CAT Browser</string>
+  <key>CFBundleIdentifier</key><string>com.cat.browser</string>
+  <key>CFBundleVersion</key><string>1.0.0</string>
+  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>CFBundleExecutable</key><string>CAT Browser</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleIconFile</key><string>{icon_file}</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>Web URL</string>
+      <key>CFBundleURLSchemes</key>
+      <array><string>http</string><string>https</string></array>
+    </dict>
+  </array>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>HTML Document</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>CFBundleTypeExtensions</key>
+      <array><string>html</string><string>htm</string></array>
+    </dict>
+  </array>
+</dict>
+</plist>
+"""
+    with open(os.path.join(contents, "Info.plist"), "w", encoding="utf-8") as f:
+        f.write(plist)
+
+    exec_path = os.path.join(macos_dir, "CAT Browser")
+    runner = py_exe or "python3"
+    with open(exec_path, "w", encoding="utf-8") as f:
+        f.write("#!/bin/sh\n")
+        f.write(f'export PYTHONPATH="{lib_dir}:${{PYTHONPATH:-}}"\n')
+        f.write(f'exec "{runner}" -m calc_terminal.browser_gui "$@"\n')
+    os.chmod(exec_path, os.stat(exec_path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return True, f"✓ CAT Browser installed at {bundle}"
+
+
+def _install_linux_app(lib_dir: str, py_exe: str, pkg_png: str) -> tuple[bool, str]:
+    """Create ~/.local/bin/cat-browser, icon, and freedesktop .desktop browser entry."""
+    import shutil
+    import stat
+
+    home = os.path.expanduser("~")
+    bin_dir = os.path.join(home, ".local", "bin")
+    apps_dir = os.path.join(home, ".local", "share", "applications")
+    icon_dir = os.path.join(home, ".local", "share", "icons", "hicolor", "256x256", "apps")
+    for d in (bin_dir, apps_dir, icon_dir):
+        os.makedirs(d, exist_ok=True)
+
+    launcher = os.path.join(bin_dir, "cat-browser")
+    runner = py_exe or "python3"
+    with open(launcher, "w", encoding="utf-8") as f:
+        f.write("#!/bin/sh\n")
+        f.write(f'export PYTHONPATH="{lib_dir}:${{PYTHONPATH:-}}"\n')
+        f.write(f'exec "{runner}" -m calc_terminal.browser_gui "$@"\n')
+    os.chmod(launcher, os.stat(launcher).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+    icon_name = "cat-browser"
+    if pkg_png and os.path.isfile(pkg_png):
+        dst_icon = os.path.join(icon_dir, "cat-browser.png")
+        try:
+            from PIL import Image
+            Image.open(pkg_png).convert("RGBA").resize((256, 256), Image.Resampling.LANCZOS).save(dst_icon)
+        except Exception:
+            shutil.copy2(pkg_png, dst_icon)
+        icon_name = dst_icon
+
+    desktop_path = os.path.join(apps_dir, "cat-browser.desktop")
+    desktop_content = (
+        "[Desktop Entry]\n"
+        "Version=1.0\n"
+        "Type=Application\n"
+        "Name=CAT Browser\n"
+        "Comment=Lightweight Agent-Ready Web Browser\n"
+        f"Exec={launcher} %u\n"
+        f"Icon={icon_name}\n"
+        "Terminal=false\n"
+        "Categories=Network;WebBrowser;\n"
+        "MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;\n"
+        "StartupWMClass=CATBrowser\n"
+    )
+    with open(desktop_path, "w", encoding="utf-8") as f:
+        f.write(desktop_content)
+    return True, f"✓ CAT Browser installed at {desktop_path}"
+
+
+def install_browser_as_app() -> tuple[bool, str]:
+    """Build/install CAT Browser as a real desktop app & web browser on Windows, macOS, and Linux."""
+    try:
+        import glob
+        import shutil
         import subprocess
+        from pathlib import Path
         from ..terminal_identity import get_browser_icon_path
 
-        ico = get_browser_icon_path() or ""
         local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
-        bin_dir = os.path.join(local_app, "Programs", "CAT", "bin")
-        lib_dir = os.path.join(local_app, "Programs", "CAT", "lib")
+        app_root = os.path.join(local_app, "Programs", "CAT")
+        bin_dir = os.path.join(app_root, "bin")
+        lib_dir = os.path.join(app_root, "lib")
+        pkg_dir = Path(__file__).resolve().parent
+        pkg_png = str(pkg_dir.parent / "cat_browser.png")
+        py_exe = sys.executable or "python"
+
+        if sys.platform == "darwin":
+            return _install_macos_app(app_root, lib_dir, py_exe, pkg_png)
+        if sys.platform != "win32":
+            return _install_linux_app(lib_dir, py_exe, pkg_png)
+
         os.makedirs(bin_dir, exist_ok=True)
         launcher = os.path.join(bin_dir, "cat-browser.cmd")
+        native_exe = os.path.join(app_root, "CATBrowser.exe")
+        runtime_cfg = os.path.join(app_root, "browser_runtime.json")
+        uninstall_cmd = os.path.join(app_root, "uninstall-cat-browser.cmd")
 
-        py_exe = sys.executable or "python"
+        # Keep a permanent copy of the verified multi-res ICO beside the app launcher.
+        pkg_ico = pkg_dir.parent / "cat_browser.ico"
+        src_ico = get_browser_icon_path() or (str(pkg_ico) if pkg_ico.is_file() else "")
+        permanent_ico = os.path.join(app_root, "cat_browser.ico")
+        if src_ico and os.path.isfile(src_ico) and os.path.getsize(src_ico) > 0:
+            try:
+                if os.path.abspath(src_ico) != os.path.abspath(permanent_ico):
+                    shutil.copy2(src_ico, permanent_ico)
+            except Exception:
+                permanent_ico = src_ico
+        ico = permanent_ico if (os.path.isfile(permanent_ico) and os.path.getsize(permanent_ico) > 0) else src_ico
+
         pyw_candidate = os.path.join(os.path.dirname(py_exe), "pythonw.exe")
         runner = pyw_candidate if os.path.isfile(pyw_candidate) else py_exe
-        if not os.path.isfile(launcher):
-            with open(launcher, "w", encoding="utf-8") as f:
-                f.write("@echo off\r\n")
+
+        # Write runtime config so native CATBrowser.exe hosts Python 3.12 in-process.
+        site_pkgs: List[str] = []
+        for p in sys.path:
+            if p and "site-packages" in p.lower() and os.path.isdir(p) and p not in site_pkgs:
+                site_pkgs.append(p)
+        py312_home = _find_unpackaged_python312_home()
+        with open(runtime_cfg, "w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "python_home": py312_home,
+                    "pythonw_exe": runner,
+                    "site_packages": site_pkgs,
+                },
+                f,
+                indent=2,
+            )
+
+        # Compile native CATBrowser.exe using built-in Windows .NET csc.exe (zero bloat).
+        cs_src = pkg_dir / "native" / "CATBrowserLauncher.cs"
+        csc_candidates = sorted(
+            glob.glob(os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Microsoft.NET", "Framework64", "v4.*", "csc.exe")),
+            reverse=True,
+        )
+        built_exe = False
+        if cs_src.is_file() and csc_candidates:
+            need_build = (
+                not os.path.isfile(native_exe)
+                or os.path.getmtime(str(cs_src)) > os.path.getmtime(native_exe)
+                or (ico and os.path.isfile(ico) and os.path.getmtime(ico) > os.path.getmtime(native_exe))
+            )
+            if need_build:
+                cmd = [
+                    csc_candidates[0],
+                    "/nologo",
+                    "/target:winexe",
+                    "/platform:x64",
+                    "/optimize+",
+                    f"/out:{native_exe}",
+                ]
+                if ico and os.path.isfile(ico):
+                    cmd.append(f"/win32icon:{ico}")
+                cmd.append(str(cs_src))
+                cres = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+                if cres.returncode != 0 and not os.path.isfile(native_exe):
+                    return False, f"Native host build failed: {(cres.stderr or cres.stdout).strip()[:160]}"
+            built_exe = os.path.isfile(native_exe)
+
+        target_path = native_exe if built_exe else launcher
+        icon_target = native_exe if built_exe else ico
+
+        # Update CLI shim cat-browser.cmd to launch CATBrowser.exe when built.
+        with open(launcher, "w", encoding="utf-8") as f:
+            f.write("@echo off\r\n")
+            if built_exe:
+                f.write(f'start "" "{native_exe}" %*\r\n')
+            else:
                 f.write(f'set "PYTHONPATH={lib_dir};%PYTHONPATH%"\r\n')
                 f.write(f'start "" "{runner}" -m calc_terminal.browser_gui %*\r\n')
 
-        if sys.platform != "win32":
-            return True, f"Launcher ready at {launcher}"
+        # Safe uninstaller removing only shortcuts, HKCU registration, and launcher exe.
+        with open(uninstall_cmd, "w", encoding="utf-8") as f:
+            f.write("@echo off\r\n")
+            f.write('reg delete "HKCU\\Software\\Clients\\StartMenuInternet\\CATBrowser" /f >nul 2>&1\r\n')
+            f.write('reg delete "HKCU\\Software\\RegisteredApplications" /v "CATBrowser" /f >nul 2>&1\r\n')
+            f.write('reg delete "HKCU\\Software\\Classes\\CATBrowserHTML" /f >nul 2>&1\r\n')
+            f.write('reg delete "HKCU\\Software\\Classes\\Applications\\CATBrowser.exe" /f >nul 2>&1\r\n')
+            f.write('reg delete "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\CATBrowser" /f >nul 2>&1\r\n')
+            f.write('del "%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\CAT Browser.lnk" >nul 2>&1\r\n')
+            f.write('del "%USERPROFILE%\\OneDrive\\Desktop\\CAT Browser.lnk" >nul 2>&1\r\n')
+            f.write('del "%USERPROFILE%\\Desktop\\CAT Browser.lnk" >nul 2>&1\r\n')
+            f.write(f'del "{native_exe}" >nul 2>&1\r\n')
+            f.write(f'del "{runtime_cfg}" >nul 2>&1\r\n')
+            f.write("echo CAT Browser app registration removed.\r\n")
+
+        # Register as a real Windows app & web browser in HKCU.
+        if built_exe:
+            _register_windows_browser_app(native_exe, ico, app_root, uninstall_cmd)
 
         ps_script = (
             "$ws = New-Object -ComObject WScript.Shell; "
             "$desk = [Environment]::GetFolderPath('Desktop'); "
             "$sm = [Environment]::GetFolderPath('Programs'); "
+            "$paths = @(); "
             "foreach ($dir in @($desk, $sm)) { "
             "  if ($dir -and (Test-Path $dir)) { "
-            "    $lnk = $ws.CreateShortcut((Join-Path $dir 'CAT Browser.lnk')); "
-            f"    $lnk.TargetPath = '{launcher.replace(chr(39), chr(39)*2)}'; "
+            "    $p = Join-Path $dir 'CAT Browser.lnk'; "
+            "    $lnk = $ws.CreateShortcut($p); "
+            f"    $lnk.TargetPath = '{target_path.replace(chr(39), chr(39)*2)}'; "
             "    $lnk.WorkingDirectory = $env:USERPROFILE; "
-            "    $lnk.WindowStyle = 7; "
-            "    $lnk.Description = 'CAT Browser — Lightweight Agent-Ready Browser'; "
-            + (f"    $lnk.IconLocation = '{ico.replace(chr(39), chr(39)*2)},0'; " if ico and os.path.isfile(ico) else "")
+            "    $lnk.WindowStyle = 1; "
+            "    $lnk.Description = 'CAT Browser — Lightweight Agent-Ready Web Browser'; "
+            + (f"    $lnk.IconLocation = '{icon_target.replace(chr(39), chr(39)*2)},0'; " if icon_target and os.path.isfile(icon_target) else "")
             + "    $lnk.Save(); "
+            "    $paths += $p; "
             "  } "
-            "}"
+            "}; $paths -join '|'"
         )
         res = subprocess.run(
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
@@ -1087,7 +1613,27 @@ def install_browser_as_app() -> tuple[bool, str]:
         )
         if res.returncode != 0:
             return False, f"Shortcut error: {(res.stderr or res.stdout).strip()[:120]}"
-        return True, "✓ CAT Browser installed to Desktop & Start Menu!"
+
+        for lnk in (res.stdout or "").strip().split("|"):
+            if lnk.strip():
+                _stamp_shortcut_app_id(lnk.strip(), "CAT.Browser.App.v1")
+
+        # Flush Windows Explorer's shortcut/icon & protocol cache.
+        try:
+            import ctypes
+            ctypes.windll.shell32.SHChangeNotify(0x08000000, 0x0000, None, None)
+        except Exception:
+            pass
+        try:
+            subprocess.Popen(
+                ["ie4uinit.exe", "-show"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except Exception:
+            pass
+        return True, "✓ CAT Browser installed as a native Windows app & browser!"
     except Exception as exc:
         return False, f"Install failed: {exc}"
 

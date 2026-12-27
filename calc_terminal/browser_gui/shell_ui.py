@@ -658,7 +658,7 @@ SHELL_HTML = r"""<!doctype html>
   .rail-tab .r-title { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: none; }
   .rail-tab .r-close { font-size: 12px; padding: 0 3px; flex-shrink: 0; display: none; line-height: 1; }
   .rail:not(.is-hovered):not(.is-dragging):not(.is-pinned) .rail-tab {
-    justify-content: center; gap: 0; padding: 0; width: 35px; align-self: center;
+    justify-content: center; gap: 0; padding: 0; width: 100%; align-self: stretch;
   }
   .rail:not(.is-hovered):not(.is-dragging):not(.is-pinned) .rail-tab .r-fav {
     width: auto; margin: 0;
@@ -1157,6 +1157,13 @@ SHELL_HTML = r"""<!doctype html>
       <input type="range" min="0" max="100" value="22" class="clarity-slider" id="tint-slider" aria-label="Glass clarity">
     </div>
     <div class="pop-sec">
+      <div class="pop-label"><span>Search Engine</span></div>
+      <div class="seg" id="search-engine-seg">
+        <button type="button" data-search-engine="duckduckgo">DuckDuckGo</button>
+        <button type="button" data-search-engine="google">Google</button>
+      </div>
+    </div>
+    <div class="pop-sec">
       <div class="pop-label"><span>Orientation</span></div>
       <div class="seg" id="orient-seg">
         <button type="button" data-orient="horizontal">Horizontal</button>
@@ -1255,19 +1262,28 @@ SHELL_HTML = r"""<!doctype html>
     pos: "cat.tabPosition",
     railW: "cat.railWidth",
     adaptive: "cat.adaptiveDark",
+    searchEngine: "cat.searchEngine",
   };
   var mediaDark = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
   var isCoarse = window.matchMedia ? window.matchMedia("(pointer: coarse)").matches : false;
 
+  var _rawStyle = localStorage.getItem(LS.style) || "vertical";
+  var _rawPos = localStorage.getItem(LS.pos) || "left";
+  var _rawEngine = (localStorage.getItem(LS.searchEngine) || "duckduckgo").toLowerCase();
+  var _validStyles = { vertical: 1, separate: 1, compact: 1 };
+  var _validPos = { left: 1, right: 1, top: 1, bottom: 1 };
+  var _validEngines = { duckduckgo: 1, google: 1 };
   var prefs = {
     themePref: localStorage.getItem(LS.theme) || "system",
     glassTint: Math.max(0, Math.min(100, parseInt(localStorage.getItem(LS.tint) || "22", 10) || 22)),
-    tabStyle: localStorage.getItem(LS.style) || "vertical",
-    tabPosition: localStorage.getItem(LS.pos) || "left",
+    tabStyle: _validStyles[_rawStyle] ? _rawStyle : "vertical",
+    tabPosition: _validPos[_rawPos] ? _rawPos : "left",
     railWidth: Math.max(48, Math.min(280, parseInt(localStorage.getItem(LS.railW) || "220", 10) || 220)),
     adaptiveDark: localStorage.getItem(LS.adaptive) === "1",
+    searchEngine: _validEngines[_rawEngine] ? _rawEngine : "duckduckgo",
   };
   var isDrawerPlatform = false;
+  var useNativeCtxMenu = false;
   var popoverOpen = false;
   var agentOpen = false;
   var tmOpen = false;
@@ -1307,7 +1323,20 @@ SHELL_HTML = r"""<!doctype html>
       agent_open: agentOpen,
       tm_open: tmOpen,
       adaptive_dark: prefs.adaptiveDark,
+      search_engine: prefs.searchEngine,
     });
+  }
+
+  function applySearchEngine() {
+    if (!_validEngines[prefs.searchEngine]) prefs.searchEngine = "duckduckgo";
+    var label = prefs.searchEngine === "google" ? "Google" : "DuckDuckGo";
+    document.querySelectorAll("#search-engine-seg button").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-search-engine") === prefs.searchEngine);
+    });
+    var ntpInput = document.getElementById("ntp-search-input");
+    if (ntpInput) ntpInput.placeholder = "Search with " + label + " or enter URL (e.g. catx.vercel.app, github.com)...";
+    var addrInput = document.getElementById("addr");
+    if (addrInput) addrInput.placeholder = "Search " + label + " or enter address";
   }
 
   // ── Theme & Continuous --glass-tint ──
@@ -1339,6 +1368,8 @@ SHELL_HTML = r"""<!doctype html>
 
   // ── Customizable Tab Layouts & Edge Placement ──
   function applyTabLayout() {
+    if (!_validPos[prefs.tabPosition]) prefs.tabPosition = "left";
+    if (!_validStyles[prefs.tabStyle]) prefs.tabStyle = "vertical";
     var orient = (prefs.tabPosition === "left" || prefs.tabPosition === "right") ? "vertical" : "horizontal";
     if (orient === "vertical") prefs.tabStyle = "vertical";
     else if (prefs.tabStyle === "vertical") prefs.tabStyle = "separate";
@@ -1409,7 +1440,7 @@ SHELL_HTML = r"""<!doctype html>
     rhtml += '<button type="button" class="rail-add" data-cmd="new_tab" title="New Tab">+</button>';
     rhtml += '<button type="button" class="rail-pin" id="rail-pin" title="Pin/Unpin Vertical Tabs">' + pinGlyph + '</button>';
     rail.innerHTML = rhtml;
-    rail.appendChild(resizer);
+    if (resizer) rail.appendChild(resizer);
     var addBtn = '<button type="button" class="icon-btn" style="height:24px;min-width:24px;padding:0 6px;" data-cmd="new_tab">+</button>';
     strip.innerHTML = shtml + addBtn;
     inlineTabs.innerHTML = shtml;
@@ -1684,11 +1715,18 @@ SHELL_HTML = r"""<!doctype html>
     }
   });
   document.addEventListener("contextmenu", function (e) {
-    var onNewTab = e.target.closest && e.target.closest('#ntp-viewport, [data-cmd="new_tab"], .rail-add, .rail-tab, .strip-tab');
-    if (onNewTab) {
+    var hit = e.target.closest && e.target.closest('#ntp-viewport, [data-cmd="new_tab"], #tabs-btn, .rail-add, .rail-tab, .strip-tab, .inline-tabs');
+    if (hit) {
       e.preventDefault();
       e.stopPropagation();
-      showCtxMenu(e.clientX, e.clientY);
+      hideCtxMenu();
+      var tabEl = e.target.closest("[data-tab-id]");
+      var tabId = tabEl ? (tabEl.getAttribute("data-tab-id") || "") : "";
+      if (useNativeCtxMenu) {
+        send({cmd: "show_ctx_menu", x: Math.round(e.clientX), y: Math.round(e.clientY), tab_id: tabId});
+      } else {
+        showCtxMenu(e.clientX, e.clientY);
+      }
     } else {
       hideCtxMenu();
     }
@@ -1754,6 +1792,16 @@ SHELL_HTML = r"""<!doctype html>
   }
   document.getElementById("adaptive-btn").addEventListener("click", function () { toggleAdaptive(!prefs.adaptiveDark); });
   document.getElementById("adaptive-chk").addEventListener("change", function (e) { toggleAdaptive(e.target.checked); });
+  document.querySelectorAll("#search-engine-seg button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var eng = b.getAttribute("data-search-engine");
+      if (!_validEngines[eng]) return;
+      prefs.searchEngine = eng;
+      localStorage.setItem(LS.searchEngine, eng);
+      applySearchEngine();
+      send({cmd: "set_search_engine", engine: eng});
+    });
+  });
 
   // ── URL & Search History Autocomplete (both URL bar + New Tab search box) ──
   var _sugState = {
@@ -1886,6 +1934,13 @@ SHELL_HTML = r"""<!doctype html>
   // ── Host State Receivers ──
   window.__catApplyState = function (st) {
     isDrawerPlatform = (st.layout === "drawer");
+    useNativeCtxMenu = Boolean(st.native_ctx_menu);
+    hideCtxMenu();
+    if (st.search_engine && _validEngines[st.search_engine]) {
+      prefs.searchEngine = st.search_engine;
+      localStorage.setItem(LS.searchEngine, st.search_engine);
+      applySearchEngine();
+    }
     currentTabs = st.tabs || [];
     currentActiveId = st.active_id || "";
     agentOpen = Boolean(st.agent_open);
@@ -2020,11 +2075,21 @@ SHELL_HTML = r"""<!doctype html>
   }, true);
 
   applyThemeAndGlass();
+  applySearchEngine();
   applyTabLayout();
-  window.addEventListener("DOMContentLoaded", function () {
+  renderTabs();
+  function bootShell() {
     syncLayoutToHost();
     send({cmd: "shell_ready"});
-  });
+    setTimeout(function () {
+      if (!currentTabs.length) send({cmd: "shell_ready"});
+    }, 250);
+  }
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", bootShell, { once: true });
+  } else {
+    bootShell();
+  }
 })();
 </script>
 </body>

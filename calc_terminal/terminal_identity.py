@@ -60,24 +60,30 @@ def _get_local_appdata_dir() -> str:
 
 
 def get_icon_path() -> Optional[str]:
-    """Return the absolute path to the multi-resolution CAT .ico file,
+    """Return the absolute path to the multi-resolution CAT .ico file (main CAT CLI logo),
     refreshing the stable Windows Terminal copy from the installed package."""
     local_dir = _get_local_appdata_dir()
     local_ico = os.path.join(local_dir, "cat.ico")
     pkg_dir = os.path.dirname(os.path.abspath(__file__))
+    local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
     candidates = [
         os.path.join(pkg_dir, "cat.ico"),
         os.path.join(pkg_dir, "web", "static", "icons", "cat.ico"),
+        os.path.join(local_app, "Programs", "CAT", "lib", "calc_terminal", "cat.ico"),
     ]
     for c in candidates:
         if os.path.isfile(c) and os.path.getsize(c) > 0:
             # Keep Windows Terminal's stable profile path synchronized after upgrades.
             try:
                 import shutil
-                shutil.copy2(c, local_ico)
-                return os.path.abspath(local_ico)
+                os.makedirs(local_dir, exist_ok=True)
+                if os.path.abspath(c) != os.path.abspath(local_ico):
+                    shutil.copy2(c, local_ico)
+                if os.path.isfile(local_ico) and os.path.getsize(local_ico) > 0:
+                    return os.path.abspath(local_ico)
             except Exception:
-                return os.path.abspath(c)
+                pass
+            return os.path.abspath(c)
 
     # A previously copied icon remains usable if this is a partial install.
     if os.path.isfile(local_ico) and os.path.getsize(local_ico) > 0:
@@ -118,18 +124,24 @@ def get_browser_icon_path() -> Optional[str]:
     local_dir = _get_local_appdata_dir()
     local_ico = os.path.join(local_dir, "cat_browser.ico")
     pkg_dir = os.path.dirname(os.path.abspath(__file__))
+    local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
     candidates = [
         os.path.join(pkg_dir, "cat_browser.ico"),
         os.path.join(pkg_dir, "web", "static", "icons", "cat_browser.ico"),
+        os.path.join(local_app, "Programs", "CAT", "cat_browser.ico"),
     ]
     for c in candidates:
         if os.path.isfile(c) and os.path.getsize(c) > 0:
             try:
                 import shutil
-                shutil.copy2(c, local_ico)
-                return os.path.abspath(local_ico)
+                os.makedirs(local_dir, exist_ok=True)
+                if os.path.abspath(c) != os.path.abspath(local_ico):
+                    shutil.copy2(c, local_ico)
+                if os.path.isfile(local_ico) and os.path.getsize(local_ico) > 0:
+                    return os.path.abspath(local_ico)
             except Exception:
-                return os.path.abspath(c)
+                pass
+            return os.path.abspath(c)
     if os.path.isfile(local_ico) and os.path.getsize(local_ico) > 0:
         return os.path.abspath(local_ico)
     return None
@@ -194,7 +206,7 @@ def apply_browser_taskbar_icon(hwnd: int, ico_path: Optional[str] = None) -> boo
     class icons, and SetCurrentProcessExplicitAppUserModelID."""
     if sys.platform != "win32" or hwnd <= 0:
         return False
-    set_process_app_user_model_id("kazizillani.cat.browser.v08")
+    set_process_app_user_model_id("CAT.Browser.App.v1")
     if not ico_path:
         ico_path = get_browser_icon_path()
     if not ico_path or not os.path.isfile(ico_path):
@@ -392,12 +404,37 @@ def emit_osc_7501(
     return _write_raw_seq(seq)
 
 
+def _find_wtcli_exe() -> Optional[str]:
+    """Locate Microsoft Intelligent Terminal's wtcli.exe bridge safely."""
+    env_p = os.environ.get("WTCLI_PATH", "").strip()
+    if env_p and os.path.isfile(env_p):
+        return env_p
+    on_path = shutil.which("wtcli.exe")
+    if on_path:
+        return on_path
+    local_app = os.environ.get("LOCALAPPDATA", "")
+    alias = os.path.join(local_app, "Microsoft", "WindowsApps", "wtcli.exe")
+    if local_app and os.path.isfile(alias):
+        return alias
+    winapps = os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "WindowsApps")
+    try:
+        if os.path.isdir(winapps):
+            for name in sorted(os.listdir(winapps), reverse=True):
+                if name.startswith("Microsoft.IntelligentTerminal_"):
+                    cand = os.path.join(winapps, name, "wtcli.exe")
+                    if os.path.isfile(cand):
+                        return cand
+    except Exception:
+        pass
+    return None
+
+
 def emit_wt_agent_hook(event: str, payload: Optional[Dict[str, Any]] = None, *, dedup_key: str = "") -> bool:
     """Non-blocking bridge to Microsoft Intelligent Terminal's `wtcli agent-hook`.
 
     No-op unless launched inside Intelligent Terminal (`WT_COM_CLSID` and
-    `WT_SESSION` set on Windows). Uses `cat-cli` as `--cli-source` by default
-    (never spoofs another agent).
+    `WT_SESSION` set on Windows). Defaults `--cli-source` to Intelligent
+    Terminal's built-in `custom` agent enum (never spoofs another vendor).
     """
     global _last_wt_hook_key
     try:
@@ -407,13 +444,17 @@ def emit_wt_agent_hook(event: str, payload: Optional[Dict[str, Any]] = None, *, 
             return False
         if dedup_key and dedup_key == _last_wt_hook_key:
             return False
-        exe = os.environ.get("WTCLI_PATH") or shutil.which("wtcli.exe")
+        exe = _find_wtcli_exe()
         if not exe:
             return False
         if dedup_key:
             _last_wt_hook_key = dedup_key
-        cli_source = os.environ.get("CAT_WT_CLI_SOURCE") or "cat-cli"
-        body: Dict[str, Any] = {"session_id": os.environ.get("WT_SESSION", "cat-cli")}
+        cli_source = os.environ.get("CAT_WT_CLI_SOURCE") or "custom"
+        body: Dict[str, Any] = {
+            "session_id": os.environ.get("WT_SESSION", "cat-cli"),
+            "agent_name": BRAND_NAME,
+            "app": "cat-cli",
+        }
         if _current_active_cwd:
             body["cwd"] = _current_active_cwd
         if payload:
@@ -515,9 +556,10 @@ def notify_session_ready(cwd: Optional[str] = None) -> bool:
     set_terminal_progress(0, 0)
     card_title = _short_card_title()
     _last_status_sig = (False, False, "", card_title, 0, 0)
-    # Omit msg on idle: Intelligent Terminal already renders `state=idle` as "Idle"
-    # (passing msg="Idle" caused duplicate "Idle Idle").
-    emit_osc_7501("idle", app="cat-cli", title=card_title)
+    # Omit msg and title on idle: Intelligent Terminal already renders `state=idle`
+    # as "Idle" and shows the OSC 0 tab title on line 1 (passing title duplicated
+    # it as "Idle · CAT CLI · ADMIN").
+    emit_osc_7501("idle", app="cat-cli")
     emit_wt_agent_hook(
         "agent.session.start",
         {"cwd": _current_active_cwd, "title": card_title, "running": False},
@@ -587,6 +629,7 @@ def set_working_status(
         sig = (False, bool(error), "", card_title, 2 if error else 0, 100 if error else 0, _current_active_cwd)
         if sig == _last_status_sig and not _is_working:
             return True
+        was_working = _is_working
         _is_working = False
         _last_status_sig = sig
         if error:
@@ -597,8 +640,10 @@ def set_working_status(
             emit_wt_agent_hook("agent.error", {"error": msg}, dedup_key=f"err:{msg}")
             return set_terminal_title(title)
         set_terminal_progress(0, 0)
-        # Omit msg on idle so Intelligent Terminal renders "Idle" once (not "Idle Idle").
-        emit_osc_7501("idle", app="cat-cli", title=card_title)
+        # Omit msg and title on idle so Intelligent Terminal renders "Idle" cleanly once.
+        emit_osc_7501("idle", app="cat-cli")
+        if was_working:
+            emit_wt_agent_hook("agent.tool.finished", {"title": card_title}, dedup_key=f"done:{card_title}")
         emit_wt_agent_hook("agent.stop", {"cwd": _current_active_cwd}, dedup_key=f"idle:{card_title}")
         return set_terminal_title()
     except Exception:
@@ -739,17 +784,27 @@ def stop_title_guard():
         _title_guard_stop_event.set()
 
 
-# Ensure title guard stops cleanly on exit
+def _notify_session_end() -> None:
+    try:
+        emit_wt_agent_hook("agent.session.end", {"cwd": _current_active_cwd}, dedup_key="session_end")
+    except Exception:
+        pass
+
+
+# Ensure title guard stops cleanly and Intelligent Terminal marks session ended on exit
 atexit.register(stop_title_guard)
+atexit.register(_notify_session_end)
 
 
-def find_windows_terminal_settings() -> Optional[str]:
-    """Locate the active Windows Terminal settings.json file."""
+def find_all_windows_terminal_settings() -> list:
+    """Locate all installed Windows Terminal & Microsoft Intelligent Terminal settings.json files."""
     if sys.platform != "win32":
-        return None
+        return []
 
     local_app = os.environ.get("LOCALAPPDATA", "")
     candidates = [
+        # Microsoft Intelligent Terminal (agent-aware build)
+        os.path.join(local_app, "Packages", "Microsoft.IntelligentTerminal_8wekyb3d8bbwe", "LocalState", "settings.json"),
         # Windows Terminal (Stable)
         os.path.join(local_app, "Packages", "Microsoft.WindowsTerminal_8wekyb3d8bbwe", "LocalState", "settings.json"),
         # Windows Terminal (Preview)
@@ -757,84 +812,114 @@ def find_windows_terminal_settings() -> Optional[str]:
         # Unpackaged / Scoop / Winget portable
         os.path.join(local_app, "Microsoft", "Windows Terminal", "settings.json"),
     ]
-    for c in candidates:
-        if os.path.isfile(c):
-            return c
-    return None
+    return [c for c in candidates if os.path.isfile(c)]
+
+
+def find_windows_terminal_settings() -> Optional[str]:
+    """Locate the primary Windows Terminal / Intelligent Terminal settings.json file."""
+    found = find_all_windows_terminal_settings()
+    return found[0] if found else None
 
 
 def configure_windows_terminal_profile() -> Tuple[bool, str]:
-    """Register or update the dedicated 'CAT CLI' profile in Windows Terminal settings.json.
-    Sets:
-      - name: "CAT CLI"
-      - commandline: "cat"
-      - icon: path to cat.ico
-      - tabTitle: "CAT CLI"
-      - suppressApplicationTitle: false
-      - largePasteWarning: false
-      - multiLinePasteWarning: false
+    """Register or update the dedicated 'CAT CLI' profile in Windows Terminal
+    AND Microsoft Intelligent Terminal settings.json files.
+
+    Inside Microsoft Intelligent Terminal, sets `agentProfile.id = "custom"`
+    (Intelligent Terminal's built-in custom AI agent profile key) and points
+    `commandline` at the installed `cat.cmd` launcher when present so the
+    profile launches directly and is recognized as an AI agent profile without
+    spoofing any other vendor.
     """
-    settings_file = find_windows_terminal_settings()
-    if not settings_file:
+    settings_files = find_all_windows_terminal_settings()
+    if not settings_files:
         return False, "Windows Terminal settings.json not found."
 
     ico_path = get_icon_path()
     if not ico_path:
         return False, "CAT icon (.ico) not available."
 
-    try:
-        import json
-        with open(settings_file, "r", encoding="utf-8-sig") as f:
-            data = json.load(f)
+    local_app = os.environ.get("LOCALAPPDATA", "")
+    cat_cmd = os.path.join(local_app, "Programs", "CAT", "bin", "cat.cmd") if local_app else ""
+    launch_cmd = cat_cmd if (cat_cmd and os.path.isfile(cat_cmd)) else "cat"
 
-        # Globally disable large paste (>5 KiB) warning and multiline paste warning
-        # so large sentences, long texts, and code snippets paste immediately without interruption.
-        data["largePasteWarning"] = False
-        data["multiLinePasteWarning"] = False
+    updated_msgs = []
+    errors = []
+    for settings_file in settings_files:
+        is_intelligent = "Microsoft.IntelligentTerminal" in settings_file
+        try:
+            with open(settings_file, "r", encoding="utf-8-sig") as f:
+                raw_text = f.read()
+            data = json.loads(raw_text)
 
-        profiles = data.setdefault("profiles", {})
-        defaults = profiles.setdefault("defaults", {})
-        defaults["largePasteWarning"] = False
-        defaults["multiLinePasteWarning"] = False
+            # One-time backup before modifying an Intelligent Terminal / WT settings file
+            bak_file = settings_file + ".cat.bak"
+            if not os.path.isfile(bak_file):
+                try:
+                    with open(bak_file, "w", encoding="utf-8") as bf:
+                        bf.write(raw_text)
+                except Exception:
+                    pass
 
-        plist = profiles.setdefault("list", [])
+            # Globally disable large paste (>5 KiB) warning and multiline paste warning
+            # so large sentences, long texts, and code snippets paste immediately without interruption.
+            data["largePasteWarning"] = False
+            data["multiLinePasteWarning"] = False
 
-        # Find existing profile
-        target_profile = None
-        for p in plist:
-            if p.get("guid") == WT_CAT_GUID or p.get("name") == BRAND_NAME:
-                target_profile = p
-                break
+            profiles = data.setdefault("profiles", {})
+            defaults = profiles.setdefault("defaults", {})
+            defaults["largePasteWarning"] = False
+            defaults["multiLinePasteWarning"] = False
 
-        if target_profile is None:
-            target_profile = {
-                "guid": WT_CAT_GUID,
-                "name": BRAND_NAME,
-                "commandline": "cat",
-                "icon": ico_path,
-                "tabTitle": BRAND_NAME,
-                "suppressApplicationTitle": False,
-                "largePasteWarning": False,
-                "multiLinePasteWarning": False,
-            }
-            plist.append(target_profile)
-            action_desc = "Created new 'CAT CLI' profile"
-        else:
-            target_profile["name"] = BRAND_NAME
-            target_profile["icon"] = ico_path
-            target_profile["tabTitle"] = BRAND_NAME
-            target_profile["largePasteWarning"] = False
-            target_profile["multiLinePasteWarning"] = False
-            action_desc = "Updated existing 'CAT CLI' profile"
+            plist = profiles.setdefault("list", [])
 
-        # Atomic write back
-        tmp_file = settings_file + ".tmp"
-        with open(tmp_file, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=4)
-        os.replace(tmp_file, settings_file)
-        return True, f"{action_desc} in Windows Terminal ({settings_file})."
-    except Exception as e:
-        return False, f"Failed to configure Windows Terminal profile: {e}"
+            target_profile = None
+            for p in plist:
+                if p.get("guid") == WT_CAT_GUID or p.get("name") == BRAND_NAME:
+                    target_profile = p
+                    break
+
+            if target_profile is None:
+                target_profile = {
+                    "guid": WT_CAT_GUID,
+                    "name": BRAND_NAME,
+                    "commandline": launch_cmd,
+                    "icon": ico_path,
+                    "tabTitle": BRAND_NAME,
+                    "suppressApplicationTitle": False,
+                    "largePasteWarning": False,
+                    "multiLinePasteWarning": False,
+                }
+                if is_intelligent:
+                    target_profile["agentProfile.id"] = "custom"
+                plist.append(target_profile)
+                action_desc = "Created 'CAT CLI'"
+            else:
+                target_profile["name"] = BRAND_NAME
+                target_profile["icon"] = ico_path
+                target_profile["tabTitle"] = BRAND_NAME
+                target_profile["suppressApplicationTitle"] = False
+                target_profile["largePasteWarning"] = False
+                target_profile["multiLinePasteWarning"] = False
+                if is_intelligent:
+                    target_profile["commandline"] = launch_cmd
+                    target_profile["agentProfile.id"] = "custom"
+                    action_desc = "Updated 'CAT CLI' custom agent profile"
+                else:
+                    action_desc = "Updated 'CAT CLI'"
+
+            # Atomic write back
+            tmp_file = settings_file + ".tmp"
+            with open(tmp_file, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=4)
+            os.replace(tmp_file, settings_file)
+            updated_msgs.append(f"{action_desc} ({settings_file})")
+        except Exception as e:
+            errors.append(f"{settings_file}: {e}")
+
+    if updated_msgs:
+        return True, "; ".join(updated_msgs)
+    return False, f"Failed to configure Terminal profiles: {'; '.join(errors)}"
 
 
 def init_terminal_identity():
