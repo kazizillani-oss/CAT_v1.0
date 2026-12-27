@@ -632,14 +632,14 @@ def test_themes_click_to_apply_hf_hub_free_provider_and_updates():
     from calc_terminal.model import HuggingFaceHubScreen, ProviderScreen
     from calc_terminal import theme
 
-    # 1. Free no-key Kilo Gateway registered with all 11 live-verified models
+    # 1. Free no-key Kilo Gateway registered with all 8 live-verified working models
     pj = json.loads(Path("calc_terminal/providers/providers.json").read_text(encoding="utf-8"))
     kilo = next((p for p in pj["providers"] if p.get("id") == "kilo-free"), None)
     assert kilo is not None
     assert kilo["needs_key"] is False
     assert kilo["verified_no_key"] is True
     assert "kilo-auto/free" in kilo["fallback_models"]
-    assert len(kilo["fallback_models"]) == 11
+    assert len(kilo["fallback_models"]) == 8
 
     # 2. Semver & safe restart check
     assert is_newer_version("1.0.1", "1.0.0") is True

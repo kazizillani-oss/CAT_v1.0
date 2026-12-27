@@ -716,6 +716,11 @@ LiveActivitiesBlock.collapsed #live-header, .live-activities-block.collapsed #li
     color: #8b92b2;
     text-style: italic;
 }
+#cct-input > .text-area--cursor, ComposerInput > .text-area--cursor {
+    background: $accent;
+    color: #0f111a;
+    text-style: bold;
+}
 
 /* 3D Tactile Attachment Chips & Bar */
 #cct-chips { height: auto; padding: 0 1; margin-bottom: 0; layout: horizontal; }
@@ -2776,6 +2781,7 @@ if TEXTUAL_AVAILABLE:
             ("ctrl+shift+p", "toggle_preview", "Toggle Web Preview"),
             ("ctrl+r", "preview_reload", "Reload Preview"),
             ("f11", "browser_fullscreen", "Fullscreen"),
+            ("ctrl+l", "redraw_screen", "Redraw"),
             ("escape", "cancel_streaming", "Stop"),
             ("ctrl+c", "cancel_streaming", "Stop"),
             # v0.7.10 Host: Terminal ↔ Browser (embedded WebView2/Chromium inside CAT window)
@@ -3076,6 +3082,20 @@ if TEXTUAL_AVAILABLE:
             # status line when actually idle, so it never competes with
             # generation for CPU.
             self.set_interval(1.6, self._tick_idle_animation)
+            # Apply CAT's custom theme-synced terminal cursor (DECSCUSR + OSC 12)
+            try:
+                from . import cat_cursor
+                cat_cursor.apply_cat_cursor(app=self)
+            except Exception:
+                pass
+            # Lightweight Windows/ConPTY viewport watchdog: catches force-maximize,
+            # Win+Up, Alt+Enter, or Snap resizes even if ConPTY drops/delays a
+            # WINDOW_BUFFER_SIZE_EVENT (prevents frozen half-width smear).
+            if not (os.environ.get("PYTEST_CURRENT_TEST") or getattr(self, "is_headless", False)):
+                try:
+                    self.set_interval(0.30, self._sync_console_size_tick)
+                except Exception:
+                    pass
             try:
                 from .. import projects as _projects_mod
                 _projects_mod.forget_protected()
@@ -5322,6 +5342,11 @@ if TEXTUAL_AVAILABLE:
             self._preview_theme = None  # click ends preview mode
             theme.set_theme(chosen)
             self._repaint_theme_layers(full=True)
+            try:
+                from . import cat_cursor
+                cat_cursor.apply_cat_cursor(app=self)
+            except Exception:
+                pass
 
         # ------------------------------------ live theme hover preview --
         def on_theme_preview_requested(self, event):
@@ -5671,10 +5696,91 @@ if TEXTUAL_AVAILABLE:
             except Exception:
                 pass
 
+        def _real_console_size(self):
+            """Return the live terminal viewport Size(cols, rows) from the OS console
+            handle (srWindow on Windows), avoiding stale dwSize values during maximize."""
+            from textual.geometry import Size
+            if os.environ.get("PYTEST_CURRENT_TEST") or getattr(self, "is_headless", False):
+                return getattr(self, "size", Size(80, 24))
+            if sys.platform == "win32":
+                try:
+                    import ctypes
+                    from ctypes import wintypes
+
+                    class _COORD(ctypes.Structure):
+                        _fields_ = [("X", ctypes.c_short), ("Y", ctypes.c_short)]
+
+                    class _SMALL_RECT(ctypes.Structure):
+                        _fields_ = [
+                            ("Left", ctypes.c_short),
+                            ("Top", ctypes.c_short),
+                            ("Right", ctypes.c_short),
+                            ("Bottom", ctypes.c_short),
+                        ]
+
+                    class _CSBI(ctypes.Structure):
+                        _fields_ = [
+                            ("dwSize", _COORD),
+                            ("dwCursorPosition", _COORD),
+                            ("wAttributes", wintypes.WORD),
+                            ("srWindow", _SMALL_RECT),
+                            ("dwMaximumWindowSize", _COORD),
+                        ]
+
+                    h_out = ctypes.windll.kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+                    csbi = _CSBI()
+                    if h_out and ctypes.windll.kernel32.GetConsoleScreenBufferInfo(h_out, ctypes.byref(csbi)):
+                        cols = int(csbi.srWindow.Right - csbi.srWindow.Left + 1)
+                        rows = int(csbi.srWindow.Bottom - csbi.srWindow.Top + 1)
+                        if cols >= 10 and rows >= 5:
+                            return Size(cols, rows)
+                except Exception:
+                    pass
+            try:
+                import shutil
+                ts = shutil.get_terminal_size((80, 24))
+                if ts.columns >= 10 and ts.lines >= 5:
+                    return Size(int(ts.columns), int(ts.lines))
+            except Exception:
+                pass
+            return getattr(self, "size", Size(80, 24))
+
+        def _sync_console_size_tick(self):
+            """Poll real OS console viewport so force-maximize/restore never stays
+            stuck at the pre-maximize width or height when ConPTY drops an event."""
+            try:
+                if (
+                    os.environ.get("PYTEST_CURRENT_TEST")
+                    or getattr(self, "is_headless", False)
+                    or getattr(self, "_closed", False)
+                    or not getattr(self, "_running", False)
+                ):
+                    return
+                real = self._real_console_size()
+                cur = getattr(self, "size", None)
+                if cur is None or real != cur:
+                    from textual import events as _tv_events
+                    self._size = real
+                    self._resize_event = _tv_events.Resize(real, real)
+                    self._check_resize()
+                    t_settle = getattr(self, "_resize_settle_timer", None)
+                    if t_settle is not None:
+                        try:
+                            t_settle.stop()
+                        except Exception:
+                            pass
+                    self._resize_settle_timer = self.set_timer(0.18, self._force_full_repaint)
+            except Exception:
+                pass
+
+        def action_redraw_screen(self):
+            """Manual full synchronized redraw (Ctrl+L)."""
+            self._force_full_repaint()
+
         def on_resize(self, event):
-            """Terminal resize: cascade a debounced fit pass + clean full repaint
-            so minimize/maximize/restore never leaves smeared or duplicated rows
-            inside ConPTY terminals (e.g. Microsoft Intelligent Terminal)."""
+            """Terminal resize: cascade a debounced fit pass + trailing atomic
+            synchronized repaint so maximize/restore/snap transitions never leave
+            smeared, cropped, or duplicated rows inside Windows Terminal / ConPTY."""
             try:
                 _timer = getattr(self, "_resize_cascade_timer", None)
                 if _timer is not None:
@@ -5682,50 +5788,81 @@ if TEXTUAL_AVAILABLE:
                         _timer.stop()
                     except Exception:
                         pass
-                self._resize_cascade_timer = self.set_timer(
-                    0.06, self._cascade_resize)
+                self._resize_cascade_timer = self.set_timer(0.05, self._cascade_resize)
+                _settle = getattr(self, "_resize_settle_timer", None)
+                if _settle is not None:
+                    try:
+                        _settle.stop()
+                    except Exception:
+                        pass
+                # Second repaint after Windows Terminal finishes animated maximize/snap
+                self._resize_settle_timer = self.set_timer(0.22, self._force_full_repaint)
             except Exception:
                 pass
 
         def _force_full_repaint(self):
-            """Force a full ConPTY clear + Textual full compositor frame so
-            minimize/maximize/restore never leaves smeared or duplicated rows
-            (e.g. Recent Projects / Type a message... inside Intelligent Terminal)."""
+            """Force an atomic, synchronized full compositor redraw at the TRUE
+            OS console viewport size (never emits bare unguarded clears or calls
+            compositor.reflow() without arguments)."""
             try:
+                scr = getattr(self, "screen", None)
+                if scr is None:
+                    return
                 is_live_tty = not (
                     os.environ.get("PYTEST_CURRENT_TEST")
                     or getattr(self, "is_headless", False)
                 )
+                target_size = self._real_console_size() if is_live_tty else getattr(self, "size", scr.outer_size)
+                if is_live_tty and target_size and target_size != getattr(self, "size", None):
+                    self._size = target_size
+                    if hasattr(scr, "_refresh_layout"):
+                        scr._refresh_layout(target_size)
+                elif hasattr(scr, "_refresh_layout") and target_size:
+                    scr._refresh_layout(target_size)
+
+                comp = getattr(scr, "_compositor", None)
+                if comp is not None and target_size:
+                    comp.reflow(scr, target_size)
+
                 drv = getattr(self, "_driver", None)
-                if is_live_tty and drv is not None and hasattr(drv, "write"):
+                if (
+                    is_live_tty
+                    and drv is not None
+                    and getattr(self, "_running", False)
+                    and not getattr(self, "_closed", False)
+                    and comp is not None
+                    and hasattr(comp, "render_full_update")
+                ):
+                    from textual.control import Control
+                    layout_update = comp.render_full_update()
+                    cursor_pos = scr.outer_size.clamp_offset(self.cursor_position)
+                    raw_frame = (
+                        "\x1b[2J\x1b[H"
+                        + layout_update.render_segments(self.console)
+                        + Control.move_to(*cursor_pos).segment.text
+                    )
+                    self._previous_cursor_position = cursor_pos
+                    self._begin_update()
                     try:
-                        # Erase visible screen + clear scrollback buffer + cursor home.
-                        drv.write("\x1b[2J\x1b[3J\x1b[H")
-                        if hasattr(drv, "flush"):
-                            drv.flush()
-                    except Exception:
-                        pass
+                        # Chunk writes at 8192 bytes on Windows (CPython #82052)
+                        chunk_size = 8192
+                        write = drv.write
+                        for off in range(0, len(raw_frame), chunk_size):
+                            write(raw_frame[off:off + chunk_size])
+                    finally:
+                        self._end_update()
+                    if hasattr(drv, "flush"):
+                        drv.flush()
+                    self.post_display_hook()
+                else:
+                    scr.refresh(repaint=True, layout=True)
+                    self.refresh(repaint=True, layout=True)
             except Exception:
-                pass
-            try:
-                if hasattr(self, "screen") and self.screen is not None:
-                    self.screen.refresh(repaint=True, layout=True)
-            except Exception:
-                pass
-            try:
-                self.refresh(repaint=True, layout=True)
-            except Exception:
-                pass
-            try:
-                scr = getattr(self, "screen", None)
-                comp = getattr(scr, "_compositor", None) if scr is not None else None
-                disp = getattr(self, "_display", None)
-                if comp is not None and hasattr(comp, "reflow"):
-                    comp.reflow()
-                if comp is not None and callable(disp) and hasattr(comp, "render_full_update"):
-                    disp(scr, comp.render_full_update())
-            except Exception:
-                pass
+                try:
+                    if hasattr(self, "screen") and self.screen is not None:
+                        self.screen.refresh(repaint=True, layout=True)
+                except Exception:
+                    pass
 
         def _cascade_resize(self):
             """Cascade resize to all responsive application components in a single
@@ -5733,8 +5870,20 @@ if TEXTUAL_AVAILABLE:
             try:
                 # Clear interrupted drag/scroll state so resizing never freezes chat input
                 self._release_stuck_pointer_state()
-                # 1. Update dashboard & welcome state (avoid direct on_resize(None) which can smear)
+                # Re-verify real OS console viewport if a resize event lagged behind maximize
+                if not (os.environ.get("PYTEST_CURRENT_TEST") or getattr(self, "is_headless", False)):
+                    real = self._real_console_size()
+                    if real and real != getattr(self, "size", None):
+                        self._size = real
+                        if hasattr(self, "screen") and self.screen is not None:
+                            self.screen._refresh_layout(real)
+                # 1. Update dashboard & welcome state
                 conv = getattr(self, "conversation", None)
+                if conv is None:
+                    try:
+                        conv = self.query_one(ConversationView)
+                    except Exception:
+                        conv = None
                 if conv is not None:
                     target = getattr(conv, "_welcome", None) or getattr(conv, "_dashboard", None)
                     if target is not None and getattr(target, "is_attached", False):
@@ -5751,26 +5900,43 @@ if TEXTUAL_AVAILABLE:
                         pass
                 # 2. Update workspace / sidebar bounds
                 ws = getattr(self, "workspace", None)
-                if ws is not None and hasattr(ws, "refresh"):
+                if ws is None:
                     try:
+                        ws = self.query_one(WorkspaceShell)
+                    except Exception:
+                        ws = None
+                if ws is not None:
+                    try:
+                        if hasattr(ws, "_do_resize_layout"):
+                            ws._do_resize_layout()
                         ws.refresh(layout=True)
                     except Exception:
                         pass
                 # 3. Update header controls
-                try:
-                    b_hdr = getattr(self, "brand_header", None)
-                    if b_hdr is not None and hasattr(b_hdr, "refresh"):
-                        b_hdr.refresh(layout=True)
-                except Exception:
-                    pass
-                # 4. Update composer
-                comp = getattr(self, "composer", None)
-                if comp is not None and hasattr(comp, "refresh"):
+                b_hdr = getattr(self, "brand_header", None)
+                if b_hdr is None:
                     try:
-                        comp.refresh(layout=True)
+                        b_hdr = self.query_one(BrandHeader)
+                    except Exception:
+                        b_hdr = None
+                if b_hdr is not None and hasattr(b_hdr, "refresh"):
+                    try:
+                        b_hdr.refresh(layout=True)
                     except Exception:
                         pass
-                # 5. Schedule a clean full-screen repaint after ConPTY settles
+                # 4. Update composer
+                comp_w = getattr(self, "composer", None)
+                if comp_w is None:
+                    try:
+                        comp_w = self.query_one(StickyComposer)
+                    except Exception:
+                        comp_w = None
+                if comp_w is not None and hasattr(comp_w, "refresh"):
+                    try:
+                        comp_w.refresh(layout=True)
+                    except Exception:
+                        pass
+                # 5. Clean synchronized full repaint after layout pass
                 try:
                     self.call_after_refresh(self._force_full_repaint)
                 except Exception:
@@ -9294,6 +9460,49 @@ if TEXTUAL_AVAILABLE:
                     restart_cat_cli(app=self, restart_browser=True)
                 except Exception as e:
                     self._system_note(f"Restart failed: {e}")
+                return
+            if word == "/cursor":
+                try:
+                    from . import cat_cursor
+                    from .composer import PromptIndicator
+                    parts = raw.strip().split(None, 1)
+                    if len(parts) < 2 or not parts[1].strip():
+                        cur = cat_cursor.get_cursor_style()
+                        opts = " · ".join(f"`{k}`" for k in cat_cursor.CURSOR_STYLES)
+                        self._system_note(f"Custom CAT cursor: `{cur}`. Switch with `/cursor <style>` — {opts}")
+                    else:
+                        chosen_style = cat_cursor.set_cursor_style(parts[1].strip())
+                        cat_cursor.apply_cat_cursor(style=chosen_style, app=self)
+                        try:
+                            self.query_one(PromptIndicator).refresh_cursor_glyph()
+                        except Exception:
+                            pass
+                        lbl = cat_cursor.CURSOR_STYLES[chosen_style]["label"]
+                        self._system_note(f"✓ CAT cursor set to `{chosen_style}` ({lbl})")
+                except ValueError as ve:
+                    self._system_note(str(ve))
+                except Exception as e:
+                    self._system_note(f"Cursor update failed: {e}")
+                return
+            if word in ("/mousecursor", "/mouse"):
+                try:
+                    from . import cat_mouse_cursor
+                    sub = arg.strip().lower()
+                    if sub in ("on", "enable", "start"):
+                        _ok, _msg = cat_mouse_cursor.enable_mouse_cursor()
+                        self._system_note(_msg)
+                    elif sub in ("off", "disable", "reset", "stop"):
+                        _ok, _msg = cat_mouse_cursor.disable_mouse_cursor()
+                        self._system_note(_msg)
+                    else:
+                        st = cat_mouse_cursor.mouse_cursor_status()
+                        state = "ON (active)" if st["active"] else ("ON (paused — unfocused)" if st["enabled"] else "OFF")
+                        self._system_note(
+                            f"CAT Kawaii mouse cursor: `{state}` · Use `/mousecursor on` (foreground-scoped Win32 `.cur` from `catx-cursors.css`) "
+                            "or `/mousecursor off` to restore default Windows cursors."
+                        )
+                except Exception as e:
+                    self._system_note(f"Mouse cursor error: {e}")
                 return
             if word in ("/whatsnew", "/whats-new", "/what-is-new"):
                 try:

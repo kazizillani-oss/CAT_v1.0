@@ -472,10 +472,13 @@ class UpdateAvailableModal(Screen if TEXTUAL_AVAILABLE else object):
         layout: horizontal;
         align: left middle;
         overflow-x: auto;
+        scrollbar-size: 0 0;
     }
     #cct-upd-actions Button {
+        width: auto;
         margin: 0 1 0 0;
         height: 3;
+        min-height: 3;
         min-width: 10;
         padding: 0 1;
         border-top: tall $surface-highlight;
@@ -483,6 +486,7 @@ class UpdateAvailableModal(Screen if TEXTUAL_AVAILABLE else object):
         border-bottom: tall $surface-shadow;
         border-right: tall $surface-shadow;
         text-style: bold;
+        content-align: center middle;
     }
     #cct-upd-install-btn { background: $accent; color: #11111b; }
     #cct-upd-restart-btn { color: #5af78e; }
@@ -616,8 +620,8 @@ class GitHubReleasesModal(Screen if TEXTUAL_AVAILABLE else object):
     .cct-rel-status { color: $warning; text-style: bold; margin-top: 1; }
     .cct-rel-body { color: $text-muted; height: auto; }
     #cct-rel-footer {
-        height: 3;
-        min-height: 3;
+        height: 4;
+        min-height: 4;
         padding: 0 1;
         layout: horizontal;
         align: left middle;
@@ -627,9 +631,11 @@ class GitHubReleasesModal(Screen if TEXTUAL_AVAILABLE else object):
         scrollbar-size: 0 0;
     }
     #cct-rel-footer Button {
+        width: auto;
         margin: 0 1 0 0;
         height: 3;
-        min-width: 8;
+        min-height: 3;
+        min-width: 9;
         padding: 0 1;
         border-top: tall $surface-highlight;
         border-left: tall $surface-highlight;
@@ -638,6 +644,7 @@ class GitHubReleasesModal(Screen if TEXTUAL_AVAILABLE else object):
         text-style: bold;
         background: $surface;
         color: $text;
+        content-align: center middle;
     }
     #cct-rel-update-btn { background: $accent; color: #11111b; }
     #cct-rel-restart-btn { color: #5af78e; }

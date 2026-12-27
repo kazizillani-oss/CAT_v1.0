@@ -861,6 +861,7 @@ _ERROR_SIGNATURES = (
     "Error connecting to ",
     "No model response received.",
     "Invalid API key",
+    "Anonymous free access ",
     "Rate limited.",
     "Quota exceeded.",
     "Model '",
@@ -873,14 +874,23 @@ _ERROR_SIGNATURES = (
     "Ollama Error:",
     "Error: Ollama",
     "Could not reach Ollama",
+    "Could not reach your local ",
     "The Ollama request timed out",
     "Ollama streaming failure:",
     "Ollama took too long",
+    "Endpoint on ",
+    "OpenCode Zen rate-limited anonymous REST access",
     "HTTP 4",
     "HTTP 5",
 )
 # not a fixed prefix (provider name is interpolated) — matched separately
 _ERROR_SUFFIX = "is not supported yet. Run /ai to reconfigure."
+_ERROR_SUBSTRINGS = (
+    " rate limit hit. Wait a moment and retry,",
+    " quota exceeded. Run `/model` to switch",
+    " server error. This is usually temporary",
+    " rejected the OpenAI chat-completions POST request (HTTP 405",
+)
 
 
 def is_error_response(text):
@@ -895,6 +905,8 @@ def is_error_response(text):
     if t.startswith("<think>") or "</think>" in t or t.startswith("```") or "\n```" in t:
         return False
     if t.startswith(_ERROR_SIGNATURES) or t.endswith(_ERROR_SUFFIX):
+        return True
+    if len(t) <= 320 and "\n" not in t and any(sub in t for sub in _ERROR_SUBSTRINGS):
         return True
     if len(t) <= 300 and "\n- " not in t and "\n* " not in t:
         low = t.lower()
@@ -1060,7 +1072,9 @@ def _retryable_failure(text):
                        "server disconnected", "503", "502", "500")
     non_retryable_hints = ("quota", "rate limit", "rate_limit", "401", "403",
                            "api key", "unauthorized", "not found", "404",
-                           "not supported", "end of life", "deprecated")
+                           "not supported", "end of life", "deprecated",
+                           "anonymous free access", "you need to sign in",
+                           "429", "400")
     if any(h in low for h in non_retryable_hints):
         return False
     return any(h in low for h in transient_hints)
@@ -1527,6 +1541,8 @@ _TERMINAL_STREAM_PREFIXES = (
     "The AI request timed out before the provider finished responding.",
     "Ollama took too long to respond \u2014",
     "Could not reach your local Ollama server.",
+    "Could not reach your local ",
+    "Anonymous free access ",
     "Error connecting to ",
 )
 
@@ -1991,12 +2007,13 @@ def _normalize_provider_model(provider: str, model: str, base_url: str = "") -> 
 
     is_nvidia = (
         prov_lower in ("nvidia", "nim")
-        or "nvidia" in prov_lower
         or "integrate.api.nvidia.com" in url_lower
-        or "nvidia/" in m_low
-        or m_low.startswith("nvidia-")
-        or m_low.startswith("nvidia ")
-        or "nemotron" in m_clean
+        or (
+            prov_lower not in ("kilo-free", "kilo", "ovhcloud-free", "ovhcloud", "openrouter", "pollinations")
+            and not m_low.endswith(":free")
+            and not m_low.endswith("-free")
+            and ("nvidia" in prov_lower or m_low.startswith("nvidia-") or m_low.startswith("nvidia "))
+        )
     )
 
     if is_nvidia:
@@ -2230,6 +2247,148 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
             )
             return
 
+        if (provider or "").lower() == "opencode":
+            from .providers.free_and_local_hub import find_opencode_bin, normalize_opencode_model
+            oc_bin = find_opencode_bin()
+            if oc_bin:
+                import subprocess as _sp
+                import tempfile as _tf
+                oc_model = normalize_opencode_model(model)
+                _sys_txt = str(system_prompt or "").strip()
+                _is_agent_turn = (
+                    '"action": "tool"' in _sys_txt
+                    or '"action":"tool"' in _sys_txt
+                    or "available tools" in _sys_txt.lower()
+                )
+                doc_parts = []
+                if _sys_txt:
+                    doc_parts.append(f"=== CAT CLI SYSTEM INSTRUCTIONS ===\n{_sys_txt}\n=== END SYSTEM INSTRUCTIONS ===")
+                if history:
+                    hist_lines = []
+                    for role, text in history[-8:]:
+                        r_lbl = "User" if str(role).lower() == "user" else "Assistant"
+                        t_s = str(text or "").strip()
+                        if t_s:
+                            hist_lines.append(f"{r_lbl}: {t_s[:2400]}")
+                    if hist_lines:
+                        doc_parts.append("=== CONVERSATION HISTORY ===\n" + "\n\n".join(hist_lines) + "\n=== END HISTORY ===")
+                doc_parts.append(f"=== USER REQUEST ===\n{str(prompt or '').strip()}\n=== END REQUEST ===")
+                full_doc = "\n\n".join(doc_parts)
+
+                short_instr = (
+                    "Follow the attached CAT CLI system instructions and JSON tool protocol strictly. "
+                    "Do NOT emit a generic greeting. Output ONLY the required JSON action object."
+                    if _is_agent_turn
+                    else "Follow the attached CAT CLI instructions and answer the user's request directly and helpfully. Do NOT emit a generic greeting."
+                )
+
+                tmp_path = None
+                proc = None
+                full = []
+                in_reasoning = False
+                in_tokens = out_tokens = 0
+                oc_cwd = None
+                try:
+                    from . import workspace as _ws
+                    cand_cwd = _ws.root_dir()
+                    if cand_cwd and os.path.isdir(cand_cwd):
+                        oc_cwd = cand_cwd
+                except Exception:
+                    oc_cwd = None
+                try:
+                    with _tf.NamedTemporaryFile("w", suffix=".txt", prefix="cat_oc_", delete=False, encoding="utf-8") as _f:
+                        _f.write(full_doc)
+                        tmp_path = _f.name
+                    cmd = [oc_bin, "run", "--archived", "--format", "json", "-m", oc_model, "-f", tmp_path, short_instr]
+                    proc = _sp.Popen(
+                        cmd,
+                        stdin=_sp.DEVNULL,
+                        stdout=_sp.PIPE,
+                        stderr=_sp.PIPE,
+                        cwd=oc_cwd,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                    )
+                    for raw_line in proc.stdout or ():
+                        _check_deadline()
+                        if _just_cancelled():
+                            proc.terminate()
+                            return
+                        line = raw_line.strip()
+                        if not line:
+                            continue
+                        try:
+                            ev = json.loads(line)
+                        except ValueError:
+                            continue
+                        ev_type = ev.get("type")
+                        part = ev.get("part") if isinstance(ev.get("part"), dict) else {}
+                        if ev_type == "reasoning":
+                            rt = str(part.get("text") or ev.get("text") or "")
+                            if rt:
+                                if not in_reasoning:
+                                    in_reasoning = True
+                                    full.append("<think>\n")
+                                    yield "<think>\n"
+                                full.append(rt)
+                                _FirstToken.hit()
+                                yield rt
+                        elif ev_type == "text":
+                            tx = str(part.get("text") or ev.get("text") or "")
+                            if tx:
+                                if in_reasoning:
+                                    in_reasoning = False
+                                    full.append("\n</think>\n\n")
+                                    yield "\n</think>\n\n"
+                                full.append(tx)
+                                _FirstToken.hit()
+                                yield tx
+                        elif ev_type == "error":
+                            err_obj = ev.get("error") or part.get("error") or "OpenCode error"
+                            raise RuntimeError(str(err_obj)[:240])
+                        elif ev_type == "step_finish":
+                            toks = part.get("tokens") if isinstance(part.get("tokens"), dict) else {}
+                            in_tokens += int(toks.get("input") or 0)
+                            out_tokens += int(toks.get("output") or 0)
+                    rc = proc.wait(timeout=5)
+                    if in_reasoning:
+                        in_reasoning = False
+                        full.append("\n</think>\n\n")
+                        yield "\n</think>\n\n"
+                    if rc != 0 and not full:
+                        stderr_txt = (proc.stderr.read() if proc.stderr else "").strip()[:200]
+                        raise RuntimeError(f"OpenCode CLI exited {rc}: {stderr_txt or oc_model}")
+                    if full:
+                        completion_text = "".join(full)
+                        record_usage(
+                            in_tokens or estimate_tokens(usage_prompt_text),
+                            out_tokens or estimate_tokens(completion_text),
+                            model=oc_model,
+                            provider="opencode",
+                        )
+                        return
+                except _TotalTimeout:
+                    if proc is not None:
+                        try:
+                            proc.terminate()
+                        except Exception:
+                            pass
+                    raise
+                except Exception as exc:
+                    if proc is not None:
+                        try:
+                            proc.terminate()
+                        except Exception:
+                            pass
+                    raise RuntimeError(f"OpenCode CLI error ({oc_model}): {exc}")
+                finally:
+                    if tmp_path:
+                        try:
+                            os.unlink(tmp_path)
+                        except Exception:
+                            pass
+
         if (provider or "").lower() == "freebuff" and "freebuff.com" in str(base_url).lower():
             import shutil as _sh
             fb_bin = _sh.which("freebuff")
@@ -2255,10 +2414,35 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
             if api_key:
                 headers["Authorization"] = f"Bearer {api_key}"
             headers.update(extra_headers)
+            _msgs = _openai_messages(system_prompt, history, prompt,
+                                     attachments=attachments, vision=vision, model=model)
+            # OVHcloud anonymous tier enforces a hard 1,000-character total prompt limit.
+            # Never strip CAT's agent tool-calling protocol — fail over immediately so Kilo/OpenCode
+            # handles autonomous coding-agent turns cleanly.
+            if (provider or "").lower() == "ovhcloud-free" and not (api_key or "").strip():
+                _sys_s = str(system_prompt or "")
+                _sys_low = _sys_s.lower()
+                _is_agent_sys = (
+                    '"action": "tool"' in _sys_s
+                    or '"action":"tool"' in _sys_s
+                    or "available tools" in _sys_low
+                )
+                _raw_prompt = str(prompt or "").strip()
+                _compact_sys = "You are CAT, a concise coding assistant."
+                _budget = 900 - len(_compact_sys)
+                if _is_agent_sys or len(_raw_prompt) > _budget:
+                    yield (
+                        "Anonymous free access to 'ovhcloud-free' allows max 1000 characters per prompt "
+                        "(too small for agent tool workflows); switching to another free provider."
+                    )
+                    return
+                _msgs = [
+                    {"role": "system", "content": _compact_sys},
+                    {"role": "user", "content": _raw_prompt},
+                ]
             payload = {
                 "model": model,
-                "messages": _openai_messages(system_prompt, history, prompt,
-                                             attachments=attachments, vision=vision, model=model),
+                "messages": _msgs,
                 "stream": True,
             }
             mod_lower = (model or "").lower()
@@ -2278,6 +2462,45 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                                          timeout=t_connect_idle, stream=True))
             _raise_for_status(resp)
             pending_payload = None
+            _ctype = str((getattr(resp, "headers", None) or {}).get("Content-Type", "")).lower()
+            if "application/json" in _ctype and "text/event-stream" not in _ctype and getattr(resp, "status_code", 0) == 200:
+                try:
+                    _json_body = resp.json()
+                except Exception:
+                    _json_body = None
+                if isinstance(_json_body, dict):
+                    if _json_body.get("error"):
+                        _eobj = _json_body["error"]
+                        _emsg = _eobj.get("message", str(_eobj)) if isinstance(_eobj, dict) else str(_eobj)
+                        _ecode = _eobj.get("code", "") if isinstance(_eobj, dict) else ""
+                        raise RuntimeError(f"HTTP {_ecode}: {_emsg}" if _ecode else f"Provider error: {_emsg}")
+                    _choices = _json_body.get("choices") or []
+                    if _choices and isinstance(_choices[0], dict):
+                        _msg = _choices[0].get("message") or {}
+                        _rc = (
+                            _msg.get("reasoning_content")
+                            or _msg.get("reasoning")
+                            or _msg.get("thought")
+                            or _msg.get("thinking")
+                        )
+                        if _rc:
+                            yield "<think>\n"
+                            _FirstToken.hit()
+                            yield _rc
+                            yield "\n</think>\n\n"
+                        _content = _msg.get("content") or ""
+                        if _content:
+                            _FirstToken.hit()
+                            yield _content
+                        _usage = _json_body.get("usage") if isinstance(_json_body.get("usage"), dict) else None
+                        if _usage:
+                            record_usage(_usage.get("prompt_tokens", estimate_tokens(usage_prompt_text)),
+                                         _usage.get("completion_tokens", estimate_tokens(_content)),
+                                         model=model, provider=provider)
+                        else:
+                            record_usage(estimate_tokens(usage_prompt_text), estimate_tokens(_content),
+                                         model=model, provider=provider)
+                        return
             if is_nvidia and getattr(resp, "status_code", 0) == 202:
                 try:
                     pending_payload = resp.json()
@@ -2353,6 +2576,11 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                     obj = json.loads(data_str)
                 except ValueError:
                     continue
+                if isinstance(obj, dict) and obj.get("error"):
+                    _eobj = obj["error"]
+                    _emsg = _eobj.get("message", str(_eobj)) if isinstance(_eobj, dict) else str(_eobj)
+                    _ecode = _eobj.get("code", "") if isinstance(_eobj, dict) else ""
+                    raise RuntimeError(f"HTTP {_ecode}: {_emsg}" if _ecode else f"Provider error: {_emsg}")
                 choices = obj.get("choices") or []
                 if choices:
                     delta = choices[0].get("delta") or {}
@@ -2691,9 +2919,12 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
         log_request_event(request_id, "error", provider=provider, model=model,
                           size_class=size_class, elapsed_ms=elapsed_ms(),
                           detail=f"connection error: {ce_str[:120]}")
-        if "ollama" in (provider or "").lower() or "localhost" in (base_url or ""):
+        if "ollama" in (provider or "").lower() or ":11434" in (base_url or ""):
             yield ("Could not reach your local Ollama server. "
-                   "Make sure Ollama is running (`ollama serve`), or run `/ai` to switch to a cloud provider.")
+                   "Make sure Ollama is running (`ollama serve`), or run `/model` → `NO-KEY` to switch to **Kilo Gateway (Free No-Key)**.")
+        elif "localhost" in (base_url or "").lower() or "127.0.0.1" in (base_url or ""):
+            yield (f"Could not reach your local {provider or 'AI'} server at `{base_url}`. "
+                   "Start that local server first, or run `/model` → `NO-KEY` to switch to **Kilo Gateway (Free No-Key)** or **Pollinations AI (Free No-Key)**.")
         else:
             yield (f"Could not reach {provider or 'the AI server'}. "
                    "Check your internet connection and API URL, or run `/model` to switch providers.")
@@ -2720,9 +2951,19 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
         if "410" in err_msg or "end of life" in err_msg.lower():
             yield (f"Model '{model}' has been retired by {provider}. "
                    "Run `/model` to choose a current model.")
-        elif "401" in err_msg or "unauthorized" in err_msg.lower():
-            yield (f"Invalid API key for {provider}. "
-                   "Run `/ai` to reconfigure with a valid key.")
+        elif "401" in err_msg or "403" in err_msg or "unauthorized" in err_msg.lower():
+            _pi_auth = _get_provider_info(provider)
+            _is_no_key = (
+                str(provider or "").lower() in ("kilo-free", "ovhcloud-free", "pollinations", "opencode")
+                or config.get("needs_key") is False
+                or (_pi_auth is not None and not _pi_auth.get("needs_key", True))
+            )
+            if _is_no_key:
+                yield (f"Anonymous free access to '{model}' on {provider} was rejected "
+                       f"({err_msg[:140]}). Run `/model` to pick another free model.")
+            else:
+                yield (f"Invalid API key for {provider}. "
+                       "Run `/ai` to reconfigure with a valid key.")
         elif "429" in err_msg or "rate limit" in err_msg.lower():
             yield (f"{provider} rate limit hit. Wait a moment and retry, "
                    "or run `/model` to switch providers.")

@@ -136,8 +136,8 @@ class WhatsNewModal(Screen if TEXTUAL_AVAILABLE else object):
     .cct-wn-card-title { color: #89b4fa; text-style: bold; margin-bottom: 0; }
     .cct-wn-card-desc { color: #a6adc8; }
     #cct-wn-footer {
-        height: 3;
-        min-height: 3;
+        height: 4;
+        min-height: 4;
         padding: 0 1;
         layout: horizontal;
         align-vertical: middle;
@@ -147,8 +147,9 @@ class WhatsNewModal(Screen if TEXTUAL_AVAILABLE else object):
     #cct-wn-scroll-hint { width: 1fr; color: #6c7086; text-style: italic; }
     #cct-wn-updates-btn {
         width: auto;
-        min-width: 14;
+        min-width: 12;
         height: 3;
+        min-height: 3;
         margin-right: 1;
         padding: 0 1;
         background: #313244;
@@ -158,11 +159,13 @@ class WhatsNewModal(Screen if TEXTUAL_AVAILABLE else object):
         border-bottom: tall #11111b;
         border-right: tall #11111b;
         text-style: bold;
+        content-align: center middle;
     }
     #cct-wn-ok-btn {
         width: 9;
         min-width: 9;
         height: 3;
+        min-height: 3;
         background: #89b4fa;
         color: #11111b;
         border-top: tall #cdd6f4;

@@ -410,6 +410,72 @@ def _fallback_models(provider_id: str) -> list[str]:
     return fallback
 
 
+_KNOWN_BAD_KILO_FREE = {
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "scaledown/toolcall:free",
+    "scaledown/toolcall",
+    "liquid/lfm-3-1.7b:free",
+    "recursive/flint-v1.1:free",
+    "~recursive/flint-latest:free",
+    "prime-intellect/intellect-4:free",
+    "particle-ai/particle-1:free",
+}
+
+
+_KNOWN_BAD_OVH_FREE = {
+    "clef-flash",
+    "solaria-3",
+}
+
+
+def _filter_free_gateway_models(provider_id: str, models: list[str]) -> list[str]:
+    """Keep anonymous free-gateway catalogs strictly free and ordered with
+    verified fast chat models first (never polluting kilo-free with paid models
+    or ovhcloud-free with TTS/STT/image/404 entries)."""
+    pid = str(provider_id or "").strip().lower()
+    if pid == "opencode":
+        try:
+            from ..providers.free_and_local_hub import list_opencode_models
+            oc_models = list_opencode_models(timeout=6.0)
+            if oc_models:
+                return oc_models
+        except Exception:
+            pass
+        return [m for m in _fallback_models("opencode") if m and m != "default"]
+    if pid == "pollinations":
+        fb = _fallback_models("pollinations")
+        return list(dict.fromkeys([m for m in fb if m and m != "default"] or ["openai-fast"]))
+    if pid == "ovhcloud-free":
+        curated = [m for m in _fallback_models("ovhcloud-free") if m and m != "default"]
+        curated_set = set(curated)
+        extras = []
+        skip_tokens = ("tts", "stt", "whisper", "diffusion", "flux", "sdxl", "embed", "bge", "rerank", "nvr-", "guard")
+        for raw in models or []:
+            mid = str(raw or "").strip()
+            if not mid or mid in curated_set or mid in _KNOWN_BAD_OVH_FREE:
+                continue
+            low = mid.lower()
+            if any(tok in low for tok in skip_tokens):
+                continue
+            extras.append(mid)
+        return curated + extras
+    if pid != "kilo-free":
+        return list(models)
+    curated = [m for m in _fallback_models("kilo-free") if m and m != "default"]
+    curated_set = set(curated)
+    extras = []
+    for raw in models or []:
+        mid = str(raw or "").strip()
+        if not mid or mid in curated_set or mid in _KNOWN_BAD_KILO_FREE:
+            continue
+        low = mid.lower()
+        if low.startswith("google/lyria-"):
+            continue
+        if low.endswith(":free") or low.endswith("-free") or mid in ("kilo-auto/free", "openrouter/free"):
+            extras.append(mid)
+    return curated + extras
+
+
 def get_models(provider_id: str, config: dict = None,
                force_refresh: bool = False) -> tuple[list[str], str]:
     """Resolve the model list for a provider. Uses ProviderDiscoveryManager
@@ -421,15 +487,16 @@ def get_models(provider_id: str, config: dict = None,
             dm = get_discovery_manager()
             discovered = dm.discover_provider(provider_id, config)
             if discovered:
-                return [m.model_id for m in discovered]
+                return _filter_free_gateway_models(provider_id, [m.model_id for m in discovered])
         except Exception:
             pass
         models = fetch_live(provider_id, config)
         if models:
-            return models
+            return _filter_free_gateway_models(provider_id, models)
         return None
 
     def _record_live(models: list[str]) -> tuple[list[str], str]:
+        models = _filter_free_gateway_models(provider_id, models)
         write_cache(provider_id, models)
         now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with _lock:
@@ -445,6 +512,7 @@ def get_models(provider_id: str, config: dict = None,
     cached = get_cached(provider_id)
     if cached:
         models, fetched_at = cached
+        models = _filter_free_gateway_models(provider_id, models)
         with _lock:
             _sources[provider_id] = SOURCE_CACHED
             _last_refresh[provider_id] = fetched_at
@@ -455,7 +523,7 @@ def get_models(provider_id: str, config: dict = None,
         reg = get_registry()
         reg_models = [m.model_id for m in reg.list_models(provider=provider_id)]
         if reg_models:
-            return reg_models, SOURCE_CACHED
+            return _filter_free_gateway_models(provider_id, reg_models), SOURCE_CACHED
     except Exception:
         pass
 

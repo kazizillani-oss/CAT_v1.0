@@ -151,10 +151,27 @@ if TEXTUAL_AVAILABLE:
         is_streaming = reactive(False)
 
         def __init__(self, id="cct-prompt-glyph"):
-            super().__init__("\u276f", id=id)
+            glyph = "\u276f"
+            try:
+                from . import cat_cursor
+                glyph = cat_cursor.prompt_glyph(streaming=False)
+            except Exception:
+                pass
+            super().__init__(glyph, id=id)
+
+        def refresh_cursor_glyph(self):
+            try:
+                from . import cat_cursor
+                self.update(cat_cursor.prompt_glyph(streaming=bool(self.is_streaming)))
+            except Exception:
+                pass
 
         def watch_is_streaming(self, value):
-            self.update("\u2026" if value else "\u276f")
+            try:
+                from . import cat_cursor
+                self.update(cat_cursor.prompt_glyph(streaming=bool(value)))
+            except Exception:
+                self.update("\u2026" if value else "\u276f")
 
         def on_click(self, event) -> None:
             try:

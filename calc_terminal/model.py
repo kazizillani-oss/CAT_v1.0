@@ -204,6 +204,34 @@ _EMERGENCY_FALLBACK_PROVIDERS = [
      "features": ["chat", "local"], "openai_compat": True, "desc": "Local models"},
 ]
 
+def _free_provider_sort_key(p: dict):
+    """Rank free & no-key providers by real-world usability so working cloud
+    no-key endpoints always appear above offline localhost daemons."""
+    pid = str(p.get("id", "")).lower()
+    status = str(p.get("status", "")).lower()
+    api_type = str(p.get("api_type", "")).lower()
+    if p.get("verified_no_key") and api_type != "cli_harness":
+        rank = 0
+        sub = 0 if pid == "kilo-free" else (1 if pid == "pollinations" else (2 if pid == "ovhcloud-free" else 3))
+    elif pid == "opencode" and status == "online":
+        rank, sub = 0, 1
+    elif status == "online" and p.get("is_local_daemon"):
+        rank, sub = 0, 5
+    elif pid in ("ollama", "ollama-local"):
+        rank, sub = 1, 0 if pid == "ollama" else 1
+    elif p.get("free_models_available") and p.get("needs_key") and status == "online":
+        rank, sub = 2, 0 if pid in ("openrouter", "groq", "gemini", "cerebras", "mistral", "sambanova", "ovhcloud", "huggingface", "cloudflare_workers_ai", "nvidia") else 1
+    elif api_type == "cli_harness":
+        rank, sub = 3, 0
+    elif status == "local":
+        rank, sub = 4, 0
+    elif status == "online":
+        rank, sub = 5, 0
+    else:
+        rank, sub = 6, 0
+    return (rank, sub, str(p.get("name", "")).lower())
+
+
 def _load_provider_database() -> List[Dict]:
     """Build normalized provider list from providers.json."""
     try:
@@ -224,14 +252,25 @@ def _load_provider_database() -> List[Dict]:
                 features.append("chat")
             if p.get("open_weight") or str(p.get("id", "")).lower() in ("huggingface", "ollama", "lmstudio", "vllm", "amazon-ergo"):
                 features.append("open-weight")
+            ep = str(p.get("api_endpoint", "") or "")
+            ep_low = ep.lower()
+            is_local_ep = "localhost" in ep_low or "127.0.0.1" in ep_low
+            raw_status = p.get("status")
+            if raw_status:
+                eff_status = raw_status
+            elif is_local_ep:
+                eff_status = "local"
+            else:
+                eff_status = "online"
             out.append({
                 "id": p.get("id", ""),
                 "name": p.get("name", p.get("id", "")),
                 "country": p.get("country", ""),
                 "company": p.get("company", ""),
-                "url": p.get("api_endpoint", ""),
+                "url": ep,
                 "api_style": p.get("api_style", "openai"),
                 "needs_key": bool(p.get("needs_key", True)),
+                "verified_no_key": bool(p.get("verified_no_key", False)),
                 "models": [str(m) for m in p.get("fallback_models", [])],
                 "default_model": p.get("default_model", ""),
                 "features": features or ["chat"],
@@ -241,8 +280,9 @@ def _load_provider_database() -> List[Dict]:
                 "tier_notes": p.get("tier_notes", ""),
                 "api_type": p.get("api_type", ""),
                 "desc": p.get("description", ""),
-                "status": p.get("status", "online"),
-                "verification_status": p.get("verification_status", "verified"),
+                "status": eff_status,
+                "is_local_daemon": is_local_ep,
+                "verification_status": p.get("verification_status") or ("verified" if p.get("verified_no_key") else "listed"),
             })
         if out:
             return out
@@ -495,8 +535,8 @@ CATRootViewport {
     overflow-y: auto;
 }
 #provider-actions {
-    height: 3;
-    min-height: 3;
+    height: 4;
+    min-height: 4;
     align: left middle;
     padding: 0 1;
     background: #141522;
@@ -510,6 +550,7 @@ CATRootViewport {
     min-width: 7;
     width: auto;
     height: 3;
+    min-height: 3;
     padding: 0 1;
     border: tall;
     border-top: tall $surface-highlight;
@@ -520,40 +561,39 @@ CATRootViewport {
     color: $text;
     text-style: bold;
     content-align: center middle;
-    transition: background 80ms, border 80ms, offset 80ms;
+    transition: background 80ms, border 80ms;
 }
 #provider-actions Button:hover {
     background: $accent 25%;
     color: #ffffff;
-    border-top: heavy #ffffff;
-    border-left: heavy #ffffff;
-    border-bottom: heavy $accent-highlight;
-    border-right: heavy $accent-highlight;
-    offset-y: -1;
+    border-top: tall #ffffff;
+    border-left: tall #ffffff;
+    border-bottom: tall $accent-highlight;
+    border-right: tall $accent-highlight;
 }
 #provider-actions Button.-active {
-    offset-y: 1;
-    border-top: heavy $accent-shadow;
-    border-left: heavy $accent-shadow;
-    border-bottom: heavy #ffffff;
-    border-right: heavy #ffffff;
+    border-top: tall $accent-shadow;
+    border-left: tall $accent-shadow;
+    border-bottom: tall #ffffff;
+    border-right: tall #ffffff;
 }
 #btn-select-main {
     background: #7c3aed;
     color: #ffffff;
     text-style: bold;
-    border: heavy;
-    border-top: heavy #ffffff;
-    border-left: heavy #ffffff;
-    border-bottom: heavy #3c137a;
-    border-right: heavy #3c137a;
+    border: tall;
+    border-top: tall #ffffff;
+    border-left: tall #ffffff;
+    border-bottom: tall #3c137a;
+    border-right: tall #3c137a;
 }
 #btn-select-main:hover {
     background: #8b5cf6;
-    border-bottom: heavy #c4b5fd;
-    border-right: heavy #c4b5fd;
+    border-top: tall #ffffff;
+    border-left: tall #ffffff;
+    border-bottom: tall #c4b5fd;
+    border-right: tall #c4b5fd;
     color: #ffffff;
-    offset-y: -1;
 }
 
 /* Rows & Details */
@@ -819,47 +859,53 @@ ModelRow.selected {
 
 /* My Models Row Styles */
 .my-model-row {
-    height: 4;
+    height: 5;
+    min-height: 5;
     padding: 0 1;
     margin-bottom: 1;
     background: $surface-alt;
-    border: heavy;
-    border-top: heavy $surface-highlight;
-    border-left: heavy $surface-highlight;
-    border-bottom: heavy $surface-shadow;
-    border-right: heavy $surface-shadow;
+    border: tall;
+    border-top: tall $surface-highlight;
+    border-left: tall $surface-highlight;
+    border-bottom: tall $surface-shadow;
+    border-right: tall $surface-shadow;
     align: left middle;
 }
 .my-model-row:hover {
-    border-top: heavy #ffffff;
-    border-left: heavy #ffffff;
-    border-bottom: heavy $accent-highlight;
-    border-right: heavy $accent-highlight;
+    border-top: tall #ffffff;
+    border-left: tall #ffffff;
+    border-bottom: tall $accent-highlight;
+    border-right: tall $accent-highlight;
 }
 .my-model-row Static {
     width: 1fr;
+    height: auto;
 }
 .my-model-row Button {
     margin-left: 1;
-    min-width: 12;
+    min-width: 10;
+    width: auto;
     height: 3;
+    min-height: 3;
     padding: 0 2;
-    border: heavy;
-    border-top: heavy #ffffff;
-    border-left: heavy #ffffff;
-    border-bottom: heavy #3c137a;
-    border-right: heavy #3c137a;
+    border: tall;
+    border-top: tall #ffffff;
+    border-left: tall #ffffff;
+    border-bottom: tall #3c137a;
+    border-right: tall #3c137a;
     background: #7c3aed;
     color: #ffffff;
     text-style: bold;
-    transition: background 80ms, border 80ms, offset 80ms;
+    content-align: center middle;
+    transition: background 80ms, border 80ms;
 }
 .my-model-row Button:hover {
     background: #8b5cf6;
-    border-bottom: heavy #c4b5fd;
-    border-right: heavy #c4b5fd;
+    border-top: tall #ffffff;
+    border-left: tall #ffffff;
+    border-bottom: tall #c4b5fd;
+    border-right: tall #c4b5fd;
     color: #ffffff;
-    offset-y: -1;
 }
 
 /* Portrait compact layout for Provider Center */
@@ -905,8 +951,8 @@ ModelRow.selected {
     padding: 0 1;
 }
 #hf-actions {
-    height: 3;
-    min-height: 3;
+    height: 4;
+    min-height: 4;
     width: 100%;
     layout: horizontal;
     align: left middle;
@@ -918,6 +964,7 @@ ModelRow.selected {
     width: 1fr;
     min-width: 8;
     height: 3;
+    min-height: 3;
     margin: 0 1 0 0;
     padding: 0 1;
     border: tall;
@@ -1003,8 +1050,8 @@ if TEXTUAL_OK:
             country = self._provider.get("country", "")
             desc = self._provider.get("desc", "")
             status = self._provider.get("status", "online").lower()
-            bullet = "●" if status == "online" else ("◐" if status == "degraded" else "○")
-            bullet_color = C_GREEN if status == "online" else (C_ORANGE if status == "degraded" else C_DIM)
+            bullet = "●" if status == "online" else ("◐" if status in ("degraded", "local") else "○")
+            bullet_color = C_GREEN if status == "online" else (C_CYAN if status == "local" else (C_ORANGE if status == "degraded" else C_DIM))
 
             mark = "▶ " if self._selected else "  "
             style_open = f"[{C_ACCENT} b]" if self._selected else ""
@@ -1088,13 +1135,25 @@ if TEXTUAL_OK:
                 return
 
             status = p.get("status", "online").lower()
-            status_text = "ONLINE" if status == "online" else ("DEGRADED" if status == "degraded" else "OFFLINE")
-            status_color = C_GREEN if status == "online" else (C_ORANGE if status == "degraded" else C_RED)
+            if status == "online":
+                status_text, status_color = "ONLINE", C_GREEN
+            elif status == "local":
+                status_text, status_color = "LOCAL SERVER", C_CYAN
+            elif status == "degraded":
+                status_text, status_color = "DEGRADED", C_ORANGE
+            else:
+                status_text, status_color = "OFFLINE", C_RED
 
             failover_text = (
                 f"[{C_GREEN}]✓ Active (Priority #{self._failover_priority + 1})[/]"
                 if self._in_failover
                 else f"[{C_DIM}]Not in chain[/]"
+            )
+
+            ver_label = (
+                f"[{C_GREEN}]✓ Live No-Key Verified[/]"
+                if p.get("verified_no_key")
+                else (f"[{C_GREEN}]✓ Verified[/]" if p.get("verification_status") == "verified" else f"[{C_DIM}]Listed (check endpoint)[/]")
             )
 
             lines = [
@@ -1108,7 +1167,7 @@ if TEXTUAL_OK:
                 f"  [{C_DIM}]Authentication:[/] {'Required (API Key)' if p.get('needs_key') else 'No key needed'}",
                 f"  [{C_DIM}]Endpoint:[/]      {p.get('url', 'N/A')}",
                 f"  [{C_DIM}]Failover Chain:[/] {failover_text}",
-                f"  [{C_DIM}]Verified:[/]      [{C_GREEN}]✓ Verified[/]",
+                f"  [{C_DIM}]Verified:[/]      {ver_label}",
                 f"",
                 f"  [{C_DIM}]Supported Models:[/]",
             ]
@@ -1370,6 +1429,63 @@ if TEXTUAL_OK:
                 self.query_one("#search-input", Input).focus()
             except Exception:
                 pass
+            if not (os.environ.get("PYTEST_CURRENT_TEST") or getattr(self.app, "is_headless", False)):
+                threading.Thread(
+                    target=self._run_live_free_and_local_sync,
+                    kwargs={"verify_completion": False, "notify_user": False},
+                    daemon=True,
+                ).start()
+
+        def _run_live_free_and_local_sync(self, verify_completion: bool = False, notify_user: bool = False):
+            """Probe running local daemons & refresh verified free cloud catalogs off-UI-thread."""
+            try:
+                from calc_terminal.providers.free_and_local_hub import sync_free_and_local_providers
+                rep = sync_free_and_local_providers(verify_completion=verify_completion)
+                def _apply():
+                    try:
+                        local_map = rep.get("local") or {}
+                        cloud_map = rep.get("cloud") or {}
+                        changed = False
+                        for p in self._all:
+                            pid = p.get("id", "")
+                            if pid in local_map:
+                                st = local_map[pid]
+                                new_status = "online" if st.get("online") else "local"
+                                if p.get("status") != new_status:
+                                    p["status"] = new_status
+                                    changed = True
+                                if st.get("online") and st.get("models"):
+                                    p["models"] = list(st["models"])
+                                    p["default_model"] = st["models"][0]
+                                    changed = True
+                            if pid in cloud_map:
+                                cst = cloud_map[pid]
+                                if cst.get("online"):
+                                    p["status"] = "online"
+                                    if pid in ("kilo-free", "ovhcloud-free", "pollinations", "opencode") and cst.get("models"):
+                                        p["models"] = list(cst["models"])
+                                        p["default_model"] = cst["models"][0]
+                                        changed = True
+                                elif pid in ("kilo-free", "ovhcloud-free", "pollinations") and cst.get("error"):
+                                    p["status"] = "degraded"
+                                    changed = True
+                        if changed:
+                            self._apply_filters()
+                        if notify_user:
+                            lo = rep.get("local_online") or []
+                            co = rep.get("cloud_online") or []
+                            self.notify(
+                                f"Local live: {len(lo)} ({', '.join(lo[:3]) or 'none'}) · Free cloud live: {len(co)}",
+                                title="Free & Local Verified",
+                            )
+                    except Exception:
+                        pass
+                try:
+                    self.app.call_from_thread(_apply)
+                except Exception:
+                    pass
+            except Exception as ex:
+                _log(f"live free/local sync error: {ex}")
 
         def _flush_pending_search(self):
             t = getattr(self, "_search_timer", None)
@@ -1471,7 +1587,7 @@ if TEXTUAL_OK:
             for idx, p in enumerate(self._filtered):
                 name = p["name"]
                 first = name[0].upper() if name else ""
-                if first != current_letter and not query:
+                if first != current_letter and not query and self._active_filter not in ("NO-KEY", "NOKEY", "FREE"):
                     current_letter = first
                     to_mount.append(AlphabetHeader(current_letter))
                 in_failover = p.get("id") in failover_ids
@@ -1530,11 +1646,7 @@ if TEXTUAL_OK:
                 filtered = [p for p in filtered if p.get("status") == "online"]
             elif f in ("NO-KEY", "NOKEY"):
                 filtered = [p for p in filtered if not p.get("needs_key")]
-                filtered.sort(key=lambda p: (
-                    0 if p.get("verified_no_key") else (1 if p.get("status") == "online" else (2 if p.get("api_type") == "cli_harness" else 3)),
-                    0 if p.get("id") in ("kilo-free", "pollinations", "ollama") else 1,
-                    p.get("name", "").lower(),
-                ))
+                filtered.sort(key=_free_provider_sort_key)
             elif f == "API":
                 filtered = [p for p in filtered if p.get("needs_key")]
             elif f == "LOCAL":
@@ -1543,6 +1655,7 @@ if TEXTUAL_OK:
                 filtered = [p for p in filtered if p.get("id") != "ollama"]
             elif f == "FREE":
                 filtered = [p for p in filtered if not p.get("needs_key") or p.get("free_models_available")]
+                filtered.sort(key=_free_provider_sort_key)
             elif f == "OPEN-WEIGHT":
                 filtered = [
                     p for p in filtered
@@ -1568,6 +1681,7 @@ if TEXTUAL_OK:
                 wants_no_key = q_norm in ("no key", "non key", "non-key", "no-key", "nokey", "keyless", "no api", "no api key", "without key")
                 if wants_no_key:
                     filtered = [p for p in filtered if not p.get("needs_key")]
+                    filtered.sort(key=_free_provider_sort_key)
                 else:
                     filtered = [
                         p for p in filtered
@@ -1631,6 +1745,12 @@ if TEXTUAL_OK:
         def action_refresh_list(self):
             self._all = _load_provider_database()
             self._apply_filters()
+            self.notify("Scanning local daemons & refreshing free cloud models...", title="Refresh")
+            threading.Thread(
+                target=self._run_live_free_and_local_sync,
+                kwargs={"verify_completion": True, "notify_user": True},
+                daemon=True,
+            ).start()
 
         def action_select(self):
             self._confirm_selection()
@@ -1849,8 +1969,11 @@ if TEXTUAL_OK:
                 from calc_terminal.models import manager as _mgr
                 models, _ = _mgr.get_models(pid, {"provider": pid, "api_key": ""})
                 if models and models != ["default"]:
-                    # Merge keeping curated Dec 2026 entries visible even if live API returns older subset
-                    merged = list(dict.fromkeys(list(self._models) + list(models)))
+                    if pid in ("kilo-free", "ovhcloud-free", "pollinations", "opencode"):
+                        merged = list(dict.fromkeys(_mgr._filter_free_gateway_models(pid, list(models) + list(self._models))))
+                    else:
+                        # Merge keeping curated Dec 2026 entries visible even if live API returns older subset
+                        merged = list(dict.fromkeys(list(self._models) + list(models)))
                     self._models = merged
                     try:
                         self.app.call_from_thread(self._rebuild_list)
@@ -1999,6 +2122,7 @@ if TEXTUAL_OK:
                 "provider": pid,
                 "model": chosen_model,
                 "api_key": "",
+                "needs_key": bool(p.get("needs_key", True)),
                 "base_url": p.get("url", "http://localhost:11434" if pid == "ollama" else ""),
                 "api_style": p.get("api_style", "ollama" if pid == "ollama" else "openai"),
             }
