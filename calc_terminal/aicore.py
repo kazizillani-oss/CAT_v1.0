@@ -2126,6 +2126,22 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
         elif now - _last_token_at[0] > _idle_s:
             raise _TotalTimeout()
 
+    def _utf8_iter_lines(resp):
+        """Decode SSE/stream bytes strictly as UTF-8 so servers omitting
+        charset=utf-8 on text/event-stream (e.g. kilo-free) never trigger
+        ISO-8859-1 mojibake like 'ðŸ‘‹' or 'â€”'."""
+        try:
+            resp.encoding = "utf-8"
+        except Exception:
+            pass
+        for raw in resp.iter_lines(decode_unicode=False):
+            if raw is None:
+                continue
+            if isinstance(raw, (bytes, bytearray)):
+                yield raw.decode("utf-8", errors="replace")
+            else:
+                yield str(raw)
+
     def _lines_with_deadline(iterator):
         """Wraps resp.iter_lines() so hung/empty streams time out at `deadline`
         while actively streaming replies keep going (bounded by `_idle_s`
@@ -2137,6 +2153,14 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
     _tracked = []  # registered responses, unregistered in finally
 
     def _track(resp):
+        # Prevent requests' RFC-2616 ISO-8859-1 fallback on text/event-stream & JSON
+        try:
+            ct = str(getattr(resp, "headers", {}).get("content-type", "")).lower()
+            enc = str(getattr(resp, "encoding", "") or "").lower()
+            if "charset=" not in ct and (not enc or enc in ("iso-8859-1", "latin-1", "latin1")):
+                resp.encoding = "utf-8"
+        except Exception:
+            pass
         _register_response(resp)
         _tracked.append(resp)
         return resp
@@ -2275,14 +2299,14 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                 doc_parts.append(f"=== USER REQUEST ===\n{str(prompt or '').strip()}\n=== END REQUEST ===")
                 full_doc = "\n\n".join(doc_parts)
 
-                short_instr = (
-                    "Follow the attached CAT CLI system instructions and JSON tool protocol strictly. "
-                    "Do NOT emit a generic greeting. Output ONLY the required JSON action object."
-                    if _is_agent_turn
-                    else "Follow the attached CAT CLI instructions and answer the user's request directly and helpfully. Do NOT emit a generic greeting."
-                )
+                if _is_agent_turn:
+                    doc_parts.append(
+                        "Respond with ONLY the single required JSON action object "
+                        "({\"action\": \"tool\", ...} or {\"action\": \"final\", ...}). "
+                        "Do not emit a generic greeting."
+                    )
+                full_doc = "\n\n".join(doc_parts)
 
-                tmp_path = None
                 proc = None
                 full = []
                 in_reasoning = False
@@ -2296,13 +2320,13 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                 except Exception:
                     oc_cwd = None
                 try:
-                    with _tf.NamedTemporaryFile("w", suffix=".txt", prefix="cat_oc_", delete=False, encoding="utf-8") as _f:
-                        _f.write(full_doc)
-                        tmp_path = _f.name
-                    cmd = [oc_bin, "run", "--archived", "--format", "json", "-m", oc_model, "-f", tmp_path, short_instr]
+                    # Pass prompt directly over UTF-8 stdin instead of `-f cat_oc_*.txt`
+                    # so safety-tuned models never mistake CAT's instructions for an
+                    # untrusted attached file, and Windows .CMD 8191-char limits never hit.
+                    cmd = [oc_bin, "run", "--archived", "--format", "json", "-m", oc_model]
                     proc = _sp.Popen(
                         cmd,
-                        stdin=_sp.DEVNULL,
+                        stdin=_sp.PIPE,
                         stdout=_sp.PIPE,
                         stderr=_sp.PIPE,
                         cwd=oc_cwd,
@@ -2310,6 +2334,21 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                         encoding="utf-8",
                         errors="replace",
                     )
+
+                    def _feed_stdin(pipe, data):
+                        try:
+                            pipe.write(data)
+                            pipe.flush()
+                        except Exception:
+                            pass
+                        finally:
+                            try:
+                                pipe.close()
+                            except Exception:
+                                pass
+
+                    _feeder = threading.Thread(target=_feed_stdin, args=(proc.stdin, full_doc), daemon=True)
+                    _feeder.start()
                     for raw_line in proc.stdout or ():
                         _check_deadline()
                         if _just_cancelled():
@@ -2382,12 +2421,6 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                         except Exception:
                             pass
                     raise RuntimeError(f"OpenCode CLI error ({oc_model}): {exc}")
-                finally:
-                    if tmp_path:
-                        try:
-                            os.unlink(tmp_path)
-                        except Exception:
-                            pass
 
         if (provider or "").lower() == "freebuff" and "freebuff.com" in str(base_url).lower():
             import shutil as _sh
@@ -2565,7 +2598,7 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
             if pending_payload is not None:
                 line_source = ["data: " + json.dumps(pending_payload), "data: [DONE]"]
             else:
-                line_source = _lines_with_deadline(resp.iter_lines(decode_unicode=True))
+                line_source = _lines_with_deadline(_utf8_iter_lines(resp))
             for line in line_source:
                 if not line or not line.startswith("data:"):
                     continue
@@ -2679,7 +2712,7 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
             in_reasoning = False
             on_think_chunk, on_think_end = _create_think_tracker(model, provider)
 
-            for line in _lines_with_deadline(resp.iter_lines(decode_unicode=True)):
+            for line in _lines_with_deadline(_utf8_iter_lines(resp)):
                 if not line or not line.startswith("data:"):
                     continue
                 try:
@@ -2762,7 +2795,7 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
             in_reasoning = False
             on_think_chunk, on_think_end = _create_think_tracker(model, provider)
 
-            for line in _lines_with_deadline(resp.iter_lines(decode_unicode=True)):
+            for line in _lines_with_deadline(_utf8_iter_lines(resp)):
                 if not line or not line.startswith("data:"):
                     continue
                 try:

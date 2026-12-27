@@ -371,3 +371,38 @@ def test_free_and_no_key_provider_sort_ranks_verified_cloud_first():
     assert "ramalama" in by_id
     aph_idx = next(i for i, p in enumerate(ranked) if p["id"] == "aphrodite-engine")
     assert aph_idx > ranked.index(by_id["ovhcloud-free"])
+
+
+def test_sse_utf8_no_mojibake_when_charset_omitted():
+    # Simulates kilo-free returning Content-Type: text/event-stream without charset=utf-8
+    payload = 'data: {"choices":[{"delta":{"content":"Hey now! \\ud83d\\udc4b CAT \\u2014 ready"}}]}\n\n'.encode("utf-8")
+    raw_literal = 'data: {"choices":[{"delta":{"content":"Hey now! 👋 CAT — ready"}}]}\n\n'.encode("utf-8")
+    fake_resp = MagicMock()
+    fake_resp.status_code = 200
+    fake_resp.headers = {"content-type": "text/event-stream"}
+    fake_resp.encoding = "ISO-8859-1"  # requests RFC-2616 bug!
+    fake_resp.iter_lines = lambda decode_unicode=False: (
+        [line.decode("iso-8859-1") for line in raw_literal.splitlines()]
+        if decode_unicode else raw_literal.splitlines()
+    )
+    fake_resp.close = MagicMock()
+    cfg = {
+        "provider": "kilo-free",
+        "model": "nvidia/nemotron-3.5-lightning:free",
+        "base_url": "https://api.kilo.ai/api/gateway",
+        "api_style": "openai",
+        "api_key": "",
+        "needs_key": False,
+    }
+    with patch("calc_terminal.aicore.requests.post", return_value=fake_resp):
+        out = "".join(aicore._stream_ai_once("hi", config=cfg))
+    assert out == "Hey now! 👋 CAT — ready"
+    assert "ðŸ" not in out and "â€" not in out
+    assert fake_resp.encoding == "utf-8"
+
+
+def test_opencode_uses_stdin_not_cat_oc_attachment():
+    src = open("calc_terminal/aicore.py", "r", encoding="utf-8").read()
+    assert 'prefix="cat_oc_"' not in src
+    assert "stdin=_sp.PIPE" in src
+    assert "_feed_stdin" in src
