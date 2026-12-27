@@ -312,19 +312,42 @@ def _is_cat_browser_running() -> bool:
         return False
 
 
+_RESTART_REQUEST: Optional[Dict[str, Any]] = None
+
+
+def consume_restart_request() -> Optional[Dict[str, Any]]:
+    """Pop the pending restart request (handled cleanly after Textual exits)."""
+    global _RESTART_REQUEST
+    req = _RESTART_REQUEST
+    _RESTART_REQUEST = None
+    return req
+
+
 def _restart_cat_browser_if_running() -> bool:
-    """Close and relaunch CAT Browser if it is currently running."""
+    """Gracefully close and relaunch CAT Browser if it is currently running."""
     if not _is_cat_browser_running():
         return False
     try:
         if sys.platform == "win32":
+            # Graceful close first so WebView2 releases profile locks cleanly.
             subprocess.run(
-                ["taskkill", "/IM", "CATBrowser.exe", "/T", "/F"],
+                ["taskkill", "/IM", "CATBrowser.exe", "/T"],
                 capture_output=True,
-                timeout=8,
+                timeout=6,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
-            time.sleep(0.4)
+            for _ in range(10):
+                if not _is_cat_browser_running():
+                    break
+                time.sleep(0.12)
+            if _is_cat_browser_running():
+                subprocess.run(
+                    ["taskkill", "/IM", "CATBrowser.exe", "/T", "/F"],
+                    capture_output=True,
+                    timeout=6,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+                time.sleep(0.25)
             exe = os.path.join(
                 os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local"),
                 "Programs",
@@ -332,12 +355,26 @@ def _restart_cat_browser_if_running() -> bool:
                 "CATBrowser.exe",
             )
             if os.path.isfile(exe):
-                subprocess.Popen([exe], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                subprocess.Popen(
+                    [exe],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=flags,
+                    close_fds=True,
+                )
                 return True
         else:
-            subprocess.run(["pkill", "-f", "calc_terminal.browser_gui"], capture_output=True, timeout=5)
-            time.sleep(0.3)
-            subprocess.Popen([sys.executable, "-m", "calc_terminal.browser_gui"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["pkill", "-TERM", "-f", "calc_terminal.browser_gui"], capture_output=True, timeout=5)
+            time.sleep(0.4)
+            subprocess.Popen(
+                [sys.executable, "-m", "calc_terminal.browser_gui"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
             return True
     except Exception:
         pass
@@ -345,12 +382,16 @@ def _restart_cat_browser_if_running() -> bool:
 
 
 def restart_cat_cli(app=None, *, restart_browser: bool = True) -> bool:
-    """Cleanly restart CAT CLI and (when running) CAT Browser."""
+    """Schedule a clean in-place restart of CAT CLI (and CAT Browser if running).
+
+    Instead of spawning a competing process while Textual still owns CONIN$/CONOUT$,
+    records the restart target and asks `app.exit()` to tear down cleanly first.
+    `cli._launch_cat_terminal()` then performs the actual browser restart and
+    synchronous CLI relaunch in the exact same terminal tab.
+    """
+    global _RESTART_REQUEST
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return True
-
-    if restart_browser:
-        _restart_cat_browser_if_running()
 
     cwd = os.path.abspath(os.path.expanduser("~"))
     try:
@@ -361,6 +402,17 @@ def restart_cat_cli(app=None, *, restart_browser: bool = True) -> bool:
     except Exception:
         pass
 
+    if app is not None:
+        _RESTART_REQUEST = {"cwd": cwd, "restart_browser": bool(restart_browser)}
+        try:
+            app.exit()
+        except Exception:
+            pass
+        return True
+
+    # Direct invocation outside a running Textual App
+    if restart_browser:
+        _restart_cat_browser_if_running()
     cmd = [sys.executable, "-m", "calc_terminal.cli"]
     env = os.environ.copy()
     if sys.platform == "win32":
@@ -379,16 +431,10 @@ def restart_cat_cli(app=None, *, restart_browser: bool = True) -> bool:
         pass
     try:
         if sys.platform == "win32":
-            subprocess.Popen(cmd, cwd=cwd, env=env)
-        else:
-            os.execve(sys.executable, cmd, env)
+            return subprocess.call(cmd, cwd=cwd, env=env) == 0
+        os.execve(sys.executable, cmd, env)
     except Exception:
         return False
-    if app is not None:
-        try:
-            app.exit()
-        except Exception:
-            pass
     return True
 
 

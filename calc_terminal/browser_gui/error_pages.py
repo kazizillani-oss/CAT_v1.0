@@ -1,9 +1,10 @@
-"""Retro pixelated BIOS error pages with fake RAM crash dumps and playable mini-games.
+"""Retro pixelated BIOS error pages with fake RAM crash dumps and theme-friendly mini-games.
 
-Three distinct CAT Browser error screens (zero external network dependencies, ultra-low RAM):
-- `offline.html`:       Black & white monochrome 50s/60s/90s CRT BIOS + fake RAM crash + B&W CAT CRT Runner.
-- `error_network.html`: Colorful retro pixelated BIOS + fake RAM crash + Colorful Packet Dodger.
-- `error_invalid.html`: Colorful retro pixelated BIOS + fake RAM crash + Colorful Pixel Cat Catch.
+Three distinct CAT Browser error screens (zero external dependencies, low-RAM inline canvas,
+adapts live to CAT Browser's Light / Dark / System theme via `data-theme` + `__catSetTheme`):
+- `offline.html`:       Monochrome 50s/60s/90s CRT/paper BIOS + fake RAM crash + CAT CRT Runner.
+- `error_network.html`: Colorful VGA retro BIOS + fake RAM crash + Packet Dodger.
+- `error_invalid.html`: Colorful arcade DNS retro BIOS + fake RAM crash + Pixel Cat Catch.
 
 All pages communicate strictly via `window.ipc.postMessage(...)` (no HTTP port, no unsafe HTML sinks).
 """
@@ -21,6 +22,7 @@ html, body {
   font-family: "Courier New", Consolas, "Liberation Mono", ui-monospace, monospace;
   image-rendering: pixelated;
   display: flex; align-items: center; justify-content: center;
+  transition: background 180ms ease, color 180ms ease;
 }
 .scanlines {
   position: fixed; inset: 0; pointer-events: none; z-index: 40;
@@ -28,8 +30,8 @@ html, body {
     to bottom,
     rgba(0, 0, 0, 0) 0px,
     rgba(0, 0, 0, 0) 2px,
-    rgba(0, 0, 0, 0.22) 3px,
-    rgba(0, 0, 0, 0.22) 4px
+    var(--scanline, rgba(0, 0, 0, 0.22)) 3px,
+    var(--scanline, rgba(0, 0, 0, 0.22)) 4px
   );
 }
 .crt-frame {
@@ -37,8 +39,9 @@ html, body {
   max-height: 92vh;
   overflow-y: auto;
   padding: 18px 20px;
+  background: var(--frame-bg, transparent);
   border: 4px solid var(--fg);
-  box-shadow: 0 0 0 4px var(--bg), 0 0 0 8px var(--accent), 8px 8px 0 8px rgba(0,0,0,0.48);
+  box-shadow: 0 0 0 4px var(--bg), 0 0 0 8px var(--accent), 8px 8px 0 8px var(--drop-shadow, rgba(0,0,0,0.48));
   position: relative;
   z-index: 10;
 }
@@ -50,7 +53,7 @@ html, body {
 }
 .badge {
   display: inline-block; padding: 2px 8px;
-  background: var(--accent); color: var(--bg);
+  background: var(--badge-bg, var(--accent)); color: var(--badge-fg, var(--bg));
   font-weight: 900; letter-spacing: 0.08em;
 }
 .grid {
@@ -64,9 +67,11 @@ h1 {
   letter-spacing: 0.04em;
   margin-bottom: 6px;
   text-transform: uppercase;
+  color: var(--h1-fg, var(--fg));
+  text-shadow: var(--h1-shadow, none);
 }
 .sub {
-  font-size: 12px; line-height: 1.5; opacity: 0.9; margin-bottom: 10px;
+  font-size: 12px; line-height: 1.5; opacity: 0.92; margin-bottom: 10px;
   word-break: break-all;
 }
 .url-box {
@@ -76,16 +81,18 @@ h1 {
   font-size: 11px; word-break: break-all;
 }
 .ram-box {
-  border: 2px solid var(--fg);
+  border: 2px solid var(--ram-border, var(--fg));
   background: var(--panel);
+  color: var(--ram-fg, var(--fg));
   padding: 8px 10px;
   font-size: 10.5px; line-height: 1.45;
   white-space: pre; overflow-x: auto;
   margin-bottom: 10px;
 }
 .ram-label {
-  font-size: 10px; opacity: 0.78; margin-bottom: 4px; text-transform: uppercase;
+  font-size: 10px; opacity: 0.85; margin-bottom: 4px; text-transform: uppercase;
   letter-spacing: 0.08em;
+  color: var(--label-fg, var(--fg));
 }
 .actions {
   display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;
@@ -93,7 +100,7 @@ h1 {
 button {
   font-family: inherit; font-weight: 900; font-size: 12px;
   padding: 7px 14px; cursor: pointer; text-transform: uppercase; letter-spacing: 0.06em;
-  color: var(--bg); background: var(--accent);
+  color: var(--btn-fg, var(--bg)); background: var(--btn-bg, var(--accent));
   border: 2px solid var(--fg);
   box-shadow: 3px 3px 0 var(--fg);
   transition: transform 80ms ease;
@@ -102,7 +109,7 @@ button:hover { transform: translate(-1px, -1px); }
 button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--fg); }
 button.alt { background: var(--bg); color: var(--fg); border-color: var(--accent); box-shadow: 3px 3px 0 var(--accent); }
 .game-panel {
-  border: 3px solid var(--fg);
+  border: 3px solid var(--game-border, var(--fg));
   background: var(--panel);
   padding: 8px;
   text-align: center;
@@ -110,22 +117,24 @@ button.alt { background: var(--bg); color: var(--fg); border-color: var(--accent
 .game-hud {
   display: flex; justify-content: space-between; font-size: 11px; font-weight: 900;
   margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em;
+  color: var(--hud-fg, var(--fg));
 }
 canvas {
   display: block; width: 100%; height: auto;
   border: 2px solid var(--accent);
-  background: var(--bg);
+  background: var(--canvas-bg, var(--bg));
   touch-action: none;
   cursor: pointer;
 }
 .game-hint {
-  font-size: 10.5px; opacity: 0.85; margin-top: 6px; letter-spacing: 0.03em;
+  font-size: 10.5px; opacity: 0.88; margin-top: 6px; letter-spacing: 0.03em;
 }
 .bios-foot {
   margin-top: 10px; padding-top: 6px;
   border-top: 2px dashed var(--accent);
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
-  font-size: 10px; opacity: 0.78;
+  font-size: 10px; opacity: 0.82;
+  color: var(--foot-fg, var(--fg));
 }
 """
 
@@ -150,6 +159,43 @@ function getParam(name, fallback) {
     return fallback;
   }
 }
+var __catPalette = {};
+function __readPalette(keys) {
+  var cs = getComputedStyle(document.documentElement);
+  var out = {};
+  for (var i = 0; i < keys.length; i++) {
+    var k = keys[i];
+    out[k] = (cs.getPropertyValue(k) || "").trim();
+  }
+  __catPalette = out;
+  return out;
+}
+window.__catSetTheme = function (mode) {
+  var t = (mode === "light" || mode === "dark")
+    ? mode
+    : ((window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark");
+  document.documentElement.setAttribute("data-theme", t);
+  if (typeof window.__catRefreshTheme === "function") window.__catRefreshTheme();
+};
+(function initTheme() {
+  var ctxT = (window.__CAT_ERR_CTX && window.__CAT_ERR_CTX.theme) || "";
+  if (ctxT === "light" || ctxT === "dark") {
+    document.documentElement.setAttribute("data-theme", ctxT);
+  } else if (!document.documentElement.getAttribute("data-theme")) {
+    var light = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+    document.documentElement.setAttribute("data-theme", light ? "light" : "dark");
+  }
+  try {
+    var mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)");
+    if (mq && mq.addEventListener) {
+      mq.addEventListener("change", function (e) {
+        if (!window.__CAT_ERR_CTX || !window.__CAT_ERR_CTX.theme) {
+          window.__catSetTheme(e.matches ? "light" : "dark");
+        }
+      });
+    }
+  } catch (_) {}
+})();
 function makeFakeRamDump(seedText, faultTag) {
   var h = 2166136261 >>> 0;
   var s = String(seedText || "cat://bios");
@@ -183,18 +229,32 @@ function makeFakeRamDump(seedText, faultTag) {
 
 OFFLINE_ERROR_HTML = (
     """<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CAT-BIOS // OFFLINE</title>
 <style>
-:root { --bg: #000000; --fg: #f5f5f5; --accent: #ffffff; --panel: #0e0e0e; }
+:root, html[data-theme="dark"] {
+  --bg: #000000; --fg: #f5f5f5; --accent: #ffffff; --panel: #0e0e0e;
+  --frame-bg: rgba(0, 0, 0, 0.88);
+  --scanline: rgba(0, 0, 0, 0.24);
+  --drop-shadow: rgba(255, 255, 255, 0.12);
+  --canvas-bg: #000000; --g-fg: #ffffff; --g-star: #7a7a7a; --g-dead: #cfcfcf; --g-bg: #000000;
+  --page-bg: radial-gradient(circle at 50% 45%, #161616 0%, #000000 72%);
+}
+html[data-theme="light"] {
+  --bg: #f4f4f1; --fg: #141414; --accent: #141414; --panel: #e9e9e3;
+  --frame-bg: rgba(244, 244, 241, 0.96);
+  --scanline: rgba(0, 0, 0, 0.05);
+  --drop-shadow: rgba(0, 0, 0, 0.18);
+  --canvas-bg: #f9f9f6; --g-fg: #141414; --g-star: #9ca3af; --g-dead: #525252; --g-bg: #f9f9f6;
+  --page-bg: radial-gradient(circle at 50% 45%, #ffffff 0%, #e6e6e0 76%);
+}
 """
     + _SHARED_BASE
     + r"""
-body { background: radial-gradient(circle at 50% 45%, #161616 0%, #000000 72%); color: var(--fg); }
-.crt-frame { box-shadow: 0 0 0 3px #000, 0 0 0 6px #fff, 0 0 32px rgba(255,255,255,0.14); }
+body { background: var(--page-bg); color: var(--fg); }
 .blink { animation: catBlink 1.1s steps(2, start) infinite; }
 @keyframes catBlink { to { visibility: hidden; } }
 </style>
@@ -203,13 +263,13 @@ body { background: radial-gradient(circle at 50% 45%, #161616 0%, #000000 72%); 
 <div class="scanlines"></div>
 <main class="crt-frame" role="main">
   <div class="bios-top">
-    <span><span class="badge">CAT-BIOS MONO-58</span> &nbsp;1958/1969/1992 CRT TERMINAL MODE</span>
+    <span><span class="badge">CAT-BIOS MONO-58</span> &nbsp;1958/1969/1992 TERMINAL MODE</span>
     <span id="err-code">ERR_INTERNET_DISCONNECTED</span>
   </div>
   <div class="grid">
     <section>
       <h1>NO SIGNAL // OFFLINE <span class="blink">_</span></h1>
-      <p class="sub">Network carrier lost. Switch to CRT arcade standby until your uplink returns.</p>
+      <p class="sub">Network carrier lost. Theme-synced monochrome standby until your uplink returns.</p>
       <div class="url-box" id="target-url">TARGET: (offline)</div>
       <div class="ram-label">Simulated BIOS RAM Crash Dump (Monochrome)</div>
       <pre class="ram-box" id="ram-dump"></pre>
@@ -220,10 +280,10 @@ body { background: radial-gradient(circle at 50% 45%, #161616 0%, #000000 72%); 
     </section>
     <section class="game-panel">
       <div class="game-hud">
-        <span>CAT CRT RUNNER [B&amp;W]</span>
+        <span>CAT CRT RUNNER [MONO]</span>
         <span>HI <b id="hi">0</b> · SC <b id="sc">0</b></span>
       </div>
-      <canvas id="game" width="380" height="210" aria-label="Black and white CAT CRT Runner mini-game"></canvas>
+      <canvas id="game" width="380" height="210" aria-label="Theme-friendly monochrome CAT CRT Runner mini-game"></canvas>
       <div class="game-hint">SPACE / ↑ / TAP TO JUMP · DODGE NO-NET BLOCKS</div>
     </section>
   </div>
@@ -254,7 +314,10 @@ body { background: radial-gradient(circle at 50% 45%, #161616 0%, #000000 72%); 
     if (!sendIpc({cmd: "navigate", url: "cat://localhost/newtab.html"})) window.location.href = "cat://localhost/newtab.html";
   };
 
-  // B&W Pixel CAT CRT Runner
+  var PKEYS = ["--g-bg", "--g-fg", "--g-star", "--g-dead"];
+  var pal = __readPalette(PKEYS);
+  window.__catRefreshTheme = function () { pal = __readPalette(PKEYS); };
+
   var cv = document.getElementById("game"), ctx = cv.getContext("2d");
   var GROUND = 176, catY = GROUND, vy = 0, speed = 3.2, score = 0, hi = 0;
   var obstacles = [], stars = [], dead = false, tick = 0, paused = false;
@@ -276,21 +339,16 @@ body { background: radial-gradient(circle at 50% 45%, #161616 0%, #000000 72%); 
   cv.addEventListener("pointerdown", jump);
 
   function drawPixelCat(x, y, leg) {
-    ctx.fillStyle = "#ffffff";
-    // Ears
+    ctx.fillStyle = pal["--g-fg"] || "#fff";
     ctx.fillRect(x + 2, y - 30, 4, 5);
     ctx.fillRect(x + 14, y - 30, 4, 5);
-    // Head + body
     ctx.fillRect(x + 2, y - 25, 16, 12);
     ctx.fillRect(x, y - 14, 22, 10);
-    // Tail
     ctx.fillRect(x - 6, y - 18 - (leg ? 2 : 0), 6, 4);
-    // Eyes
-    ctx.fillStyle = "#000000";
+    ctx.fillStyle = pal["--g-bg"] || "#000";
     ctx.fillRect(x + 6, y - 21, 3, 3);
     ctx.fillRect(x + 13, y - 21, 3, 3);
-    // Legs
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = pal["--g-fg"] || "#fff";
     ctx.fillRect(x + 2, y - 4, 4, leg ? 4 : 2);
     ctx.fillRect(x + 14, y - 4, 4, leg ? 2 : 4);
   }
@@ -298,17 +356,16 @@ body { background: radial-gradient(circle at 50% 45%, #161616 0%, #000000 72%); 
   function frame() {
     if (!paused) {
       tick++;
-      ctx.fillStyle = "#000000";
+      var bg = pal["--g-bg"] || "#000", fg = pal["--g-fg"] || "#fff";
+      ctx.fillStyle = bg;
       ctx.fillRect(0, 0, cv.width, cv.height);
-      // Stars
-      ctx.fillStyle = "#7a7a7a";
+      ctx.fillStyle = pal["--g-star"] || "#7a7a7a";
       for (var i = 0; i < stars.length; i++) {
         stars[i].x -= speed * 0.25;
         if (stars[i].x < 0) stars[i].x = cv.width;
         ctx.fillRect(Math.floor(stars[i].x), stars[i].y, 2, 2);
       }
-      // Dashed ground
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = fg;
       for (var gx = -(tick * Math.floor(speed)) % 24; gx < cv.width; gx += 24) {
         ctx.fillRect(gx, GROUND, 14, 3);
       }
@@ -317,15 +374,15 @@ body { background: radial-gradient(circle at 50% 45%, #161616 0%, #000000 72%); 
         if (catY > GROUND) { catY = GROUND; vy = 0; }
         if (tick % 65 === 0 || (obstacles.length === 0 && tick > 25)) {
           var tall = (tick % 130 === 0);
-          obstacles.push({x: cv.width + 10, w: tall ? 18 : 14, h: tall ? 30 : 20, label: tall ? "EOF" : "OFF"});
+          obstacles.push({x: cv.width + 10, w: tall ? 18 : 14, h: tall ? 30 : 20});
         }
         speed = Math.min(7.2, 3.2 + score * 0.015);
         for (var j = obstacles.length - 1; j >= 0; j--) {
           var o = obstacles[j];
           o.x -= speed;
-          ctx.fillStyle = "#ffffff";
+          ctx.fillStyle = fg;
           ctx.fillRect(o.x, GROUND - o.h, o.w, o.h);
-          ctx.fillStyle = "#000000";
+          ctx.fillStyle = bg;
           ctx.font = "bold 8px monospace";
           ctx.fillText("!", o.x + 6, GROUND - o.h + 11);
           if (o.x < 68 && o.x + o.w > 48 && catY > GROUND - o.h + 4) {
@@ -342,10 +399,10 @@ body { background: radial-gradient(circle at 50% 45%, #161616 0%, #000000 72%); 
       } else {
         for (var k = 0; k < obstacles.length; k++) {
           var ob = obstacles[k];
-          ctx.fillStyle = "#cfcfcf";
+          ctx.fillStyle = pal["--g-dead"] || "#888";
           ctx.fillRect(ob.x, GROUND - ob.h, ob.w, ob.h);
         }
-        ctx.fillStyle = "#ffffff";
+        ctx.fillStyle = fg;
         ctx.font = "bold 16px monospace";
         ctx.fillText("SIGNAL LOST — TAP / SPACE", 68, 92);
       }
@@ -364,27 +421,43 @@ body { background: radial-gradient(circle at 50% 45%, #161616 0%, #000000 72%); 
 
 NETWORK_ERROR_HTML = (
     """<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CAT-BIOS // NETWORK TRAFFIC ERROR</title>
 <style>
-:root { --bg: #080b18; --fg: #f8fafc; --accent: #22d3ee; --panel: #10172b; }
+:root, html[data-theme="dark"] {
+  --bg: #080b18; --fg: #f8fafc; --accent: #22d3ee; --panel: #10172b;
+  --frame-bg: rgba(8, 11, 24, 0.92);
+  --badge-bg: linear-gradient(90deg, #f472b6, #facc15); --badge-fg: #080b18;
+  --h1-fg: #facc15; --h1-shadow: 2px 2px 0 #ec4899;
+  --ram-border: #34d399; --ram-fg: #a7f3d0; --label-fg: #facc15;
+  --game-border: #facc15; --hud-fg: #22d3ee; --foot-fg: #93c5fd;
+  --scanline: rgba(0, 0, 0, 0.22);
+  --canvas-bg: #080b18; --g-bg: #080b18; --g-grid: rgba(34,211,238,0.14);
+  --g-good: #22d3ee; --g-bad1: #fb7185; --g-bad2: #f97316;
+  --g-ship: #34d399; --g-cockpit: #facc15; --g-text: #facc15;
+  --page-bg: radial-gradient(circle at 18% 20%, rgba(236,72,153,0.22), transparent 40%), radial-gradient(circle at 82% 80%, rgba(34,211,238,0.24), transparent 42%), #080b18;
+}
+html[data-theme="light"] {
+  --bg: #f1f5f9; --fg: #0f172a; --accent: #0284c7; --panel: #ffffff;
+  --frame-bg: rgba(248, 250, 252, 0.96);
+  --badge-bg: linear-gradient(90deg, #db2777, #d97706); --badge-fg: #ffffff;
+  --h1-fg: #be123c; --h1-shadow: 2px 2px 0 #fde68a;
+  --ram-border: #059669; --ram-fg: #065f46; --label-fg: #b45309;
+  --game-border: #0284c7; --hud-fg: #0369a1; --foot-fg: #334155;
+  --btn-bg: #0284c7; --btn-fg: #ffffff;
+  --scanline: rgba(15, 23, 42, 0.04);
+  --canvas-bg: #f8fafc; --g-bg: #f8fafc; --g-grid: rgba(2,132,199,0.14);
+  --g-good: #0284c7; --g-bad1: #db2777; --g-bad2: #ea580c;
+  --g-ship: #059669; --g-cockpit: #d97706; --g-text: #be123c;
+  --page-bg: radial-gradient(circle at 18% 20%, rgba(236,72,153,0.16), transparent 40%), radial-gradient(circle at 82% 80%, rgba(14,165,233,0.18), transparent 42%), #eef2f6;
+}
 """
     + _SHARED_BASE
     + r"""
-body {
-  background:
-    radial-gradient(circle at 18% 20%, rgba(236,72,153,0.22), transparent 40%),
-    radial-gradient(circle at 82% 80%, rgba(34,211,238,0.24), transparent 42%),
-    #080b18;
-  color: var(--fg);
-}
-.crt-frame { border-color: #f472b6; box-shadow: 0 0 0 4px #080b18, 0 0 0 8px #22d3ee, 0 0 36px rgba(34,211,238,0.22); }
-.badge { background: linear-gradient(90deg, #f472b6, #facc15); color: #080b18; }
-h1 { color: #facc15; text-shadow: 2px 2px 0 #ec4899; }
-.ram-box { border-color: #34d399; color: #a7f3d0; }
+body { background: var(--page-bg); color: var(--fg); }
 </style>
 </head>
 <body>
@@ -392,31 +465,31 @@ h1 { color: #facc15; text-shadow: 2px 2px 0 #ec4899; }
 <main class="crt-frame" role="main">
   <div class="bios-top">
     <span><span class="badge">CAT-BIOS VGA-COLOR</span> &nbsp;PACKET TRAFFIC FAULT MONITOR</span>
-    <span id="err-code" style="color:#f472b6;font-weight:900;">ERR_CONNECTION_TIMED_OUT</span>
+    <span id="err-code" style="font-weight:900;">ERR_CONNECTION_TIMED_OUT</span>
   </div>
   <div class="grid">
     <section>
       <h1>TRAFFIC JAM // PACKET FAULT</h1>
       <p class="sub">The remote host timed out, reset, or dropped traffic. Dodge congestion packets while retrying.</p>
       <div class="url-box" id="target-url">TARGET: (network error)</div>
-      <div class="ram-label" style="color:#facc15;">Simulated BIOS RAM Crash Dump (Color VGA)</div>
+      <div class="ram-label">Simulated BIOS RAM Crash Dump (Color VGA)</div>
       <pre class="ram-box" id="ram-dump"></pre>
       <div class="actions">
         <button type="button" id="btn-retry">↻ Retry Route</button>
         <button type="button" class="alt" id="btn-home">⌂ New Tab</button>
       </div>
     </section>
-    <section class="game-panel" style="border-color:#facc15;">
-      <div class="game-hud" style="color:#22d3ee;">
+    <section class="game-panel">
+      <div class="game-hud">
         <span>PACKET DODGER [COLOR]</span>
         <span>HI <b id="hi">0</b> · SC <b id="sc">0</b></span>
       </div>
-      <canvas id="game" width="380" height="210" aria-label="Colorful Packet Dodger mini-game"></canvas>
-      <div class="game-hint">←/→ · A/D · DRAG TO STEER · COLLECT CYAN ACKS</div>
+      <canvas id="game" width="380" height="210" aria-label="Theme-friendly colorful Packet Dodger mini-game"></canvas>
+      <div class="game-hint">←/→ · A/D · DRAG TO STEER · COLLECT ACK ORBS</div>
     </section>
   </div>
-  <div class="bios-foot" style="color:#93c5fd;">
-    <span>BIOS NET-STACK: 256-COLOR PIXEL MODE</span>
+  <div class="bios-foot">
+    <span>BIOS NET-STACK: THEME-SYNCED PIXEL MODE</span>
     <span>RETRY SAFE · LOW-RAM CANVAS ENGINE</span>
   </div>
 </main>
@@ -442,7 +515,10 @@ h1 { color: #facc15; text-shadow: 2px 2px 0 #ec4899; }
     if (!sendIpc({cmd: "navigate", url: "cat://localhost/newtab.html"})) window.location.href = "cat://localhost/newtab.html";
   };
 
-  // Colorful Packet Dodger
+  var PKEYS = ["--g-bg", "--g-grid", "--g-good", "--g-bad1", "--g-bad2", "--g-ship", "--g-cockpit", "--g-text"];
+  var pal = __readPalette(PKEYS);
+  window.__catRefreshTheme = function () { pal = __readPalette(PKEYS); };
+
   var cv = document.getElementById("game"), ctx = cv.getContext("2d");
   var px = 190, py = 180, keys = {}, drops = [], score = 0, hi = 0, dead = false, tick = 0, paused = false;
   try { hi = parseInt(localStorage.getItem("cat_net_hi") || "0", 10) || 0; } catch (_) {}
@@ -463,10 +539,10 @@ h1 { color: #facc15; text-shadow: 2px 2px 0 #ec4899; }
   function frame() {
     if (!paused) {
       tick++;
-      ctx.fillStyle = "#080b18";
+      var bg = pal["--g-bg"] || "#080b18";
+      ctx.fillStyle = bg;
       ctx.fillRect(0, 0, cv.width, cv.height);
-      // Retro neon grid
-      ctx.strokeStyle = "rgba(34,211,238,0.14)";
+      ctx.strokeStyle = pal["--g-grid"] || "rgba(34,211,238,0.14)";
       for (var gy = (tick * 2) % 24; gy < cv.height; gy += 24) {
         ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(cv.width, gy); ctx.stroke();
       }
@@ -481,9 +557,9 @@ h1 { color: #facc15; text-shadow: 2px 2px 0 #ec4899; }
         for (var i = drops.length - 1; i >= 0; i--) {
           var d = drops[i];
           d.y += d.sp;
-          ctx.fillStyle = d.good ? "#22d3ee" : (i % 2 ? "#fb7185" : "#f97316");
+          ctx.fillStyle = d.good ? (pal["--g-good"] || "#22d3ee") : (i % 2 ? (pal["--g-bad1"] || "#fb7185") : (pal["--g-bad2"] || "#f97316"));
           ctx.fillRect(d.x - 8, d.y - 8, 16, 16);
-          ctx.fillStyle = "#080b18";
+          ctx.fillStyle = bg;
           ctx.font = "bold 9px monospace";
           ctx.fillText(d.good ? "+" : "X", d.x - 3, d.y + 3);
           if (Math.abs(d.x - px) < 18 && Math.abs(d.y - py) < 16) {
@@ -499,16 +575,15 @@ h1 { color: #facc15; text-shadow: 2px 2px 0 #ec4899; }
           }
         }
       } else {
-        ctx.fillStyle = "#facc15";
+        ctx.fillStyle = pal["--g-text"] || "#facc15";
         ctx.font = "bold 16px monospace";
         ctx.fillText("PACKET DROP! CLICK / SPACE", 58, 102);
       }
-      // Player pixel ship/cat
-      ctx.fillStyle = "#34d399";
+      ctx.fillStyle = pal["--g-ship"] || "#34d399";
       ctx.fillRect(px - 10, py - 6, 20, 12);
-      ctx.fillStyle = "#facc15";
+      ctx.fillStyle = pal["--g-cockpit"] || "#facc15";
       ctx.fillRect(px - 4, py - 12, 8, 6);
-      ctx.fillStyle = "#080b18";
+      ctx.fillStyle = bg;
       ctx.fillRect(px - 6, py - 2, 4, 4);
       ctx.fillRect(px + 2, py - 2, 4, 4);
     }
@@ -525,27 +600,43 @@ h1 { color: #facc15; text-shadow: 2px 2px 0 #ec4899; }
 
 INVALID_URL_ERROR_HTML = (
     """<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CAT-BIOS // INVALID URL</title>
 <style>
-:root { --bg: #110824; --fg: #fdf4ff; --accent: #facc15; --panel: #1b0f38; }
+:root, html[data-theme="dark"] {
+  --bg: #110824; --fg: #fdf4ff; --accent: #facc15; --panel: #1b0f38;
+  --frame-bg: rgba(17, 8, 36, 0.92);
+  --badge-bg: linear-gradient(90deg, #34d399, #22d3ee); --badge-fg: #110824;
+  --h1-fg: #34d399; --h1-shadow: 2px 2px 0 #7e22ce;
+  --ram-border: #f472b6; --ram-fg: #fde68a; --label-fg: #34d399;
+  --game-border: #a855f7; --hud-fg: #facc15; --foot-fg: #d8b4fe;
+  --scanline: rgba(0, 0, 0, 0.22);
+  --canvas-bg: #110824; --g-bg: #110824; --g-sky1: #facc15; --g-sky2: #a855f7;
+  --g-star1: #facc15; --g-star2: #34d399; --g-bomb: #fb7185;
+  --g-cat: #22d3ee; --g-ears: #f472b6; --g-eye: #fdf4ff; --g-text: #34d399;
+  --page-bg: radial-gradient(circle at 20% 25%, rgba(168,85,247,0.28), transparent 45%), radial-gradient(circle at 80% 70%, rgba(52,211,153,0.22), transparent 42%), #110824;
+}
+html[data-theme="light"] {
+  --bg: #f5f3ff; --fg: #1e1b4b; --accent: #7c3aed; --panel: #ffffff;
+  --frame-bg: rgba(250, 249, 255, 0.96);
+  --badge-bg: linear-gradient(90deg, #059669, #0284c7); --badge-fg: #ffffff;
+  --h1-fg: #6d28d9; --h1-shadow: 2px 2px 0 #ddd6fe;
+  --ram-border: #db2777; --ram-fg: #581c87; --label-fg: #059669;
+  --game-border: #7c3aed; --hud-fg: #6d28d9; --foot-fg: #4c1d95;
+  --btn-bg: #7c3aed; --btn-fg: #ffffff;
+  --scanline: rgba(30, 27, 75, 0.04);
+  --canvas-bg: #faf5ff; --g-bg: #faf5ff; --g-sky1: #d97706; --g-sky2: #a855f7;
+  --g-star1: #d97706; --g-star2: #059669; --g-bomb: #e11d48;
+  --g-cat: #0284c7; --g-ears: #7c3aed; --g-eye: #ffffff; --g-text: #6d28d9;
+  --page-bg: radial-gradient(circle at 20% 25%, rgba(168,85,247,0.16), transparent 45%), radial-gradient(circle at 80% 70%, rgba(16,185,129,0.14), transparent 42%), #f3f0ff;
+}
 """
     + _SHARED_BASE
     + r"""
-body {
-  background:
-    radial-gradient(circle at 20% 25%, rgba(168,85,247,0.28), transparent 45%),
-    radial-gradient(circle at 80% 70%, rgba(52,211,153,0.22), transparent 42%),
-    #110824;
-  color: var(--fg);
-}
-.crt-frame { border-color: #34d399; box-shadow: 0 0 0 4px #110824, 0 0 0 8px #a855f7, 0 0 38px rgba(168,85,247,0.28); }
-.badge { background: linear-gradient(90deg, #34d399, #22d3ee); color: #110824; }
-h1 { color: #34d399; text-shadow: 2px 2px 0 #7e22ce; }
-.ram-box { border-color: #f472b6; color: #fde68a; }
+body { background: var(--page-bg); color: var(--fg); }
 </style>
 </head>
 <body>
@@ -553,14 +644,14 @@ h1 { color: #34d399; text-shadow: 2px 2px 0 #7e22ce; }
 <main class="crt-frame" role="main">
   <div class="bios-top">
     <span><span class="badge">CAT-BIOS ARCADE-DNS</span> &nbsp;ADDRESS RESOLVER DIAGNOSTIC</span>
-    <span id="err-code" style="color:#facc15;font-weight:900;">ERR_NAME_NOT_RESOLVED</span>
+    <span id="err-code" style="font-weight:900;">ERR_NAME_NOT_RESOLVED</span>
   </div>
   <div class="grid">
     <section>
       <h1>URL NOT FOUND // 404 BIOS</h1>
       <p class="sub">That address looks invalid or its server IP could not be resolved. Check the spelling or search instead.</p>
       <div class="url-box" id="target-url">TARGET: (invalid link)</div>
-      <div class="ram-label" style="color:#34d399;">Simulated BIOS RAM Crash Dump (Color Pixel)</div>
+      <div class="ram-label">Simulated BIOS RAM Crash Dump (Color Pixel)</div>
       <pre class="ram-box" id="ram-dump"></pre>
       <div class="actions">
         <button type="button" id="btn-retry">↻ Retry URL</button>
@@ -568,17 +659,17 @@ h1 { color: #34d399; text-shadow: 2px 2px 0 #7e22ce; }
         <button type="button" class="alt" id="btn-home">⌂ New Tab</button>
       </div>
     </section>
-    <section class="game-panel" style="border-color:#a855f7;">
-      <div class="game-hud" style="color:#facc15;">
+    <section class="game-panel">
+      <div class="game-hud">
         <span>PIXEL CAT CATCH [COLOR]</span>
         <span>HI <b id="hi">0</b> · SC <b id="sc">0</b></span>
       </div>
-      <canvas id="game" width="380" height="210" aria-label="Colorful Pixel Cat Catch mini-game"></canvas>
+      <canvas id="game" width="380" height="210" aria-label="Theme-friendly colorful Pixel Cat Catch mini-game"></canvas>
       <div class="game-hint">←/→ · A/D · DRAG · CATCH ★ STARS, AVOID 404</div>
     </section>
   </div>
-  <div class="bios-foot" style="color:#d8b4fe;">
-    <span>DNS-CHECK: FAILED · ARCADE STANDBY: ONLINE</span>
+  <div class="bios-foot">
+    <span>DNS-CHECK: FAILED · THEME-SYNCED ARCADE: ONLINE</span>
     <span>CAT BROWSER SAFE URL SHIELD</span>
   </div>
 </main>
@@ -611,7 +702,10 @@ h1 { color: #34d399; text-shadow: 2px 2px 0 #7e22ce; }
     if (!sendIpc({cmd: "navigate", url: "cat://localhost/newtab.html"})) window.location.href = "cat://localhost/newtab.html";
   };
 
-  // Colorful Pixel Cat Catch
+  var PKEYS = ["--g-bg", "--g-sky1", "--g-sky2", "--g-star1", "--g-star2", "--g-bomb", "--g-cat", "--g-ears", "--g-eye", "--g-text"];
+  var pal = __readPalette(PKEYS);
+  window.__catRefreshTheme = function () { pal = __readPalette(PKEYS); };
+
   var cv = document.getElementById("game"), ctx = cv.getContext("2d");
   var px = 190, items = [], score = 0, hi = 0, dead = false, tick = 0, keys = {}, paused = false;
   try { hi = parseInt(localStorage.getItem("cat_inv_hi") || "0", 10) || 0; } catch (_) {}
@@ -632,11 +726,11 @@ h1 { color: #34d399; text-shadow: 2px 2px 0 #7e22ce; }
   function frame() {
     if (!paused) {
       tick++;
-      ctx.fillStyle = "#110824";
+      var bg = pal["--g-bg"] || "#110824";
+      ctx.fillStyle = bg;
       ctx.fillRect(0, 0, cv.width, cv.height);
-      // Twinkling pixel sky
       for (var s = 0; s < 14; s++) {
-        ctx.fillStyle = (s + Math.floor(tick / 15)) % 3 === 0 ? "#facc15" : "#a855f7";
+        ctx.fillStyle = (s + Math.floor(tick / 15)) % 3 === 0 ? (pal["--g-sky1"] || "#facc15") : (pal["--g-sky2"] || "#a855f7");
         ctx.fillRect((s * 31) % cv.width, 10 + (s * 19) % 110, 3, 3);
       }
       if (!dead) {
@@ -651,15 +745,15 @@ h1 { color: #34d399; text-shadow: 2px 2px 0 #7e22ce; }
           var it = items[i];
           it.y += it.sp;
           if (it.bomb) {
-            ctx.fillStyle = "#fb7185";
+            ctx.fillStyle = pal["--g-bomb"] || "#fb7185";
             ctx.fillRect(it.x - 10, it.y - 8, 20, 16);
-            ctx.fillStyle = "#110824";
+            ctx.fillStyle = "#ffffff";
             ctx.font = "bold 8px monospace";
             ctx.fillText("404", it.x - 8, it.y + 3);
           } else {
-            ctx.fillStyle = "#facc15";
+            ctx.fillStyle = pal["--g-star1"] || "#facc15";
             ctx.fillRect(it.x - 6, it.y - 6, 12, 12);
-            ctx.fillStyle = "#34d399";
+            ctx.fillStyle = pal["--g-star2"] || "#34d399";
             ctx.fillRect(it.x - 2, it.y - 10, 4, 20);
           }
           if (Math.abs(it.x - px) < 24 && Math.abs(it.y - 178) < 16) {
@@ -677,17 +771,16 @@ h1 { color: #34d399; text-shadow: 2px 2px 0 #7e22ce; }
           }
         }
       } else {
-        ctx.fillStyle = "#34d399";
+        ctx.fillStyle = pal["--g-text"] || "#34d399";
         ctx.font = "bold 16px monospace";
         ctx.fillText("HIT 404! CLICK / SPACE", 82, 102);
       }
-      // Pixel cat catcher
-      ctx.fillStyle = "#22d3ee";
+      ctx.fillStyle = pal["--g-cat"] || "#22d3ee";
       ctx.fillRect(px - 18, 174, 36, 12);
-      ctx.fillStyle = "#f472b6";
+      ctx.fillStyle = pal["--g-ears"] || "#f472b6";
       ctx.fillRect(px - 14, 166, 8, 8);
       ctx.fillRect(px + 6, 166, 8, 8);
-      ctx.fillStyle = "#fdf4ff";
+      ctx.fillStyle = pal["--g-eye"] || "#fdf4ff";
       ctx.fillRect(px - 6, 177, 4, 4);
       ctx.fillRect(px + 2, 177, 4, 4);
     }
@@ -721,8 +814,8 @@ def build_error_page_url(kind: str, url: str = "", code: str = "", search_engine
     return f"cat://localhost/{page}" + (f"?{qs}" if qs else "")
 
 
-def render_error_page(kind: str, url: str = "", code: str = "", search_engine: str = "duckduckgo") -> str:
-    """Return full HTML for a given error page kind with embedded JSON context for `load_html`."""
+def render_error_page(kind: str, url: str = "", code: str = "", search_engine: str = "duckduckgo", theme: str = "") -> str:
+    """Return full HTML for a given error page kind with embedded JSON context & theme."""
     low = (kind or "").lower()
     if low == "offline":
         base = OFFLINE_ERROR_HTML
@@ -733,8 +826,16 @@ def render_error_page(kind: str, url: str = "", code: str = "", search_engine: s
     else:
         base = NETWORK_ERROR_HTML
         default_code = "ERR_CONNECTION_TIMED_OUT"
+    clean_theme = theme if theme in ("light", "dark") else ""
+    if clean_theme:
+        base = base.replace('data-theme="dark"', f'data-theme="{clean_theme}"', 1)
     ctx_json = json.dumps(
-        {"url": url or "", "code": code or default_code, "engine": search_engine or "duckduckgo"},
+        {
+            "url": url or "",
+            "code": code or default_code,
+            "engine": search_engine or "duckduckgo",
+            "theme": clean_theme,
+        },
         ensure_ascii=False,
     ).replace("</", "<\\/")
     ctx_script = f"<script>window.__CAT_ERR_CTX = {ctx_json};</script>\n</head>"

@@ -710,5 +710,43 @@ def test_themes_click_to_apply_hf_hub_free_provider_and_updates():
     assert "Programs" in Path("packages/cat-cli/bin/cat.js").read_text(encoding="utf-8")
 
 
+def test_theme_friendly_minigames_and_clean_restart_handoff(monkeypatch):
+    from unittest.mock import MagicMock
+    from calc_terminal.browser_gui import error_pages as ep
+    from calc_terminal.browser_gui import wry_browser as wb
+    from calc_terminal.ui import releases_modal as rm
+
+    # 1. All 3 error pages adapt cleanly to Light and Dark themes
+    for kind in ("offline", "network", "invalid"):
+        light_html = ep.render_error_page(kind, "https://example.com/", "TEST", theme="light")
+        dark_html = ep.render_error_page(kind, "https://example.com/", "TEST", theme="dark")
+        assert 'data-theme="light"' in light_html
+        assert 'data-theme="dark"' in dark_html
+        assert 'html[data-theme="light"]' in light_html
+        assert 'window.__catSetTheme' in light_html
+        assert 'window.__catRefreshTheme' in light_html
+
+    # 2. theme_sync IPC updates browser theme_mode and re-themes live error-page WebViews
+    b = wb.CATWryBrowser.__new__(wb.CATWryBrowser)
+    b._closing = False
+    b.theme_mode = "dark"
+    fake_wv = MagicMock()
+    b._live_views = {"err1": fake_wv}
+    b._tab_error_state = {"err1": {"url": "https://gls.moodle.in/", "kind": "invalid", "code": "ERR_NAME_NOT_RESOLVED", "reapplied": 0}}
+    b._dispatch_ipc("theme_sync", {"theme": "light"})
+    assert b.theme_mode == "light"
+    assert any('__catSetTheme("light")' in str(c[0][0]) for c in fake_wv.eval_js.call_args_list)
+
+    # 3. restart_cat_cli(app=...) queues a clean handoff + calls app.exit() instead of spawning a competing TUI
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    fake_app = MagicMock()
+    assert rm.restart_cat_cli(app=fake_app, restart_browser=True) is True
+    assert fake_app.exit.call_count == 1
+    req = rm.consume_restart_request()
+    assert req is not None and req["restart_browser"] is True
+    assert rm.consume_restart_request() is None
+
+
+
 
 

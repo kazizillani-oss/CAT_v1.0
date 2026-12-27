@@ -371,6 +371,7 @@ class CATWryBrowser:
         self.suggest_open: bool = False
         self._tm_tick_counter: int = 0
         self.adaptive_dark: bool = False
+        self.theme_mode: str = "dark"
         self.search_engine: str = self._load_saved_search_engine()
         self.tabs: List[TabRecord] = []
         self.active_tab_id: str = ""
@@ -682,6 +683,7 @@ class CATWryBrowser:
             url=target_url,
             code=code,
             search_engine=getattr(self, "search_engine", DEFAULT_SEARCH_ENGINE),
+            theme=getattr(self, "theme_mode", ""),
         )
         try:
             wv.load_html(html_doc)
@@ -1180,6 +1182,17 @@ class CATWryBrowser:
                     v.eval_js(js)
                 except Exception:
                     pass
+        elif cmd == "theme_sync":
+            t = str(data.get("theme") or "").strip().lower()
+            if t in ("light", "dark"):
+                self.theme_mode = t
+                for tid in list(getattr(self, "_tab_error_state", {}).keys()):
+                    wv = self._live_views.get(tid)
+                    if wv is not None:
+                        try:
+                            wv.eval_js(f"window.__catSetTheme && window.__catSetTheme({json.dumps(t)});")
+                        except Exception:
+                            pass
         elif cmd == "toggle_tabs_layout":
             self.toggle_tabs_layout()
         elif cmd == "toggle_agent_drawer":

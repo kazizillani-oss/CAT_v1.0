@@ -2093,6 +2093,42 @@ def _launch_cat_terminal():
         }
         while True:
             ok, msg = launch_chat_app(repl, repl.history, stats)
+            restart_req = None
+            try:
+                from .ui.releases_modal import consume_restart_request
+                restart_req = consume_restart_request()
+            except Exception:
+                restart_req = None
+            if restart_req is not None:
+                # Textual has now completely torn down and released CONIN$/CONOUT$.
+                sanitize_terminal()
+                if restart_req.get("restart_browser", True):
+                    try:
+                        from .ui.releases_modal import _restart_cat_browser_if_running
+                        _restart_cat_browser_if_running()
+                    except Exception:
+                        pass
+                target_cwd = restart_req.get("cwd") or os.path.abspath(os.path.expanduser("~"))
+                try:
+                    from . import workspace as _ws
+                    if _ws.path_is_cat_source_dir(target_cwd) or not os.path.isdir(target_cwd):
+                        target_cwd = os.path.abspath(os.path.expanduser("~"))
+                except Exception:
+                    target_cwd = os.path.abspath(os.path.expanduser("~"))
+                import subprocess as _sp
+                cmd = [sys.executable, "-m", "calc_terminal.cli"]
+                env = os.environ.copy()
+                if sys.platform == "win32":
+                    lib_dir = os.path.join(
+                        os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local"),
+                        "Programs",
+                        "CAT",
+                        "lib",
+                    )
+                    if os.path.isdir(os.path.join(lib_dir, "calc_terminal")):
+                        env["PYTHONPATH"] = lib_dir + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+                    return _sp.call(cmd, cwd=target_cwd, env=env)
+                os.execve(sys.executable, cmd, env)
             if ok:
                 break
             if bios_backdrop_active:

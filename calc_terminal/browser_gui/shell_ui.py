@@ -1360,6 +1360,7 @@ SHELL_HTML = r"""<!doctype html>
     });
     document.getElementById("adaptive-chk").checked = prefs.adaptiveDark;
     document.getElementById("adaptive-btn").classList.toggle("active", prefs.adaptiveDark);
+    send({cmd: "theme_sync", theme: resolved});
   }
   if (mediaDark && mediaDark.addEventListener) {
     mediaDark.addEventListener("change", function () {
