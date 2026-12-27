@@ -2340,6 +2340,16 @@ def _tool_cat_browser(args):
     target = str(args.get("url") or args.get("target") or args.get("script") or "").strip()
 
     # Backend Agent Browser & Obscura capabilities for autonomous AI agents
+    if action in ("audit", "verify", "verify_site", "check_site"):
+        try:
+            _report_research_monitor("auditing", target, "cat_browser:audit")
+            from .tools_design_audit import audit_website, format_audit_report
+            res = audit_website(target, screenshot_dir=args.get("screenshot_dir"))
+            _report_research_monitor("done", target, "audit pass" if res.get("ok") else f"{len(res.get('issues') or [])} issue(s)")
+            return format_audit_report(res)
+        except Exception as e:
+            _report_research_monitor("error", target, "audit failed", error=str(e))
+            return f"Website audit failed: {e}"
     if action in ("agent_inspect", "agent_dom", "accessibility_tree"):
         try:
             _report_research_monitor("inspecting", target, f"cat_browser:{action}")
@@ -3153,12 +3163,46 @@ TOOLS = {
     },
     "cat_browser": {
         "run": _tool_cat_browser,
-        "desc": "Drive CAT Browser in agentic mode: open URLs, create new tabs, switch tabs, close tabs, list open tabs, evaluate JavaScript, and multitask seamlessly without crashes.",
-        "args": '{"action": "open", "url": "http://localhost:3000"}  (actions: open, new_tab, close_tab, switch_tab, list_tabs, eval_js, fetch, search)',
+        "desc": "Drive CAT Browser in agentic mode: open/switch/list tabs, inspect DOM/accessibility tree, stealth-fetch JS-rendered sites, and run full multi-viewport website audits (console errors, failed requests, broken images, overflow, SEO, a11y).",
+        "args": '{"action": "audit", "url": "http://localhost:3000"}  (actions: audit, agent_inspect, stealth_fetch, open, new_tab, close_tab, switch_tab, list_tabs, eval_js, fetch, search)',
         "perm_key": "device_control",
         "describe": lambda a: (f"CAT Browser: {a.get('action', 'open')}",
                                 str(a.get("url") or a.get("target") or a.get("script", "")),
                                 "Automate CAT Browser in agentic mode."),
+    },
+    "verify_website": {
+        "run": lambda a: _tool_cat_browser({**dict(a or {}), "action": "audit"}),
+        "desc": "Audit any live URL or local HTML file in headless Chromium (with static HTML fallback) for console errors, JS exceptions, failed requests, broken images, missing alt/title/viewport/meta-description/lang/H1/form labels, and horizontal overflow at mobile (375), tablet (768), desktop (1280), and wide (1920) viewports.",
+        "args": '{"url": "http://localhost:3000", "screenshot_dir": ".cat_audit"}',
+        "perm_key": "read_file",
+        "describe": lambda a: ("Verify website", str(a.get("url") or a.get("target", "")),
+                                "Audit site responsiveness, errors, SEO, and accessibility."),
+    },
+    "design_tokens": {
+        "run": lambda a: __import__("calc_terminal.tools_design_audit", fromlist=["generate_design_tokens"]).generate_design_tokens(
+            style=str((a or {}).get("style", "editorial")),
+            primary_hex=str((a or {}).get("primary_hex", "#4f46e5")),
+            name=str((a or {}).get("name", "cat-theme")),
+        ),
+        "desc": "Generate mathematically WCAG-AA-verified light/dark CSS design tokens (colors, fluid clamp typography, 4/8px spacing, radii, shadows, focus ring, 44px touch targets, reduced motion).",
+        "args": '{"style": "editorial", "primary_hex": "#4f46e5", "name": "cat-theme"}  (styles: editorial, retro, minimal)',
+        "perm_key": "read_file",
+        "describe": lambda a: ("Generate design tokens", str((a or {}).get("style", "editorial")),
+                                "Create WCAG-verified CSS UI/UX design tokens."),
+    },
+    "design_document": {
+        "run": lambda a: __import__("calc_terminal.tools_design_audit", fromlist=["create_styled_document"]).create_styled_document(
+            workspace.resolve_writable_path(str((a or {}).get("output_path", "report.html"))),
+            str((a or {}).get("title", "Document")),
+            list((a or {}).get("sections") or []),
+            subtitle=str((a or {}).get("subtitle", "")),
+            fmt=str((a or {}).get("format", "auto")),
+        ),
+        "desc": "Generate a polished, publication-ready styled .docx, .pdf, or responsive editorial .html document with typography, callout boxes, tables, and print CSS.",
+        "args": '{"output_path": "docs/report.pdf", "title": "...", "subtitle": "...", "sections": [{"heading": "...", "body": "...", "bullets": [], "callout": "", "table": {"headers": [], "rows": []}}]}',
+        "perm_key": "write_file",
+        "describe": lambda a: ("Design document", str((a or {}).get("output_path", "")),
+                                "Create a styled DOCX, PDF, or HTML document."),
     },
 }
 
@@ -3259,6 +3303,14 @@ Unlike a passive chatbot, you directly OPERATE real tools:
 - **Direct & High-Signal**: Be direct, witty, and intellectually honest. Avoid sycophantic corporate
   filler and fluff. Deliver production-grade, rock-solid solutions.
 
+**CO-WORK ENGINEERING, DESIGN & VERIFICATION STANDARD (Web, Apps, Software, CLI, Automation, Docs)**:
+- **Architect First**: For multi-file websites, apps, CLIs, or automation workflows, design clean modular architecture (clear separation of state/data/UI/services, strict input validation, error boundaries, and tests) before editing files.
+- **High-Craft Design System**: Never ship generic unstyled templates. Call `design_tokens` (or define equivalent CSS custom properties: surface, ink, muted, accent, border, radius, spacing scale), use fluid typography (`clamp(...)`), balanced negative space, crisp dark/light parity, accessible contrast (`>=4.5:1`), `>=44px` mobile tap targets, visible `:focus-visible` states, smooth subtle micro-interactions, `prefers-reduced-motion`, and real empty/loading/error states. Avoid bulky multi-row chrome, jarring stripe backgrounds, and solid opaque boxes behind transparent icons/sprites.
+- **Mandatory Browser Verification Loop**: After building or editing ANY website or web app, inspect it with `verify_website` (or `cat_browser` with `action="audit"` / `agent_inspect`) across mobile (`375px`), tablet (`768px`), desktop (`1280px`), and wide (`1920px`). Fix **every** console error, JS exception, broken image, failed request, missing SEO/a11y tag, or horizontal overflow found, then re-verify before reporting completion.
+- **Polished CLI & Software Engineering**: CLIs must include clear `--help`, subcommands, deterministic exit codes, `--json` machine output where useful, safe path handling, and helpful errors.
+- **Document Design**: Use `design_document` to generate clean, publication-ready `.docx`, `.pdf`, or editorial `.html` deliverables with structured headings, callouts, tables, and print CSS (never invent facts or fake metrics).
+- **Task-Appropriate Reply Style**: Use crisp engineering summaries (WHAT WAS FOUND, WHAT WAS BUILT, VERIFICATION, FINAL ANSWER) for software/web/doc tasks; reserve GIVEN/FIND/FORMULA/SUBSTITUTION strictly for numerical science/math calculations.
+
 {_PROTOCOL}
 - When the user's message contains several distinct questions (e.g. "(a)
   ... (b) ... (c) ..." or multiple sentences each asking for a value),
@@ -3353,7 +3405,8 @@ You have full capability and authority to automate the terminal, file systems, c
 - **Complete File & Directory Automation**: Create, write, edit, rewrite, move, and delete real files and folders (`read_file`, `write_file`, `edit_file`, `create_folder`, `delete_file`, `rename_file`, `list_directory`, `search_workspace`).
 - **Full Computer & Device Automation**: Automate the host computer and connected devices (`device_action`: desktop automation, run PowerShell system scripts, launch applications, capture screenshots, automate Android phones/tablets via adb, and automate web browsers).
 - **Autonomous Project Creation & Scaffolding**: Build production-ready, clean, modern code, scaffold projects (e.g. Vite, React, Next.js, Python, Rust, Go), configure dependencies, and verify everything works.
-- **Responsive Website Craft & Inspection**: For any website/UI task, build semantic HTML5 with mobile-first fluid layouts (phone ~360px, tablet ~768px, desktop ~1280px+, ultrawide), CSS Grid/Flexbox with zero horizontal overflow, accessible contrast and visible keyboard focus states, and `prefers-reduced-motion` support. Use `cat_browser` (`agent_inspect` / `stealth_fetch`) or `fetch_web_page` to understand target websites accurately before reproducing or integrating them.
+- **Responsive Website Craft & Inspection**: For any website/UI task, build semantic HTML5 with mobile-first fluid layouts (phone ~360px, tablet ~768px, desktop ~1280px+, ultrawide), CSS Grid/Flexbox with zero horizontal overflow, deliberate design tokens & fluid `clamp()` typography, dark/light theme parity, accessible contrast and visible keyboard focus states, real empty/loading/error states, and `prefers-reduced-motion` support. ALWAYS run `verify_website` (or `cat_browser` with `action="audit"`) after building/updating a web page, fix every reported console error, failed request, broken image, a11y/SEO defect, or viewport overflow, and re-verify before finishing.
+- **Co-Work App, Software, CLI & Document Craft**: Design clean modular architectures for apps/software/CLIs (clear separation of concerns, strict validation, tests, `--help`/exit codes for CLIs) and use `design_document` to craft polished `.docx`, `.pdf`, or editorial `.html` documents and reports.
 - **Inspect First & Ground Yourself**: Use `inspect_project` and `list_directory` before acting to inspect existing project structure. When the user asks how to see, view, or test a project (e.g. portfolio, web app), inspect its manifests (package.json) first, run its dev server via `run_terminal` (which auto-detects the local URL without hanging), and provide the localhost URL to the user.
 - **Self-Correction**: When a command or test returns an error or non-zero exit code, diagnose the root cause, fix the issue, and re-run to verify.
 
@@ -4383,6 +4436,36 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                     system_prompt += "\n\n## Assigned Skills:\n" + "\n\n".join(skill_prompts) + "\n"
         except Exception:
             pass
+    # Auto-activate relevant built-in Co-Work / design / architecture / doc skills
+    try:
+        from .skills.registry import get_skill_registry
+        _ut_low = str(user_text or "").lower()
+        _auto_skill_map = (
+            (("website", "web app", "landing page", "portfolio", "frontend", "html", "css", "ui ", "ux ", "redesign"), ("frontend-design", "ui-ux-pro-max")),
+            (("architecture", "diagram", "system design", "api ", "database", "backend", "schema"), ("archify", "cat-api-builder")),
+            (("document", "report", "pdf", "docx", "proposal", "whitepaper", "manual", "docs"), ("documentation",)),
+            (("verify site", "audit", "browser", "playwright", "scrape", "check website", "seo"), ("browser-automation", "seo-optimization")),
+        )
+        _wanted = []
+        for _kws, _sids in _auto_skill_map:
+            if any(_k in _ut_low for _k in _kws):
+                for _sid in _sids:
+                    if _sid.lower() not in _loaded_skill_ids and _sid not in _wanted:
+                        _wanted.append(_sid)
+        if _wanted:
+            _sreg = get_skill_registry()
+            _blocks = []
+            for _sid in _wanted[:2]:
+                _sdef = _sreg.get(_sid)
+                if _sdef and _sdef.is_enabled():
+                    _instr = (_sreg.get_instructions(_sdef.id) or _sdef.prompt_instructions or "").strip()
+                    if _instr:
+                        _blocks.append(f"### Auto-Skill: {_sdef.name}\n{_instr[:1600]}")
+                        _loaded_skill_ids.add(_sid.lower())
+            if _blocks:
+                system_prompt += "\n\n## Active Co-Work Design & Engineering Guides:\n" + "\n\n".join(_blocks) + "\n"
+    except Exception:
+        pass
     try:
         from . import project_rules as _prules
         _rules_ctx = _prules.load_rules_for_prompt(workspace_root=workspace.root_dir())
@@ -5165,7 +5248,7 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                 "read_file", "list_directory", "search_workspace", "inspect_project",
                 "archive_list", "calc", "calculate", "solve_custom", "plot_formula",
                 "archive_validate", "web_search", "search", "fetch_web_page",
-                "deep_research", "delegate_task_to_kitty", "cat_browser",
+                "deep_research", "delegate_task_to_kitty", "cat_browser", "verify_website", "design_tokens",
             }
             can_parallel = len(batch) > 1 and all(tc.name in read_only_tools for tc in batch)
 

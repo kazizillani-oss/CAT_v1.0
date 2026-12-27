@@ -4928,6 +4928,21 @@ if TEXTUAL_AVAILABLE:
             if not key:
                 return
 
+            # Route keys directly to active mini-game arcade so Esc never cancels AI
+            # streaming and arrows/WASD/Space never leak into the hidden composer.
+            try:
+                _mg = self.conversation.get_minigame_panel() if getattr(self, "conversation", None) is not None else None
+                if _mg is not None and not getattr(_mg, "_paused_for_permission", False):
+                    if _mg.handle_direct_key(key):
+                        try:
+                            event.stop()
+                            event.prevent_default()
+                        except Exception:
+                            pass
+                        return
+            except Exception:
+                pass
+
             # IDE Command Palette shortcut & normalized key
             try:
                 from ..editor.shortcuts import normalize_key
@@ -7865,11 +7880,29 @@ if TEXTUAL_AVAILABLE:
                 card = PermissionCard(request_id, "execute_python", "Run Python",
                                        "Calculate/simulate the requested result.")
                 self.conversation.mount_item(card)
+                self.conversation.pause_minigame_for_permission(True)
                 return
             if replace_turn_id is not None:
                 self._regenerate_turn(replace_turn_id, text, attachments, parent_turn_id)
             else:
                 self._begin_assistant_turn(text, attachments, parent_turn_id=parent_turn_id)
+
+        def _resume_minigame_if_no_pending_perms(self):
+            if (
+                not self._pending_permissions
+                and not self._pending_tool_permissions
+                and not self._pending_tool_questions
+            ):
+                try:
+                    self.conversation.pause_minigame_for_permission(False)
+                except Exception:
+                    pass
+
+        def _open_minigames_in_chat(self, game_id="mario"):
+            try:
+                self.conversation.open_minigame_panel(game_id=game_id)
+            except Exception as ex:
+                _log.warning("Could not open mini-game panel: %s", ex)
 
         def on_permission_granted(self, event: PermissionGranted):
             try:
@@ -7887,6 +7920,7 @@ if TEXTUAL_AVAILABLE:
                         pass
                 result["decision"] = decision
                 waiter.set()
+                self._resume_minigame_if_no_pending_perms()
                 try:
                     self.post_message(AgentActivity(None, "tool_execution"))
                 except Exception:
@@ -7896,6 +7930,7 @@ if TEXTUAL_AVAILABLE:
             decision = "always_allow" if event.remember else "allow_once"
             perm.manager.decide(event.key, decision, "Run Python",
                                  "Calculate/simulate the requested result.")
+            self._resume_minigame_if_no_pending_perms()
             if pending:
                 text, attachments, parent_turn_id, replace_turn_id = pending
                 if replace_turn_id is not None:
@@ -7919,6 +7954,7 @@ if TEXTUAL_AVAILABLE:
                         pass
                 result["decision"] = decision
                 waiter.set()
+                self._resume_minigame_if_no_pending_perms()
                 try:
                     self.post_message(AgentActivity(None, "thinking"))
                 except Exception:
@@ -7927,6 +7963,7 @@ if TEXTUAL_AVAILABLE:
             self._pending_permissions.pop(event.request_id, None)
             perm.manager.decide(event.key, decision, "Run Python",
                                  "Calculate/simulate the requested result.")
+            self._resume_minigame_if_no_pending_perms()
             verb = "Always denied" if event.remember else "Denied"
             note = self.session.add_system_turn(f"{verb} \u2014 not running that.",
                                                  mode=self._current_ai_mode)
@@ -7943,6 +7980,7 @@ if TEXTUAL_AVAILABLE:
                 waiter, result = tool_pending
                 result["decision"] = "cancel"
                 waiter.set()
+                self._resume_minigame_if_no_pending_perms()
                 try:
                     self.post_message(AgentActivity(None, "thinking"))
                 except Exception:
@@ -7951,6 +7989,7 @@ if TEXTUAL_AVAILABLE:
             self._pending_permissions.pop(event.request_id, None)
             perm.manager.decide(event.key, "cancel", "Run Python",
                                  "Calculate/simulate the requested result.")
+            self._resume_minigame_if_no_pending_perms()
             note = self.session.add_system_turn("Cancelled \u2014 nothing ran.",
                                                  mode=self._current_ai_mode)
             self.conversation.add_complete(note.turn_id, "system", note.text,
@@ -7967,6 +8006,7 @@ if TEXTUAL_AVAILABLE:
                 result["decision"] = event.answer
                 result["answer"] = event.answer
                 waiter.set()
+                self._resume_minigame_if_no_pending_perms()
                 try:
                     self.post_message(AgentActivity(None, "thinking"))
                 except Exception:
@@ -7999,6 +8039,7 @@ if TEXTUAL_AVAILABLE:
                     card = PermissionCard(request_id, key, action_label, reason, path=path)
                     self._pending_tool_permissions[request_id] = (waiter, result)
                     self.conversation.mount_item(card)
+                self.conversation.pause_minigame_for_permission(True)
 
                 try:
                     from .events import AgentActivity as _AA
@@ -8829,9 +8870,25 @@ if TEXTUAL_AVAILABLE:
 
         def on_streaming_finished(self, event: StreamingFinished):
             try:
+                from .. import activity as _act_mod
+                _gid = f"gen-{event.turn_id}"
+                _gact = _act_mod.manager.get(_gid) if hasattr(_act_mod.manager, "get") else None
+                if _gact is None or getattr(_gact, "status", "") in (_act_mod.STATUS_RUNNING, _act_mod.STATUS_STARTED):
+                    _act_mod.manager.update(
+                        _gid,
+                        status=_act_mod.STATUS_COMPLETED,
+                        result="Done",
+                    )
+            except Exception:
+                pass
+            try:
                 self.status_line.refresh_status()
             except Exception as exc:
                 _log.warning("Safe status_line refresh error in on_streaming_finished: %s", exc)
+            try:
+                self.conversation.notify_minigame_ai_finished()
+            except Exception:
+                pass
 
         @work(thread=True)
         def _stream_worker(self, prompt, turn_id, before_turn_id=None, attachments=None,
@@ -9089,13 +9146,34 @@ if TEXTUAL_AVAILABLE:
                         pass
 
                     _last_step_open = False
+                    _live_step_seq = 0
+                    _live_open_by_tool: dict = {}
+
+                    def _act_meta_for_tool(tname: str):
+                        tl = (tname or "").lower()
+                        if tl in ("read_file", "search_files", "grep", "cat_read"):
+                            return ("FILE_READ", "DISCOVERY")
+                        if tl in ("write_file", "edit_file", "create_folder", "delete_file", "rename_file", "patch_file"):
+                            return ("EDIT", "IMPLEMENTATION")
+                        if tl in ("run_terminal", "run_command", "shell", "execute"):
+                            return ("TERMINAL", "IMPLEMENTATION")
+                        if tl in ("run_tests", "run_build", "pytest"):
+                            return ("TEST", "VALIDATION")
+                        if tl in ("web_search", "deep_research", "fetch_web_page", "verify_website", "cat_browser"):
+                            return ("SEARCH", "DISCOVERY")
+                        if tl in ("inspect_project", "list_directory", "search_workspace", "design_tokens", "design_document"):
+                            return ("ANALYSIS", "ANALYSIS")
+                        if tl in ("delegate_task_to_kitty", "spawn_subagent"):
+                            return ("SUBAGENT", "IMPLEMENTATION")
+                        return ("SYSTEM", "IMPLEMENTATION")
 
                     def _on_agent_step(name, args):
-                        nonlocal _last_step_open
+                        nonlocal _last_step_open, _live_step_seq
                         args = args or {}
-                        target = (args.get("path") or args.get("command")
-                                  or args.get("query") or args.get("packages")
-                                  or args.get("expression") or args.get("target_kitty") or "").strip()
+                        target = (args.get("path") or args.get("output_path") or args.get("url")
+                                  or args.get("command") or args.get("query") or args.get("packages")
+                                  or args.get("expression") or args.get("target_kitty")
+                                  or args.get("action") or "").strip()
                         suffix = f"  `{target}`" if target else ""
                         self._activity["last_step"] = f"{name}{target and ' ' + target}"
                         if args.get("path"):
@@ -9103,35 +9181,76 @@ if TEXTUAL_AVAILABLE:
                         prefix = "\n" if (_last_step_open or pieces) else ""
                         status_line(f"{prefix}> 🔧 **{name}**{suffix}")
                         _last_step_open = True
+                        # Real per-step entry in Live Activities timeline!
+                        try:
+                            from .. import activity as _act_mod
+                            _live_step_seq += 1
+                            _aid = f"step-{turn_id}-{_live_step_seq}"
+                            _cat, _phase = _act_meta_for_tool(name)
+                            _short_tgt = (target[:64] + "…") if len(target) > 64 else target
+                            _title = f"{name} · {_short_tgt}" if _short_tgt else str(name)
+                            _act_mod.manager.create(
+                                id=_aid,
+                                type=_act_mod.TYPE_TOOL,
+                                action=str(name),
+                                title=_title,
+                                status=_act_mod.STATUS_RUNNING,
+                                turn_id=turn_id,
+                                category=getattr(_act_mod, f"CAT_{_cat}", _act_mod.CAT_SYSTEM),
+                                phase=getattr(_act_mod, f"PHASE_{_phase}", _act_mod.PHASE_IMPLEMENTATION),
+                                details=target[:240],
+                            )
+                            _live_open_by_tool.setdefault(str(name), []).append(_aid)
+                        except Exception:
+                            pass
                         activity("tool_execution")
                         _tab_status(active=True, step_label=name)
 
                     def _on_agent_tool_result(name, args, obs):
                         nonlocal _last_step_open
                         try:
-                            from ..truth_engine import classify_tool_result, STATUS_FAILED, STATUS_TIMED_OUT, STATUS_CANCELLED, STATUS_PERMISSION_DENIED, STATUS_VERIFICATION_PENDING
+                            from ..truth_engine import classify_tool_result
                             st, reason = classify_tool_result(name, obs)
                         except Exception:
                             st, reason = "succeeded", "ok"
                         if st == "failed":
                             mark = f"✖ failed ({reason})"
                             ok = False
+                            _ast = "failed"
                         elif st == "timed_out":
                             mark = "⏱ timed out"
                             ok = False
+                            _ast = "failed"
                         elif st == "cancelled":
                             mark = "⊘ cancelled"
                             ok = False
+                            _ast = "cancelled"
                         elif st == "permission_denied":
                             mark = "✖ denied"
                             ok = False
+                            _ast = "failed"
                         elif st == "verification_pending":
                             mark = "◐ unverified"
                             ok = True
+                            _ast = "completed"
                         else:
                             mark = "✔ completed"
                             ok = True
+                            _ast = "completed"
                         status_line(f" — {mark}\n\n")
+                        try:
+                            from .. import activity as _act_mod
+                            _bucket = _live_open_by_tool.get(str(name)) or []
+                            _aid = _bucket.pop(0) if _bucket else None
+                            if _aid:
+                                _act_mod.manager.update(
+                                    _aid,
+                                    status=getattr(_act_mod, f"STATUS_{_ast.upper()}", _act_mod.STATUS_COMPLETED),
+                                    result=mark,
+                                    details=(str(obs or "")[:220]),
+                                )
+                        except Exception:
+                            pass
                         _last_step_open = False
                         activity("thinking")
                         if ok:
@@ -9483,6 +9602,10 @@ if TEXTUAL_AVAILABLE:
                     self._system_note(str(ve))
                 except Exception as e:
                     self._system_note(f"Cursor update failed: {e}")
+                return
+            if word in ("/games", "/arcade", "/minigames"):
+                from .cat_minigames import resolve_game_id
+                self._open_minigames_in_chat(game_id=resolve_game_id(arg))
                 return
             if word in ("/mousecursor", "/mouse"):
                 try:

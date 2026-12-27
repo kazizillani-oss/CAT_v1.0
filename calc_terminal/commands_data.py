@@ -247,6 +247,7 @@ COMMANDS = [
     ("/restart", "Restart both CAT CLI and CAT Browser together"),
     ("/cursor", "Switch CAT CLI custom text-caret style & theme color"),
     ("/mousecursor", "Toggle Kawaii Cat OS mouse cursor while CAT terminal is focused (on/off)"),
+    ("/games", "Open retro 3D pixel CAT games (Cat The Rescuer, Cat-Tail, Cat Rush, Flying Cat, Cat Runner)"),
     ("/update check", "Check for newer CAT releases on configured channel"),
     ("/update preview", "Preview release notes and breaking changes for an update"),
     ("/update install", "Safely install an update with pre-update snapshot"),
@@ -302,7 +303,7 @@ COMMANDS = [
 # this list is unsupported, this is just the set worth a native,
 # no-suspend round trip.
 NATIVE_UI_COMMANDS = {
-    "/check", "/restart", "/relaunch", "/cursor", "/mousecursor", "/whatsnew", "/version",
+    "/check", "/restart", "/relaunch", "/cursor", "/mousecursor", "/games", "/arcade", "/whatsnew", "/version",
     "/update","/clear", "/theme", "/model", "/tokens", "/composer",
                        "/history", "/memory", "/about", "/help", "/exit",
                        "/mode", "/notebook", "/agent", "/build", "/plan", "/ai",

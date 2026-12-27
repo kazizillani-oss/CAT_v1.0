@@ -1899,6 +1899,106 @@ if TEXTUAL_AVAILABLE:
             except Exception:
                 pass
 
+        # ---------------------------------- embedded mini-game arcade --
+        def get_minigame_panel(self):
+            panel = getattr(self, "_minigame_panel", None)
+            if panel is not None and getattr(panel, "is_mounted", False):
+                return panel
+            return None
+
+        def set_chat_hidden_for_game(self, hidden: bool):
+            """Hide sibling chat widgets while playing so the arcade gets the FULL
+            distraction-free viewport & focus; reveal cleanly when AI responds,
+            permission is requested, or the arcade closes."""
+            panel = self.get_minigame_panel() or getattr(self, "_minigame_panel", None)
+            hidden_list = list(getattr(self, "_hidden_by_game", []) or [])
+            if hidden:
+                self._game_chat_hidden = True
+                for child in list(self.children):
+                    if child is panel or getattr(child, "__class__", None).__name__ == "CATMiniGamePanel":
+                        try:
+                            child.display = True
+                        except Exception:
+                            pass
+                        continue
+                    try:
+                        if getattr(child, "display", True):
+                            child.display = False
+                            if child not in hidden_list:
+                                hidden_list.append(child)
+                    except Exception:
+                        pass
+                if panel is not None:
+                    try:
+                        panel.display = True
+                    except Exception:
+                        pass
+                self._hidden_by_game = hidden_list
+                try:
+                    self.scroll_home(animate=False)
+                except Exception:
+                    pass
+            else:
+                self._game_chat_hidden = False
+                for child in hidden_list:
+                    try:
+                        child.display = True
+                    except Exception:
+                        pass
+                self._hidden_by_game = []
+                try:
+                    self.scroll_end(animate=False)
+                except Exception:
+                    pass
+
+        def restore_chat_after_game(self):
+            self.set_chat_hidden_for_game(False)
+
+        def open_minigame_panel(self, game_id="mario"):
+            """Mount (or switch) the retro CAT mini-game arcade, hiding chat
+            temporarily until AI finishes responding or the arcade closes."""
+            panel = self.get_minigame_panel()
+            if panel is not None:
+                panel.switch_game(game_id)
+                self.set_chat_hidden_for_game(True)
+                return panel
+            try:
+                from .cat_minigames import CATMiniGamePanel
+                if CATMiniGamePanel is None:
+                    return None
+                panel = CATMiniGamePanel(initial_game=game_id)
+                self._minigame_panel = panel
+                self.mount(panel)
+                self.set_chat_hidden_for_game(True)
+                return panel
+            except Exception:
+                self._minigame_panel = None
+                self.set_chat_hidden_for_game(False)
+                return None
+
+        def pause_minigame_for_permission(self, paused: bool):
+            panel = self.get_minigame_panel()
+            if panel is not None:
+                try:
+                    if paused:
+                        # Surface permission card cleanly while pausing gameplay!
+                        self.set_chat_hidden_for_game(False)
+                    elif not getattr(panel, "_ai_finished_win", False):
+                        self.set_chat_hidden_for_game(True)
+                    panel.pause_for_permission(paused)
+                except Exception:
+                    pass
+
+        def notify_minigame_ai_finished(self):
+            panel = self.get_minigame_panel()
+            if panel is not None:
+                try:
+                    # Reveal the finished AI reply right beneath the victory banner!
+                    self.set_chat_hidden_for_game(False)
+                    panel.notify_ai_finished()
+                except Exception:
+                    pass
+
         def mount_item(self, widget):
             """Escape hatch for widgets this view doesn't own the class
             of (e.g. a PermissionCard built by permission_panel.py) but
