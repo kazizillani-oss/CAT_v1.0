@@ -242,6 +242,9 @@ COMMANDS = [
     ("/local providers", "Inspect local AI runtime status and daemon health"),
     ("/local status", "Check local Ollama service connectivity"),
     ("/local test", "Execute benchmark test against a local model"),
+    ("/check", "Check GitHub repo commits, PyPI, and npm for new CAT updates"),
+    ("/update", "Update both CAT CLI and CAT Browser to the latest release"),
+    ("/restart", "Restart both CAT CLI and CAT Browser together"),
     ("/update check", "Check for newer CAT releases on configured channel"),
     ("/update preview", "Preview release notes and breaking changes for an update"),
     ("/update install", "Safely install an update with pre-update snapshot"),
@@ -297,6 +300,7 @@ COMMANDS = [
 # this list is unsupported, this is just the set worth a native,
 # no-suspend round trip.
 NATIVE_UI_COMMANDS = {
+    "/check", "/restart", "/relaunch", "/whatsnew", "/version",
     "/update","/clear", "/theme", "/model", "/tokens", "/composer",
                        "/history", "/memory", "/about", "/help", "/exit",
                        "/mode", "/notebook", "/agent", "/build", "/plan", "/ai",

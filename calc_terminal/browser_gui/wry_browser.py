@@ -675,6 +675,8 @@ class CATWryBrowser:
         wv = self._live_views.get(tab_id)
         if wv is None:
             return
+        # Note: wryview's load_html() triggers on_navigation with data:text/html;
+        # make sure _tab_error_state is set before invoking load_html() (always true via _apply_error_page).
         html_doc = render_error_page(
             kind,
             url=target_url,
@@ -792,6 +794,13 @@ class CATWryBrowser:
     # ── Content callbacks & guarded ProcessFailed ─────────────────────────
 
     def _on_content_nav(self, tab_id: str, url: str) -> bool:
+        low = str(url or "").strip().lower()
+        # Allow wryview's internal load_html() navigation ONLY while this tab is
+        # displaying one of CAT Browser's own trusted retro error pages.
+        if tab_id in getattr(self, "_tab_error_state", {}) and (
+            low == "about:blank" or low.startswith("data:text/html")
+        ):
+            return True
         if not is_url_allowed(url):
             logger.warning("Blocked disallowed navigation in tab %s: %s", tab_id, url)
             return False
@@ -803,7 +812,7 @@ class CATWryBrowser:
 
     def _on_content_load(self, tab_id: str, event, url: str) -> None:
         rec = self._get_tab(tab_id)
-        if rec is not None and url and is_url_allowed(url):
+        if rec is not None and url and is_url_allowed(url) and tab_id not in getattr(self, "_tab_error_state", {}):
             rec.url = url
             rec.nav_started = True
         if event == self._wryview.PageLoadEvent.Started:

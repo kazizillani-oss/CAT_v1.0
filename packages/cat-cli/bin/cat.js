@@ -102,6 +102,16 @@ function main() {
     process.exit(1);
   }
 
+  // Prefer the synced %LOCALAPPDATA%\Programs\CAT\lib runtime when present on Windows
+  // so npm `cat` always runs the exact same updated code as `cat.cmd` and CATBrowser.exe.
+  if (process.platform === 'win32') {
+    const localApp = process.env.LOCALAPPDATA || path.join(require('os').homedir(), 'AppData', 'Local');
+    const syncedLib = path.join(localApp, 'Programs', 'CAT', 'lib');
+    if (fs.existsSync(path.join(syncedLib, 'calc_terminal', '__init__.py'))) {
+      process.env.PYTHONPATH = syncedLib + (process.env.PYTHONPATH ? path.delimiter + process.env.PYTHONPATH : '');
+    }
+  }
+
   if (!isCatInstalled(pythonCmd)) {
     const localDir = path.resolve(__dirname, '../../../');
     const hasLocal = fs.existsSync(path.join(localDir, 'calc_terminal', '__init__.py'));

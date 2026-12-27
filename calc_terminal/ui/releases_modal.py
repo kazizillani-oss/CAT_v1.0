@@ -1,10 +1,16 @@
 """
-CAT UI — releases_modal.py: Update Center, GitHub Releases & Restart-to-Update.
+CAT UI — releases_modal.py: Update Center, GitHub Push Watcher & Restart-to-Update.
 
-Checks live versions from GitHub Releases (`kazizillani-oss/CAT_v1.0`),
-PyPI (`cct-cli`), and npm (`@fomojiauth/catcli`), creates a safety checkpoint
-via `update_manager` before upgrading, runs real `pip`/`npm` updates when
-requested, and provides clean in-place restart (`restart_cat_cli`).
+Features:
+- Checks live updates from:
+  * GitHub repo commits (`kazizillani-oss/CAT_v1.0/commits?per_page=1`)
+  * GitHub latest release (`kazizillani-oss/CAT_v1.0/releases/latest`)
+  * PyPI (`cct-cli`) & npm (`@fomojiauth/catcli`)
+- Detects newly pushed commits and surfaces `UpdateAvailableModal` popup in CAT CLI.
+- `/check`: checks immediately and shows status + opens popup if an update arrived.
+- `/update`: creates a safety checkpoint, updates BOTH CAT CLI (pip + synced runtime)
+  and CAT Browser (`install_browser_as_app()` rebuilding `CATBrowser.exe`).
+- `/restart`: cleanly restarts BOTH CAT CLI and any running CAT Browser process.
 """
 
 from __future__ import annotations
@@ -12,11 +18,14 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
+import time
 import urllib.request
 import webbrowser
+from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 TEXTUAL_AVAILABLE = True
@@ -35,9 +44,14 @@ except Exception:
 
 CAT_GITHUB_REPO = "kazizillani-oss/CAT_v1.0"
 CAT_RELEASES_API_URL = f"https://api.github.com/repos/{CAT_GITHUB_REPO}/releases/latest"
+CAT_COMMITS_API_URL = f"https://api.github.com/repos/{CAT_GITHUB_REPO}/commits?per_page=1"
 CAT_PYPI_JSON_URL = "https://pypi.org/pypi/cct-cli/json"
 CAT_NPM_LATEST_URL = "https://registry.npmjs.org/@fomojiauth/catcli/latest"
 CAT_CURRENT_VERSION = _APP_VERSION
+
+_STATE_DIR = os.path.join(os.path.expanduser("~"), ".cat_updates")
+_SEEN_COMMIT_PATH = os.path.join(_STATE_DIR, "last_seen_commit.txt")
+_DISMISSED_COMMIT_PATH = os.path.join(_STATE_DIR, "dismissed_commit.txt")
 
 
 def _parse_semver(ver: str) -> Tuple[int, ...]:
@@ -54,85 +68,185 @@ def is_newer_version(remote: str, current: str = CAT_CURRENT_VERSION) -> bool:
     return _parse_semver(remote) > _parse_semver(current)
 
 
-def _fetch_json(url: str, timeout: float = 4.0) -> Optional[Dict[str, Any]]:
+def _read_text(path: str) -> str:
+    try:
+        if os.path.isfile(path):
+            with open(path, "r", encoding="utf-8") as f:
+                return f.read().strip()
+    except OSError:
+        pass
+    return ""
+
+
+def _write_text(path: str, text: str) -> None:
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(str(text or "").strip())
+    except OSError:
+        pass
+
+
+def get_last_seen_commit() -> str:
+    return _read_text(_SEEN_COMMIT_PATH)
+
+
+def set_last_seen_commit(sha: str) -> None:
+    if sha:
+        _write_text(_SEEN_COMMIT_PATH, sha.strip())
+
+
+def get_dismissed_commit() -> str:
+    return _read_text(_DISMISSED_COMMIT_PATH)
+
+
+def set_dismissed_commit(sha: str) -> None:
+    if sha:
+        _write_text(_DISMISSED_COMMIT_PATH, sha.strip())
+
+
+def _fetch_json(url: str, timeout: float = 4.0) -> Any:
     headers = {
         "User-Agent": f"CAT-CLI/{CAT_CURRENT_VERSION} (update-checker)",
-        "Accept": "application/json",
+        "Accept": "application/vnd.github+json",
     }
     req = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             if resp.status == 200:
-                data = json.loads(resp.read().decode("utf-8", errors="replace"))
-                return data if isinstance(data, dict) else None
+                return json.loads(resp.read().decode("utf-8", errors="replace"))
     except Exception:
         pass
     return None
 
 
+def fetch_latest_repo_commit(timeout: float = 4.0) -> Optional[Dict[str, str]]:
+    """Fetch the latest commit pushed to `kazizillani-oss/CAT_v1.0`."""
+    data = _fetch_json(CAT_COMMITS_API_URL, timeout=timeout)
+    if not isinstance(data, list) or not data:
+        return None
+    item = data[0] if isinstance(data[0], dict) else None
+    if not item or not item.get("sha"):
+        return None
+    commit = item.get("commit") or {}
+    author = commit.get("author") or {}
+    msg = str(commit.get("message") or "").strip().splitlines()
+    sha = str(item["sha"]).strip()
+    return {
+        "sha": sha,
+        "short_sha": sha[:10],
+        "message": msg[0][:120] if msg else "New commit pushed",
+        "author": str(author.get("name") or "maintainer"),
+        "date": str(author.get("date") or "")[:19].replace("T", " "),
+        "html_url": str(item.get("html_url") or f"https://github.com/{CAT_GITHUB_REPO}/commits"),
+    }
+
+
 def fetch_latest_release(timeout: float = 3.5) -> Dict[str, Any]:
-    """Fetch the latest release metadata from GitHub API + PyPI/npm, with offline fallback."""
+    """Fetch latest GitHub release + latest pushed commit + PyPI/npm versions."""
     gh = _fetch_json(CAT_RELEASES_API_URL, timeout=timeout)
+    if not isinstance(gh, dict):
+        gh = None
+    commit = fetch_latest_repo_commit(timeout=timeout)
     pypi = _fetch_json(CAT_PYPI_JSON_URL, timeout=timeout)
+    if not isinstance(pypi, dict):
+        pypi = None
     npm = _fetch_json(CAT_NPM_LATEST_URL, timeout=timeout)
+    if not isinstance(npm, dict):
+        npm = None
 
     pypi_ver = str(((pypi or {}).get("info") or {}).get("version") or "").strip()
     npm_ver = str((npm or {}).get("version") or "").strip()
 
-    if gh:
-        tag = str(gh.get("tag_name") or f"v{CAT_CURRENT_VERSION}")
-        clean_tag = tag.lstrip("vV")
-        return {
-            "online": True,
-            "tag_name": tag,
-            "name": gh.get("name") or f"CAT CLI {tag}",
-            "published_at": str(gh.get("published_at") or "")[:10],
-            "html_url": gh.get("html_url") or f"https://github.com/{CAT_GITHUB_REPO}/releases",
-            "body": gh.get("body") or "No release notes provided.",
-            "pypi_version": pypi_ver,
-            "npm_version": npm_ver,
-            "update_available": (
-                is_newer_version(clean_tag, CAT_CURRENT_VERSION)
-                or is_newer_version(pypi_ver, CAT_CURRENT_VERSION)
-                or is_newer_version(npm_ver, CAT_CURRENT_VERSION)
-            ),
-        }
+    seen_sha = get_last_seen_commit()
+    latest_sha = str((commit or {}).get("sha") or "")
+    commit_update = bool(latest_sha and latest_sha != seen_sha)
+    # Seed baseline on very first offline-to-online run? No — treat a brand new
+    # pushed commit as available only when seen_sha is set and differs, OR expose
+    # latest_commit clearly in /check! Wait: if seen_sha is empty, record first
+    # seen commit ONLY during silent background boot? Better: expose `is_new_push`.
+    is_new_push = bool(latest_sha and seen_sha and latest_sha != seen_sha)
 
-    latest_known = pypi_ver or npm_ver or CAT_CURRENT_VERSION
-    return {
-        "online": bool(pypi or npm),
-        "tag_name": f"v{latest_known}",
-        "name": f"CAT CLI v{CAT_CURRENT_VERSION} — Release & Update Center",
-        "published_at": "2026-12-27",
-        "html_url": f"https://github.com/{CAT_GITHUB_REPO}/releases",
-        "pypi_version": pypi_ver,
-        "npm_version": npm_ver,
-        "update_available": (
-            is_newer_version(pypi_ver, CAT_CURRENT_VERSION)
-            or is_newer_version(npm_ver, CAT_CURRENT_VERSION)
-        ),
-        "body": (
+    tag = str((gh or {}).get("tag_name") or f"v{pypi_ver or npm_ver or CAT_CURRENT_VERSION}")
+    clean_tag = tag.lstrip("vV")
+    ver_update = (
+        is_newer_version(clean_tag, CAT_CURRENT_VERSION)
+        or is_newer_version(pypi_ver, CAT_CURRENT_VERSION)
+        or is_newer_version(npm_ver, CAT_CURRENT_VERSION)
+    )
+    online = bool(gh or commit or pypi or npm)
+    update_available = bool(ver_update or is_new_push)
+
+    body_lines = []
+    if commit:
+        body_lines.append(
+            f"**Latest repo push (`{commit['short_sha']}`)**: {commit['message']}  \n"
+            f"*by {commit['author']} on {commit['date']} UTC*"
+        )
+    if gh and gh.get("body"):
+        body_lines.append(str(gh["body"]))
+    elif not body_lines:
+        body_lines.append(
             "### CAT CLI v1.0.0 Highlights\n\n"
             "- **CAT Browser Retro BIOS Error Pages**: B&W monochrome offline (`CAT CRT Runner`), "
-            "colorful VGA network error (`Packet Dodger`), and colorful arcade invalid-URL (`Pixel Cat Catch`) "
-            "rendered via native `load_html`.\n"
-            "- **Click-to-Apply Themes**: Single-click or tap any theme to apply immediately.\n"
-            "- **Free No-Key AI Providers**: Kilo Gateway (11 live-verified zero-key models) + Pollinations AI.\n"
-            "- **Provider Center & HF Hub**: Fixed compact bottom action bar and pinned HF Hub footer.\n"
-            "- **Update & Restart System**: Live GitHub/PyPI/npm checks, safety checkpointing, and in-place restart.\n"
-            "- **Safe Workspace Guard**: Automatically redirects CAT source directories to `~`."
-        ),
+            "colorful VGA network (`Packet Dodger`), and colorful arcade invalid-URL (`Pixel Cat Catch`).\n"
+            "- **Click-to-Apply Themes**: Single-click or tap any theme immediately.\n"
+            "- **Free No-Key AI Providers**: Kilo Gateway (11 verified free models) + Pollinations AI.\n"
+            "- **Update & Restart System**: Live GitHub push popup, `/check`, `/update` (CLI + Browser), `/restart` (CLI + Browser)."
+        )
+
+    return {
+        "online": online,
+        "tag_name": tag,
+        "name": (gh or {}).get("name") or f"CAT CLI v{CAT_CURRENT_VERSION} — Update Center",
+        "published_at": str((gh or {}).get("published_at") or (commit or {}).get("date") or "2026-12-27")[:10],
+        "html_url": (gh or {}).get("html_url") or (commit or {}).get("html_url") or f"https://github.com/{CAT_GITHUB_REPO}/releases",
+        "pypi_version": pypi_ver,
+        "npm_version": npm_ver,
+        "latest_commit": commit,
+        "commit_update": commit_update,
+        "is_new_push": is_new_push,
+        "version_update": ver_update,
+        "update_available": update_available,
+        "body": "\n\n".join(body_lines),
     }
 
 
-def install_latest_update(target_version: str = "") -> Tuple[bool, str]:
-    """Create a safety checkpoint via UpdateManager and run `pip install --upgrade cct-cli`."""
+def _sync_dir_python_files(src_pkg: Path, dst_pkg: Path) -> int:
+    """Mirror `calc_terminal` runtime files from *src_pkg* to *dst_pkg* cleanly."""
+    if not src_pkg.is_dir():
+        return 0
+    copied = 0
+    skip_parts = {"__pycache__", ".pytest_cache", ".git"}
+    for root, dirs, files in os.walk(src_pkg):
+        dirs[:] = [d for d in dirs if d not in skip_parts]
+        rel = Path(root).relative_to(src_pkg)
+        target_dir = dst_pkg / rel
+        target_dir.mkdir(parents=True, exist_ok=True)
+        for fn in files:
+            if fn.endswith((".pyc", ".pyo", ".sqlite-shm", ".sqlite-wal")):
+                continue
+            s = Path(root) / fn
+            d = target_dir / fn
+            try:
+                if (not d.exists()) or (s.stat().st_size != d.stat().st_size) or (s.stat().st_mtime > d.stat().st_mtime + 0.5):
+                    shutil.copy2(s, d)
+                    copied += 1
+            except OSError:
+                continue
+    return copied
+
+
+def install_latest_update(target_version: str = "", *, include_browser: bool = True, latest_sha: str = "") -> Tuple[bool, str]:
+    """Safely update BOTH CAT CLI (pip + synced runtime) and CAT Browser (`CATBrowser.exe`)."""
     try:
         from ..update_manager import update_manager
-        ver = target_version or CAT_CURRENT_VERSION
-        update_manager.install_update(ver)
+        update_manager.install_update(target_version or CAT_CURRENT_VERSION)
     except Exception:
         pass
+
+    notes = []
+    cli_ok = False
     try:
         proc = subprocess.run(
             [sys.executable, "-m", "pip", "install", "--upgrade", "cct-cli"],
@@ -141,17 +255,104 @@ def install_latest_update(target_version: str = "") -> Tuple[bool, str]:
             timeout=180,
         )
         if proc.returncode == 0:
-            return True, "Update installed via pip. Click Restart to launch the updated CAT CLI."
-        err = (proc.stderr or proc.stdout or "").strip().splitlines()
-        tail = err[-1][:120] if err else f"exit {proc.returncode}"
-        return False, f"pip upgrade returned error ({tail})."
+            cli_ok = True
+            notes.append("CAT CLI updated via pip")
+        else:
+            err = (proc.stderr or proc.stdout or "").strip().splitlines()
+            tail = err[-1][:100] if err else f"exit {proc.returncode}"
+            notes.append(f"pip error: {tail}")
     except Exception as exc:
-        return False, f"Update failed: {exc}"
+        notes.append(f"pip error: {exc}")
+
+    # Mirror updated calc_terminal into %LOCALAPPDATA%\Programs\CAT\lib\calc_terminal on Windows
+    try:
+        import calc_terminal as _ct
+        src_pkg = Path(_ct.__file__).resolve().parent
+        if sys.platform == "win32":
+            local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
+            synced_pkg = Path(local_app) / "Programs" / "CAT" / "lib" / "calc_terminal"
+            if synced_pkg.parent.exists() and synced_pkg.resolve() != src_pkg.resolve():
+                n = _sync_dir_python_files(src_pkg, synced_pkg)
+                if n:
+                    notes.append(f"synced {n} runtime file(s)")
+    except Exception:
+        pass
+
+    browser_ok = True
+    if include_browser:
+        try:
+            from ..browser_gui.wry_browser import install_browser_as_app
+            ok_b, msg_b = install_browser_as_app()
+            browser_ok = bool(ok_b)
+            notes.append("CAT Browser updated" if ok_b else f"browser: {msg_b[:80]}")
+        except Exception as exc:
+            browser_ok = False
+            notes.append(f"browser update skipped: {exc}")
+
+    if latest_sha and (cli_ok or browser_ok):
+        set_last_seen_commit(latest_sha)
+
+    return bool(cli_ok or browser_ok), " · ".join(notes) or "Update completed."
 
 
-def restart_cat_cli(app=None) -> bool:
-    """Spawn a fresh CAT CLI process in the current workspace and exit cleanly."""
-    cwd = os.getcwd()
+def _is_cat_browser_running() -> bool:
+    try:
+        if sys.platform == "win32":
+            r = subprocess.run(
+                ["tasklist", "/FI", "IMAGENAME eq CATBrowser.exe", "/NH"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            return "catbrowser.exe" in (r.stdout or "").lower()
+        r = subprocess.run(["pgrep", "-f", "calc_terminal.browser_gui"], capture_output=True, timeout=5)
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
+def _restart_cat_browser_if_running() -> bool:
+    """Close and relaunch CAT Browser if it is currently running."""
+    if not _is_cat_browser_running():
+        return False
+    try:
+        if sys.platform == "win32":
+            subprocess.run(
+                ["taskkill", "/IM", "CATBrowser.exe", "/T", "/F"],
+                capture_output=True,
+                timeout=8,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            time.sleep(0.4)
+            exe = os.path.join(
+                os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local"),
+                "Programs",
+                "CAT",
+                "CATBrowser.exe",
+            )
+            if os.path.isfile(exe):
+                subprocess.Popen([exe], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return True
+        else:
+            subprocess.run(["pkill", "-f", "calc_terminal.browser_gui"], capture_output=True, timeout=5)
+            time.sleep(0.3)
+            subprocess.Popen([sys.executable, "-m", "calc_terminal.browser_gui"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def restart_cat_cli(app=None, *, restart_browser: bool = True) -> bool:
+    """Cleanly restart CAT CLI and (when running) CAT Browser."""
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return True
+
+    if restart_browser:
+        _restart_cat_browser_if_running()
+
+    cwd = os.path.abspath(os.path.expanduser("~"))
     try:
         from .. import workspace as _ws
         active = _ws.active_project()
@@ -161,9 +362,16 @@ def restart_cat_cli(app=None) -> bool:
         pass
 
     cmd = [sys.executable, "-m", "calc_terminal.cli"]
-    if os.environ.get("PYTEST_CURRENT_TEST"):
-        # Never spawn detached terminal windows during unit tests.
-        return True
+    env = os.environ.copy()
+    if sys.platform == "win32":
+        lib_dir = os.path.join(
+            os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local"),
+            "Programs",
+            "CAT",
+            "lib",
+        )
+        if os.path.isdir(os.path.join(lib_dir, "calc_terminal")):
+            env["PYTHONPATH"] = lib_dir + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     try:
         from ..terminal_host import sanitize_terminal
         sanitize_terminal()
@@ -171,9 +379,9 @@ def restart_cat_cli(app=None) -> bool:
         pass
     try:
         if sys.platform == "win32":
-            subprocess.Popen(cmd, cwd=cwd)
+            subprocess.Popen(cmd, cwd=cwd, env=env)
         else:
-            os.execv(sys.executable, cmd)
+            os.execve(sys.executable, cmd, env)
     except Exception:
         return False
     if app is not None:
@@ -182,6 +390,123 @@ def restart_cat_cli(app=None) -> bool:
         except Exception:
             pass
     return True
+
+
+class UpdateAvailableModal(Screen if TEXTUAL_AVAILABLE else object):
+    """Popup notification when a new commit is pushed to CAT's GitHub repo or a newer release arrives."""
+
+    BINDINGS = [
+        Binding("escape", "dismiss_later", "Later", show=False),
+    ]
+
+    DEFAULT_CSS = """
+    UpdateAvailableModal {
+        align: center middle;
+        background: rgba(0, 0, 0, 0.78);
+    }
+    #cct-upd-box {
+        width: 72;
+        max-width: 96%;
+        height: auto;
+        max-height: 82%;
+        background: $surface;
+        border-top: tall $accent;
+        border-left: tall $accent;
+        border-bottom: tall $surface-shadow;
+        border-right: tall $surface-shadow;
+        padding: 1 2;
+        layout: vertical;
+    }
+    #cct-upd-title { color: $accent; text-style: bold; margin-bottom: 1; }
+    #cct-upd-detail { color: $text; margin-bottom: 1; }
+    #cct-upd-status { color: $warning; text-style: bold; margin-bottom: 1; }
+    #cct-upd-actions {
+        height: 3;
+        min-height: 3;
+        layout: horizontal;
+        align: left middle;
+        overflow-x: auto;
+    }
+    #cct-upd-actions Button {
+        margin: 0 1 0 0;
+        height: 3;
+        min-width: 10;
+        padding: 0 1;
+        border-top: tall $surface-highlight;
+        border-left: tall $surface-highlight;
+        border-bottom: tall $surface-shadow;
+        border-right: tall $surface-shadow;
+        text-style: bold;
+    }
+    #cct-upd-install-btn { background: $accent; color: #11111b; }
+    #cct-upd-restart-btn { color: #5af78e; }
+    """
+
+    def __init__(self, status: Optional[Dict[str, Any]] = None):
+        super().__init__()
+        self.status = status or {}
+
+    def compose(self):
+        if not TEXTUAL_AVAILABLE:
+            return
+        cm = self.status.get("latest_commit") or {}
+        pypi_v = self.status.get("pypi_version") or "n/a"
+        npm_v = self.status.get("npm_version") or "n/a"
+        detail_lines = [
+            f"Installed: v{CAT_CURRENT_VERSION}  •  PyPI: {pypi_v}  •  npm: {npm_v}",
+        ]
+        if cm:
+            detail_lines.append(
+                f"Latest Push ({cm.get('short_sha', '')}): {cm.get('message', '')}\n"
+                f"Author: {cm.get('author', '')}  •  Date: {cm.get('date', '')}"
+            )
+        with Vertical(id="cct-upd-box"):
+            yield Static("New CAT CLI / Browser Update Available", id="cct-upd-title")
+            yield Static("\n".join(detail_lines), id="cct-upd-detail")
+            yield Static("Choose Update to upgrade both CAT CLI & CAT Browser.", id="cct-upd-status")
+            with Horizontal(id="cct-upd-actions"):
+                yield Button("⬇ Update Now", id="cct-upd-install-btn")
+                yield Button("⟲ Update & Restart", id="cct-upd-restart-btn")
+                yield Button("Later", id="cct-upd-later-btn")
+
+    def _run_install(self, *, restart_after: bool):
+        try:
+            self.query_one("#cct-upd-status", Static).update("Updating CAT CLI & CAT Browser…")
+        except Exception:
+            pass
+        cm = self.status.get("latest_commit") or {}
+        sha = str(cm.get("sha") or "")
+        ver = str(self.status.get("pypi_version") or self.status.get("tag_name") or "").lstrip("vV")
+
+        def _worker():
+            ok, msg = install_latest_update(ver, include_browser=True, latest_sha=sha)
+            def _apply():
+                try:
+                    self.query_one("#cct-upd-status", Static).update(f"{'✓' if ok else '⚠'} {msg}")
+                except Exception:
+                    pass
+                if ok and restart_after:
+                    restart_cat_cli(app=self.app, restart_browser=True)
+            try:
+                self.app.call_from_thread(_apply)
+            except Exception:
+                pass
+        threading.Thread(target=_worker, daemon=True, name="cat-popup-update").start()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = event.button.id
+        if bid == "cct-upd-install-btn":
+            self._run_install(restart_after=False)
+        elif bid == "cct-upd-restart-btn":
+            self._run_install(restart_after=True)
+        elif bid == "cct-upd-later-btn":
+            self.action_dismiss_later()
+
+    def action_dismiss_later(self) -> None:
+        cm = self.status.get("latest_commit") or {}
+        if cm.get("sha"):
+            set_dismissed_commit(str(cm["sha"]))
+        self.dismiss(None)
 
 
 class GitHubReleasesModal(Screen if TEXTUAL_AVAILABLE else object):
@@ -285,7 +610,7 @@ class GitHubReleasesModal(Screen if TEXTUAL_AVAILABLE else object):
             "pypi_version": "",
             "npm_version": "",
             "update_available": False,
-            "body": "Checking GitHub Releases, PyPI (cct-cli), and npm (@fomojiauth/catcli)…",
+            "body": "Checking GitHub commits/releases, PyPI (cct-cli), and npm (@fomojiauth/catcli)…",
         }
 
     def on_mount(self):
@@ -300,6 +625,8 @@ class GitHubReleasesModal(Screen if TEXTUAL_AVAILABLE else object):
                 tag = rel.get("tag_name", f"v{CAT_CURRENT_VERSION}")
                 pypi_v = rel.get("pypi_version") or "n/a"
                 npm_v = rel.get("npm_version") or "n/a"
+                cm = rel.get("latest_commit") or {}
+                sha_s = f" • Push: {cm['short_sha']}" if cm.get("short_sha") else ""
                 upd_flag = "UPDATE AVAILABLE" if rel.get("update_available") else "Up to date"
                 try:
                     self.query_one("#cct-rel-title", Static).update(f"Update Center — {rel.get('name', 'CAT CLI')}")
@@ -307,7 +634,7 @@ class GitHubReleasesModal(Screen if TEXTUAL_AVAILABLE else object):
                         f"{'● Live' if rel.get('online') else '○ Offline'}  [esc]"
                     )
                     self.query_one("#cct-rel-meta-tag", Static).update(
-                        f"Installed: v{CAT_CURRENT_VERSION}  •  GitHub: {tag}  •  PyPI: {pypi_v}  •  npm: {npm_v}"
+                        f"Installed: v{CAT_CURRENT_VERSION}  •  GitHub: {tag}{sha_s}  •  PyPI: {pypi_v}  •  npm: {npm_v}"
                     )
                     self.query_one("#cct-rel-status", Static).update(f"Status: {upd_flag}")
                     self.query_one(".cct-rel-body", Static).update(rel.get("body", "No release notes available."))
@@ -321,18 +648,18 @@ class GitHubReleasesModal(Screen if TEXTUAL_AVAILABLE else object):
 
     def _install_update_async(self):
         try:
-            self.query_one("#cct-rel-status", Static).update("Installing update (creating checkpoint first)…")
+            self.query_one("#cct-rel-status", Static).update("Updating CAT CLI & CAT Browser (creating checkpoint)…")
         except Exception:
             pass
+        cm = self.release_data.get("latest_commit") or {}
+        sha = str(cm.get("sha") or "")
         target = str(self.release_data.get("pypi_version") or self.release_data.get("tag_name") or "").lstrip("vV")
 
         def _worker():
-            ok, msg = install_latest_update(target)
+            ok, msg = install_latest_update(target, include_browser=True, latest_sha=sha)
             def _apply():
                 try:
-                    self.query_one("#cct-rel-status", Static).update(
-                        f"{'✓' if ok else '⚠'} {msg}"
-                    )
+                    self.query_one("#cct-rel-status", Static).update(f"{'✓' if ok else '⚠'} {msg}")
                 except Exception:
                     pass
             try:
@@ -385,7 +712,7 @@ class GitHubReleasesModal(Screen if TEXTUAL_AVAILABLE else object):
         elif bid == "cct-rel-update-btn":
             self._install_update_async()
         elif bid == "cct-rel-restart-btn":
-            restart_cat_cli(app=self.app)
+            restart_cat_cli(app=self.app, restart_browser=True)
         elif bid == "cct-rel-gh-btn":
             url = self.release_data.get("html_url") or f"https://github.com/{CAT_GITHUB_REPO}/releases"
             try:

@@ -3128,6 +3128,58 @@ if TEXTUAL_AVAILABLE:
             try:
                 if not os.environ.get("PYTEST_CURRENT_TEST"):
                     self.set_timer(1.2, self._warm_modal_modules)
+                    self.set_timer(3.5, self._start_repo_update_watcher)
+            except Exception:
+                pass
+
+        def _start_repo_update_watcher(self):
+            """Periodically poll GitHub repo commits and popup UpdateAvailableModal on new pushes."""
+            if os.environ.get("PYTEST_CURRENT_TEST") or getattr(self, "is_headless", False):
+                return
+            if getattr(self, "_update_watcher_started", False):
+                return
+            self._update_watcher_started = True
+            import threading as _th
+
+            def _poll_once():
+                try:
+                    from .releases_modal import (
+                        fetch_latest_release,
+                        get_dismissed_commit,
+                        get_last_seen_commit,
+                        set_last_seen_commit,
+                    )
+                    rel = fetch_latest_release(timeout=4.0)
+                    cm = rel.get("latest_commit") or {}
+                    sha = str(cm.get("sha") or "")
+                    if sha and not get_last_seen_commit():
+                        # First run: record baseline commit so future pushes trigger the popup.
+                        set_last_seen_commit(sha)
+                        return
+                    if rel.get("update_available"):
+                        if sha and sha == get_dismissed_commit() and not rel.get("version_update"):
+                            return
+                        self.call_from_thread(self._show_update_popup, rel)
+                except Exception:
+                    pass
+
+            def _loop():
+                import time as _t
+                _poll_once()
+                while not getattr(self, "_closed", False):
+                    _t.sleep(300)
+                    if getattr(self, "_closed", False):
+                        break
+                    _poll_once()
+
+            _th.Thread(target=_loop, daemon=True, name="cat-repo-update-watch").start()
+
+        def _show_update_popup(self, status):
+            try:
+                from .releases_modal import UpdateAvailableModal
+                if any(isinstance(s, UpdateAvailableModal) for s in self.screen_stack):
+                    return
+                self.push_screen(UpdateAvailableModal(status))
             except Exception:
                 pass
 
@@ -9198,10 +9250,40 @@ if TEXTUAL_AVAILABLE:
             if word in ("/debug", "/debugoverlay", "/hud"):
                 self.toggle_debug_overlay()
                 return
+            if word in ("/check", "/check-update", "/checkupdate"):
+                self._system_note("Checking GitHub repo, PyPI (cct-cli), and npm (@fomojiauth/catcli)…")
+                def _bg_check():
+                    try:
+                        from .releases_modal import fetch_latest_release
+                        rel = fetch_latest_release(timeout=5.0)
+                        cm = rel.get("latest_commit") or {}
+                        sha_s = cm.get("short_sha") or "n/a"
+                        msg_s = cm.get("message") or ""
+                        pypi_v = rel.get("pypi_version") or "n/a"
+                        npm_v = rel.get("npm_version") or "n/a"
+                        if rel.get("update_available"):
+                            summary = (
+                                f"Update available! Repo push: `{sha_s}` ({msg_s}) · "
+                                f"PyPI: `{pypi_v}` · npm: `{npm_v}`. Opening update popup…"
+                            )
+                            self.call_from_thread(self._system_note, summary)
+                            self.call_from_thread(self._show_update_popup, rel)
+                        elif rel.get("online"):
+                            summary = (
+                                f"Up to date — Latest repo push: `{sha_s}` ({msg_s}) · "
+                                f"PyPI: `{pypi_v}` · npm: `{npm_v}`."
+                            )
+                            self.call_from_thread(self._system_note, summary)
+                        else:
+                            self.call_from_thread(self._system_note, "Could not reach GitHub / PyPI / npm (offline).")
+                    except Exception as exc:
+                        self.call_from_thread(self._system_note, f"Update check failed: {exc}")
+                import threading as _th
+                _th.Thread(target=_bg_check, daemon=True, name="cat-manual-check").start()
+                return
             if word in ("/release", "/releases", "/update", "/updates"):
                 try:
                     from .releases_modal import GitHubReleasesModal
-                    # Open immediately — GitHubReleasesModal fetches live metadata in a background thread.
                     self.push_screen(GitHubReleasesModal())
                 except Exception as e:
                     self._system_note(f"GitHub Releases: {e}")
@@ -9209,7 +9291,7 @@ if TEXTUAL_AVAILABLE:
             if word in ("/restart", "/relaunch"):
                 try:
                     from .releases_modal import restart_cat_cli
-                    restart_cat_cli(app=self)
+                    restart_cat_cli(app=self, restart_browser=True)
                 except Exception as e:
                     self._system_note(f"Restart failed: {e}")
                 return

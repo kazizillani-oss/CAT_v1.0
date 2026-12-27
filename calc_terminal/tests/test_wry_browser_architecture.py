@@ -591,6 +591,11 @@ def test_retro_error_pages_protocol_routing_and_window_work_area(monkeypatch):
     assert "URL NOT FOUND // 404 BIOS" in injected_html
     assert "window.__CAT_ERR_CTX" in injected_html
     assert b.history.record_url.call_count == 0
+    # load_html triggers on_navigation with data:text/html and about:blank — must be allowed ONLY for active error tab
+    assert b._on_content_nav("t1", "data:text/html;charset=utf-8;base64,PGh0bWw+") is True
+    assert b._on_content_nav("t1", "about:blank") is True
+    assert b._on_content_nav("other_tab", "data:text/html;charset=utf-8;base64,PGh0bWw+") is False
+    assert is_url_allowed("data:text/html,evil") is False
 
     # 4. Native Win32 work-area maximize bounds hooks present in platform_shell.py
     ps_src = Path("calc_terminal/browser_gui/platform_shell.py").read_text(encoding="utf-8")
@@ -688,7 +693,21 @@ def test_themes_click_to_apply_hf_hub_free_provider_and_updates():
             await pilot.click("#cct-rel-close-btn")
             await pilot.pause(0.1)
 
+            from calc_terminal.ui.releases_modal import UpdateAvailableModal
+            app.push_screen(UpdateAvailableModal({
+                "pypi_version": "1.0.2",
+                "npm_version": "1.0.2-a",
+                "latest_commit": {"sha": "abc123", "short_sha": "abc123", "message": "Test push", "author": "dev", "date": "2026-12-27"},
+            }))
+            await pilot.pause(0.1)
+            assert app.screen.query("#cct-upd-install-btn")
+            assert app.screen.query("#cct-upd-restart-btn")
+            assert app.screen.query("#cct-upd-later-btn")
+            await pilot.click("#cct-upd-later-btn")
+            await pilot.pause(0.1)
+
     asyncio.run(_run())
+    assert "Programs" in Path("packages/cat-cli/bin/cat.js").read_text(encoding="utf-8")
 
 
 
