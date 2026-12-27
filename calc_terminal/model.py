@@ -1267,9 +1267,10 @@ if TEXTUAL_OK:
             Binding("r", "refresh_list", "Refresh"),
         ]
 
-        def __init__(self, embedded=False):
+        def __init__(self, embedded=False, backup_mode=False):
             super().__init__()
             self._embedded = embedded
+            self._backup_mode = bool(backup_mode)
             try:
                 from calc_terminal.providers.provider_manager import enrich_providers, verify_provider_count
                 verify_provider_count(ALL_PROVIDERS)
@@ -1294,7 +1295,7 @@ if TEXTUAL_OK:
             with CATRootViewport(id="provider-viewport", on_size_change=self._on_viewport_size):
                 # Minimalist Filter Bar (Sleek single row, horizontally scrollable on portrait)
                 with Horizontal(id="filter-bar"):
-                    filters = ["ALL", "VERIFIED", "LOCAL", "CLOUD", "OPEN-WEIGHT", "FREE", "REASONING", "CHINESE"]
+                    filters = ["ALL", "NO-KEY", "VERIFIED", "LOCAL", "CLOUD", "OPEN-WEIGHT", "FREE", "REASONING", "CHINESE"]
                     for f in filters:
                         cls = "active-filter" if f == self._active_filter else ""
                         yield Button(f, id=f"filter-{f.lower()}", classes=cls)
@@ -1302,7 +1303,8 @@ if TEXTUAL_OK:
                 # Two-panel layout
                 with Horizontal(id="main-columns"):
                     with Vertical(id="left-col"):
-                        yield Static(_step_header(1, "Select Provider"), id="step-indicator")
+                        step_lbl = "Add Backup Providers (Unlimited)" if self._backup_mode else "Select Provider"
+                        yield Static(_step_header(1, step_lbl), id="step-indicator")
                         yield Input(placeholder="🔍 Filter or Enter to open models... (e.g. gemini, openai, huggingface)", id="search-input")
                         yield Static(f"[{C_DIM}]  Showing {len(self._filtered)} of {len(self._all)} providers[/]", id="result-count")
                         yield ScrollableContainer(id="provider-list")
@@ -1311,10 +1313,11 @@ if TEXTUAL_OK:
 
                 # Global Action Bar across full bottom width
                 with Horizontal(id="provider-actions"):
-                    yield Button("✕ Back", id="btn-exit")
+                    yield Button("✓ Done" if self._backup_mode else "✕ Back", id="btn-exit")
                     yield Button("➜ Models", id="btn-select-main")
-                    yield Button("⇄ Failover", id="btn-failover-main")
-                    yield Button("⊞ Backup Pool", id="tab-failover")
+                    yield Button("⇄ Add/Toggle Backup" if self._backup_mode else "⇄ Failover", id="btn-failover-main")
+                    if not self._backup_mode:
+                        yield Button("⊞ Backup Pool", id="tab-failover")
                     yield Button("➕ Add Model", id="btn-add-provider")
                     yield Button("🤗 HF Hub", id="btn-hf-hub")
                     yield Button("⇅ Import", id="btn-import")
@@ -1485,6 +1488,13 @@ if TEXTUAL_OK:
                 filtered = [p for p in filtered if p.get("verification_status") == "verified"]
             elif f == "AVAILABLE":
                 filtered = [p for p in filtered if p.get("status") == "online"]
+            elif f in ("NO-KEY", "NOKEY"):
+                filtered = [p for p in filtered if not p.get("needs_key")]
+                filtered.sort(key=lambda p: (
+                    0 if p.get("verified_no_key") else (1 if p.get("status") == "online" else (2 if p.get("api_type") == "cli_harness" else 3)),
+                    0 if p.get("id") in ("pollinations", "ollama") else 1,
+                    p.get("name", "").lower(),
+                ))
             elif f == "API":
                 filtered = [p for p in filtered if p.get("needs_key")]
             elif f == "LOCAL":
@@ -1514,13 +1524,19 @@ if TEXTUAL_OK:
                 filtered = [p for p in filtered if p.get("id", "").startswith("custom")]
 
             if self._search:
-                filtered = [
-                    p for p in filtered
-                    if fuzzy_match(self._search, p["name"])
-                    or fuzzy_match(self._search, p.get("id", ""))
-                    or fuzzy_match(self._search, p.get("desc", ""))
-                    or any(fuzzy_match(self._search, m) for m in (p.get("models") or [])[:12])
-                ]
+                q_norm = self._search.strip().lower()
+                wants_no_key = q_norm in ("no key", "non key", "non-key", "no-key", "nokey", "keyless", "no api", "no api key", "without key")
+                if wants_no_key:
+                    filtered = [p for p in filtered if not p.get("needs_key")]
+                else:
+                    filtered = [
+                        p for p in filtered
+                        if fuzzy_match(self._search, p["name"])
+                        or fuzzy_match(self._search, p.get("id", ""))
+                        or fuzzy_match(self._search, p.get("desc", ""))
+                        or (not p.get("needs_key") and any(tok in q_norm for tok in ("no key", "non key", "non-key", "keyless", "no-key")))
+                        or any(fuzzy_match(self._search, m) for m in (p.get("models") or [])[:12])
+                    ]
 
             self._filtered = filtered
             self._selected_index = 0
@@ -1583,7 +1599,10 @@ if TEXTUAL_OK:
             if 0 <= self._selected_index < len(self._filtered):
                 provider = self._filtered[self._selected_index]
                 try:
-                    self.app.push_screen(ModelScreen(provider, embedded=self._embedded), self._on_subscreen_closed)
+                    self.app.push_screen(
+                        ModelScreen(provider, embedded=self._embedded, backup_mode=self._backup_mode),
+                        self._on_subscreen_closed,
+                    )
                 except Exception as ex:
                     _log(f"Error opening ModelScreen: {ex}")
                     self.notify(f"Could not open models for {provider.get('name', 'provider')}: {ex}", title="Error", severity="error")
@@ -1682,7 +1701,10 @@ if TEXTUAL_OK:
                 self.app.push_screen(UpdateCenterScreen(embedded=self._embedded), self._on_subscreen_closed)
             elif bid == "tab-models":
                 if 0 <= self._selected_index < len(self._filtered):
-                    self.app.push_screen(ModelScreen(self._filtered[self._selected_index], embedded=self._embedded), self._on_subscreen_closed)
+                    self.app.push_screen(
+                        ModelScreen(self._filtered[self._selected_index], embedded=self._embedded, backup_mode=self._backup_mode),
+                        self._on_subscreen_closed,
+                    )
             elif bid == "btn-refresh":
                 self.action_refresh_list()
             elif bid == "btn-import":
@@ -1718,10 +1740,11 @@ if TEXTUAL_OK:
             Binding("f", "toggle_failover", "Failover"),
         ]
 
-        def __init__(self, provider, embedded=False, search=""):
+        def __init__(self, provider, embedded=False, search="", backup_mode=False):
             super().__init__()
             self._provider = provider
             self._embedded = embedded
+            self._backup_mode = bool(backup_mode)
             self._models = []
             self._filtered = []
             self._selected_index = 0
@@ -1739,7 +1762,8 @@ if TEXTUAL_OK:
             self._filtered = list(self._models)
 
             with CATRootViewport():
-                yield Static(_step_header(2, "Select Model"), id="step-indicator")
+                step_lbl = f"Add Backup Models · {p['name']} (Unlimited)" if self._backup_mode else "Select Model"
+                yield Static(_step_header(2, step_lbl), id="step-indicator")
                 with Horizontal(id="model-nav-bar"):
                     yield Button("← Back to Providers", id="btn-back-providers")
                     yield Static(f"[{C_ACCENT} b]Models for {p['name']}[/]", id="model-title")
@@ -1748,9 +1772,10 @@ if TEXTUAL_OK:
                 yield Static(f"[{C_DIM}]  Showing {len(self._filtered)} of {len(self._models)} model(s)[/]", id="model-count-label")
                 yield ScrollableContainer(id="model-list")
                 with Horizontal(id="model-actions"):
-                    yield Button("✕ Back", id="btn-back-model-bottom")
-                    yield Button("➜ Select as Active AI", id="btn-select-model-main")
-                    yield Button("⇄ Set in Failover Chain", id="btn-model-failover")
+                    yield Button("✓ Done" if self._backup_mode else "✕ Back", id="btn-back-model-bottom")
+                    yield Button("＋ Add to Backup Pool" if self._backup_mode else "➜ Select as Active AI", id="btn-select-model-main")
+                    if not self._backup_mode:
+                        yield Button("⇄ Set in Failover Chain", id="btn-model-failover")
                     yield Button("⚡ Test Model", id="btn-test-model")
 
         def _get_cached_models(self, pid):
@@ -1921,8 +1946,11 @@ if TEXTUAL_OK:
                 self._toggle_failover_for_selected_model()
 
         def action_select_model(self):
-            """Apply or configure selected model."""
+            """Apply or configure selected model (in backup_mode, adds unlimited models to Backup Pool)."""
             if not (0 <= self._selected_index < len(self._filtered)):
+                return
+            if self._backup_mode:
+                self._toggle_failover_for_selected_model()
                 return
             chosen_model = self._filtered[self._selected_index]
             p = self._provider
@@ -1975,7 +2003,13 @@ if TEXTUAL_OK:
                         "api_key": "" if pid == "ollama" else resolved_key,
                     }
                     current_backups.append(new_entry)
-                    self.notify(f"Added {p['name']} ({chosen_model}) to Failover Chain", title="Failover Chain")
+                    extra = ""
+                    if p.get("needs_key", True) and not new_entry.get("api_key"):
+                        extra = " (set API key via Edit or env var to activate)"
+                    self.notify(
+                        f"Added {p['name']} ({chosen_model}) — {len(current_backups)} total backup(s){extra}",
+                        title="Backup Pool (Unlimited)",
+                    )
                 pm.save_backup_providers(current_backups)
                 self._rebuild_list()
             except Exception as e:

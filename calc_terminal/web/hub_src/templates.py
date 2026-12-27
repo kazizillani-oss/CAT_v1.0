@@ -389,7 +389,8 @@ def render_footer() -> str:
         "      <h4>Official Resources</h4>\n"
         "      <ul>\n"
         f'        <li><a href="{REPO_URL}" target="_blank" rel="noopener">GitHub · kazizillani-oss/CAT_v1.0</a></li>\n'
-        f'        <li><a href="{PYPI_URL}" target="_blank" rel="noopener">PyPI · cct-cli (1.0.0)</a></li>\n'
+        f'        <li><a href="{PYPI_URL}" target="_blank" rel="noopener">PyPI · cct-cli</a></li>\n'
+        f'        <li><a href="https://www.npmjs.com/package/@fomojiauth/catcli" target="_blank" rel="noopener">npm · @fomojiauth/catcli</a></li>\n'
         f'        <li><a href="{VSCODE_URL}" target="_blank" rel="noopener">VS Code Extension</a></li>\n'
         f'        <li><a href="{RELEASE_V10_DL}/CAT-Setup.exe" target="_blank" rel="noopener">Windows CAT-Setup.exe (v1.0)</a></li>\n'
         "      </ul>\n"
@@ -945,6 +946,19 @@ def render_home_page(mascot_vars_css: str) -> str:
         "</style>\n"
     )
 
+    unix_install_block = render_code_block(
+        "bash",
+        "curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.sh | bash",
+    )
+    win_install_block = render_code_block(
+        "powershell",
+        "irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 | iex",
+    )
+    npm_rec_block = render_code_block(
+        "bash",
+        "npm install -g @fomojiauth/catcli\ncatx --version",
+    )
+
     ld = {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
@@ -1083,12 +1097,20 @@ def render_home_page(mascot_vars_css: str) -> str:
         + "    </div>\n"
         + "  </section>\n"
         # INSTALL SECTION
+        + '  <section id="news" class="cx-card" style="margin-bottom:20px;border-color:var(--green)">\n'
+        + '    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center">\n'
+        + '      <span class="cx-pill" style="color:var(--green)">LATEST NEWS · 2026-12-26</span>\n'
+        + '      <a href="/releases/">Changelog &amp; Implementation Log →</a>\n'
+        + '    </div>\n'
+        + '    <p style="margin:8px 0 0"><strong>CAT CLI v1.0.2 (npm <code>1.0.2-a</code>)</strong>: recommended npm installer fixed for npm 12+ (zero blocked scripts), Extensions integrated with Vercel Skills CLI (<code>cat-cli</code>), blank blue BIOS screen &amp; UI startup lag fixed (<code>217 → 172</code> widgets), VS Code extension opens full screen, and Python 3.10/3.11 CI fixed.</p>\n'
+        + '  </section>\n'
         + '  <section id="install" class="cx-content" style="margin-bottom:26px">\n'
         + '    <span class="cx-sec-num" aria-hidden="true">03</span>\n'
-        + '    <h2 style="margin-top:0">Install Channels</h2>\n'
+        + '    <h2 style="margin-top:0">Install Channels (npm Recommended)</h2>\n'
+        + f'    <div style="margin-bottom:14px"><h3>★ Recommended · npm / Bun / pnpm (<code>@fomojiauth/catcli@1.0.2-a</code>)</h3>{npm_rec_block}<a href="/docs/installation/#npm-install">View npm / Bun / npx instructions →</a></div>\n'
         + '    <div class="cx-grid-2">\n'
-        + f'      <div><h3>Windows Setup &amp; PowerShell</h3>{render_code_block("powershell", "irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 | iex")}<a href="{RELEASE_V10_DL}/CAT-Setup.exe" target="_blank" rel="noopener">Download CAT-Setup.exe (v1.0 Release)</a></div>\n'
-        + f'      <div><h3>macOS, Linux &amp; Source</h3>{render_code_block("bash", "curl -fsSL https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.sh | bash")}<a href="/docs/installation/">All 7 installation options →</a></div>\n'
+        + f'      <div><h3>Windows Setup &amp; PowerShell</h3>{win_install_block}<a href="{RELEASE_V10_DL}/CAT-Setup.exe" target="_blank" rel="noopener">Download CAT-Setup.exe (v1.0 Release)</a></div>\n'
+        + f'      <div><h3>macOS, Linux &amp; PyPI</h3>{unix_install_block}<a href="/docs/installation/">All installation options (npm, PyPI, brew, VS Code) →</a></div>\n'
         + "    </div>\n"
         + "  </section>\n"
         # CLI COMMANDS SUMMARY

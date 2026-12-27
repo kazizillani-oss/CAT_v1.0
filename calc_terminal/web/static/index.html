@@ -178,12 +178,21 @@ Type `help`, `cat --doctor`, `/mode qala`, or click any command chip above.
       <a class="cx-btn" href="/docs/faq/">FAQ</a>
     </div>
   </section>
+  <section id="news" class="cx-card" style="margin-bottom:20px;border-color:var(--green)">
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center">
+      <span class="cx-pill" style="color:var(--green)">LATEST NEWS · 2026-12-26</span>
+      <a href="/releases/">Changelog &amp; Implementation Log →</a>
+    </div>
+    <p style="margin:8px 0 0"><strong>CAT CLI v1.0.2 (npm <code>1.0.2-a</code>)</strong>: recommended npm installer fixed for npm 12+ (zero blocked scripts), Extensions integrated with Vercel Skills CLI (<code>cat-cli</code>), blank blue BIOS screen &amp; UI startup lag fixed (<code>217 → 172</code> widgets), VS Code extension opens full screen, and Python 3.10/3.11 CI fixed.</p>
+  </section>
   <section id="install" class="cx-content" style="margin-bottom:26px">
     <span class="cx-sec-num" aria-hidden="true">03</span>
-    <h2 style="margin-top:0">Install Channels</h2>
+    <h2 style="margin-top:0">Install Channels (npm Recommended)</h2>
+    <div style="margin-bottom:14px"><h3>★ Recommended · npm / Bun / pnpm (<code>@fomojiauth/catcli@1.0.2-a</code>)</h3><div class="cx-code"><div class="cx-code-head"><span class="cx-code-lang">bash</span><button type="button" class="cx-copy-btn">Copy</button></div><pre><code>npm install <span class="tok-flag">-g</span> @fomojiauth/catcli
+<span class="tok-cmd">catx</span> <span class="tok-flag">--version</span></code></pre></div><a href="/docs/installation/#npm-install">View npm / Bun / npx instructions →</a></div>
     <div class="cx-grid-2">
       <div><h3>Windows Setup &amp; PowerShell</h3><div class="cx-code"><div class="cx-code-head"><span class="cx-code-lang">powershell</span><button type="button" class="cx-copy-btn">Copy</button></div><pre><code><span class="tok-cmd">irm</span> https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 | <span class="tok-cmd">iex</span></code></pre></div><a href="https://github.com/kazizillani-oss/CAT_v1.0/releases/download/v1.0/CAT-Setup.exe" target="_blank" rel="noopener">Download CAT-Setup.exe (v1.0 Release)</a></div>
-      <div><h3>macOS, Linux &amp; Source</h3><div class="cx-code"><div class="cx-code-head"><span class="cx-code-lang">bash</span><button type="button" class="cx-copy-btn">Copy</button></div><pre><code><span class="tok-cmd">curl</span> <span class="tok-flag">-fsSL</span> https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.sh | bash</code></pre></div><a href="/docs/installation/">All 7 installation options →</a></div>
+      <div><h3>macOS, Linux &amp; PyPI</h3><div class="cx-code"><div class="cx-code-head"><span class="cx-code-lang">bash</span><button type="button" class="cx-copy-btn">Copy</button></div><pre><code><span class="tok-cmd">curl</span> <span class="tok-flag">-fsSL</span> https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.sh | bash</code></pre></div><a href="/docs/installation/">All installation options (npm, PyPI, brew, VS Code) →</a></div>
     </div>
   </section>
   <section id="commands" class="cx-content" style="margin-bottom:26px">
@@ -266,7 +275,8 @@ document.addEventListener('DOMContentLoaded',function(){
       <h4>Official Resources</h4>
       <ul>
         <li><a href="https://github.com/kazizillani-oss/CAT_v1.0" target="_blank" rel="noopener">GitHub · kazizillani-oss/CAT_v1.0</a></li>
-        <li><a href="https://pypi.org/project/cct-cli/" target="_blank" rel="noopener">PyPI · cct-cli (1.0.0)</a></li>
+        <li><a href="https://pypi.org/project/cct-cli/" target="_blank" rel="noopener">PyPI · cct-cli</a></li>
+        <li><a href="https://www.npmjs.com/package/@fomojiauth/catcli" target="_blank" rel="noopener">npm · @fomojiauth/catcli</a></li>
         <li><a href="https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli" target="_blank" rel="noopener">VS Code Extension</a></li>
         <li><a href="https://github.com/kazizillani-oss/CAT_v1.0/releases/download/v1.0/CAT-Setup.exe" target="_blank" rel="noopener">Windows CAT-Setup.exe (v1.0)</a></li>
       </ul>

@@ -110,11 +110,94 @@ function corsMiddleware(req, res, next) {
  * 4. In-Memory Sliding Window Rate Limiter
  */
 function getClientIp(req) {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (forwarded && typeof forwarded === 'string') {
-    return forwarded.split(',')[0].trim();
+  if (process.env.FOMOJI_TRUST_PROXY === '1') {
+    const forwarded = req.headers['x-forwarded-for'];
+    if (forwarded && typeof forwarded === 'string') {
+      return forwarded.split(',')[0].trim();
+    }
   }
-  return req.ip || req.socket?.remoteAddress || 'unknown';
+  return req.socket?.remoteAddress || req.ip || 'unknown';
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function isIpBanned(ip) {
+  if (!ip) return { banned: false };
+  try {
+    const db = require('./db');
+    const row = db.prepare(`SELECT reason, banned_until FROM ip_bans WHERE ip = ?`).get(String(ip));
+    if (!row) return { banned: false };
+    const now = Date.now();
+    if (Number(row.banned_until) <= now) {
+      db.prepare(`DELETE FROM ip_bans WHERE ip = ?`).run(String(ip));
+      return { banned: false };
+    }
+    return {
+      banned: true,
+      reason: row.reason || 'policy_violation',
+      bannedUntil: Number(row.banned_until),
+      retryAfterSeconds: Math.max(1, Math.ceil((Number(row.banned_until) - now) / 1000)),
+    };
+  } catch (_) {
+    return { banned: false };
+  }
+}
+
+function banIp(ip, reason, durationMs = DAY_MS) {
+  if (!ip) return;
+  try {
+    const db = require('./db');
+    const until = Date.now() + Number(durationMs || DAY_MS);
+    db.prepare(`
+      INSERT INTO ip_bans (ip, reason, banned_until, updated_at)
+      VALUES (?, ?, ?, datetime('now'))
+      ON CONFLICT(ip) DO UPDATE SET
+        reason = excluded.reason,
+        banned_until = MAX(ip_bans.banned_until, excluded.banned_until),
+        updated_at = datetime('now')
+    `).run(String(ip), String(reason || 'abuse'), until);
+  } catch (_) {}
+}
+
+function recordIpEvent(ip, eventType, userId = null) {
+  if (!ip || !eventType) return;
+  try {
+    const db = require('./db');
+    db.prepare(`
+      INSERT INTO ip_events (ip, event_type, user_id, created_at)
+      VALUES (?, ?, ?, ?)
+    `).run(String(ip), String(eventType), userId ? String(userId) : null, Date.now());
+  } catch (_) {}
+}
+
+function countDistinctUsersForIp(ip, windowMs = DAY_MS) {
+  if (!ip) return 0;
+  try {
+    const db = require('./db');
+    const since = Date.now() - Number(windowMs || DAY_MS);
+    const row = db.prepare(`
+      SELECT COUNT(DISTINCT user_id) AS c FROM ip_events
+      WHERE ip = ? AND event_type = 'login_user' AND user_id IS NOT NULL AND created_at >= ?
+    `).get(String(ip), since);
+    return Number(row && row.c) || 0;
+  } catch (_) {
+    return 0;
+  }
+}
+
+function countEventsForIp(ip, eventType, windowMs = DAY_MS) {
+  if (!ip || !eventType) return 0;
+  try {
+    const db = require('./db');
+    const since = Date.now() - Number(windowMs || DAY_MS);
+    const row = db.prepare(`
+      SELECT COUNT(*) AS c FROM ip_events
+      WHERE ip = ? AND event_type = ? AND created_at >= ?
+    `).get(String(ip), String(eventType), since);
+    return Number(row && row.c) || 0;
+  } catch (_) {
+    return 0;
+  }
 }
 
 function createRateLimiter({ windowMs, max, message, keyGenerator }) {
@@ -360,6 +443,12 @@ module.exports = {
   securityHeadersMiddleware,
   corsMiddleware,
   getClientIp,
+  isIpBanned,
+  banIp,
+  recordIpEvent,
+  countDistinctUsersForIp,
+  countEventsForIp,
+  DAY_MS,
   createRateLimiter,
   loginRateLimiter,
   signupRateLimiter,

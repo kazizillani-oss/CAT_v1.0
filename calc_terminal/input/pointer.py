@@ -29,6 +29,10 @@ class TouchHitZone:
         Guarantees that interactive inputs, buttons, and composer elements are never hijacked.
         """
         try:
+            # Never hijack clicks while any modal/popup screen is open
+            if len(getattr(app, "screen_stack", ())) > 1:
+                return None
+
             screen = getattr(app, "screen", None)
             if screen is None:
                 return None
@@ -50,19 +54,30 @@ class TouchHitZone:
                 from textual.widgets import Input, TextArea, Button, OptionList, Select, Switch, Tree
                 if isinstance(widget_at, (Input, TextArea, Button, OptionList, Select, Switch, Tree)):
                     return None
-                if callable(getattr(widget_at, "_on_click", None)) or callable(getattr(widget_at, "on_click", None)):
-                    # Textual defines Widget._on_click on all widgets; check custom overrides/classes.
-                    cls_name = widget_at.__class__.__name__
-                    if cls_name in ("_Clickable", "MenuButton", "PermissionPill", "_Badge", "_NavRow", "_PermMenuRow", "SidebarToggleGlyph", "_FsRow"):
-                        return None
-                    if getattr(widget_at, "id", None) in ("cct-header-right", "cct-menu-btn", "cct-perm-pill", "cct-logo"):
-                        return None
+                cls_name = widget_at.__class__.__name__
+                if cls_name in (
+                    "_Clickable", "MenuButton", "PermissionPill", "_Badge",
+                    "_NavRow", "_PermMenuRow", "SidebarToggleGlyph", "_FsRow",
+                    "_AgentMenuRow", "_ManageAgentsRow", "_ModeRow",
+                    "ComposerFooter", "StatusLine",
+                ):
+                    return None
+                if getattr(widget_at, "id", None) in (
+                    "cct-header-right", "cct-menu-btn", "cct-perm-pill", "cct-logo",
+                    "btn-attach", "btn-mic", "btn-send", "btn-stop",
+                    "badge-model", "badge-notebook", "cct-statusline",
+                ):
+                    return None
 
-                # Never hijack clicks inside the composer card (editor stack, prompt row, input, footer, etc.)
+                # Never hijack clicks inside the composer card, bottom toolbar, statusline, or header
                 ancestors = [widget_at] + list(getattr(widget_at, "ancestors", []))
                 for a in ancestors:
                     aid = getattr(a, "id", None)
-                    if aid in ("cct-composer", "cct-editor-stack", "cct-prompt-row", "cct-input"):
+                    if aid in (
+                        "cct-composer", "cct-editor-stack", "cct-prompt-row", "cct-input",
+                        "cct-bottom-row", "cct-composer-left", "cct-toolbar-center",
+                        "cct-right-controls", "cct-statusline", "cct-brandheader",
+                    ):
                         return None
 
             # 2. Resizers to inspect with directional bounds

@@ -28,23 +28,22 @@ def _create_git_checkpoint_ref(workspace_root: Optional[str]) -> Optional[str]:
     if not workspace_root or not os.path.isdir(workspace_root):
         return None
     try:
-        res = subprocess.run(
-            ["git", "stash", "create", "cat-checkpoint"],
-            cwd=workspace_root,
-            capture_output=True,
-            text=True,
-            timeout=6,
-        )
+        sp_kwargs = {
+            "cwd": workspace_root,
+            "capture_output": True,
+            "text": True,
+            "encoding": "utf-8",
+            "errors": "replace",
+            "timeout": 6,
+        }
+        if os.name == "nt":
+            sp_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        res = subprocess.run(["git", "stash", "create", "cat-checkpoint"], **sp_kwargs)
         ref = (res.stdout or "").strip()
         if res.returncode == 0 and ref:
             return ref
-        head = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=workspace_root,
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
+        sp_kwargs["timeout"] = 5
+        head = subprocess.run(["git", "rev-parse", "HEAD"], **sp_kwargs)
         if head.returncode == 0:
             return (head.stdout or "").strip() or None
     except Exception:
@@ -107,6 +106,49 @@ class CheckpointManager:
         self.storage_dir = storage_dir or os.path.join(os.path.expanduser("~"), ".cct_checkpoints")
         self.checkpoints: Dict[str, Checkpoint] = {}
         os.makedirs(self.storage_dir, exist_ok=True)
+        self._load_persisted_checkpoints()
+
+    def _load_persisted_checkpoints(self) -> int:
+        """Reload valid persisted checkpoints from disk; safely ignore corrupt JSON."""
+        loaded = 0
+        if not os.path.isdir(self.storage_dir):
+            return 0
+        for fname in os.listdir(self.storage_dir):
+            if not fname.endswith(".json"):
+                continue
+            fpath = os.path.join(self.storage_dir, fname)
+            try:
+                with open(fpath, "r", encoding="utf-8") as fp:
+                    raw = json.load(fp)
+                if not isinstance(raw, dict) or not raw.get("id"):
+                    continue
+                snaps: Dict[str, FileSnapshot] = {}
+                for p, sdata in (raw.get("snapshots") or {}).items():
+                    if not isinstance(sdata, dict):
+                        continue
+                    snaps[p] = FileSnapshot(
+                        path=sdata.get("path") or p,
+                        content=sdata.get("content") or "",
+                        existed=bool(sdata.get("existed", False)),
+                        sha256=sdata.get("sha256") or "",
+                        mtime_ns=int(sdata.get("mtime_ns") or 0),
+                        post_sha256=sdata.get("post_sha256") or "",
+                        post_mtime_ns=int(sdata.get("post_mtime_ns") or 0),
+                    )
+                chk = Checkpoint(
+                    id=str(raw["id"]),
+                    description=str(raw.get("description") or ""),
+                    timestamp=float(raw.get("timestamp") or time.time()),
+                    snapshots=snaps,
+                    applied=bool(raw.get("applied", True)),
+                    git_ref=raw.get("git_ref"),
+                    task_state=dict(raw.get("task_state") or {}),
+                )
+                self.checkpoints[chk.id] = chk
+                loaded += 1
+            except Exception:
+                continue
+        return loaded
 
     def create_checkpoint(
         self,
@@ -288,10 +330,14 @@ class CheckpointManager:
                 "description": chk.description,
                 "timestamp": chk.timestamp,
                 "applied": chk.applied,
+                "git_ref": chk.git_ref,
+                "task_state": dict(chk.task_state),
                 "snapshots": {p: s.to_dict() for p, s in chk.snapshots.items()},
             }
-            with open(path, "w", encoding="utf-8") as f:
+            tmp_path = f"{path}.tmp"
+            with open(tmp_path, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2)
+            os.replace(tmp_path, path)
         except Exception:
             pass
 

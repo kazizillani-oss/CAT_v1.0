@@ -150,8 +150,8 @@ class TestCLISafetyContract(unittest.TestCase):
     def test_update_check_success_zero_filesystem_mutation(self):
         """D1: update --check queries metadata, prints update status, and performs zero file mutations."""
         mock_payload = json.dumps({
-            "tag_name": "v1.0.1",
-            "html_url": "https://github.com/kazizillani-oss/CAT_v1.0/releases/tag/v1.0.1",
+            "tag_name": "v9.9.9",
+            "html_url": "https://github.com/kazizillani-oss/CAT_v1.0/releases/tag/v9.9.9",
         }).encode("utf-8")
 
         mock_resp = MagicMock()

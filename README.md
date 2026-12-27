@@ -220,6 +220,39 @@ pip install --pre cct-cli --trusted-host pypi.org --trusted-host files.pythonhos
 
 The CAT one-line installers (`install.sh` / `install.ps1`) run this same repair automatically.
 
+### ★ Recommended: Install via `npm` / `bun` / `pnpm` (`@fomojiauth/catcli@1.0.2-a`)
+
+![Install with npm](assets/readme/badges/install-npm.svg)
+![Windows](assets/readme/badges/windows.svg)
+![macOS](assets/readme/badges/macos.svg)
+![Linux](assets/readme/badges/linux.svg)
+
+**Recommended cross-platform install** using [npm (`@fomojiauth/catcli`)](https://www.npmjs.com/package/@fomojiauth/catcli) — requires Node.js 18+ (or Bun 1.0+) and Python 3.10+. Zero blocked install scripts on npm 12+.
+
+<img alt="npm installer (recommended)" src="assets/readme/code/20.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
+
+```bash
+# Recommended global install via npm (zero allowScripts warnings on npm 12+)
+npm install -g @fomojiauth/catcli
+
+# Or install with Bun / pnpm:
+bun add -g @fomojiauth/catcli
+pnpm add -g @fomojiauth/catcli
+
+# Or run without installing globally (npx):
+npx --yes --package @fomojiauth/catcli catx
+
+# Launch cleanly (use `catx` on Windows PowerShell where `cat` aliases Get-Content):
+catx --version
+catx
+```
+
+</details>
+
+> **SemVer Note:** npm enforces strict SemVer (`X.Y.Z[-prerelease]`), so literal `1.0.a` is rejected by npm; the official prerelease alpha version is **`1.0.2-a`** (see [docs/CHANGELOG.md](docs/CHANGELOG.md) and [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md)).
+
 ### Option 2: Windows Installer (Native Windows experience)
 
 ![Install with irm](assets/readme/badges/irm-oneliner.svg)
@@ -249,7 +282,7 @@ irm https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main/install.ps1 
 cd CAT_v1.0
 powershell -ExecutionPolicy Bypass -File installer/windows/scripts/install.ps1 -Install
 # Or run the compiled installer:
-.\catsetup.exe
+.\release\windows\catsetup.exe
 ```
 
 </details>
@@ -306,7 +339,7 @@ python -m twine check dist/*
 
 </details>
 
-### Option 4: VS Code Extension (v1.0.0)
+### Option 4: VS Code Extension (v1.0.2)
 
 Install the official **CAT — Coding Agent Terminal** extension for VS Code:
 - Search `CAT CLI` or `CAT — Coding Agent Terminal` in VS Code Extensions (`Ctrl+Shift+X`).
@@ -317,7 +350,7 @@ Install the official **CAT — Coding Agent Terminal** extension for VS Code:
 <details><summary>📋 Copy</summary>
 
 ```bash
-code --install-extension cat-cli/cat-cli-0.8.6.vsix
+code --install-extension release/vsix/cat-cli-1.0.2.vsix
 ```
 
 </details>
@@ -418,6 +451,39 @@ sudo cat --version
 What the sudo installer does:
 - Installs CAT CLI globally into `/usr/local/bin` and system Python paths.
 - Automatically creates collision-safe aliases (`cat`, `catx`, `cct`, `cat-curl`, `cat-brew`, `cat-sudo`) accessible to every user on the system.
+
+### Option 8: Install via `npm` / `bun` / `pnpm` (Method 8: Node.js & Bun)
+
+![Install with npm](assets/readme/badges/install-npm.svg)
+![Windows](assets/readme/badges/windows.svg)
+![macOS](assets/readme/badges/macos.svg)
+![Linux](assets/readme/badges/linux.svg)
+
+Install the official cross-platform launcher from [npm (`@fomojiauth/catcli`)](https://www.npmjs.com/package/@fomojiauth/catcli) — requires Node.js 18+ (or Bun 1.0+) and Python 3.10+:
+
+<img alt="npm installer" src="assets/readme/code/20.svg" width="100%">
+
+<details><summary>📋 Copy</summary>
+
+```bash
+# Install globally via npm (zero blocked install scripts on npm 12+)
+npm install -g @fomojiauth/catcli
+
+# Or install with Bun / pnpm:
+bun add -g @fomojiauth/catcli
+pnpm add -g @fomojiauth/catcli
+
+# Or run without installing globally (npx):
+npx --yes --package @fomojiauth/catcli catx
+
+# Launch cleanly (use `catx` on Windows PowerShell where `cat` aliases Get-Content):
+catx --version
+catx
+```
+
+</details>
+
+> **News & Logs:** See [docs/CHANGELOG.md](docs/CHANGELOG.md), [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md), and [config/README.md](config/README.md) (index of required root config files).
 - Pairs seamlessly with CAT's built-in `cat sudo` tool for privilege elevation.
 
 <img alt="" src="assets/readme/divider.svg" width="100%">

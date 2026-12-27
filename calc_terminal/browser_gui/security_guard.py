@@ -269,8 +269,27 @@ def fomoji_enclave_headers() -> Dict[str, str]:
     return {"X-CAT-Enclave-Secret": sec}
 
 
-def normalize_user_input_to_url(raw: str) -> str:
-    """Convert omnibox input into a validated URL or DuckDuckGo search URL."""
+SEARCH_ENGINES: Dict[str, str] = {
+    "duckduckgo": "https://duckduckgo.com/?q=",
+    "google": "https://www.google.com/search?q=",
+}
+DEFAULT_SEARCH_ENGINE = "duckduckgo"
+
+
+def normalize_search_engine(engine: str) -> str:
+    """Validate search engine key against supported engines (`duckduckgo` | `google`)."""
+    low = (engine or "").strip().lower()
+    return low if low in SEARCH_ENGINES else DEFAULT_SEARCH_ENGINE
+
+
+def is_search_result_url(url: str) -> bool:
+    """Return True if *url* is a DuckDuckGo or Google search results URL."""
+    low = (url or "").strip().lower()
+    return any(low.startswith(prefix) for prefix in SEARCH_ENGINES.values())
+
+
+def normalize_user_input_to_url(raw: str, search_engine: str = DEFAULT_SEARCH_ENGINE) -> str:
+    """Convert omnibox input into a validated URL or search URL (DuckDuckGo or Google)."""
     s = (raw or "").strip()
     if not s:
         return "cat://localhost/newtab.html"
@@ -320,7 +339,8 @@ def normalize_user_input_to_url(raw: str) -> str:
         candidate = scheme + s
         return candidate if is_url_allowed(candidate) else ""
 
-    return "https://duckduckgo.com/?q=" + urllib.parse.quote_plus(s)
+    eng = normalize_search_engine(search_engine)
+    return SEARCH_ENGINES[eng] + urllib.parse.quote_plus(s)
 
 
 def render_recovery_card_html(url: str, reason: str = "Renderer exited unexpectedly") -> str:

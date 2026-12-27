@@ -120,6 +120,8 @@ if TEXTUAL_AVAILABLE:
             return
 
         def on_mouse_down(self, event):
+            if getattr(event, "button", 1) != 1:
+                return
             event.stop()
             self._dragging = True
             self.add_class("dragging")
@@ -139,6 +141,13 @@ if TEXTUAL_AVAILABLE:
             event.stop()
             self._dragging = False
             self.remove_class("dragging")
+            t = getattr(self, "_throttle_timer", None)
+            if t is not None:
+                try:
+                    t.stop()
+                except Exception:
+                    pass
+                self._throttle_timer = None
             try:
                 # NOTE: Widget.release_mouse() takes no arguments.
                 self.release_mouse()
@@ -148,9 +157,14 @@ if TEXTUAL_AVAILABLE:
 
         def release_drag(self):
             """Safely clear stuck drag state and mouse capture (e.g. resize/modal open)."""
-            if not self._dragging:
-                return
             self._dragging = False
+            t = getattr(self, "_throttle_timer", None)
+            if t is not None:
+                try:
+                    t.stop()
+                except Exception:
+                    pass
+                self._throttle_timer = None
             try:
                 self.remove_class("dragging")
             except Exception:
@@ -159,6 +173,9 @@ if TEXTUAL_AVAILABLE:
                 self.release_mouse()
             except Exception:
                 pass
+
+        def on_blur(self, event):
+            self.release_drag()
 
         def on_unmount(self):
             self.release_drag()
@@ -303,6 +320,8 @@ if TEXTUAL_AVAILABLE:
             self._last_click_time = now
 
         def on_mouse_down(self, event):
+            if getattr(event, "button", 1) != 1:
+                return
             import time
             now = time.monotonic()
             if hasattr(self, "_last_down_time") and (now - self._last_down_time) < 0.8:

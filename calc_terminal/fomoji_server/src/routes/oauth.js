@@ -305,6 +305,17 @@ router.all('/oauth/:provider/callback', async (req, res) => {
 
   // ---- Signing in (no active session) ----
   if (existingLink) {
+    // Enforce 24h IP ban on excessive account switching across OAuth logins
+    const _sec = require('../security');
+    const _ip = _sec.getClientIp(req);
+    if (_sec.isIpBanned(_ip).banned) {
+      return res.redirect('/index.html?error=ip_banned');
+    }
+    _sec.recordIpEvent(_ip, 'login_user', existingLink.user_id);
+    if (_sec.countDistinctUsersForIp(_ip, _sec.DAY_MS) >= 3) {
+      _sec.banIp(_ip, 'excessive_account_switching', _sec.DAY_MS);
+      return res.redirect('/index.html?error=ip_banned');
+    }
     // Known link → this is a real login, not account creation.
     req.session.userId = existingLink.user_id;
     logEvent(existingLink.user_id, 'login', providerKey);

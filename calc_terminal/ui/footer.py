@@ -91,19 +91,19 @@ if TEXTUAL_AVAILABLE:
         _mdl = ""
         _model_is_backup = False
 
-        def __init__(self, model_label="no model"):
+        def __init__(self, model_label="No model"):
             super().__init__(id="cct-bottom-row")
             self._model_label = model_label
             try:
                 from .. import ai_modes, aicore
                 self.notebook_mode = ai_modes.current_mode() or "agent"
                 cfg = aicore.load_config() or {}
-                self._prov = cfg.get("provider", "OLLAMA")
-                self._mdl = cfg.get("model", "deepseek-r1:latest")
+                self._prov = (cfg.get("provider") or "").strip()
+                self._mdl = (cfg.get("model") or "").strip() if self._prov else ""
             except Exception:
                 self.notebook_mode = "agent"
-                self._prov = "OLLAMA"
-                self._mdl = "deepseek-r1:latest"
+                self._prov = ""
+                self._mdl = ""
 
         def _mode_badge_markup(self, mode_key):
             from .. import ai_modes
@@ -171,8 +171,8 @@ if TEXTUAL_AVAILABLE:
                 self.query_one("#badge-notebook", _Badge).update(self._mode_badge_markup(current))
                 if not self._mdl or not self._prov:
                     cfg = aicore.load_config() or {}
-                    self._prov = cfg.get("provider", "OLLAMA")
-                    self._mdl = cfg.get("model", "deepseek-r1:latest")
+                    self._prov = (cfg.get("provider") or "").strip()
+                    self._mdl = (cfg.get("model") or "").strip() if self._prov else ""
                 self._render_model_badge()
             except Exception:
                 pass
@@ -209,7 +209,7 @@ if TEXTUAL_AVAILABLE:
             from . import theme_css as _tc
             accent = _tc.current_hex("accent")
             if not self._mdl and not self._prov:
-                return f"[{_tc.current_hex('warning')}]MODEL unavailable[/]"
+                return f"[{_tc.current_hex('warning')}]No model[/]"
             prov = self._prov or "—"
             clean = self._clean_model or self._mdl
             base = f"[{_tc.current_hex('text-faint')}]MODEL:[/] "

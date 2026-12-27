@@ -309,18 +309,18 @@ if TEXTUAL_AVAILABLE:
         def compose(self):
             with Vertical(id="bpp-box"):
                 with Horizontal(id="bpp-titlebar"):
-                    yield Static("\U0001f4e1  Backup Providers", id="bpp-title")
+                    yield Static(f"\U0001f4e1  Backup Providers ({len(self._providers)} · Unlimited)", id="bpp-title")
                     yield Button("\u2715", id="bpp-close", classes="cct-popup-close")
                 yield Static(
-                    "Automatic failover \u2014 switches to the next enabled provider "
-                    "when the primary fails. Ollama provides a reliable local fallback.",
+                    "Unlimited automatic failover from Provider Center \u2014 switches cleanly "
+                    "to the next healthy enabled model whenever the active model fails.",
                     id="bpp-subtitle")
                 with ScrollableContainer(id="bpp-list"):
                     yield from self._rows()
                 with Horizontal(id="bpp-add-row"):
-                    yield Button("➕ Add Provider", id="bpp-add",
+                    yield Button("➕ Add Provider", id="bpp-add-provider",
                                  classes="cct-btn cct-btn-primary")
-                    yield Button("🦙 Add Ollama", id="bpp-add-ollama",
+                    yield Button("⚙ Custom / Manual", id="bpp-add",
                                  classes="cct-btn")
                 with Horizontal(id="bpp-ctx-actions"):
                     yield Button("✏ Edit", id="bpp-edit", classes="cct-btn cct-btn-sm")
@@ -345,11 +345,26 @@ if TEXTUAL_AVAILABLE:
 
         def _rebuild_list(self):
             try:
+                self.query_one("#bpp-title", Static).update(
+                    f"\U0001f4e1  Backup Providers ({len(self._providers)} · Unlimited)"
+                )
+            except Exception:
+                pass
+            try:
                 self.query_one("#bpp-list", ScrollableContainer).remove_children()
                 for row in self._rows():
                     self.query_one("#bpp-list", ScrollableContainer).mount(row)
                 self._refresh_actions()
                 self._fit()
+            except Exception:
+                pass
+
+        def on_screen_resume(self, event=None):
+            try:
+                self._providers = pm.load_backup_providers()
+                if self._selected >= len(self._providers):
+                    self._selected = max(0, len(self._providers) - 1)
+                self._rebuild_list()
             except Exception:
                 pass
 
@@ -438,11 +453,10 @@ if TEXTUAL_AVAILABLE:
             eid = event.button.id
             if eid in ("bpp-cancel", "bpp-close"):
                 self.dismiss(None)
+            elif eid == "bpp-add-provider":
+                self._open_provider_center()
             elif eid == "bpp-add":
                 self.app.push_screen(_AddProviderForm(), self._on_saved)
-            elif eid == "bpp-add-ollama":
-                # v0.7.9.5: Quick-add Ollama as a backup provider
-                self._add_ollama_backup()
             elif eid == "bpp-edit":
                 entry = self._current()
                 if entry:
@@ -485,117 +499,19 @@ if TEXTUAL_AVAILABLE:
             elif eid == "bpp-apply":
                 self._persist()
 
-        def _add_ollama_backup(self):
-            """Quick-add Ollama as a backup provider, supporting multiple models.
-            
-            Discovers available models from local Ollama and selects the next
-            unconfigured model, allowing users to add multiple local models
-            (e.g. deepseek-r1, qwen2.5-coder, gemma4) without getting locked out.
-            """
-            # Collect models currently configured for Ollama
-            configured_models = {
-                entry.get("model")
-                for entry in self._providers
-                if (entry.get("provider") or "").lower() == "ollama" and entry.get("model")
-            }
-            
-            # Discover local Ollama models OFF the UI thread (a 3s
-            # synchronous probe here used to freeze the whole panel).
-            # The model-pick runs against FRESH provider state when the
-            # probe lands, so nothing goes stale while it flies.
-            def _probe():
-                found = []
-                try:
-                    import requests
-                    resp = requests.get("http://localhost:11434/api/tags", timeout=3)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        found = [m.get("name", "") for m in data.get("models", []) if m.get("name")]
-                except Exception:
-                    pass
-                try:
-                    self.app.call_from_thread(
-                        lambda: self._finish_add_ollama_backup(found))
-                except Exception:
-                    pass
-
-            threading.Thread(target=_probe, daemon=True).start()
-            return
-
-        def _finish_add_ollama_backup(self, available):
-            """Second half of _add_ollama_backup: runs on the UI thread
-            once the background Ollama probe lands (or with an empty
-            list when Ollama is down). Re-reads provider state fresh."""
+        def _open_provider_center(self):
+            """Open Provider Center in unlimited backup-pool selection mode."""
             try:
-                if not self.is_running:
-                    return
-            except Exception:
-                pass
-            try:
-                configured_models = {
-                    entry.get("model")
-                    for entry in self._providers
-                    if (entry.get("provider") or "").lower() == "ollama" and entry.get("model")
-                }
-            except Exception:
-                configured_models = set()
-            available = list(available or [])
-
-            # Prefer unconfigured models from local Ollama
-            unconfigured_local = [m for m in available if m not in configured_models]
-            
-            common_candidates = [
-                "llama3.3", "deepseek-r1:latest", "qwen2.5-coder:latest",
-                "gemma4:e4b", "llama3.2", "mistral", "phi3", "qwen2.5"
-            ]
-            unconfigured_common = [m for m in common_candidates if m not in configured_models]
-            
-            if unconfigured_local:
-                # Prioritize coding and reasoning models if available
-                preferred = ["qwen2.5", "deepseek", "llama3.3", "gemma", "mistral"]
-                chosen_model = None
-                for pref in preferred:
-                    match = next((m for m in unconfigured_local if pref in m.lower()), None)
-                    if match:
-                        chosen_model = match
-                        break
-                if not chosen_model:
-                    chosen_model = unconfigured_local[0]
-            elif unconfigured_common:
-                chosen_model = unconfigured_common[0]
-            else:
-                # All detected and common models already configured: add custom named model
-                chosen_model = f"ollama-model-{len(configured_models) + 1}"
-            
-            # Add Ollama model entry to backup providers
-            ollama_entry = {
-                "provider": "ollama",
-                "model": chosen_model,
-                "api_key": "",
-                "base_url": "http://localhost:11434",
-                "api_style": "ollama",
-                "name": f"Ollama ({chosen_model})",
-                "enabled": True,
-                "status": "connected" if available else "disconnected",
-                "last_used": 0,
-                "priority": len(self._providers)
-            }
-            
-            self._providers.append(ollama_entry)
-            self._selected = len(self._providers) - 1
-            self._persist()
-            self._rebuild_list()
-            
-            # Show success message
-            try:
-                local_cnt = len(available)
-                extra = f" ({local_cnt} local models detected)" if local_cnt else ""
-                self.app._system_note(
-                    f"Added Ollama backup model: '{chosen_model}'{extra}. "
-                    f"Total backups: {len(self._providers)}."
+                from ..model import ProviderScreen
+                self.app.push_screen(
+                    ProviderScreen(embedded=True, backup_mode=True),
+                    lambda _res=None: self.on_screen_resume(),
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                try:
+                    self.app._system_note(f"Could not open Provider Center: {exc}")
+                except Exception:
+                    pass
 
         def _persist(self):
             pm.save_backup_providers(self._providers)
@@ -627,11 +543,18 @@ if TEXTUAL_AVAILABLE:
                 if ok:
                     entry["last_used"] = int(time.time())
                     entry["latency_ms"] = int((time.time() - start) * 1000)
-                self.app.call_from_thread(self._rebuild_list)
+
+                def _apply_result():
+                    self._rebuild_list()
+                    try:
+                        note = self.app._system_note if hasattr(self.app, "_system_note") else None
+                        if note:
+                            note(f"Backup provider test: {msg}")
+                    except Exception:
+                        pass
+
                 try:
-                    note = self.app._system_note if hasattr(self.app, "_system_note") else None
-                    if note:
-                        note(f"Backup provider test: {msg}")
+                    self.app.call_from_thread(_apply_result)
                 except Exception:
                     pass
 

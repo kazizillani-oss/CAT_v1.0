@@ -318,6 +318,10 @@ class SkillRegistry:
                             description=item.get("description", ""),
                             category=item.get("category", "coding"),
                             tags=[sid, item.get("category", "general")],
+                            author=item.get("original_creator", ""),
+                            license=item.get("license", "MIT"),
+                            source_scope="builtin",
+                            source_path=item.get("local_path", ""),
                             builtin=True,
                             enabled=True,
                         )
@@ -341,9 +345,32 @@ class SkillRegistry:
                 elif skill.instructions and not self._skills[skill.id.lower()].instructions:
                     self._skills[skill.id.lower()].instructions = skill.instructions
 
-            # Load persistent user skills from disk + personal workspace skills
+            # Load persistent user skills from disk + personal/project/Vercel `.agents/skills`
             self._load_from_disk()
             self._load_personal_skills()
+            self._load_state_overrides()
+
+    def _load_state_overrides(self) -> None:
+        state_file = os.path.join(self.skills_dir, "_state.json")
+        if os.path.isfile(state_file):
+            try:
+                with open(state_file, "r", encoding="utf-8") as f:
+                    state = json.load(f)
+                disabled = set(str(s).lower() for s in (state.get("disabled_skills") or []))
+                for sid in disabled:
+                    if sid in self._skills:
+                        self._skills[sid].enabled = False
+            except Exception as e:
+                logger.warning(f"Error loading skill states: {e}")
+
+    def _persist_state_overrides(self) -> None:
+        state_file = os.path.join(self.skills_dir, "_state.json")
+        disabled = sorted(sid for sid, sk in self._skills.items() if not sk.enabled)
+        try:
+            with open(state_file, "w", encoding="utf-8") as f:
+                json.dump({"disabled_skills": disabled}, f, indent=2)
+        except Exception as e:
+            logger.warning(f"Error persisting skill states: {e}")
 
     def _load_personal_skills(self) -> None:
         try:
@@ -351,26 +378,118 @@ class SkillRegistry:
             eng = get_skills_engine()
             eng.load_personal_skills()
             for sk in eng.list_skills():
-                if sk.category == "personal" and sk.skill_id.lower() not in self._skills:
-                    instr = eng.load_skill_instructions(sk.skill_id)
-                    self._skills[sk.skill_id.lower()] = SkillDefinition(
-                        id=sk.skill_id,
-                        name=sk.name,
-                        version=sk.version,
-                        description=sk.description,
-                        category="personal",
-                        instructions=instr,
-                        tags=["personal", sk.skill_id],
-                        builtin=False,
-                        enabled=sk.active,
-                    )
+                if sk.source_scope == "builtin":
+                    continue
+                sid = sk.skill_id.lower()
+                # Preserve metadata-first progressive disclosure (lazy instructions loaded on demand).
+                self._skills[sid] = SkillDefinition(
+                    id=sk.skill_id,
+                    name=sk.name,
+                    version=sk.version,
+                    description=sk.description,
+                    category=sk.category,
+                    allowed_tools=list(sk.allowed_tools),
+                    instructions=sk.loaded_instructions or "",
+                    tags=list(sk.tags),
+                    author=sk.creator,
+                    license=sk.license_name,
+                    compatibility=sk.compatibility,
+                    metadata=dict(sk.metadata),
+                    source_scope=sk.source_scope,
+                    source_path=sk.local_path,
+                    origin_dir=sk.origin_dir,
+                    builtin=False,
+                    enabled=sk.active,
+                )
         except Exception:
             pass
+
+    def get_instructions(self, skill_id: str) -> str:
+        """Lazily load full instructions for a skill (reads SKILL.md via SkillsEngine if needed)."""
+        skill = self.get(skill_id)
+        if skill is None:
+            return ""
+        if skill.instructions:
+            return skill.instructions
+        try:
+            from .engine import get_skills_engine
+            instr = get_skills_engine().load_skill_instructions(skill.id)
+            if instr:
+                skill.instructions = instr
+            return instr
+        except Exception:
+            return ""
+
+    def enable(self, skill_id: str) -> bool:
+        with _SKILLS_LOCK:
+            skill = self.get(skill_id)
+            if skill is None:
+                return False
+            skill.enabled = True
+            self._persist_state_overrides()
+        try:
+            from .engine import get_skills_engine
+            get_skills_engine().activate_skill(skill.id)
+        except Exception:
+            pass
+        return True
+
+    def disable(self, skill_id: str) -> bool:
+        with _SKILLS_LOCK:
+            skill = self.get(skill_id)
+            if skill is None:
+                return False
+            skill.enabled = False
+            self._persist_state_overrides()
+        try:
+            from .engine import get_skills_engine
+            get_skills_engine().deactivate_skill(skill.id)
+        except Exception:
+            pass
+        return True
+
+    def search(self, query: str) -> List[SkillDefinition]:
+        q = (query or "").strip().lower()
+        with _SKILLS_LOCK:
+            if not q:
+                return sorted(self._skills.values(), key=lambda s: s.id)
+            return sorted(
+                (
+                    s for s in self._skills.values()
+                    if q in s.id.lower()
+                    or q in s.name.lower()
+                    or q in s.description.lower()
+                    or q in s.category.lower()
+                    or q in s.source_scope.lower()
+                    or any(q in t.lower() for t in s.tags)
+                ),
+                key=lambda s: s.id,
+            )
+
+    def get_conflicts(self) -> List[Dict[str, Any]]:
+        try:
+            from .engine import get_skills_engine
+            return get_skills_engine().get_conflicts()
+        except Exception:
+            return []
+
+    def refresh(self, workspace_root: Optional[str] = None) -> int:
+        try:
+            from .engine import get_skills_engine
+            get_skills_engine().refresh(workspace_root=workspace_root)
+        except Exception:
+            pass
+        with _SKILLS_LOCK:
+            self._skills.clear()
+            self._bootstrap()
+            return len(self._skills)
 
     def _load_from_disk(self) -> None:
         if not os.path.isdir(self.skills_dir):
             return
         for fname in os.listdir(self.skills_dir):
+            if fname.startswith("_"):
+                continue
             if fname.endswith(".json") or fname.endswith(".catskill"):
                 fpath = os.path.join(self.skills_dir, fname)
                 try:

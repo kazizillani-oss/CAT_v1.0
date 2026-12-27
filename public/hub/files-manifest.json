@@ -1,7 +1,7 @@
 [
   {
     "name": "CAT-Setup.exe",
-    "repoPath": "CAT-Setup.exe",
+    "repoPath": "release/windows/CAT-Setup.exe",
     "description": "Official native Windows installer executable shipped on GitHub Release v1.0. Installs to %LOCALAPPDATA%\\Programs\\CAT without admin rights.",
     "format": "EXE",
     "size": 138752,

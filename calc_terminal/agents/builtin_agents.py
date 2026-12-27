@@ -42,7 +42,8 @@ ARIA = AgentSpec(
         "list_directory", "inspect_project", "run_build", "run_tests",
         "run_terminal", "install_packages", "web_search", "fetch_web_page",
         "cat_browser", "delegate_task_to_kitty",
-        "create_folder", "rename_file", "delete_file"
+        "create_folder", "rename_file", "delete_file",
+        "install_skill", "manage_skills", "run_cat_command", "manage_providers"
     ],
     permissions={
         "level": "restricted",
@@ -78,7 +79,8 @@ DEX = AgentSpec(
     allowed_modes=["debugger", "build", "research", "notebook", "agent"],
     tools=[
         "read_file", "edit_file", "search_workspace", "run_tests",
-        "run_terminal", "inspect_project", "list_directory", "device_action"
+        "run_terminal", "inspect_project", "list_directory", "device_action",
+        "install_skill", "manage_skills"
     ],
     permissions={
         "level": "restricted",
@@ -113,7 +115,7 @@ MIRA = AgentSpec(
     primary_mode="plan",
     allowed_modes=["plan", "notebook", "build", "research", "agent"],
     tools=[
-        "read_file", "list_directory", "inspect_project", "search_workspace"
+        "read_file", "list_directory", "inspect_project", "search_workspace", "manage_skills"
     ],
     permissions={
         "level": "ask",
@@ -149,7 +151,7 @@ SAGE = AgentSpec(
     allowed_modes=["research", "notebook", "plan", "agent"],
     tools=[
         "web_search", "deep_research", "fetch_web_page", "read_file",
-        "search_workspace", "read_attachment", "cat_browser"
+        "search_workspace", "read_attachment", "cat_browser", "install_skill", "manage_skills"
     ],
     permissions={
         "level": "ask",
@@ -189,7 +191,8 @@ NOVA = AgentSpec(
         "inspect_project", "run_terminal", "run_build", "run_tests", "install_packages",
         "web_search", "deep_research", "fetch_web_page", "cat_browser", "device_action",
         "delegate_task_to_kitty", "ask_question", "customize_cat_cli", "archive_list",
-        "archive_extract", "archive_validate"
+        "archive_extract", "archive_validate", "install_skill", "manage_skills",
+        "run_cat_command", "manage_providers"
     ],
     permissions={
         "level": "restricted",
@@ -231,7 +234,8 @@ QALA = AgentSpec(
         "generate_numerical", "plot_preset", "plot_function", "plot_surface",
         "simulate_atom_2d", "simulate_atom_3d", "simulate_orbital",
         "orbital_grid", "bonding_map", "bloch_sphere", "read_file", "write_file",
-        "qala_solve_math", "qala_notebook_ops", "qala_render_latex", "qala_compile_latex"
+        "qala_solve_math", "qala_notebook_ops", "qala_render_latex", "qala_compile_latex",
+        "install_skill", "manage_skills"
     ],
     permissions={
         "level": "restricted",

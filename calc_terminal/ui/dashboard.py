@@ -577,7 +577,12 @@ if TEXTUAL_AVAILABLE:
             except Exception:
                 pass
 
-            is_portrait = (w < 55) or (w < 85 and (w / max(1, h)) < 1.15)
+            try:
+                app_s = getattr(self.app, "size", None)
+                app_portrait = bool(app_s and ((app_s.width < 92) or (app_s.width <= 105 and (app_s.width / max(1, app_s.height)) < 2.3)))
+            except Exception:
+                app_portrait = False
+            is_portrait = app_portrait or (w < 55) or (w < 85 and (w / max(1, h)) < 1.15)
             is_compact_floating = (h < 16) or (w < 46)
             if is_portrait != self.has_class("is-portrait"):
                 self.set_class(is_portrait, "is-portrait")
@@ -646,10 +651,15 @@ if TEXTUAL_AVAILABLE:
                 col_workspace = self.query_one("#cct-dash-col-workspace")
                 col_notebooks = self.query_one("#cct-dash-col-notebooks")
 
-                # All 3 sections remain accessible in all viewports — never show only the cat greeting alone
-                self._set_display_if(col_projects, True)
-                self._set_display_if(col_workspace, True)
-                self._set_display_if(col_notebooks, True)
+                # Hide Recent Projects & Project & Workspace ONLY in portrait mode
+                if is_portrait:
+                    self._set_display_if(col_projects, False)
+                    self._set_display_if(col_workspace, False)
+                    self._set_display_if(col_notebooks, True)
+                else:
+                    self._set_display_if(col_projects, True)
+                    self._set_display_if(col_workspace, True)
+                    self._set_display_if(col_notebooks, True)
 
                 if w >= 70 and h >= 16:
                     col_mode = "3col"

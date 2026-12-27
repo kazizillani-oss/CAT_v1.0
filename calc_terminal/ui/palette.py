@@ -163,8 +163,90 @@ class SuggestionEngine:
         return extra
 
     @classmethod
+    def _cd_path_suggestions(cls, arg_text, limit=25):
+        """Return full device drives and matching folder paths for `/cd` autocomplete."""
+        import os
+        import string
+        raw = (arg_text or "").strip().strip('"').strip("'")
+        results = []
+
+        def _list_drives():
+            drives = []
+            if os.name == "nt":
+                for letter in string.ascii_uppercase:
+                    d = f"{letter}:\\"
+                    if os.path.exists(d):
+                        drives.append(d)
+            else:
+                drives.append("/")
+                home = os.path.expanduser("~")
+                if os.path.isdir(home) and home != "/":
+                    drives.append(home)
+            return drives
+
+        try:
+            home = os.path.expanduser("~")
+            if not raw:
+                for d in _list_drives():
+                    results.append((f"/cd {d}", f"Drive root — {d}"))
+                if os.path.isdir(home):
+                    results.append((f"/cd {home}", f"Home folder — {home}"))
+                    try:
+                        with os.scandir(home) as it:
+                            dirs = sorted(
+                                (e for e in it if e.is_dir() and not e.name.startswith(".")),
+                                key=lambda e: e.name.lower(),
+                            )
+                        for e in dirs[: max(0, limit - len(results))]:
+                            results.append((f"/cd {e.path}", f"Folder — {e.path}"))
+                    except OSError:
+                        pass
+                return results[:limit]
+
+            expanded = os.path.expandvars(os.path.expanduser(raw))
+            if os.path.isdir(expanded):
+                results.append((f"/cd {expanded}", f"Open workspace — {expanded}"))
+                parent = os.path.dirname(expanded.rstrip("\\/"))
+                if parent and parent != expanded:
+                    results.append((f"/cd {parent}", f"Parent folder — {parent}"))
+                try:
+                    with os.scandir(expanded) as it:
+                        dirs = sorted((e for e in it if e.is_dir()), key=lambda e: e.name.lower())
+                    for e in dirs[: max(0, limit - len(results))]:
+                        results.append((f"/cd {e.path}", f"Subfolder — {e.path}"))
+                except OSError:
+                    pass
+                return results[:limit]
+
+            parent = os.path.dirname(expanded) or "."
+            prefix = os.path.basename(expanded).lower()
+            if os.path.isdir(parent):
+                try:
+                    with os.scandir(parent) as it:
+                        dirs = sorted(
+                            (e for e in it if e.is_dir() and e.name.lower().startswith(prefix)),
+                            key=lambda e: e.name.lower(),
+                        )
+                    for e in dirs[:limit]:
+                        results.append((f"/cd {e.path}", f"Folder — {e.path}"))
+                except OSError:
+                    pass
+            if not results:
+                for d in _list_drives():
+                    if d.lower().startswith(raw.lower()):
+                        results.append((f"/cd {d}", f"Drive root — {d}"))
+        except Exception:
+            pass
+        return results[:limit]
+
+    @classmethod
     def match(cls, query, limit=30):
         query = (query or "").strip()
+        if query.lower() == "/cd" or query.lower().startswith("/cd "):
+            arg = query[3:].strip()
+            cd_hits = cls._cd_path_suggestions(arg, limit=limit)
+            if cd_hits:
+                return cd_hits
         scored = []
         is_cmd_query = query.startswith("/")
         search_term = query[1:].strip() if is_cmd_query else query

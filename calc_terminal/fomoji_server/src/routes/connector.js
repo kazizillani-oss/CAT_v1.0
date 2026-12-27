@@ -24,7 +24,19 @@ const { sha256Hex } = require('../password');
 const { PERMISSIONS, sanitizePermissions } = require('../connectorPermissions');
 const { CONNECTOR_REGISTRATION_SECRET } = require('../config');
 const { requireAuth } = require('./auth');
-const { signupRateLimiter } = require('../security');
+const { signupRateLimiter, getClientIp, isIpBanned, banIp, DAY_MS } = require('../security');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+function _syncCatConnectorFile(payload) {
+  try {
+    const dir = path.join(os.homedir(), '.fomoji', 'connectors');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'cat.json');
+    fs.writeFileSync(file, JSON.stringify(payload, null, 2), 'utf8');
+  } catch (_) {}
+}
 
 const router = express.Router();
 
@@ -241,6 +253,30 @@ router.post('/connect', requireAuth, (req, res) => {
 // 2 hours (7200s), after which it auto-expires and CAT auto-signs out.
 // ---------------------------------------------------------------------
 router.post('/guest', signupRateLimiter, (req, res) => {
+  const ip = getClientIp(req);
+  const ban = isIpBanned(ip);
+  if (ban.banned) {
+    res.setHeader('Retry-After', String(ban.retryAfterSeconds));
+    return res.status(403).json({
+      error: 'ip_banned',
+      message: `This IP is blocked (${ban.reason}). Try again in ${Math.ceil(ban.retryAfterSeconds / 60)} min.`,
+      retryAfterSeconds: ban.retryAfterSeconds,
+    });
+  }
+
+  // Enforce max 1 active guest account per IP; creating a second bans the IP for 24h.
+  const activeGuest = db.prepare(
+    `SELECT id FROM users WHERE created_ip = ? AND identity_type IN ('TEMPORARY', 'GUEST') AND (expires_at IS NULL OR expires_at > ?)`
+  ).get(ip, new Date().toISOString());
+  if (activeGuest) {
+    banIp(ip, 'multiple_guest_accounts', DAY_MS);
+    return res.status(403).json({
+      error: 'ip_banned',
+      message: 'Only 1 active guest account is allowed per IP. This IP has been blocked for 24 hours.',
+      retryAfterSeconds: Math.ceil(DAY_MS / 1000),
+    });
+  }
+
   const { applicationId = 'cat' } = req.body || {};
   let app = getApp(applicationId);
   if (!app) {
@@ -253,11 +289,11 @@ router.post('/guest', signupRateLimiter, (req, res) => {
   const now = Date.now();
   const expiresAt = new Date(now + 2 * 60 * 60 * 1000).toISOString(); // 2 hours
 
-  // Seed guest user
+  // Seed guest user with IP tracking
   db.prepare(`
-    INSERT INTO users (id, fomoji_id, name, username, email, identity_type, expires_at)
-    VALUES (?, ?, 'Guest User', ?, NULL, 'TEMPORARY', ?)
-  `).run(guestId, guestFomojiId, guestUsername, expiresAt);
+    INSERT INTO users (id, fomoji_id, name, username, email, identity_type, expires_at, created_ip)
+    VALUES (?, ?, 'Guest User', ?, NULL, 'TEMPORARY', ?, ?)
+  `).run(guestId, guestFomojiId, guestUsername, expiresAt, ip);
 
   const token = randomToken('fct_guest');
   const tokenHash = sha256Hex(token);
@@ -271,22 +307,31 @@ router.post('/guest', signupRateLimiter, (req, res) => {
 
   req.session.userId = guestId;
 
+  const identity = {
+    fomojiId: guestFomojiId,
+    name: 'Guest User',
+    username: guestUsername,
+    identityType: 'TEMPORARY',
+    isGuest: true,
+    expiresAt,
+    expiresInSeconds: 7200,
+    permissions: perms,
+    applicationId: app ? app.application_id : 'cat',
+  };
+  _syncCatConnectorFile({
+    connectorToken: token,
+    applicationId: identity.applicationId,
+    identity,
+    connectedAt: new Date(now).toISOString(),
+    expiresAt,
+  });
+
   res.json({
     connectorToken: token,
     token,
     expiresAt,
     expiresInSeconds: 7200,
-    identity: {
-      fomojiId: guestFomojiId,
-      name: 'Guest User',
-      username: guestUsername,
-      identityType: 'TEMPORARY',
-      isGuest: true,
-      expiresAt,
-      expiresInSeconds: 7200,
-      permissions: perms,
-      applicationId: app ? app.application_id : 'cat',
-    },
+    identity,
   });
 });
 

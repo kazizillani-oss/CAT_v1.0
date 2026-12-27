@@ -110,6 +110,18 @@ class AgentRecord:
         }
 
 
+_GLOBAL_MONITOR: Optional["AgentWorkflowMonitor"] = None
+
+
+def set_global_monitor(monitor: Optional["AgentWorkflowMonitor"]) -> None:
+    global _GLOBAL_MONITOR
+    _GLOBAL_MONITOR = monitor
+
+
+def get_global_monitor() -> Optional["AgentWorkflowMonitor"]:
+    return _GLOBAL_MONITOR
+
+
 class AgentWorkflowMonitor:
     """Bounded per-agent workflow tracker flushing compact JSON every 200 ms."""
 

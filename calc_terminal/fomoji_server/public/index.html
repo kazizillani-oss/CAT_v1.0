@@ -104,6 +104,10 @@
       <div class="card">
 
         <div class="form-view" id="formView">
+          <a href="connector.html" class="btn btn-primary"
+            style="justify-content:center; margin-bottom:14px; text-decoration:none;">
+            <span class="btn-label">🔗 Connect CAT CLI</span>
+          </a>
           <div class="card-head">
             <h2 class="card-title">Welcome back</h2>
             <p class="card-sub">New to Fomoji? <a href="signup.html">Create an account</a></p>
@@ -441,12 +445,25 @@
       }
 
       // ---- guest ----
-      guestBtn.addEventListener('click', () => {
+      guestBtn.addEventListener('click', async () => {
         guestBtn.disabled = true;
         guestBtn.classList.add('is-loading');
         guestBtn.querySelector('.btn-label').textContent = 'Starting guest session…';
-        FomojiAPI.continueAsGuest();
-        window.location.href = getSafeRedirect();
+        try {
+          await FomojiAPI.continueAsGuest();
+          window.location.href = getSafeRedirect();
+        } catch (err) {
+          guestBtn.disabled = false;
+          guestBtn.classList.remove('is-loading');
+          guestBtn.querySelector('.btn-label').textContent = 'Continue as guest';
+          const alertEl = document.getElementById('formAlert');
+          if (alertEl) {
+            alertEl.textContent = err.message || 'Could not start guest session.';
+            alertEl.classList.add('is-visible');
+          } else {
+            alert(err.message || 'Could not start guest session.');
+          }
+        }
       });
 
       // ---- reset password ----

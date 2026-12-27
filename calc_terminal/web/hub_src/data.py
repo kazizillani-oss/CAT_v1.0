@@ -12,6 +12,7 @@ REPO_URL = "https://github.com/kazizillani-oss/CAT_v1.0"
 RAW_MAIN = "https://raw.githubusercontent.com/kazizillani-oss/CAT_v1.0/main"
 RELEASE_V10_DL = f"{REPO_URL}/releases/download/v1.0"
 PYPI_URL = "https://pypi.org/project/cct-cli/"
+NPM_URL = "https://www.npmjs.com/package/@fomojiauth/catcli"
 VSCODE_URL = "https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli"
 
 PRIMARY_NAV = [
@@ -63,7 +64,7 @@ CLI_COMMANDS_DATA = [
 # Strictly limited to the 3 official installer files shared for download on CATX
 _CURATED_FILES_SPEC = [
     {
-        "src": "CAT-Setup.exe",
+        "src": "release/windows/CAT-Setup.exe",
         "category": "Installers & Packages",
         "version": "v1.0.0",
         "description": "Official native Windows installer executable shipped on GitHub Release v1.0. Installs to %LOCALAPPDATA%\\Programs\\CAT without admin rights.",
@@ -162,6 +163,20 @@ def build_files_manifest(repo_root: Path, static_dir: Path) -> List[Dict[str, ob
 
 
 RELEASE_ARCHIVE = [
+    {
+        "version": "v1.0.2 (npm: 1.0.2-a)",
+        "date": "2026-12-26",
+        "status": "LATEST — RECOMMENDED NPM LAUNCHER & BUGFIX RELEASE",
+        "title": "CAT CLI v1.0.2 — Recommended npm Launcher, Vercel Skills Bridge, BIOS/UI Speedups & VS Code Fullscreen",
+        "highlights": [
+            "**Recommended Install (`@fomojiauth/catcli@1.0.2-a`):** Removed blocking `postinstall` hook (zero npm 12+ `allowScripts` warnings), replaced unquoted `execSync` with `execFileSync(..., { shell: false })`, added PEP 668 `--user` retry, and added animated README SVGs.",
+            "**Extensions × Vercel Skills Bridge:** Integrated built-in `vercel-skills` card, `#sub-vercel` filter, `_VercelSkillsModal`, live `source_scope` & `⚠ conflict` badges, and removed the `Enable All` button.",
+            "**Blank Blue Screen & UI Performance Fixes:** Enabled Windows `ENABLE_VIRTUAL_TERMINAL_PROCESSING` before frame-0 `#0000AA` BIOS POST rendering, pushed `WelcomeModal` before workspace autoload, and lazy-mounted `PermissionsSettingsPanel` (reducing startup DOM from 217 → 172 widgets).",
+            "**VS Code Extension (`KaziZillani.cat-cli` v1.0.2):** Added `cat.openFullscreen` (default `true`) opening CAT CLI in a maximized full-screen editor tab.",
+            "**CI & Repository Organization:** Fixed Python 3.10/3.11 f-string compatibility in `templates.py`, raised POSIX sandbox CI floor (`512MB` / `64` procs), migrated `pyproject.toml` license metadata to SPDX `MIT`, and organized loose root assets/docs/installers into `docs/`, `assets/`, `release/`, and `scripts/`.",
+        ],
+        "screenshots": [],
+    },
     {
         "version": "v1.0.0 (tag: v1.0)",
         "date": "2026-12-13 (GitHub Release) · 2026-12-14 (PyPI 1.0.0)",

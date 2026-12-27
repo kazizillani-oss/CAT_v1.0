@@ -199,7 +199,7 @@ ALIAS_TABLE = {
     "/vf": "/verify", "/?": "/help", "/m": "/memory",
     "/cp": "/codepad", "/tk": "/tokens", "/th": "/theme", "/ws": "/websearch",
     "/rs": "/research", "/im": "/import", "/pt": "/pet", "/cc": "/copycode",
-    "/rx": "/react", "/ex": "/export", "/tu": "/tui", "/co": "/composer",
+    "/rx": "/react", "/ex": "/export", "/co": "/composer",
     "/br": "/browser", "/bw": "/browse",
 }
 

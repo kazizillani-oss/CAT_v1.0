@@ -175,12 +175,34 @@ const FomojiAPI = (() => {
     async removeCredential(id) { return request('DELETE', `/api/credentials/${encodeURIComponent(id)}`); },
     async listActivity() { return (await request('GET', '/api/activity')).events; },
 
-    // ---- guest browsing: local only, never a real identity ----
-    continueAsGuest() {
-      const suffix = Array.from(crypto.getRandomValues(new Uint8Array(4))).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 6);
-      const session = { username: `guest_${suffix}`, issuedAt: Date.now(), expiresAt: Date.now() + GUEST_TTL_MS };
+    // ---- guest browsing: creates a real 2-hour server guest identity connected to CAT CLI ----
+    async continueAsGuest() {
+      const data = await request('POST', '/api/connector/guest', { applicationId: 'cat' });
+      const ident = data.identity || {};
+      const expMs = data.expiresAt ? new Date(data.expiresAt).getTime() : (Date.now() + 2 * 60 * 60 * 1000);
+      const session = {
+        username: ident.username || 'guest',
+        issuedAt: Date.now(),
+        expiresAt: expMs,
+        fomojiId: ident.fomojiId || null,
+      };
       FomojiStore.setGuestSession(session);
-      return { account: { id: null, name: 'Guest', username: session.username, email: null, isGuest: true, expiresAt: session.expiresAt } };
+      const conns = FomojiStore.getGuestConnections();
+      conns.cat = { connectedAt: new Date().toISOString(), expiresAt: data.expiresAt || null };
+      FomojiStore.saveGuestConnections(conns);
+      return {
+        account: {
+          id: ident.fomojiId || null,
+          fomojiId: ident.fomojiId || null,
+          name: ident.name || 'Guest User',
+          username: session.username,
+          email: null,
+          isGuest: true,
+          identityType: 'TEMPORARY',
+          expiresAt: expMs,
+        },
+        connectorToken: data.connectorToken || data.token || null,
+      };
     },
     getGuestAccount() {
       const s = FomojiStore.getGuestSession();

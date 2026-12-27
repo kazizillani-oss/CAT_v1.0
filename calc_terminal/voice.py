@@ -452,11 +452,27 @@ class VoiceManager:
         return is_wake_word(text)
 
     def set_voice_output_enabled(self, enabled: bool) -> None:
-        """Toggle text-to-speech output generation."""
-        self._voice_output_enabled = bool(enabled)
+        """Toggle text-to-speech output generation and persist preference."""
+        val = bool(enabled)
+        self._voice_output_enabled = val
+        try:
+            from . import sound
+            sound.update_audio_settings("agent_speak_enabled", val)
+        except Exception:
+            pass
+        if not val:
+            self.stop_speaking()
 
     def is_voice_output_enabled(self) -> bool:
-        return getattr(self, "_voice_output_enabled", True)
+        if not hasattr(self, "_voice_output_enabled"):
+            val = False
+            try:
+                from . import sound
+                val = bool(sound.get_audio_settings().get("agent_speak_enabled", False))
+            except Exception:
+                val = False
+            self._voice_output_enabled = val
+        return bool(self._voice_output_enabled)
 
     def stop_speaking(self) -> None:
         """Interrupt and cancel any active speech synthesis output."""
@@ -470,7 +486,7 @@ class VoiceManager:
 
     def speak_text(self, text: str) -> None:
         """Synthesize and speak text out loud asynchronously (bidirectional voice)."""
-        if not getattr(self, "_voice_output_enabled", True) or not text:
+        if not self.is_voice_output_enabled() or not text:
             return
 
         # Clean text for clean speech: remove code blocks, markdown stars, links

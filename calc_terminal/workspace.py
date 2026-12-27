@@ -54,8 +54,13 @@ def set_active_project(path):
     global _active_project_root
     if path is None:
         _active_project_root = None
-        return
-    _active_project_root = os.path.abspath(os.path.expanduser(str(path)))
+    else:
+        _active_project_root = os.path.abspath(os.path.expanduser(str(path)))
+    try:
+        from . import terminal_identity
+        terminal_identity.set_terminal_cwd(_active_project_root or root_dir())
+    except Exception:
+        pass
 
 
 def active_project():

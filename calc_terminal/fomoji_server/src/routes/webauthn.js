@@ -301,6 +301,17 @@ router.post('/login/finish', loginRateLimiter, async (req, res) => {
   db.prepare(`UPDATE credentials SET counter = ?, last_used_at = datetime('now') WHERE credential_id = ?`)
     .run(newCounter, credentialId);
 
+  const _sec = require('../security');
+  const _ip = _sec.getClientIp(req);
+  if (_sec.isIpBanned(_ip).banned) {
+    return res.status(403).json({ error: 'ip_banned', message: 'This IP is temporarily blocked for 24 hours.' });
+  }
+  _sec.recordIpEvent(_ip, 'login_user', credRow.user_id);
+  if (_sec.countDistinctUsersForIp(_ip, _sec.DAY_MS) >= 3) {
+    _sec.banIp(_ip, 'excessive_account_switching', _sec.DAY_MS);
+    return res.status(403).json({ error: 'ip_banned', message: 'Repeated account switching detected. Blocked for 24 hours.' });
+  }
+
   req.session.userId = credRow.user_id;
   logEvent(credRow.user_id, 'login', 'passkey');
 

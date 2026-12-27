@@ -624,6 +624,45 @@ def report(fix=False):
     except Exception as e:
         print(f"    Lab Err     : {e}")
 
+    # --- Agent Skills, Extensions & Vercel Skills Ecosystem ------------
+    print("[17] Agent Skills, Extensions & Vercel Skills Ecosystem:")
+    try:
+        import importlib.util as _iu
+        deps = ("textual", "rich", "requests", "fastapi", "uvicorn", "pydantic", "watchdog")
+        missing_deps = [d for d in deps if _iu.find_spec(d) is None]
+        if missing_deps:
+            print(f"    Core Deps   : MISSING -> {', '.join(missing_deps)}")
+        else:
+            print(f"    Core Deps   : OK ({len(deps)}/{len(deps)} core packages installed)")
+        from . import aicore as _ac
+        cfg = _ac.load_config() or {}
+        prov = cfg.get("provider") or "none"
+        mdl = cfg.get("model") or "none"
+        has_key = "SET" if bool(cfg.get("api_key")) else "MISSING/NO-KEY"
+        # NEVER print secret API key values
+        print(f"    AI Config   : provider={prov} · model={mdl} · api_key={has_key}")
+        from . import extensions as _ext
+        vst = _ext.vercel_skills_status()
+        print(
+            f"    Vercel CLI  : agent=cat-cli · node={'OK' if vst['node_available'] else 'MISSING'} "
+            f"· npx={'OK' if vst['npx_available'] else 'MISSING'}"
+        )
+        c = vst["counts"]
+        print(
+            f"    Skill Dirs  : .agents={c.get('project_agents', 0)} · ~/.agents={c.get('global_agents', 0)} "
+            f"· .cat={c.get('project_cat', 0)} · ~/.cat={c.get('global_cat', 0)}"
+        )
+        print(f"    Indexed     : {vst['total_indexed_skills']} skills · {vst['conflicts_count']} conflict(s)")
+        reg_file = getattr(_ext, "REGISTRY_FILE", None)
+        if reg_file and os.path.isfile(reg_file):
+            import json as _json
+            _json.loads(open(reg_file, "r", encoding="utf-8").read())
+            print("    Ext Registry: OK (valid JSON)")
+        else:
+            print("    Ext Registry: Not initialized yet (fresh install)")
+    except Exception as e:
+        print(f"    Skills Err  : {e}")
+
     print("=" * 60)
     try:
         from .diagnostics.doctor_engine import doctor_engine

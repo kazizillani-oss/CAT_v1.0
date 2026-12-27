@@ -17,7 +17,7 @@ const CLOSE = 'kazizillani.cat.close';
 const CHECK = 'kazizillani.cat.checkInstallation';
 const NEW_TERM = RESTART;
 const COMMANDS = [OPEN, RESTART, CLOSE, CHECK];
-const isCatTerminal = (t) => t && t.name && (t.name === 'CAT CLI v1.0.0' || t.name.startsWith('CAT CLI'));
+const isCatTerminal = (t) => t && t.name && (t.name === 'CAT CLI v1.0.2' || t.name.startsWith('CAT CLI'));
 
 /** True when the real CAT CLI (or the module) is importable/launchable here. */
 let catAvailable = false;
@@ -206,7 +206,7 @@ suite('CAT CLI extension (integration)', () => {
 		// Close CAT terminals so repeated runs are deterministic. Only CAT
 		// terminals are disposed — user terminals are never touched.
 		for (const t of vscode.window.terminals) {
-			if (t.name === 'CAT CLI') {
+			if (t.name && t.name.startsWith('CAT CLI')) {
 				t.dispose();
 			}
 		}

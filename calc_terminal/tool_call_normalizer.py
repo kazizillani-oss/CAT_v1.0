@@ -16,6 +16,7 @@ def _log(msg):
 TOOL_ALIASES = {
     "runcommand": "run_terminal",
     "run_command": "run_terminal",
+    "runterminal": "run_terminal",
     "execute_command": "run_terminal",
     "execute_terminal": "run_terminal",
     "run_cmd": "run_terminal",

@@ -656,9 +656,9 @@ if TEXTUAL_AVAILABLE:
             with Horizontal(id="cct-composer-context-bar"):
                 yield _Badge("AGENT", "badge-top-mode", self._toggle_notebook, classes="cct-badge-mode")
                 yield Static("·", classes="cct-badge-sep")
-                yield _Badge("OLLAMA", "badge-provider", self._open_provider, classes="cct-badge-prov")
+                yield _Badge("NO PROVIDER", "badge-provider", self._open_provider, classes="cct-badge-prov")
                 yield Static("·", classes="cct-badge-sep")
-                yield _Badge(self._model_label or "deepseek-r1:latest", "badge-model-top", self._open_model, classes="cct-badge-model")
+                yield _Badge(self._model_label or "No model", "badge-model-top", self._open_model, classes="cct-badge-model")
                 yield Static("", classes="cct-badge-spacer")
                 yield Static("● Ready", id="badge-status", classes="cct-badge-status")
 
@@ -782,14 +782,14 @@ if TEXTUAL_AVAILABLE:
                     prov, mdl = self._backup_override
                 else:
                     cfg = aicore.load_config() or {}
-                    prov = cfg.get("provider", "OLLAMA")
-                    mdl = cfg.get("model", "deepseek-r1:latest")
+                    prov = (cfg.get("provider") or "").strip()
+                    mdl = (cfg.get("model") or "").strip() if prov else ""
 
                 badge_prov = self.query_one("#badge-provider", _Badge)
-                badge_prov.update((prov or "OLLAMA").upper())
+                badge_prov.update(prov.upper() if prov else "NO PROVIDER")
 
                 badge_mdl = self.query_one("#badge-model-top", _Badge)
-                badge_mdl.update(mdl or "deepseek-r1:latest")
+                badge_mdl.update(mdl if (prov and mdl) else "No model")
 
                 try:
                     footer = self.query_one(ComposerFooter)
@@ -1406,9 +1406,12 @@ if TEXTUAL_AVAILABLE:
                 try:
                     panel = self.query_one(PermissionsSettingsPanel)
                     is_now_open = not panel.has_class("open")
-                    panel.set_class(is_now_open, "open")
-                    if is_now_open:
-                        panel.refresh_rows()
+                    if is_now_open and hasattr(panel, "open_panel"):
+                        panel.open_panel()
+                    else:
+                        panel.set_class(is_now_open, "open")
+                        if is_now_open:
+                            panel.refresh_rows()
                     self._on_permission_panel_toggled(is_now_open)
                 except Exception:
                     pass
@@ -1454,11 +1457,6 @@ if TEXTUAL_AVAILABLE:
                 editor = self.query_one("#cct-input", ComposerInput)
                 if target != editor and not editor.has_focus:
                     editor.focus()
-                    try:
-                        if hasattr(self, "app") and self.app:
-                            self.app._voice_mode_invoked = True
-                    except Exception:
-                        pass
             except Exception:
                 pass
 
@@ -1485,11 +1483,6 @@ if TEXTUAL_AVAILABLE:
                 editor = self.query_one("#cct-input", ComposerInput)
                 if target != editor and not editor.has_focus:
                     editor.focus()
-                    try:
-                        if hasattr(self, "app") and self.app:
-                            self.app._voice_mode_invoked = True
-                    except Exception:
-                        pass
             except Exception:
                 pass
 

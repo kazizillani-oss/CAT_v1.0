@@ -273,7 +273,8 @@ class TestV10WorkspaceAndLaunch(unittest.TestCase):
             self.assertEqual(arg_res.returncode, 0, arg_res.stderr)
             self.assertIn(f"CLI_ARG_ACTIVE={os.path.abspath(proj_dir)}", arg_res.stdout)
 
-            # Verify `python -m calc_terminal.cli --version` exits 0 with v1.0.0
+            # Verify `python -m calc_terminal.cli --version` exits 0 with current APP_VERSION
+            from calc_terminal.identity import APP_VERSION
             ver_res = subprocess.run(
                 [sys.executable, "-m", "calc_terminal.cli", "--version"],
                 cwd=proj_dir,
@@ -283,7 +284,7 @@ class TestV10WorkspaceAndLaunch(unittest.TestCase):
                 timeout=30,
             )
             self.assertEqual(ver_res.returncode, 0, ver_res.stderr)
-            self.assertIn("1.0.0", ver_res.stdout)
+            self.assertIn(APP_VERSION, ver_res.stdout)
 
     # ------------------------------------------------------------------
     # 5 & 7. TUI launch from source repo + chat access + switching dirs
