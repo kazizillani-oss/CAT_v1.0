@@ -5325,9 +5325,51 @@
       "tier_notes": "Free anonymous access; subject to upstream rate limits",
       "last_updated": "2026-12-26",
       "fallback_models": [
-        "openai-fast"
+        "openai-fast",
+        "openai",
+        "gpt-oss",
+        "gpt-oss-20b",
+        "ovh-reasoning"
       ],
       "default_model": "openai-fast",
+      "status": "online",
+      "verification_status": "verified",
+      "verified_no_key": true
+    },
+    {
+      "id": "kilo-free",
+      "name": "Kilo Gateway (Free No-Key)",
+      "country": "International",
+      "api_endpoint": "https://api.kilo.ai/api/gateway",
+      "api_style": "openai",
+      "api_type": "rest",
+      "supports_streaming": true,
+      "supports_reasoning": true,
+      "supports_vision": true,
+      "supports_embeddings": false,
+      "supports_audio": false,
+      "openai_compatible": true,
+      "free_models_available": true,
+      "paid_models_available": false,
+      "open_weight": true,
+      "needs_key": false,
+      "description": "Free anonymous OpenAI-compatible AI gateway with 11 live-verified zero-key models (auto, Nemotron 3.5, Solar Mini, Flint, LFM-3, OpenRouter Free).",
+      "tier_notes": "Free anonymous tier — zero API key required; subject to upstream rate limits",
+      "last_updated": "2026-12-27",
+      "fallback_models": [
+        "kilo-auto/free",
+        "upstage/solar-mini-4-5-free",
+        "~recursive/flint-latest:free",
+        "recursive/flint-v1.1:free",
+        "liquid/lfm-3-1.7b:free",
+        "nvidia/nemotron-3.5-super-vl:free",
+        "nvidia/nemotron-3.5-lightning:free",
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "openrouter/free",
+        "reflection/beam-contributor",
+        "stealth/glyph-cluster"
+      ],
+      "default_model": "kilo-auto/free",
       "status": "online",
       "verification_status": "verified",
       "verified_no_key": true
@@ -5360,6 +5402,6 @@
       "default_model": "opencode-auto"
     }
   ],
-  "total_providers": 211,
-  "last_updated": "2026-12-26"
+  "total_providers": 212,
+  "last_updated": "2026-12-27"
 }

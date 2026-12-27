@@ -15,6 +15,10 @@
  *   - CAT: Check Installation — Verifies CAT is properly installed
  */
 
+const { spawn } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const vscode = require('vscode');
 const { CatTerminalManager } = require('./catTerminal');
 const {
@@ -58,6 +62,38 @@ function activate(context) {
 			const result = await manager.launch();
 			if (result === 'failed') {
 				vscode.window.showErrorMessage('Failed to start CAT — Coding Agent Terminal. Check the output for details.');
+			}
+		}),
+
+		// CAT: Open CAT Browser — launches the native CAT Browser app (or module fallback).
+		vscode.commands.registerCommand('kazizillani.cat.openBrowser', () => {
+			const localApp = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+			const nativeExe = path.join(localApp, 'Programs', 'CAT', 'CATBrowser.exe');
+			const launchDetached = (cmd, args) => {
+				try {
+					const child = spawn(cmd, args, {
+						detached: true,
+						stdio: 'ignore',
+						shell: false,
+						windowsHide: true,
+					});
+					child.on('error', (err) => {
+						output.appendLine(`CAT Browser launch error (${cmd}): ${err.message}`);
+					});
+					child.unref();
+					return true;
+				} catch (err) {
+					output.appendLine(`CAT Browser spawn failed (${cmd}): ${err.message}`);
+					return false;
+				}
+			};
+			if (process.platform === 'win32' && fs.existsSync(nativeExe)) {
+				launchDetached(nativeExe, []);
+				return;
+			}
+			const py = process.platform === 'win32' ? 'pythonw' : 'python3';
+			if (!launchDetached(py, ['-m', 'calc_terminal.browser_gui'])) {
+				vscode.window.showErrorMessage('Failed to launch CAT Browser. Install with: pip install "cct-cli[browser]"');
 			}
 		}),
 

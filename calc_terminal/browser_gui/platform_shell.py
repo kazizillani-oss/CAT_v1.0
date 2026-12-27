@@ -158,9 +158,12 @@ if sys.platform == "win32":
     _WM_NCCALCSIZE = 0x0083
     _WM_NCHITTEST = 0x0084
     _WM_TIMER = 0x0113
+    _WM_SYSCOMMAND = 0x0112
     _WM_DPICHANGED = 0x02E0
     _WM_NCLBUTTONDOWN = 0x00A1
     _WM_APP_DRAIN = 0x8001
+    _MONITOR_DEFAULTTONEAREST = 2
+    _CS_DBLCLKS = 0x0008
     _SM_CXICON = 11
     _SM_CYICON = 12
     _SM_CXSMICON = 49
@@ -217,6 +220,14 @@ if sys.platform == "win32":
             ("ptMaxTrackSize", wintypes.POINT),
         ]
 
+    class _MONITORINFO(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("rcMonitor", wintypes.RECT),
+            ("rcWork", wintypes.RECT),
+            ("dwFlags", wintypes.DWORD),
+        ]
+
     class _WNDCLASSEXW(ctypes.Structure):
         _fields_ = [
             ("cbSize", wintypes.UINT),
@@ -259,6 +270,7 @@ if sys.platform == "win32":
             cls_name = f"CATBrowserWryHost_{id(self)}"
             wc = _WNDCLASSEXW()
             wc.cbSize = ctypes.sizeof(_WNDCLASSEXW)
+            wc.style = _CS_DBLCLKS
             wc.lpfnWndProc = self._wndproc_ref
             wc.hInstance = self._hinst
             wc.hIcon = self._hicon_big
@@ -350,6 +362,10 @@ if sys.platform == "win32":
             u.SetTimer.argtypes = [wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p]
             u.KillTimer.argtypes = [wintypes.HWND, ctypes.c_size_t]
             u.DestroyWindow.argtypes = [wintypes.HWND]
+            u.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+            u.MonitorFromWindow.restype = wintypes.HANDLE
+            u.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_MONITORINFO)]
+            u.GetMonitorInfoW.restype = wintypes.BOOL
             g.CreateSolidBrush.argtypes = [wintypes.DWORD]
             g.CreateSolidBrush.restype = wintypes.HBRUSH
             g.DeleteObject.argtypes = [wintypes.HGDIOBJ]
@@ -568,17 +584,37 @@ if sys.platform == "win32":
             if self._hwnd and not self._closed:
                 self._user32.PostMessageW(wintypes.HWND(self._hwnd), _WM_CLOSE, 0, 0)
 
+        def _monitor_work_area(self, hwnd):
+            """Return (rcMonitor, rcWork) for the monitor containing *hwnd*."""
+            try:
+                hmon = self._user32.MonitorFromWindow(wintypes.HWND(hwnd), _MONITOR_DEFAULTTONEAREST)
+                if hmon:
+                    mi = _MONITORINFO()
+                    mi.cbSize = ctypes.sizeof(_MONITORINFO)
+                    if self._user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+                        return mi.rcMonitor, mi.rcWork
+            except Exception:
+                pass
+            return None, None
+
         def _wndproc(self, hwnd, msg, wp, lp):
             if msg == _WM_NCCALCSIZE and wp:
                 # Remove the native OS title bar & caption completely while preserving
-                # native resize, Snap, taskbar animations, and rounded DWM shadow.
+                # native resize, Snap Layouts, taskbar animations, and exact work-area bounds.
                 if self._user32.IsZoomed(wintypes.HWND(hwnd)):
                     params = ctypes.cast(lp, ctypes.POINTER(_NCCALCSIZE_PARAMS)).contents
-                    fx, fy = self._frame_border_px()
-                    params.rgrc[0].left += fx
-                    params.rgrc[0].top += fy
-                    params.rgrc[0].right -= fx
-                    params.rgrc[0].bottom -= fy
+                    _rc_mon, rc_work = self._monitor_work_area(hwnd)
+                    if rc_work is not None:
+                        params.rgrc[0].left = rc_work.left
+                        params.rgrc[0].top = rc_work.top
+                        params.rgrc[0].right = rc_work.right
+                        params.rgrc[0].bottom = rc_work.bottom
+                    else:
+                        fx, fy = self._frame_border_px()
+                        params.rgrc[0].left += fx
+                        params.rgrc[0].top += fy
+                        params.rgrc[0].right -= fx
+                        params.rgrc[0].bottom -= fy
                 return 0
             if msg == _WM_NCHITTEST and not self._user32.IsZoomed(wintypes.HWND(hwnd)):
                 rect = wintypes.RECT()
@@ -613,6 +649,12 @@ if sys.platform == "win32":
                 mmi = ctypes.cast(lp, ctypes.POINTER(_MINMAXINFO)).contents
                 mmi.ptMinTrackSize.x = max(520, int(round(520 * self._dpi_scale)))
                 mmi.ptMinTrackSize.y = max(360, int(round(360 * self._dpi_scale)))
+                rc_mon, rc_work = self._monitor_work_area(hwnd)
+                if rc_mon is not None and rc_work is not None:
+                    mmi.ptMaxPosition.x = rc_work.left - rc_mon.left
+                    mmi.ptMaxPosition.y = rc_work.top - rc_mon.top
+                    mmi.ptMaxSize.x = rc_work.right - rc_work.left
+                    mmi.ptMaxSize.y = rc_work.bottom - rc_work.top
                 return 0
             if msg == _WM_DPICHANGED and lp:
                 self._dpi_scale = max(1.0, float(wp & 0xFFFF) / 96.0)

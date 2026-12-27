@@ -3556,6 +3556,16 @@ if TEXTUAL_AVAILABLE:
             if not os.path.isdir(path):
                 self._system_note(f"Not a folder: {path}")
                 return
+            if ws_paths.path_is_cat_source_dir(path):
+                home = os.path.abspath(os.path.expanduser("~"))
+                self._system_note(
+                    f"CAT source directory blocked — switched workspace to ~ ({home})."
+                )
+                path = home
+                try:
+                    os.chdir(home)
+                except OSError:
+                    pass
             if self._workspace_root == path and self._workspace_shell is not None:
                 # v0.7.8 Workspace Menu reopen fix: reopening the folder
                 # that's already open must not tear down and rebuild the
@@ -4050,6 +4060,15 @@ if TEXTUAL_AVAILABLE:
                     "Live file automation is active — file changes sync across editor, preview, and explorer.",
                     "AI activity and todo updates appear in Chat and the activity panel (Ctrl+T).",
                 ]))
+            elif result == "personalize":
+                from .personalize_center import PersonalizeCenter
+                self.push_screen(PersonalizeCenter())
+            elif result == "updates":
+                from .releases_modal import GitHubReleasesModal
+                self.push_screen(GitHubReleasesModal())
+            elif result == "whats_new":
+                from .whats_new_modal import WhatsNewModal
+                self.push_screen(WhatsNewModal())
             elif result == "settings":
                 from .nav_screens import SettingsPanel
                 self.push_screen(SettingsPanel(self._settings_values))
@@ -5039,7 +5058,10 @@ if TEXTUAL_AVAILABLE:
                 return
 
             if action == "themes":
-                self.push_screen(ThemesPanel(theme.get_theme()), self._on_theme_chosen)
+                try:
+                    self.push_screen(ThemesPanel(theme.get_theme()), self._on_theme_chosen)
+                except Exception as exc:
+                    self._system_note(f"Unable to open Themes panel: {exc}")
                 return
 
             if action == "browser":
@@ -5132,6 +5154,22 @@ if TEXTUAL_AVAILABLE:
                 from .nav_screens import UserPanel
                 self.push_screen(UserPanel(self._user_panel_values),
                                  self._on_user_panel_action)
+                return
+
+            if action == "updates":
+                try:
+                    from .releases_modal import GitHubReleasesModal
+                    self.push_screen(GitHubReleasesModal())
+                except Exception as exc:
+                    self._system_note(f"Updates unavailable: {exc}")
+                return
+
+            if action == "whats_new":
+                try:
+                    from .whats_new_modal import WhatsNewModal
+                    self.push_screen(WhatsNewModal())
+                except Exception as exc:
+                    self._system_note(f"What's New unavailable: {exc}")
                 return
 
             if self._open_dev_or_tool_action(action):
@@ -5582,16 +5620,9 @@ if TEXTUAL_AVAILABLE:
                 pass
 
         def on_resize(self, event):
-            """Terminal resize: cascade a debounced fit pass to the
-            empty-state centerpiece + dashboard so every responsive
-            variant recomputes from the new pane width.
-
-            v0.7.9.6 stability pass: a single timer is reused — every
-            new resize cancels the previous one and only the LAST
-            resize actually triggers the downstream `on_resize` chain
-            (each child has its own per-instance 50ms debounce).
-            Without this, dragging the terminal width produces 30+
-            recompute passes per second and the UI feels laggy."""
+            """Terminal resize: cascade a debounced fit pass + clean full repaint
+            so minimize/maximize/restore never leaves smeared or duplicated rows
+            inside ConPTY terminals (e.g. Microsoft Intelligent Terminal)."""
             try:
                 _timer = getattr(self, "_resize_cascade_timer", None)
                 if _timer is not None:
@@ -5600,7 +5631,47 @@ if TEXTUAL_AVAILABLE:
                     except Exception:
                         pass
                 self._resize_cascade_timer = self.set_timer(
-                    0.05, self._cascade_resize)
+                    0.06, self._cascade_resize)
+            except Exception:
+                pass
+
+        def _force_full_repaint(self):
+            """Force a full ConPTY clear + Textual full compositor frame so
+            minimize/maximize/restore never leaves smeared or duplicated rows
+            (e.g. Recent Projects / Type a message... inside Intelligent Terminal)."""
+            try:
+                is_live_tty = not (
+                    os.environ.get("PYTEST_CURRENT_TEST")
+                    or getattr(self, "is_headless", False)
+                )
+                drv = getattr(self, "_driver", None)
+                if is_live_tty and drv is not None and hasattr(drv, "write"):
+                    try:
+                        # Erase visible screen + clear scrollback buffer + cursor home.
+                        drv.write("\x1b[2J\x1b[3J\x1b[H")
+                        if hasattr(drv, "flush"):
+                            drv.flush()
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+            try:
+                if hasattr(self, "screen") and self.screen is not None:
+                    self.screen.refresh(repaint=True, layout=True)
+            except Exception:
+                pass
+            try:
+                self.refresh(repaint=True, layout=True)
+            except Exception:
+                pass
+            try:
+                scr = getattr(self, "screen", None)
+                comp = getattr(scr, "_compositor", None) if scr is not None else None
+                disp = getattr(self, "_display", None)
+                if comp is not None and hasattr(comp, "reflow"):
+                    comp.reflow()
+                if comp is not None and callable(disp) and hasattr(comp, "render_full_update"):
+                    disp(scr, comp.render_full_update())
             except Exception:
                 pass
 
@@ -5610,7 +5681,7 @@ if TEXTUAL_AVAILABLE:
             try:
                 # Clear interrupted drag/scroll state so resizing never freezes chat input
                 self._release_stuck_pointer_state()
-                # 1. Update dashboard & welcome state
+                # 1. Update dashboard & welcome state (avoid direct on_resize(None) which can smear)
                 conv = getattr(self, "conversation", None)
                 if conv is not None:
                     target = getattr(conv, "_welcome", None) or getattr(conv, "_dashboard", None)
@@ -5618,32 +5689,41 @@ if TEXTUAL_AVAILABLE:
                         try:
                             if hasattr(target, "fit_to_viewport"):
                                 target.fit_to_viewport()
-                            else:
-                                target.on_resize(None)
+                            if hasattr(target, "refresh"):
+                                target.refresh(layout=True)
                         except Exception:
                             pass
+                    try:
+                        conv.refresh(layout=True)
+                    except Exception:
+                        pass
                 # 2. Update workspace / sidebar bounds
                 ws = getattr(self, "workspace", None)
-                if ws is not None and hasattr(ws, "on_resize"):
+                if ws is not None and hasattr(ws, "refresh"):
                     try:
-                        ws.on_resize()
+                        ws.refresh(layout=True)
                     except Exception:
                         pass
                 # 3. Update header controls
                 try:
                     b_hdr = getattr(self, "brand_header", None)
-                    if b_hdr is not None and hasattr(b_hdr, "on_resize"):
-                        b_hdr.on_resize()
+                    if b_hdr is not None and hasattr(b_hdr, "refresh"):
+                        b_hdr.refresh(layout=True)
                 except Exception:
                     pass
                 # 4. Update composer
                 comp = getattr(self, "composer", None)
-                if comp is not None and hasattr(comp, "on_resize"):
+                if comp is not None and hasattr(comp, "refresh"):
                     try:
-                        comp.on_resize()
+                        comp.refresh(layout=True)
                     except Exception:
                         pass
-                # 5. Keep chat composer input alive and focused if no modal is open
+                # 5. Schedule a clean full-screen repaint after ConPTY settles
+                try:
+                    self.call_after_refresh(self._force_full_repaint)
+                except Exception:
+                    self._force_full_repaint()
+                # 6. Keep chat composer input alive and focused if no modal is open
                 self._restore_chat_ready_state(force_focus_if_unfocused=True)
             except Exception:
                 pass
@@ -9125,6 +9205,13 @@ if TEXTUAL_AVAILABLE:
                     self.push_screen(GitHubReleasesModal())
                 except Exception as e:
                     self._system_note(f"GitHub Releases: {e}")
+                return
+            if word in ("/restart", "/relaunch"):
+                try:
+                    from .releases_modal import restart_cat_cli
+                    restart_cat_cli(app=self)
+                except Exception as e:
+                    self._system_note(f"Restart failed: {e}")
                 return
             if word in ("/whatsnew", "/whats-new", "/what-is-new"):
                 try:

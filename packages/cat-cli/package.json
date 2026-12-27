@@ -31,6 +31,9 @@
     "code-generation",
     "code-refactoring",
     "code-debugging",
+    "cat-browser",
+    "browser",
+    "webview",
     "kazizillani",
     "open-source"
   ],
@@ -49,7 +52,8 @@
   "bin": {
     "cat": "bin/cat.js",
     "catx": "bin/cat.js",
-    "cat-cli": "bin/cat.js"
+    "cat-cli": "bin/cat.js",
+    "cat-browser": "bin/cat-browser.js"
   },
   "files": [
     "bin",

@@ -88,6 +88,7 @@ def record_opened(path):
         from . import workspace as _ws
         if (_ws.path_is_protected(path)
                 or _ws.path_is_app_tree(path)
+                or _ws.path_is_cat_source_dir(path)
                 or _ws._is_launcher_dir(path)):
             return _load()
     except Exception:
@@ -172,6 +173,7 @@ def forget_protected():
         data["recent"] = [r for r in data["recent"]
                           if not _ws.path_is_protected(r.get("path", ""))
                           and not _ws.path_is_app_tree(r.get("path", ""))
+                          and not _ws.path_is_cat_source_dir(r.get("path", ""))
                           and not _ws._is_launcher_dir(r.get("path", ""))
                           and _norm(r.get("path", "")).lower() != home]
         data["pinned"] = [p for p in data["pinned"]
@@ -179,6 +181,9 @@ def forget_protected():
                               p.get("path", "") if isinstance(p, dict)
                               else str(p))
                           and not _ws.path_is_app_tree(
+                              p.get("path", "") if isinstance(p, dict)
+                              else str(p))
+                          and not _ws.path_is_cat_source_dir(
                               p.get("path", "") if isinstance(p, dict)
                               else str(p))
                           and not _ws._is_launcher_dir(
@@ -202,7 +207,7 @@ def recent():
         p = r.get("path", "")
         if not p or _norm(p).lower() == home:
             continue
-        if _ws is not None and (_ws.path_is_protected(p) or _ws.path_is_app_tree(p) or _ws._is_launcher_dir(p)):
+        if _ws is not None and (_ws.path_is_protected(p) or _ws.path_is_app_tree(p) or _ws.path_is_cat_source_dir(p) or _ws._is_launcher_dir(p)):
             continue
         rec.append(p)
     return rec
@@ -308,7 +313,7 @@ def workspaces():
         _ws = None
     for r in data["recent"]:
         p = r.get("path")
-        if p and (_ws is None or not (_ws.path_is_protected(p) or _ws.path_is_app_tree(p) or _ws._is_launcher_dir(p))):
+        if p and (_ws is None or not (_ws.path_is_protected(p) or _ws.path_is_app_tree(p) or _ws.path_is_cat_source_dir(p) or _ws._is_launcher_dir(p))):
             by_path[p] = {
                 "path": p,
                 "label": r.get("label") or os.path.basename(p.rstrip(os.sep)) or p,
@@ -319,7 +324,7 @@ def workspaces():
             }
     for p in data["pinned"]:
         p = _norm(p)
-        if p and (_ws is None or not (_ws.path_is_protected(p) or _ws.path_is_app_tree(p) or _ws._is_launcher_dir(p))):
+        if p and (_ws is None or not (_ws.path_is_protected(p) or _ws.path_is_app_tree(p) or _ws.path_is_cat_source_dir(p) or _ws._is_launcher_dir(p))):
             if p in by_path:
                 by_path[p]["pinned"] = True
             else:

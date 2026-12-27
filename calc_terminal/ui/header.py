@@ -103,6 +103,8 @@ _NAV_ITEMS_BASE = (
     ("gestures", "\u270b", "Gestures"),
     ("extensions", "\u25a3", "Extensions"),
     ("user", "\u263a", "Users"),
+    ("updates", "\u21bb", "Updates"),
+    ("whats_new", "\u2605", "What's New"),
     ("signout", "\u238b", "Sign Out"),
 )
 

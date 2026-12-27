@@ -228,9 +228,9 @@ if TEXTUAL_AVAILABLE:
 
     class ThemesPanel(_CenteredPanel):
         """NavPanel item "Themes" — the FULL theme catalog from the one
-        authoritative registry (theme.available_themes()). Touch-friendly:
-        finger drag-to-scroll, ▲/▼ scroll buttons, header ✕ close button,
-        Apply/Cancel actions, and fixed emoji spacing."""
+        authoritative registry (theme.available_themes()). Single-click or
+        tap on any theme applies it immediately and closes the panel (no
+        redundant bottom Apply/Cancel/Up/Down button bar)."""
 
         CSS = _CenteredPanel.CSS + """
         ThemesPanel { align: center middle; background: $app-background 60%; width: 100%; height: 100%; }
@@ -259,13 +259,7 @@ if TEXTUAL_AVAILABLE:
             padding-right: 1;
         }
         .cct-themerow { height: 2; padding: 0 1; content-align: left middle; }
-        .cct-themerow:hover { background: $surface-hover; color: $accent; }
-        #themes-actions {
-            height: 3; min-height: 3; width: 100%; layout: horizontal;
-            border-top: solid $border; margin-top: 1; padding-top: 0;
-        }
-        #themes-actions Button { width: 1fr; min-width: 6; height: 3; margin: 0 1 0 0; padding: 0; }
-        #themes-actions #themes-cancel { margin-right: 0; }
+        .cct-themerow:hover { background: $surface-alt; color: $accent; }
         ThemesPanel.is-portrait #cct-navpanel-box,
         .is-portrait #cct-navpanel-box {
             width: 96%; max-width: 52; max-height: 92%; padding: 1 1;
@@ -282,17 +276,12 @@ if TEXTUAL_AVAILABLE:
             from .. import theme
             with Vertical(classes="cct-navpanel-box", id="cct-navpanel-box"):
                 with Horizontal(id="themes-header"):
-                    yield Static("🎨  Themes", id="themes-header-title")
+                    yield Static("Themes", id="themes-header-title")
                     yield Button("✕", id="themes-close", classes="cct-popup-close")
-                yield Static("Tap/Click to apply · Drag or ▲/▼ to scroll", classes="cct-navpanel-hint")
+                yield Static("Click or tap a theme to apply · Scroll to browse · Esc to close", classes="cct-navpanel-hint")
                 with ScrollableContainer(id="themes-list-scroll", classes="cct-navpanel-body"):
                     for name in theme.available_themes():
                         yield _ThemeRow(name, theme.theme_label(name), self._current)
-                with Horizontal(id="themes-actions"):
-                    yield Button("▲ Up", id="themes-up", classes="cct-btn cct-btn-sm")
-                    yield Button("▼ Down", id="themes-down", classes="cct-btn cct-btn-sm")
-                    yield Button("✓ Apply", id="themes-apply", variant="primary", classes="cct-btn cct-btn-sm")
-                    yield Button("✕ Cancel", id="themes-cancel", classes="cct-btn cct-btn-sm")
 
         def sync_marks(self, current_name):
             self._selected_theme = current_name
@@ -300,24 +289,9 @@ if TEXTUAL_AVAILABLE:
                 row.sync_current(current_name)
 
         def on_button_pressed(self, event):
-            bid = event.button.id
-            if bid in ("themes-close", "themes-cancel"):
+            if event.button.id == "themes-close":
                 self.post_message(ThemePreviewEnded())
                 self.dismiss(None)
-            elif bid == "themes-apply":
-                self.dismiss(self._selected_theme or self._current)
-            elif bid == "themes-up":
-                try:
-                    sc = self.query_one("#themes-list-scroll", ScrollableContainer)
-                    sc.scroll_page_up(animate=False)
-                except Exception:
-                    pass
-            elif bid == "themes-down":
-                try:
-                    sc = self.query_one("#themes-list-scroll", ScrollableContainer)
-                    sc.scroll_page_down(animate=False)
-                except Exception:
-                    pass
 
         def on_key(self, event):
             if event.key == "escape":
@@ -704,6 +678,9 @@ if TEXTUAL_AVAILABLE:
                     with Horizontal(classes="user-quick"):
                         yield Button("  ? Help Center  ", id="user-help", classes="cct-btn cct-btn-sm")
                         yield Button("  Personalize  ", id="user-personalize", classes="cct-btn cct-btn-sm")
+                    with Horizontal(classes="user-quick"):
+                        yield Button("  ↻ Updates  ", id="user-updates", classes="cct-btn cct-btn-sm")
+                        yield Button("  ★ What's New  ", id="user-whatsnew", classes="cct-btn cct-btn-sm")
                 with Horizontal(classes="user-actions"):
                     yield Button("  Settings  ", id="user-settings", classes="cct-btn")
                     yield Button("  Sign Out  ", id="user-signout", variant="error", classes="cct-btn")
@@ -846,6 +823,10 @@ if TEXTUAL_AVAILABLE:
                 return
             elif event.button.id == "user-personalize":
                 self.dismiss("personalize")
+            elif event.button.id == "user-updates":
+                self.dismiss("updates")
+            elif event.button.id == "user-whatsnew":
+                self.dismiss("whats_new")
             elif event.button.id == "user-shortcuts":
                 self.dismiss("shortcuts")
             elif event.button.id == "user-help":

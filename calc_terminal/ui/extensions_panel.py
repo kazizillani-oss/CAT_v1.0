@@ -1751,6 +1751,13 @@ if TEXTUAL_AVAILABLE:
             if bid.startswith("sub-"):
                 sub_name = bid.replace("sub-", "")
                 self._active_subfilter = sub_name
+                if sub_name == "vercel" and self._active_tab not in ("builtin", "discover"):
+                    self._active_tab = "builtin"
+                    for tb in self.query(".ext-tab"):
+                        if tb.id == "tab-builtin":
+                            tb.add_class("active")
+                        elif tb.has_class("active"):
+                            tb.remove_class("active")
                 for btn in self.query(".ext-subfilter"):
                     if btn is not event.button and btn.has_class("active"):
                         btn.remove_class("active")

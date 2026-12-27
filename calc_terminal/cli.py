@@ -1752,37 +1752,44 @@ def main(argv=None):
             print(f"cat: error: not a directory: {expanded}", file=sys.stderr)
             return 2
         try:
-            os.chdir(expanded)
+            from . import workspace as _ws_paths
+            from . import projects as _projects_mod
+            home = os.path.abspath(os.path.expanduser("~"))
+            if _ws_paths.path_is_cat_source_dir(expanded):
+                os.chdir(home)
+                _ws_paths.set_active_project(home)
+                print(f"CAT source directory detected — switched workspace to ~ ({home})")
+            else:
+                os.chdir(expanded)
+                if (os.path.isdir(expanded)
+                        and not _ws_paths.path_is_protected(expanded)
+                        and not _ws_paths.path_is_app_tree(expanded)
+                        and not _ws_paths._is_launcher_dir(expanded)):
+                    _ws_paths.set_active_project(expanded)
+                    _projects_mod.record_opened(expanded)
         except OSError as e:
             print(f"cat: error: cannot open workspace {expanded}: {e}", file=sys.stderr)
             return 2
-        # v0.7.9.15 (recent-workspace correctness): an EXPLICIT
-        # `cat <folder>` — which is how the VS Code extension hands the
-        # opened folder to the CLI — is the only launch-time path with
-        # real "Open Folder" intent, so record it for the workspace
-        # section and the next launch's last-workspace autoload.
-        # Everything else about detection stays a passive read (never
-        # recorded), and protected system roots / the CAT installation
-        # tree are never recorded, so junk like the old
-        # …\lib\calc_terminal recent entry cannot return.
-        try:
-            from . import workspace as _ws_paths
-            from . import projects as _projects_mod
-            if (os.path.isdir(expanded)
-                    and not _ws_paths.path_is_protected(expanded)
-                    and not _ws_paths.path_is_app_tree(expanded)
-                    and not _ws_paths._is_launcher_dir(expanded)):
-                _ws_paths.set_active_project(expanded)
-                _projects_mod.record_opened(expanded)
         except Exception:
-            pass
+            try:
+                os.chdir(expanded)
+            except OSError as e:
+                print(f"cat: error: cannot open workspace {expanded}: {e}", file=sys.stderr)
+                return 2
     else:
-        # When launched without an explicit folder argument, the present
-        # directory where the terminal is opened (os.getcwd()) is the active workspace.
+        # When launched without an explicit folder argument, use cwd — except
+        # CAT's own source/repo directory (CAT_v0.7.9, CAT_v1.0, install tree),
+        # which redirects cleanly to the user's home directory (~).
         try:
             from . import workspace as _ws_paths
             cwd = os.path.abspath(os.getcwd())
-            if (os.path.isdir(cwd)
+            home = os.path.abspath(os.path.expanduser("~"))
+            if _ws_paths.path_is_cat_source_dir(cwd):
+                if os.path.isdir(home):
+                    os.chdir(home)
+                _ws_paths.set_active_project(home)
+                print(f"CAT source directory detected — switched workspace to ~ ({home})")
+            elif (os.path.isdir(cwd)
                     and not _ws_paths.path_is_protected(cwd)
                     and not _ws_paths.path_is_app_tree(cwd)
                     and not _ws_paths._is_launcher_dir(cwd)):

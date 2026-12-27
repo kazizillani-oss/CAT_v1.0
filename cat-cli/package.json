@@ -102,6 +102,12 @@
         }
       },
       {
+        "command": "kazizillani.cat.openBrowser",
+        "title": "CAT: Open CAT Browser",
+        "category": "CAT",
+        "icon": "$(globe)"
+      },
+      {
         "command": "kazizillani.cat.restart",
         "title": "CAT: Restart",
         "category": "CAT",
@@ -192,6 +198,10 @@
       "commandPalette": [
         {
           "command": "kazizillani.cat.open",
+          "when": "true"
+        },
+        {
+          "command": "kazizillani.cat.openBrowser",
           "when": "true"
         },
         {

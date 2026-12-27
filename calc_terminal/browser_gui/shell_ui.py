@@ -23,6 +23,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Callable, List, Tuple
 
+from .error_pages import ERROR_PAGE_MAP
 from .security_guard import is_url_allowed
 
 PKG_DIR = Path(__file__).resolve().parent.parent
@@ -2112,6 +2113,9 @@ def make_cat_protocol_handler() -> Callable[[str, str, List[Tuple[str, str]], by
         path = urllib.parse.unquote(parsed.path or "/").lstrip("/")
         if not path or path in ("shell.html", "newtab.html", "index.html"):
             respond(200, [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store")], SHELL_HTML.encode("utf-8"))
+            return
+        if path in ERROR_PAGE_MAP:
+            respond(200, [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store")], ERROR_PAGE_MAP[path].encode("utf-8"))
             return
         if path == "wallpaper.png" and wallpaper_path.is_file():
             respond(200, [("Content-Type", "image/png"), ("Cache-Control", "public, max-age=86400")], wallpaper_path.read_bytes())

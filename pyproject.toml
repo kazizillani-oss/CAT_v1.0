@@ -117,6 +117,7 @@ cct = "calc_terminal.cli:main"
 cat-curl = "calc_terminal.commands.curl_cmd:main"
 cat-brew = "calc_terminal.commands.brew_cmd:main"
 cat-sudo = "calc_terminal.commands.sudo_cmd:main"
+cat-browser = "calc_terminal.browser_gui.wry_browser:main"
 
 [tool.setuptools]
 package-dir = {"" = "."}
@@ -148,6 +149,7 @@ exclude = ["calc_terminal.tests*"]
 ]
 "calc_terminal.browser_gui" = [
     "icons/*",
+    "native/*.cs",
 ]
 "calc_terminal.fomoji_server" = [
     "package.json",

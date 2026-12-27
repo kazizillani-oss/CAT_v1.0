@@ -495,8 +495,9 @@ CATRootViewport {
     overflow-y: auto;
 }
 #provider-actions {
-    height: 4;
-    align: center middle;
+    height: 3;
+    min-height: 3;
+    align: left middle;
     padding: 0 1;
     background: #141522;
     border-top: solid #24283b;
@@ -505,15 +506,16 @@ CATRootViewport {
     scrollbar-size: 0 0;
 }
 #provider-actions Button {
-    margin: 0 1;
-    min-width: 12;
+    margin: 0 1 0 0;
+    min-width: 7;
+    width: auto;
     height: 3;
-    padding: 0 2;
-    border: heavy;
-    border-top: heavy $surface-highlight;
-    border-left: heavy $surface-highlight;
-    border-bottom: heavy $surface-shadow;
-    border-right: heavy $surface-shadow;
+    padding: 0 1;
+    border: tall;
+    border-top: tall $surface-highlight;
+    border-left: tall $surface-highlight;
+    border-bottom: tall $surface-shadow;
+    border-right: tall $surface-shadow;
     background: $surface-alt;
     color: $text;
     text-style: bold;
@@ -893,6 +895,44 @@ ModelRow.selected {
     margin: 0 0 1 0;
 }
 
+#btn-hf-hub {
+    background: #24283b;
+    color: #f5c063;
+}
+#hf-results {
+    height: 1fr;
+    overflow-y: auto;
+    padding: 0 1;
+}
+#hf-actions {
+    height: 3;
+    min-height: 3;
+    width: 100%;
+    layout: horizontal;
+    align: left middle;
+    background: #141522;
+    border-top: solid #24283b;
+    padding: 0 1;
+}
+#hf-actions Button {
+    width: 1fr;
+    min-width: 8;
+    height: 3;
+    margin: 0 1 0 0;
+    padding: 0 1;
+    border: tall;
+    border-top: tall $surface-highlight;
+    border-left: tall $surface-highlight;
+    border-bottom: tall $surface-shadow;
+    border-right: tall $surface-shadow;
+    background: $surface-alt;
+    color: $text;
+    text-style: bold;
+    content-align: center middle;
+}
+#hf-actions #btn-hf-close {
+    margin-right: 0;
+}
 /* Modals & Dialogs */
 #api-key-box, #verify-box, #model-box, #custom-box {
     align: center top;
@@ -1315,11 +1355,11 @@ if TEXTUAL_OK:
                 with Horizontal(id="provider-actions"):
                     yield Button("✓ Done" if self._backup_mode else "✕ Back", id="btn-exit")
                     yield Button("➜ Models", id="btn-select-main")
-                    yield Button("⇄ Add/Toggle Backup" if self._backup_mode else "⇄ Failover", id="btn-failover-main")
+                    yield Button("⇄ Backup" if self._backup_mode else "⇄ Failover", id="btn-failover-main")
                     if not self._backup_mode:
-                        yield Button("⊞ Backup Pool", id="tab-failover")
-                    yield Button("➕ Add Model", id="btn-add-provider")
-                    yield Button("🤗 HF Hub", id="btn-hf-hub")
+                        yield Button("⊞ Pool", id="tab-failover")
+                    yield Button("+ Model", id="btn-add-provider")
+                    yield Button("◈ HF Hub", id="btn-hf-hub")
                     yield Button("⇅ Import", id="btn-import")
                     yield Button("⤒ Export", id="btn-export")
 
@@ -1492,7 +1532,7 @@ if TEXTUAL_OK:
                 filtered = [p for p in filtered if not p.get("needs_key")]
                 filtered.sort(key=lambda p: (
                     0 if p.get("verified_no_key") else (1 if p.get("status") == "online" else (2 if p.get("api_type") == "cli_harness" else 3)),
-                    0 if p.get("id") in ("pollinations", "ollama") else 1,
+                    0 if p.get("id") in ("kilo-free", "pollinations", "ollama") else 1,
                     p.get("name", "").lower(),
                 ))
             elif f == "API":
@@ -2537,13 +2577,14 @@ if TEXTUAL_OK:
 
         def compose(self):
             with CATRootViewport():
-                yield Static(f"[{C_ACCENT} b]🤗 HUGGING FACE — OPEN-WEIGHT MODEL HUB[/]", id="nav-title")
-                with Horizontal(id="model-nav-bar"):
-                    yield Button("← Back", id="btn-hf-back")
-                    yield Button("⟳ Search", id="btn-hf-search")
+                yield Static(f"[{C_ACCENT} b]◈ HUGGING FACE — OPEN-WEIGHT MODEL HUB[/]", id="nav-title")
                 yield Input(placeholder="Search HF open-weight models (e.g. Amazon-FMR/Ergo, Qwen, Llama, DeepSeek)...", id="hf-search-input")
                 yield Static(f"[{C_DIM}]  Loading curated + live Hugging Face open-weight models...[/]", id="hf-status")
                 yield ScrollableContainer(id="hf-results")
+                with Horizontal(id="hf-actions"):
+                    yield Button("← Back", id="btn-hf-back")
+                    yield Button("⟳ Search", id="btn-hf-search")
+                    yield Button("✕ Close", id="btn-hf-close")
 
         def on_mount(self):
             self._run_search("Ergo")
@@ -2589,7 +2630,7 @@ if TEXTUAL_OK:
 
         def on_button_pressed(self, event: Button.Pressed):
             bid = event.button.id or ""
-            if bid == "btn-hf-back":
+            if bid in ("btn-hf-back", "btn-hf-close"):
                 try:
                     self.dismiss(None)
                 except Exception:

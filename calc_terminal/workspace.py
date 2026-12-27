@@ -50,12 +50,16 @@ _active_project_root = None
 def set_active_project(path):
     """Called by the UI the moment a folder is opened/closed via the
     Explorer sidebar. `path=None` clears it back to the configured
-    workspace_directory fallback."""
+    workspace_directory fallback. Never adopts CAT's own source/repo
+    directory — redirects it to the user's home directory (~)."""
     global _active_project_root
     if path is None:
         _active_project_root = None
     else:
-        _active_project_root = os.path.abspath(os.path.expanduser(str(path)))
+        resolved = os.path.abspath(os.path.expanduser(str(path)))
+        if path_is_cat_source_dir(resolved):
+            resolved = os.path.abspath(os.path.expanduser("~"))
+        _active_project_root = resolved
     try:
         from . import terminal_identity
         terminal_identity.set_terminal_cwd(_active_project_root or root_dir())
@@ -358,6 +362,58 @@ def path_is_app_tree(path):
     return False
 
 
+def _dir_looks_like_cat_source_root(folder):
+    """True when `folder` itself is the root of a CAT CLI source checkout."""
+    try:
+        calc_dir = os.path.join(folder, "calc_terminal")
+        if not os.path.isdir(calc_dir):
+            return False
+        pyproject = os.path.join(folder, "pyproject.toml")
+        if os.path.isfile(pyproject):
+            with open(pyproject, "r", encoding="utf-8", errors="ignore") as f:
+                head = f.read(4096).lower()
+            if "cct-cli" in head or "calc_terminal" in head:
+                return True
+        if os.path.isfile(os.path.join(calc_dir, "__init__.py")) and (
+            os.path.isfile(os.path.join(calc_dir, "cli.py"))
+            or os.path.isfile(os.path.join(folder, "install.ps1"))
+        ):
+            return True
+        base = os.path.basename(folder.rstrip("\\/")).lower()
+        if base in ("cat_v0.7.9", "cat_v0.7.4", "cat_v0.8", "cat_v1.0", "cat_v1", "cat_cli") and (
+            os.path.isfile(os.path.join(calc_dir, "cat.py"))
+            or os.path.isfile(os.path.join(calc_dir, "__init__.py"))
+            or os.path.isfile(os.path.join(calc_dir, "cli.py"))
+        ):
+            return True
+    except Exception:
+        return False
+    return False
+
+
+def path_is_cat_source_dir(path):
+    """True when `path` equals or sits inside CAT CLI's own source/repo
+    directory (e.g. CAT_v0.7.9, CAT_v1.0, CAT_v0.7.4, calc_terminal) or
+    installed app tree. Set CAT_ALLOW_SELF_WORKSPACE=1 only for explicit
+    developer tooling overrides. Never raises."""
+    if os.environ.get("CAT_ALLOW_SELF_WORKSPACE") == "1":
+        return False
+    if path_is_app_tree(path):
+        return True
+    try:
+        cur = os.path.abspath(os.path.expanduser(str(path)))
+    except Exception:
+        return False
+    for _ in range(10):
+        if _dir_looks_like_cat_source_root(cur):
+            return True
+        parent = os.path.dirname(cur)
+        if not parent or parent == cur:
+            break
+        cur = parent
+    return False
+
+
 def _is_launcher_dir(path):
     """True when `path` is CAT's own installed launcher/binary directory
     (e.g. a Python Scripts/bin directory holding `cat.exe` or an installed
@@ -631,14 +687,20 @@ def detect_workspace(cwd=None):
         def _acceptable(path):
             if not path or not os.path.isdir(path):
                 return False
-            if _protected(path) or _is_launcher_dir(path) or path_is_app_tree(path):
+            if _protected(path) or _is_launcher_dir(path) or path_is_app_tree(path) or path_is_cat_source_dir(path):
                 return False
             return True
 
-        # 1 — When launched from ANY valid directory (including cloned CAT repos,
-        # nested project folders, or user paths with spaces/special characters),
-        # preserve that exact working directory as the active workspace instead
-        # of jumping to a parent repository or blocking on folder selection.
+        # 0 — Never open CAT CLI's own source/repo directory (CAT_v0.7.9, CAT_v1.0,
+        # calc_terminal, install tree) as a user workspace; redirect straight to ~.
+        if path_is_cat_source_dir(cwd) or path_is_app_tree(cwd):
+            if not _protected(home) and os.path.isdir(home):
+                return home
+            return os.path.abspath(home)
+
+        # 1 — When launched from ANY valid user directory (nested project folders,
+        # or user paths with spaces/special characters), preserve that exact working
+        # directory as the active workspace.
         if _acceptable(cwd):
             if _norm_ci(cwd) != _norm_ci(home):
                 return os.path.abspath(cwd)
