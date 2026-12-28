@@ -840,8 +840,12 @@ def configure_windows_terminal_profile() -> Tuple[bool, str]:
         return False, "CAT icon (.ico) not available."
 
     local_app = os.environ.get("LOCALAPPDATA", "")
+    catx_cmd = os.path.join(local_app, "Programs", "CAT", "bin", "catx.cmd") if local_app else ""
     cat_cmd = os.path.join(local_app, "Programs", "CAT", "bin", "cat.cmd") if local_app else ""
-    launch_cmd = cat_cmd if (cat_cmd and os.path.isfile(cat_cmd)) else "cat"
+    launch_cmd = (
+        catx_cmd if (catx_cmd and os.path.isfile(catx_cmd))
+        else (cat_cmd if (cat_cmd and os.path.isfile(cat_cmd)) else "catx")
+    )
 
     updated_msgs = []
     errors = []

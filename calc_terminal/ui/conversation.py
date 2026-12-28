@@ -1482,8 +1482,16 @@ if TEXTUAL_AVAILABLE:
                     if isinstance(t, Button) or (scrollbar_types and isinstance(t, scrollbar_types)):
                         return
                     t_name = type(t).__name__.lower()
-                    if "scrollbar" in t_name or "scroll" in t_name:
+                    if (
+                        "scrollbar" in t_name
+                        or "scroll" in t_name
+                        or "minigame" in t_name
+                        or "compactpill" in t_name
+                        or "catagentindicator" in t_name
+                    ):
                         return
+            if self.get_minigame_panel() is not None:
+                return
             try:
                 from .composer import ComposerInput
                 editor = self.app.query_one("#cct-input", ComposerInput)
@@ -1970,8 +1978,17 @@ if TEXTUAL_AVAILABLE:
                 self._minigame_panel = panel
                 self.mount(panel)
                 self.set_chat_hidden_for_game(True)
+                try:
+                    panel.focus()
+                except Exception:
+                    pass
                 return panel
-            except Exception:
+            except Exception as _mg_ex:
+                try:
+                    import logging
+                    logging.getLogger(__name__).warning("Failed to open mini-game panel: %s", _mg_ex)
+                except Exception:
+                    pass
                 self._minigame_panel = None
                 self.set_chat_hidden_for_game(False)
                 return None

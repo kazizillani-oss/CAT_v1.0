@@ -352,9 +352,11 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Anthropic Claude Opus 5.5, Sonnet 5.5, Fable 5.3, Mythos 5.3 & Claude 4/3.5 family",
-      "last_updated": "2026-12-20",
+      "description": "Anthropic Claude Opus 5.6, Sonnet 5.6, Opus 5.5, Sonnet 5.5, Fable 5.3, Mythos 5.3 & Claude 4/3.5 family",
+      "last_updated": "2026-12-28",
       "fallback_models": [
+        "claude-opus-5.6",
+        "claude-sonnet-5.6",
         "claude-opus-5-5",
         "claude-sonnet-5-5",
         "claude-fable-5-3",
@@ -376,7 +378,7 @@
         "claude-4-fable",
         "claude-4-fable-5.1"
       ],
-      "default_model": "claude-sonnet-5-5"
+      "default_model": "claude-sonnet-5.6"
     },
     {
       "id": "anyscale",

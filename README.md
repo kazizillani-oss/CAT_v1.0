@@ -91,9 +91,13 @@ terminal command are intentionally different:
 <details><summary>Copy as text</summary>
 
 ```text
-PyPI package: cct-cli  →  https://pypi.org/project/cct-cli/
-CLI command:  cat      (plus aliases catx and cct)
+PyPI package: cct-cli         →  https://pypi.org/project/cct-cli/  (v1.0.3ab / PEP 440: 1.0.3a1)
+npm package:  @fomojiauth/catcli  (v1.0.3-ab)
+CLI command:  catx  (recommended on Windows, macOS & Linux — avoids PowerShell `cat -> Get-Content` Path[0] alias)
+Aliases:      cat-cli, cat (backward compat), cct
 ```
+
+> **Windows PowerShell `Path[0]:` Tip:** PowerShell 5.1 & 7 ship a built-in alias `cat -> Get-Content`. Running bare `cat` can prompt for `Path[0]:` instead of launching CAT CLI. Always use **`catx`** (or **`cat-cli`**) on Windows PowerShell! The VS Code extension defaults to `catx` and automatically recovers in order: **PyPI (`cct-cli`) → npm (`@fomojiauth/catcli`) → GitHub stable release (`catSetup.exe` verified via SHA-256 / Authenticode)**.
 
 </details>
 

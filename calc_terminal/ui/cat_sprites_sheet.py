@@ -5,7 +5,7 @@ Zero runtime PIL dependency; works instantly and offline in every terminal.
 
 from __future__ import annotations
 
-from typing import Dict, Tuple
+from typing import Any, Dict, Tuple
 
 SpriteEntry = Tuple[Dict[str, str], Tuple[str, ...]]
 
@@ -56,3 +56,319 @@ CAT_POSE_MINI: Dict[str, SpriteEntry] = {
     'down': ({'A': '#c0a060', 'B': '#d0a060', 'C': '#c09060', 'D': '#201000', 'E': '#f0a080', 'F': '#f0c080', 'G': '#ffc070', 'H': '#f09080', 'I': '#ffc090', 'J': '#ffd090', 'K': '#f0b070', 'L': '#ffd0a0', 'M': '#f0c090', 'N': '#100000', 'O': '#e0b090', 'P': '#e0b070', 'Q': '#201010', 'R': '#101000', 'S': '#d0a080', 'T': '#e09050', 'U': '#e0a060', 'V': '#c08050', 'W': '#d0b080', 'X': '#c08060'}, ('  ABBC  ', 'DEFGGFED', 'DHFIJFHD', ' KFLLMK ', ' KNOONP ', ' QRSSRQ ', ' DTOOUD ', '  VSWX  ')),
     'down_right': ({'A': '#c09060', 'B': '#c0a060', 'C': '#e0a080', 'D': '#201010', 'E': '#f0c080', 'F': '#ffc070', 'G': '#ffc080', 'H': '#f0a080', 'I': '#d08060', 'J': '#ffd0a0', 'K': '#d0a070', 'L': '#e09070', 'M': '#f0b080', 'N': '#f0c090', 'O': '#ffd0b0', 'P': '#f0d0a0', 'Q': '#c0a070', 'R': '#d09050', 'S': '#f0b070', 'T': '#d0a080', 'U': '#000000', 'V': '#d0b080', 'W': '#101000', 'X': '#201000', 'Y': '#e0a060', 'Z': '#e0b090', 'a': '#c09050', 'b': '#e09050', 'c': '#c08050', 'd': '#e0b080', 'e': '#b08050'}, ('   ABCD ', ' DEFGHI ', ' HHGJJK ', ' LMNOPQ ', ' RSTUVW ', ' XYTWZD ', ' abCZY  ', '  cdTe  ')),
 }
+
+
+# ── Hand-polished crisp faces matching the official 3×3 sticker sheet ─────────
+def _paint_pixels(entry: SpriteEntry, updates: list[tuple[int, int, str]]) -> SpriteEntry:
+    pal, rows = entry
+    new_pal = dict(pal)
+    grid = [list(r) for r in rows]
+    inv = {v.lower(): k for k, v in new_pal.items()}
+    pool = [ch for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()-+=[]{}|;:,.<>?/~" if ch not in new_pal]
+    for x, y, hx in updates:
+        if not (0 <= y < len(grid) and 0 <= x < len(grid[y])):
+            continue
+        hl = hx.lower()
+        if hl in inv:
+            k = inv[hl]
+        else:
+            k = pool.pop(0)
+            new_pal[k] = hl
+            inv[hl] = k
+        grid[y][x] = k
+    return new_pal, tuple("".join(r) for r in grid)
+
+
+# Crisp smiling ^ ^ eyes, rosy blush, tiny nose & gentle smile on happy
+CAT_SHEET_HERO['happy'] = _paint_pixels(CAT_SHEET_HERO['happy'], [
+    # Left smiling ^ eye
+    (3, 4, '#1a0d06'), (2, 5, '#1a0d06'), (4, 5, '#1a0d06'),
+    # Right smiling ^ eye
+    (8, 4, '#1a0d06'), (7, 5, '#1a0d06'), (9, 5, '#1a0d06'),
+    # Soft rosy cheeks
+    (2, 6, '#ff8aa3'), (9, 6, '#ff8aa3'),
+    # Cute espresso nose & gentle smile
+    (5, 6, '#221008'), (6, 6, '#221008'),
+    (4, 7, '#a85a3a'), (5, 7, '#f2d4b8'), (6, 7, '#f2d4b8'), (7, 7, '#a85a3a'),
+])
+CAT_SHEET_MINI['happy'] = _paint_pixels(CAT_SHEET_MINI['happy'], [
+    (2, 3, '#1a0d06'), (5, 3, '#1a0d06'),
+    (1, 4, '#ff8aa3'), (6, 4, '#ff8aa3'),
+    (3, 4, '#221008'), (4, 4, '#f2d4b8'),
+])
+
+# Bold golden sparkling star-eyes + joyful open coral-pink mouth on stars
+CAT_SHEET_HERO['stars'] = _paint_pixels(CAT_SHEET_HERO['stars'], [
+    # Dark outer socket backing + bright golden 4-pt star left eye
+    (2, 4, '#1a0d06'), (3, 4, '#ffe600'), (4, 4, '#1a0d06'),
+    (2, 5, '#ffbe0b'), (3, 5, '#fff9b0'), (4, 5, '#ffbe0b'),
+    # Dark outer socket backing + bright golden 4-pt star right eye
+    (7, 4, '#1a0d06'), (8, 4, '#ffe600'), (9, 4, '#1a0d06'),
+    (7, 5, '#ffbe0b'), (8, 5, '#fff9b0'), (9, 5, '#ffbe0b'),
+    # Rosy blush + tiny nose
+    (2, 6, '#ff8aa3'), (9, 6, '#ff8aa3'),
+    (5, 5, '#221008'), (6, 5, '#221008'),
+    # Joyful open coral-pink laughing mouth
+    (4, 6, '#1a0d06'), (5, 6, '#f43f5e'), (6, 6, '#fb7185'), (7, 6, '#1a0d06'),
+    (5, 7, '#e11d48'), (6, 7, '#fb7185'),
+])
+CAT_SHEET_MINI['stars'] = _paint_pixels(CAT_SHEET_MINI['stars'], [
+    (1, 3, '#1a0d06'), (2, 3, '#ffe600'),
+    (5, 3, '#ffe600'), (6, 3, '#1a0d06'),
+    (3, 4, '#f43f5e'), (4, 4, '#fb7185'),
+])
+
+# Cute animated thinking expressions (floating dot -> cloud bubbles -> glowing bulb!)
+CAT_SHEET_HERO['thinking_1'] = _paint_pixels(CAT_POSE_HERO['up_left'], [
+    (10, 1, '#93c5fd'), (11, 1, '#e0f2fe'),
+    (4, 6, '#f43f5e'),
+])
+CAT_SHEET_HERO['thinking_2'] = _paint_pixels(CAT_POSE_HERO['up'], [
+    (8, 1, '#93c5fd'),
+    (9, 0, '#e0f2fe'), (10, 0, '#ffffff'), (11, 0, '#bae6fd'),
+    (5, 6, '#221008'), (6, 6, '#f43f5e'),
+])
+CAT_SHEET_HERO['thinking_bulb'] = _paint_pixels(CAT_POSE_HERO['up_right'], [
+    # Cute mini glowing idea lightbulb above ear
+    (9, 0, '#fffbeb'), (10, 0, '#fde047'), (11, 0, '#fffbeb'),
+    (10, 1, '#facc15'), (10, 2, '#94a3b8'),
+    # Bright curious gleam
+    (3, 5, '#ffffff'), (8, 5, '#ffffff'),
+])
+
+CAT_SHEET_MINI['thinking_1'] = _paint_pixels(CAT_POSE_MINI['up_left'], [(7, 0, '#93c5fd')])
+CAT_SHEET_MINI['thinking_2'] = _paint_pixels(CAT_POSE_MINI['up'], [(6, 0, '#e0f2fe'), (7, 0, '#ffffff')])
+CAT_SHEET_MINI['thinking_bulb'] = _paint_pixels(CAT_POSE_MINI['up_right'], [(6, 0, '#fde047'), (7, 0, '#fffbeb')])
+
+
+# ── Agent-Color Mascot Variants + Customizable Kitty Skin Tones ──────────────
+
+KITTY_SKIN_TONES: Dict[str, Tuple[str, str]] = {
+    "peach":    ("Peach Apricot",   "#f5a962"),
+    "honey":    ("Golden Honey",    "#facc15"),
+    "vanilla":  ("Cream Vanilla",   "#fde68a"),
+    "sakura":   ("Sakura Pink",     "#f472b6"),
+    "sky":      ("Sky Blue",        "#38bdf8"),
+    "mint":     ("Mint Sage",       "#34d399"),
+    "lavender": ("Scholar Violet",  "#a78bfa"),
+    "indigo":   ("Twilight Indigo", "#818cf8"),
+    "ruby":     ("Ruby Coral",      "#f87171"),
+    "teal":     ("Cyber Teal",      "#2dd4bf"),
+    "mocha":    ("Mocha Cocoa",     "#c08457"),
+    "snow":     ("Snow Pearl",      "#e2e8f0"),
+}
+
+AGENT_MASCOT_VARIANTS: Dict[str, Dict[str, Any]] = {
+    "agent":    {"name": "Golden Agent",    "tint": (245, 169, 98),  "blend": 0.0,  "accessory": "crown",       "acc_hi": "#fde047", "acc_lo": "#ca8a04", "acc_mid": "#f59e0b"},
+    "build":    {"name": "Builder Blue",    "tint": (56, 189, 248),  "blend": 0.62, "accessory": "hardhat",     "acc_hi": "#facc15", "acc_lo": "#b45309", "acc_mid": "#eab308"},
+    "research": {"name": "Scholar Violet",  "tint": (167, 139, 250), "blend": 0.60, "accessory": "mortarboard", "acc_hi": "#fde047", "acc_lo": "#1e1b4b", "acc_mid": "#4f46e5"},
+    "plan":     {"name": "Scout Emerald",   "tint": (52, 211, 153),  "blend": 0.60, "accessory": "beret",       "acc_hi": "#10b981", "acc_lo": "#064e3b", "acc_mid": "#059669"},
+    "debugger": {"name": "Ruby Detective",  "tint": (248, 113, 113), "blend": 0.58, "accessory": "cap",         "acc_hi": "#ef4444", "acc_lo": "#7f1d1d", "acc_mid": "#dc2626"},
+    "notebook": {"name": "Caramel Scholar", "tint": (129, 140, 248), "blend": 0.50, "accessory": "bowtie",      "acc_hi": "#818cf8", "acc_lo": "#312e81", "acc_mid": "#6366f1"},
+    "vision":   {"name": "Sakura Vision",   "tint": (244, 114, 182), "blend": 0.60, "accessory": "goggles",     "acc_hi": "#22d3ee", "acc_lo": "#0e7490", "acc_mid": "#ecfeff"},
+    "multi_ai": {"name": "Astral Multi-AI", "tint": (250, 204, 21),  "blend": 0.45, "accessory": "halo",        "acc_hi": "#fef08a", "acc_lo": "#f59e0b", "acc_mid": "#fde047"},
+}
+
+
+def _hex_to_rgb_safe(hx: str) -> Tuple[int, int, int] | None:
+    s = str(hx or "").strip().lstrip("#")
+    if len(s) != 6:
+        return None
+    try:
+        return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+    except ValueError:
+        return None
+
+
+def resolve_kitty_skin_hex(mode_key: str = "agent") -> str | None:
+    """Return user-chosen skin tone hex for ``mode_key`` if configured."""
+    mk = str(mode_key or "agent").strip().lower()
+    try:
+        from .. import config as _cfg
+        cfg = _cfg.load_config()
+        tones = getattr(cfg, "kitty_skin_tones", None) or {}
+        if isinstance(tones, dict) and mk in tones and _hex_to_rgb_safe(tones[mk]):
+            return tones[mk]
+    except Exception:
+        pass
+    try:
+        from .. import ai_modes
+        if mk in getattr(ai_modes, "MODE_META", {}):
+            # Sync custom agent color back to skin tone if changed from default
+            cur = ai_modes.accent_hex(mk)
+            if cur and mk in getattr(ai_modes, "_DEFAULT_MODE_META", {}):
+                def_rgb = ai_modes._DEFAULT_MODE_META[mk]["accent"]
+                def_hex = f"#{def_rgb[0]:02x}{def_rgb[1]:02x}{def_rgb[2]:02x}"
+                if cur.lower() != def_hex.lower():
+                    return cur
+    except Exception:
+        pass
+    return None
+
+
+def _recolor_hex_for_fur(hx: str, tint_rgb: Tuple[int, int, int], blend: float) -> str:
+    if blend <= 0.0 or not hx or not hx.startswith("#") or len(hx) != 7:
+        return hx
+    r, g, b = int(hx[1:3], 16), int(hx[3:5], 16), int(hx[5:7], 16)
+    lum = 0.299 * r + 0.587 * g + 0.114 * b
+    # Preserve dark outlines/eyes (<78), pure white sparkles (>235), and vivid reds/yellows/blues/pinks!
+    if lum < 78 or (r > 235 and g > 235 and b > 235):
+        return hx
+    if r > 200 and g < 115 and b < 135:  # heart red / open mouth / coral tongue
+        return hx
+    if r > 200 and g > 175 and b < 90:  # star/sparkle/bulb gold
+        return hx
+    if b > 140 and r < 155:  # sleepy Zzz & thought bubbles
+        return hx
+    if r > 200 and g < 170 and b > 140:  # coral-pink inner ear / rosy blush
+        return hx
+    # Warm peach-apricot fur pixels (R >= G >= B)
+    if r >= g and r > b + 20:
+        scale = max(0.35, min(1.25, lum / 178.0))
+        tr = min(255, int(tint_rgb[0] * scale))
+        tg = min(255, int(tint_rgb[1] * scale))
+        tb = min(255, int(tint_rgb[2] * scale))
+        nr = int(r * (1.0 - blend) + tr * blend)
+        ng = int(g * (1.0 - blend) + tg * blend)
+        nb = int(b * (1.0 - blend) + tb * blend)
+        return f"#{max(0, min(255, nr)):02x}{max(0, min(255, ng)):02x}{max(0, min(255, nb)):02x}"
+    return hx
+
+
+def variant_sprite(entry: SpriteEntry, mode_key: str = "agent", skin_hex: str | None = None) -> SpriteEntry:
+    """Return a recolored copy of ``entry`` matching the kitty skin tone / active agent + cute accessory."""
+    base_pal, base_rows = entry
+    mk = str(mode_key or "agent").strip().lower()
+    cfg = AGENT_MASCOT_VARIANTS.get(mk, AGENT_MASCOT_VARIANTS["agent"])
+    eff_hex = skin_hex or resolve_kitty_skin_hex(mk)
+    custom_rgb = _hex_to_rgb_safe(eff_hex) if eff_hex else None
+    tint_rgb = custom_rgb if custom_rgb is not None else cfg["tint"]
+    blend = 0.68 if custom_rgb is not None else cfg["blend"]
+    pal = {k: _recolor_hex_for_fur(v, tint_rgb, blend) for k, v in base_pal.items()}
+    acc = cfg["accessory"]
+    _pool = [ch for ch in "!@#$%^&*()-+=[]{}|;:,.<>?/~0123456789" if ch not in pal]
+    hi_k, lo_k, mid_k = _pool[0], _pool[1], _pool[2]
+    pal[hi_k] = cfg["acc_hi"]
+    pal[lo_k] = cfg["acc_lo"]
+    pal[mid_k] = cfg.get("acc_mid", cfg["acc_hi"])
+    grid = [list(r) for r in base_rows]
+    h = len(grid)
+    w = len(grid[0]) if h else 0
+    if w >= 8 and h >= 8:
+        cx = w // 2
+        if acc == "crown":
+            grid[0][max(0, cx - 2)] = hi_k
+            grid[0][cx] = hi_k
+            grid[0][min(w - 1, cx + 2)] = hi_k
+            for dx in range(-2, 3):
+                if 0 <= cx + dx < w:
+                    grid[1][cx + dx] = lo_k if abs(dx) == 1 else hi_k
+        elif acc == "hardhat":
+            for dx in range(-2, 3):
+                if 0 <= cx + dx < w:
+                    grid[0][cx + dx] = hi_k
+            for dx in range(-3, 4):
+                if 0 <= cx + dx < w:
+                    grid[1][cx + dx] = lo_k
+        elif acc == "beret":
+            for dx in range(-2, 2):
+                if 0 <= cx + dx < w:
+                    grid[0][cx + dx] = hi_k
+            for dx in range(-2, 3):
+                if 0 <= cx + dx < w:
+                    grid[1][cx + dx] = lo_k
+        elif acc == "cap":
+            for dx in range(-2, 3):
+                if 0 <= cx + dx < w:
+                    grid[0][cx + dx] = hi_k
+            for dx in range(-1, 4):
+                if 0 <= cx + dx < w:
+                    grid[1][cx + dx] = lo_k
+        elif acc == "halo":
+            for dx in range(-2, 3):
+                if 0 <= cx + dx < w:
+                    grid[0][cx + dx] = hi_k if abs(dx) != 2 else lo_k
+        elif acc == "mortarboard":
+            # Scholar cap perched cleanly on top rows (keeps both eyes 100% open!)
+            if h >= 10:
+                for dx in range(-3, 3):
+                    if 0 <= cx + dx < w:
+                        grid[0][cx + dx] = mid_k
+                grid[0][max(0, cx - 1)] = hi_k  # gold top pin
+                for dx in range(-2, 2):
+                    if 0 <= cx + dx < w:
+                        grid[1][cx + dx] = lo_k
+                # Gold hanging tassel on the right edge beside ear
+                if cx + 3 < w:
+                    grid[1][cx + 3] = hi_k
+                    grid[2][cx + 3] = hi_k
+                elif cx + 2 < w:
+                    grid[1][cx + 2] = hi_k
+            else:
+                for dx in range(-3, 3):
+                    if 0 <= cx + dx < w:
+                        grid[0][cx + dx] = mid_k
+                grid[0][max(0, cx - 1)] = hi_k
+                for dx in range(-2, 2):
+                    if 0 <= cx + dx < w:
+                        grid[1][cx + dx] = lo_k
+                if cx + 2 < w:
+                    grid[1][cx + 2] = hi_k
+        elif acc == "goggles":
+            # Futuristic cyan vision goggles perched on the forehead ABOVE the eyes!
+            if h >= 10:
+                for dx in range(-4, 4):
+                    px = cx + dx
+                    if 0 <= px < w:
+                        grid[1][px] = hi_k if dx in (-3, -2, 1, 2) else lo_k
+                        grid[2][px] = (
+                            mid_k if dx in (-3, 1)
+                            else (hi_k if dx in (-2, 2) else lo_k)
+                        )
+            else:
+                for dx in range(-3, 3):
+                    px = cx + dx
+                    if 0 <= px < w:
+                        grid[0][px] = hi_k if dx in (-2, 1) else lo_k
+                        grid[1][px] = (
+                            mid_k if dx == -2
+                            else (hi_k if dx in (-1, 1) else lo_k)
+                        )
+        elif acc == "bowtie":
+            by = min(h - 3, h - 4)
+            for dx, k_c in ((-1, hi_k), (0, lo_k), (1, hi_k)):
+                if 0 <= cx + dx < w:
+                    grid[by][cx + dx] = k_c
+    return pal, tuple("".join(row) for row in grid)
+
+
+def sprite_to_rich_text(entry: SpriteEntry, side_lines: list[tuple[str, str]] | None = None):
+    """Render any SpriteEntry into crisp true-color half-blocks (transparent bg)."""
+    from rich.text import Text
+
+    pal, rows = entry
+    text = Text(no_wrap=True, end="")
+    n_rows = len(rows) // 2
+    side = side_lines or []
+    for ry in range(n_rows):
+        top_s = rows[ry * 2]
+        bot_s = rows[ry * 2 + 1]
+        for x in range(len(top_s)):
+            ct = pal.get(top_s[x])
+            cb = pal.get(bot_s[x])
+            if ct and cb:
+                if ct == cb:
+                    text.append("█", style=ct)
+                else:
+                    text.append("▀", style=f"{ct} on {cb}")
+            elif ct:
+                text.append("▀", style=ct)
+            elif cb:
+                text.append("▄", style=cb)
+            else:
+                text.append(" ")
+        if ry < len(side) and side[ry][0]:
+            text.append("  " + side[ry][0], style=side[ry][1])
+        if ry < n_rows - 1:
+            text.append("\n")
+    return text

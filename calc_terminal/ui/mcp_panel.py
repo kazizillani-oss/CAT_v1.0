@@ -115,7 +115,13 @@ if TEXTUAL_AVAILABLE:
         McpServersPanel { align: center middle; background: $app-background 70%; }
         #mcp-box {
             width: 92; max-width: 100%; height: auto; max-height: 92%;
-            background: $surface; border: round $border; padding: 0;
+            background: $surface;
+            border: tall;
+            border-top: tall $surface-highlight;
+            border-left: tall $surface-highlight;
+            border-bottom: tall $surface-shadow;
+            border-right: tall $surface-shadow;
+            padding: 0;
             opacity: 0; offset-y: 1;
             transition: opacity 150ms, offset 180ms;
         }
@@ -348,7 +354,12 @@ if TEXTUAL_AVAILABLE:
         _AddMcpForm { align: center middle; background: $app-background 70%; }
         #amf-box {
             width: 66; height: auto; max-height: 92%; background: $surface;
-            border: round $border; padding: 0;
+            border: tall;
+            border-top: tall $surface-highlight;
+            border-left: tall $surface-highlight;
+            border-bottom: tall $surface-shadow;
+            border-right: tall $surface-shadow;
+            padding: 0;
             opacity: 0; offset-y: 1;
             transition: opacity 150ms, offset 180ms;
         }

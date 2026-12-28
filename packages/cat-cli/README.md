@@ -2,7 +2,13 @@
   <img src="https://capsule-render.vercel.app/api?type=waving&color=0:09090b,30:312e81,65:155e75,100:09090b&height=240&section=header&text=CAT%20CLI&fontSize=82&fontColor=ffffff&fontAlignY=38&desc=CODING%20AGENT%20TERMINAL&descAlignY=61&descSize=18&animation=fadeIn" width="100%" alt="CAT CLI — Coding Agent Terminal" />
 </p>
 
-<h3 align="center">An AI-powered coding workspace built for your terminal.</h3>
+<h3 align="center">An AI-powered coding workspace built for your terminal (v1.0.3-ab).</h3>
+
+<p align="center">
+  Recommended collision-free command on Windows PowerShell, macOS & Linux: <code>catx</code> (also <code>cat-cli</code> and backward-compatible <code>cat</code>).
+</p>
+
+> **Windows PowerShell Note:** Built-in PowerShell alias `cat -> Get-Content` can show `Path[0]:`. Run **`catx`** (or **`cat-cli`**) to launch CAT CLI reliably without changing PowerShell aliases.
 
 <p align="center">
   Agentic workflows · MCP connectivity · Developer tools · Interactive TUI

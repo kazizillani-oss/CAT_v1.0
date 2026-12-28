@@ -301,6 +301,44 @@ def set_mode_color(mode_key, hex_color):
         _persist_user_modes_snapshot()
     return _rgb_to_hex(rgb)
 
+
+def get_kitty_skin_tone(mode_key):
+    """Return the persisted kitty skin tone hex for `mode_key`, falling back
+    to the kitty's current accent color."""
+    try:
+        from . import config as _cfg
+        cfg = _cfg.load_config()
+        tones = getattr(cfg, "kitty_skin_tones", None) or {}
+        if isinstance(tones, dict) and mode_key in tones:
+            rgb = _hex_to_rgb(tones[mode_key])
+            if rgb is not None:
+                return _rgb_to_hex(rgb)
+    except Exception:
+        pass
+    if mode_key in MODE_META:
+        return _rgb_to_hex(MODE_META[mode_key]["accent"])
+    return "#f5a962"
+
+
+def set_kitty_skin_tone(mode_key, hex_color):
+    """Set a kitty's skin tone and derive its agent accent color directly from
+    that skin tone so mascot fur, borders, cursor, and badges stay unified."""
+    if mode_key not in MODE_META:
+        return None
+    norm = set_mode_color(mode_key, hex_color)
+    if not norm:
+        return None
+    try:
+        from . import config as _cfg
+        cfg = _cfg.load_config()
+        tones = dict(getattr(cfg, "kitty_skin_tones", None) or {})
+        tones[mode_key] = norm
+        cfg.kitty_skin_tones = tones
+        _cfg.save_config(cfg)
+    except Exception:
+        pass
+    return norm
+
 def set_mode_gradient(mode_key, start_hex, end_hex):
     """Explicitly set both gradient stops for a mode. Returns True on
     success, False if invalid. Persists to config."""

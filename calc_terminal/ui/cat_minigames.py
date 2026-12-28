@@ -31,7 +31,7 @@ import random
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from .cat_sprites_sheet import CAT_POSE_HERO, CAT_POSE_MINI, CAT_SHEET_HERO, CAT_SHEET_MINI
+from .cat_sprites_sheet import CAT_POSE_HERO, CAT_POSE_MINI, CAT_SHEET_HERO, CAT_SHEET_MINI, variant_sprite
 
 try:
     from textual.binding import Binding
@@ -295,11 +295,17 @@ class _PixelCanvas:
         cap: bool = False,
     ) -> None:
         """Draw the user's EXACT peach-apricot mascot (18 expressions + directional poses!)
-        anchored cleanly by bottom paws with optional feathered wings, scarf, or cap."""
+        recolored dynamically with the active agent's color variant & cute accessory."""
         if use_mini:
-            pal, rows = CAT_POSE_MINI.get(mood) or CAT_SHEET_MINI.get(mood) or CAT_POSE_MINI["center"]
+            entry = CAT_POSE_MINI.get(mood) or CAT_SHEET_MINI.get(mood) or CAT_POSE_MINI["center"]
         else:
-            pal, rows = CAT_POSE_HERO.get(mood) or CAT_SHEET_HERO.get(mood) or CAT_POSE_HERO["center"]
+            entry = CAT_POSE_HERO.get(mood) or CAT_SHEET_HERO.get(mood) or CAT_POSE_HERO["center"]
+        try:
+            from .. import ai_modes
+            active_mk = ai_modes.current_mode() or "agent"
+        except Exception:
+            active_mk = "agent"
+        pal, rows = variant_sprite(entry, active_mk)
         if squish_y and len(rows) >= 8:
             rows = rows[0:1] + rows[2:3] + rows[4:6] + rows[8:10] + rows[-2:]
         h = len(rows)
@@ -1534,23 +1540,30 @@ class CatRushGame(_BaseCatGame):
         speed = 1.6 + min(1.8, self.score / 280.0)
         self.spawn_cd -= 1
         if self.spawn_cd <= 0:
-            ln = random.randint(0, 2)
-            if random.random() < 0.34:
+            # Never spawn an impossible 3-lane wall — keep >=1 lane open within 18 cols!
+            blocked_lanes = {
+                it[1] for it in self.items
+                if it[2] == "mouse" and it[0] >= self.w - 25
+            }
+            open_lanes = [l for l in (0, 1, 2) if l not in blocked_lanes]
+            ln = random.choice(open_lanes) if open_lanes else random.randint(0, 2)
+            if random.random() < 0.38 or len(blocked_lanes) >= 2:
                 self.items.append([float(self.w - 7), ln, "star", "star"])
             else:
                 var = random.choice(("grey", "armor", "gold", "yarn"))
                 self.items.append([float(self.w - 7), ln, "mouse", var])
-            self.spawn_cd = max(5, 11 - int(self.score // 90))
+            self.spawn_cd = max(6, 12 - int(self.score // 100))
 
         cat_x = 10
         nxt = []
         for it in self.items:
             it[0] -= speed
             ix = int(round(it[0]))
-            if it[1] == self.lane and cat_x + 7 >= ix and cat_x <= ix + 5:
+            if it[1] == self.lane and cat_x + 5 >= ix and cat_x <= ix + 4:
                 if it[2] == "star":
                     self.score += 10 * self.combo
                     self.combo = min(5, self.combo + 1)
+                    self.star_flash = 4
                     continue
                 else:
                     self.game_over = True
@@ -1560,6 +1573,8 @@ class CatRushGame(_BaseCatGame):
             elif it[2] == "mouse":
                 self.score += 3
         self.items = nxt
+        if getattr(self, "star_flash", 0) > 0:
+            self.star_flash -= 1
 
     def focus_cell(self) -> Tuple[int, int]:
         return (14, self.lane_ys[self.lane])
@@ -1572,16 +1587,21 @@ class CatRushGame(_BaseCatGame):
         cv.rect(64, 0, 10, 8, "#fbbf24")
         cv.rect(62, 4, 14, 1, "#581c87")
         cv.rect(62, 6, 14, 1, "#4c1d95")
-        # Neon asphalt highway gradient
+        # Neon asphalt highway gradient + 3D perspective road shoulders & chevrons!
         cv.vgrad("#1e1038", "#0f0722", 8, cv.ph)
         cv.rect(0, 8, self.w, 1, "#e879f9")
+        cv.rect(0, 9, self.w, 1, "#701a75")
+        cv.rect(0, cv.ph - 2, self.w, 1, "#0891b2")
         cv.rect(0, cv.ph - 1, self.w, 1, "#22d3ee")
-        # Animated lane dashes
+        # Animated neon lane dashes + subtle speed chevrons
         for div_py in (18, 29):
             for x in range(self.w):
                 if (x + self.ticks * 2) % 10 < 5:
-                    cv.pset(x, div_py, "#a855f7")
+                    cv.pset(x, div_py, "#c084fc")
                     cv.pset(x, div_py + 1, "#7e22ce")
+        if getattr(self, "star_flash", 0) > 0:
+            for y_s in (11, 21, 32):
+                cv.rect(0, y_s, self.w, 1, "#3b0764")
 
         # Items: 3D glowing stars & 4 opponent variants!
         for it in self.items:
@@ -1627,6 +1647,8 @@ class FlappyCatGame(_BaseCatGame):
         self.cy = float(self.h // 2)
         self.vy = 0.0
         self.pipes: List[List[Any]] = []
+        self.gap_coins: List[List[Any]] = []  # [x, y, collected]
+        self._last_gap_top = 5
         self.spawn_cd = 10
 
     def handle_key(self, key: str) -> None:
@@ -1667,10 +1689,26 @@ class FlappyCatGame(_BaseCatGame):
         self.spawn_cd -= 1
         if self.spawn_cd <= 0:
             gap_h = 7
-            gap_top = random.randint(2, self.h - gap_h - 3)
+            # Clamp consecutive gap jump within ±4 rows so flights are always fair & rhythmic!
+            lo = max(2, self._last_gap_top - 4)
+            hi = min(self.h - gap_h - 3, self._last_gap_top + 4)
+            gap_top = random.randint(lo, max(lo, hi))
+            self._last_gap_top = gap_top
             mvar = random.choice(("grey", "armor", "gold")) if self.score >= 20 else ""
             self.pipes.append([float(self.w - 6), gap_top, gap_h, False, mvar])
-            self.spawn_cd = 24
+            self.gap_coins.append([float(self.w - 3), gap_top + gap_h // 2, False])
+            self.spawn_cd = 25
+
+        # Collect golden bonus coins floating in the center of pipe gaps!
+        nxt_coins = []
+        for gc in self.gap_coins:
+            gc[0] -= 1.15
+            if not gc[2] and abs(gc[0] - 18) <= 3 and abs(gc[1] - self.cy) <= 2:
+                gc[2] = True
+                self.score += 5
+            if not gc[2] and gc[0] >= -2:
+                nxt_coins.append(gc)
+        self.gap_coins = nxt_coins
 
         cat_x = 16
         cat_top = int(round(self.cy)) - 1
@@ -1679,14 +1717,15 @@ class FlappyCatGame(_BaseCatGame):
         for p in self.pipes:
             p[0] -= 1.15
             px = int(round(p[0]))
-            if cat_x + 6 >= px and cat_x <= px + 5:
+            # Fair forgiving hitbox matching visible mascot core
+            if cat_x + 4 >= px and cat_x <= px + 5:
                 if cat_top < p[1] or cat_bot >= p[1] + p[2]:
                     self.game_over = True
                     return
             if p[4]:
                 my = p[1] + p[2] - 1
                 mx = px
-                if (cat_x + 6 >= mx and cat_x <= mx + 5) and (cat_bot >= my and cat_top <= my):
+                if (cat_x + 4 >= mx and cat_x <= mx + 5) and (cat_bot >= my and cat_top <= my):
                     self.game_over = True
                     return
             if not p[3] and px + 5 < cat_x:
@@ -1728,6 +1767,19 @@ class FlappyCatGame(_BaseCatGame):
             if has_m:
                 mvar = has_m if isinstance(has_m, str) else "grey"
                 _draw_opponent(cv, px - 2, gb_py, mvar, tick=self.ticks)
+
+        # Golden spinning coins centered inside pipe gaps (+5 bonus!)
+        wide = (self.ticks // 3) % 2 == 0
+        for gx, gy, collected in getattr(self, "gap_coins", []):
+            if collected:
+                continue
+            sx = int(round(gx))
+            sy = int(round(gy)) * 2
+            if wide:
+                cv.rect(sx, sy, 2, 2, "#facc15")
+                cv.pset(sx, sy, "#fef9c3")
+            else:
+                cv.rect(sx, sy, 1, 2, "#fde047")
 
         # Ground strip
         cv.rect(0, ground_py, self.w, 1, "#86efac")
@@ -2518,6 +2570,10 @@ if TEXTUAL_OK:
                 pass
 
         def on_click(self, event) -> None:
+            try:
+                event.stop()
+            except Exception:
+                pass
             wid = getattr(getattr(event, "widget", None), "id", "")
             if wid in ("", "mg-canvas", "mg-hud") or getattr(event, "widget", None) is self:
                 try:

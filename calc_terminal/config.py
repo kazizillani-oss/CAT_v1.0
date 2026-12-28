@@ -89,6 +89,7 @@ class CCTConfig:
         "debugger": "#dc143c",   # crimson (debugger)
     })
     accent_gradients: dict = field(default_factory=dict)  # optional explicit gradients {mode: [start_hex, end_hex]}
+    kitty_skin_tones: dict = field(default_factory=dict)  # {kitty_key: '#rrggbb'} — drives mascot fur & agent color!
     # --- full mode customization (v0.7.9.8) ---
     # When non-empty, these completely replace ai_modes.MODE_META / MODE_ORDER
     # (snapshot of current modes). Empty = use built-in defaults + accent_colors overrides.

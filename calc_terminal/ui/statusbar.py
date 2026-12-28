@@ -156,7 +156,8 @@ class StatusFields:
 
     def fields(self):
         state = self._get_state() or {}
-        out = []
+        ver = str(state.get("version") or self._version or "").lstrip("vV")
+        out = [("", f"v{ver}", "")] if ver else []
         sim = state.get("simulation")
         if sim:
             out.append(("Sim", sim, "ready"))
@@ -285,7 +286,7 @@ if TEXTUAL_AVAILABLE:
                 self.action_dismiss_modal()
 
     class ToolsModal(Screen):
-        """Interactive Tools popover opened via 'Tools' tab in footer matching Image 2."""
+        """Interactive Tools popover opened via 'Tools' tab in footer with 3D tactile switches."""
 
         BINDINGS = [
             Binding("escape", "dismiss_modal", "Close", show=False),
@@ -299,14 +300,15 @@ if TEXTUAL_AVAILABLE:
             self._token_usage = True
             self._token_verbose = False
 
+        def _switch_markup(self, on: bool) -> str:
+            """3D pill toggle switch rendered cleanly in crisp Unicode blocks."""
+            if on:
+                return "[#14532d on #22c55e]━━[/][bold #ffffff on #16a34a]● [/]"
+            return "[bold #e2e8f0 on #475569] ●[/][#334155 on #1e293b]━━[/]"
+
         def _fmt_label(self, checked: bool, text: str):
-            if _RichText is not None:
-                t = _RichText()
-                t.append("[x] " if checked else "[ ] ", style="bold #a6e3a1" if checked else "bold #6c7086")
-                t.append(text, style="bold #ffffff")
-                return t
-            mark = r"\[x] " if checked else r"\[ ] "
-            return f"{mark}{text}"
+            sw = self._switch_markup(checked)
+            return f"{sw}  {text}"
 
         def compose(self):
             with Vertical(id="cct-tools-box"):

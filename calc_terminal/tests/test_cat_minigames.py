@@ -240,6 +240,47 @@ def test_compact_panel_no_controller_themed_tabs_and_auto_win():
     asyncio.run(_run())
 
 
+def test_real_double_click_launches_and_canvas_click_keeps_focus():
+    from calc_terminal.app import App
+    from calc_terminal.ui.app import CCTApp
+    from calc_terminal.ui.cat_agent import CATAgentIndicator
+
+    async def _run():
+        repl = App()
+        app = CCTApp(repl, repl.history, {"solved": 0, "provider": "none", "model": "none"})
+        app._suppress_welcome_modal = True
+        async with app.run_test(size=(100, 32)) as pilot:
+            await pilot.pause(0.2)
+            app._is_streaming = True
+            app.conversation.show_agent_activity("thinking", "agent")
+            await pilot.pause(0.2)
+            bot = app.conversation.query_one(CATAgentIndicator)
+            assert bot.ALLOW_SELECT is False
+            # Real Textual double-click (even if event loop pauses > 0.45s between clicks!)
+            await pilot.click(CATAgentIndicator, offset=(2, 2), times=2)
+            await pilot.pause(0.2)
+            panel = app.conversation.get_minigame_panel()
+            assert panel is not None and isinstance(panel, CATMiniGamePanel)
+
+            # Clicking the canvas MUST NOT steal focus back to #cct-input!
+            await pilot.click("#mg-canvas", offset=(10, 5))
+            await pilot.pause(0.1)
+            assert app.focused is panel
+            px0 = panel._game.px
+            await pilot.press("d")
+            await pilot.pause(0.15)
+            assert panel._game.px > px0
+            assert app.query_one("#cct-input").text == ""
+
+            # Esc closes arcade cleanly without cancelling AI streaming
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert app.conversation.get_minigame_panel() is None
+            assert app._is_streaming is True
+
+    asyncio.run(_run())
+
+
 def test_chibi_sprite_sheet_portrait_responsive_and_floating_close():
     from textual.screen import ModalScreen
     from calc_terminal.app import App
@@ -252,7 +293,7 @@ def test_chibi_sprite_sheet_portrait_responsive_and_floating_close():
         CAT_SHEET_MINI,
     )
 
-    expected_moods = {"happy", "love", "sparkle", "surprised", "stars", "blush", "sleepy", "dizzy", "laugh"}
+    expected_moods = {"happy", "love", "sparkle", "surprised", "stars", "blush", "sleepy", "dizzy", "laugh", "thinking_1", "thinking_2", "thinking_bulb"}
     expected_poses = {"up_left", "up", "up_right", "left", "center", "right", "down_left", "down", "down_right"}
     assert set(CAT_SHEET_HERO.keys()) == expected_moods
     assert set(CAT_SHEET_MINI.keys()) == expected_moods

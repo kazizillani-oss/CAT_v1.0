@@ -115,6 +115,15 @@ def set_cursor_style(style: str) -> str:
 
 
 def _theme_accent_hex() -> str:
+    # Always track the ACTIVE AGENT's accent color first so cursor color updates
+    # immediately whenever the user switches agents/modes!
+    try:
+        from .. import ai_modes
+        acc = ai_modes.accent_hex()
+        if isinstance(acc, str) and acc.startswith("#") and len(acc) == 7:
+            return acc
+    except Exception:
+        pass
     try:
         from .. import theme
         rgb = getattr(theme, "OC_PRIMARY", None) or getattr(theme, "PURPLE", None) or (122, 162, 247)

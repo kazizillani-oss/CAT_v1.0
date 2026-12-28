@@ -287,6 +287,38 @@ suite('catLauncher (pure)', () => {
 			assert.strictEqual(out.file, '/usr/local/bin/catx');
 		});
 
+		test('Windows prefers catx -> cat-cli -> cat.exe', () => {
+			const order = [];
+			const out = resolveCatLauncher({
+				command: 'catx',
+				workspaceRoot: 'C:\\proj',
+				platform: 'win32',
+				extraDirs: [],
+				which: (n) => {
+					order.push(n);
+					return n === 'cat-cli' ? 'C:\\AppData\\Roaming\\npm\\cat-cli.cmd' : null;
+				},
+				existsSync: () => false,
+			});
+			assert.deepStrictEqual(order, ['catx', 'cat-cli']);
+			assert.strictEqual(out.kind, 'path');
+			assert.ok(/cat-cli\.cmd$/i.test(out.file));
+		});
+
+		test('Windows discovers catx in directory with spaces when PATH is unrefreshed', () => {
+			const spaced = 'C:\\Users\\My User\\AppData\\Local\\Programs\\CAT\\bin\\catx.cmd';
+			const out = resolveCatLauncher({
+				command: 'catx',
+				workspaceRoot: 'C:\\proj',
+				platform: 'win32',
+				env: { PATH: '' },
+				extraDirs: ['C:\\Users\\My User\\AppData\\Local\\Programs\\CAT\\bin'],
+				existsSync: (p) => p.toLowerCase() === spaced.toLowerCase(),
+			});
+			assert.strictEqual(out.kind, 'path');
+			assert.strictEqual(out.file.toLowerCase(), spaced.toLowerCase());
+		});
+
 		test('null launcher when nothing available → python -m fallback', () => {
 			const out = resolveCatLauncher({
 				command: 'cat',

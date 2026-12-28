@@ -1084,20 +1084,50 @@ if TEXTUAL_AVAILABLE:
             self.query_one(ComposerFooter).set_model_label(label)
 
         def set_ai_mode(self, mode_key):
-            """Syncs the footer's mode badge after a `/mode`, `/agent`,
-            `/build`, `/plan`, or `/notebook` command switches mode —
-            keeps the clickable badge and the typed command in lock
-            step without either one owning the other's state twice."""
+            """Syncs the footer's mode badge, live model-name color, and cursor
+            after switching agents/modes — zero stale previous-agent colors."""
             self._current_mode_key = mode_key
+            try:
+                from . import theme_css as _tc
+                _tc.invalidate_css_cache()
+            except Exception:
+                pass
             try:
                 footer = self.query_one(ComposerFooter)
                 footer.notebook_mode = mode_key
                 footer.query_one("#badge-notebook").update(footer._mode_badge_markup(mode_key))
+                # Immediately recolor MODEL: provider · model badge with the NEW agent's accent!
+                footer._render_model_badge()
+                try:
+                    footer.query_one("#cct-center-status").update(
+                        footer._status_text(getattr(getattr(footer, "size", None), "width", 80))
+                    )
+                except Exception:
+                    pass
             except Exception:
                 pass
             try:
                 badge_top = self.query_one("#badge-top-mode", _Badge)
                 badge_top.update(mode_key.upper())
+            except Exception:
+                pass
+            try:
+                from .. import ai_modes as _am
+                new_acc = _am.accent_hex()
+                if new_acc:
+                    try:
+                        self.styles.border = ("tall", new_acc)
+                    except Exception:
+                        pass
+                    try:
+                        top_mdl = self.query_one("#badge-model-top", _Badge)
+                        top_mdl.styles.color = new_acc
+                    except Exception:
+                        pass
+                    try:
+                        self.prompt_indicator.styles.color = new_acc
+                    except Exception:
+                        pass
             except Exception:
                 pass
             all_mode_classes = ["cct-mode-notebook", "cct-mode-research", "cct-mode-plan",

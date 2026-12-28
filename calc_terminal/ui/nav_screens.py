@@ -211,14 +211,17 @@ if TEXTUAL_AVAILABLE:
             self._render_mark()
 
         def on_enter(self, event):
+            # Lightweight scoped live preview on the ThemesPanel card ONLY
+            # (zero full-app CSS thrash, instant feel on hover!).
             self._hovered = True
             self._render_mark()
-            self.post_message(ThemePreviewRequested(self.theme_name))
+            scr = getattr(self, "screen", None)
+            if scr is not None and hasattr(scr, "preview_theme"):
+                scr.preview_theme(self.theme_name)
 
         def on_leave(self, event):
             self._hovered = False
             self._render_mark()
-            self.post_message(ThemePreviewEnded())
 
         def on_click(self, event):
             import time as _t
@@ -259,7 +262,15 @@ if TEXTUAL_AVAILABLE:
             padding-right: 1;
         }
         .cct-themerow { height: 2; padding: 0 1; content-align: left middle; }
-        .cct-themerow:hover { background: $surface-alt; color: $accent; }
+        .cct-themerow:hover { background: $accent 24%; color: $text; text-style: bold; border-left: thick $accent; }
+        #themes-preview-card {
+            width: 100%; height: auto; min-height: 5;
+            margin-bottom: 1; padding: 0 1;
+            border: solid $accent; background: $surface;
+        }
+        #themes-preview-title { width: 100%; height: 1; text-style: bold; color: $accent; }
+        #themes-preview-swatches { width: 100%; height: 1; }
+        #themes-preview-sample { width: 100%; height: 2; }
         ThemesPanel.is-portrait #cct-navpanel-box,
         .is-portrait #cct-navpanel-box {
             width: 96%; max-width: 52; max-height: 92%; padding: 1 1;
@@ -269,6 +280,7 @@ if TEXTUAL_AVAILABLE:
         def __init__(self, current_theme):
             self._current = current_theme
             self._selected_theme = current_theme
+            self._previewed_theme = current_theme
             super().__init__()
             self.title = "Themes"
 
@@ -278,15 +290,81 @@ if TEXTUAL_AVAILABLE:
                 with Horizontal(id="themes-header"):
                     yield Static("Themes", id="themes-header-title")
                     yield Button("✕", id="themes-close", classes="cct-popup-close")
-                yield Static("Click or tap a theme to apply · Scroll to browse · Esc to close", classes="cct-navpanel-hint")
+                yield Static("Hover to feel each theme live · Click or Enter to apply · Esc to close", classes="cct-navpanel-hint")
+                with Vertical(id="themes-preview-card"):
+                    yield Static("", id="themes-preview-title")
+                    yield Static("", id="themes-preview-swatches")
+                    yield Static("", id="themes-preview-sample")
                 with ScrollableContainer(id="themes-list-scroll", classes="cct-navpanel-body"):
                     for name in theme.available_themes():
                         yield _ThemeRow(name, theme.theme_label(name), self._current)
+
+        def on_mount(self):
+            self.preview_theme(self._current)
+
+        def preview_theme(self, theme_name):
+            """Zero-lag scoped live preview: recolor the preview card, swatches,
+            sample chat/code lines, and modal chrome without full-app CSS swaps."""
+            try:
+                from .. import theme
+                from rich.text import Text
+                t = theme._THEMES.get(theme_name)
+                if t is None:
+                    return
+                self._previewed_theme = theme_name
+                bg = t.hex("background")
+                sf = t.hex("surface")
+                bd = t.hex("border_active") if hasattr(t, "border_active") else t.hex("border")
+                tx = t.hex("text")
+                mu = t.hex("text_muted")
+                ac = t.hex("accent")
+                ac2 = t.hex("accent_secondary")
+                ok = t.hex("success")
+                wn = t.hex("warning")
+                er = t.hex("error")
+                mode_tag = "DARK" if t.dark else "LIGHT"
+                lbl = theme.theme_label(theme_name)
+
+                card = self.query_one("#themes-preview-card", Vertical)
+                card.styles.background = bg
+                card.styles.border = ("solid", bd)
+                hdr = self.query_one("#themes-header-title", Static)
+                hdr.styles.color = ac
+                hdr.update(f"Themes  ·  Preview: {lbl}")
+                box = self.query_one("#cct-navpanel-box", Vertical)
+                box.styles.border = ("tall", ac)
+
+                t_title = Text(no_wrap=True)
+                t_title.append(f" {lbl} ", style=f"bold {bg} on {ac}")
+                t_title.append(f"  {mode_tag}  ", style=f"bold {ac2} on {bg}")
+                t_title.append("● live hover preview", style=f"{ok} on {bg}")
+                self.query_one("#themes-preview-title", Static).update(t_title)
+
+                sw = Text(no_wrap=True)
+                for sw_lbl, sw_hex in (("BG", bg), ("SF", sf), ("AC", ac), ("A2", ac2), ("OK", ok), ("WN", wn), ("ER", er)):
+                    sw.append("██", style=sw_hex)
+                    sw.append(f"{sw_lbl} ", style=f"{mu} on {bg}")
+                self.query_one("#themes-preview-swatches", Static).update(sw)
+
+                smp = Text(no_wrap=True)
+                smp.append("> ", style=f"bold {ac} on {sf}")
+                smp.append("catx ", style=f"bold {tx} on {sf}")
+                smp.append("--theme ", style=f"{ac2} on {sf}")
+                smp.append(f"{theme_name}\n", style=f"{ok} on {sf}")
+                smp.append("def ", style=f"bold {ac2} on {bg}")
+                smp.append("kitty", style=f"bold {ac} on {bg}")
+                smp.append("(): ", style=f"{tx} on {bg}")
+                smp.append("return ", style=f"{wn} on {bg}")
+                smp.append("'purr ✨'", style=f"{ok} on {bg}")
+                self.query_one("#themes-preview-sample", Static).update(smp)
+            except Exception:
+                pass
 
         def sync_marks(self, current_name):
             self._selected_theme = current_name
             for row in self.query(_ThemeRow):
                 row.sync_current(current_name)
+            self.preview_theme(current_name)
 
         def on_button_pressed(self, event):
             if event.button.id == "themes-close":
@@ -312,8 +390,8 @@ if TEXTUAL_AVAILABLE:
                     r._hovered = (i == next_idx)
                     r._render_mark()
                 self._selected_theme = rows[next_idx].theme_name
+                self.preview_theme(self._selected_theme)
                 rows[next_idx].scroll_visible(animate=False)
-                self.post_message(ThemePreviewRequested(rows[next_idx].theme_name))
             elif event.key in ("up", "k"):
                 event.prevent_default()
                 prev_idx = max(0, current_idx - 1)
@@ -321,8 +399,8 @@ if TEXTUAL_AVAILABLE:
                     r._hovered = (i == prev_idx)
                     r._render_mark()
                 self._selected_theme = rows[prev_idx].theme_name
+                self.preview_theme(self._selected_theme)
                 rows[prev_idx].scroll_visible(animate=False)
-                self.post_message(ThemePreviewRequested(rows[prev_idx].theme_name))
             elif event.key in ("enter", "space"):
                 event.prevent_default()
                 if 0 <= current_idx < len(rows):
@@ -370,14 +448,12 @@ if TEXTUAL_AVAILABLE:
                 return
             self._hovered = True
             self.render_state(self._last_values or {})
-            self.post_message(ThemePreviewRequested(str(self.value)))
 
         def on_leave(self, event):
             if self.category != "theme" or self.kind != "choice":
                 return
             self._hovered = False
             self.render_state(self._last_values or {})
-            self.post_message(ThemePreviewEnded())
 
         def render_state(self, values):
             from . import theme_css

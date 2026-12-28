@@ -246,7 +246,7 @@ if [ "$IS_ROOT" -eq 1 ]; then
         "$PYTHON_BIN" -m pip install $PIP_FLAGS --pre $PIP_TRUSTED cct-cli || "$PYTHON_BIN" -m pip install $PIP_FLAGS $PIP_TRUSTED git+https://github.com/kazizillani-oss/CAT_v1.0.git
     fi
     
-    for alias_cmd in catx cct cat-curl cat-brew cat-sudo; do
+    for alias_cmd in catx cat-cli cct cat-curl cat-brew cat-sudo; do
         if command -v "$alias_cmd" >/dev/null 2>&1; then
             SRC=$(command -v "$alias_cmd")
             if [ -d "/usr/local/bin" ] && [ "$SRC" != "/usr/local/bin/$alias_cmd" ]; then

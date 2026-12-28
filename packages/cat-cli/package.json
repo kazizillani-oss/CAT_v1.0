@@ -1,6 +1,6 @@
 {
   "name": "@fomojiauth/catcli",
-  "version": "1.0.2-a",
+  "version": "1.0.3-ab",
   "description": "CAT CLI — Coding Agent Terminal. Autonomous AI Coding Assistant, MCP Server Client, and Terminal TUI.",
   "keywords": [
     "cat",
@@ -50,9 +50,9 @@
   "type": "commonjs",
   "main": "./bin/cat.js",
   "bin": {
-    "cat": "bin/cat.js",
     "catx": "bin/cat.js",
     "cat-cli": "bin/cat.js",
+    "cat": "bin/cat.js",
     "cat-browser": "bin/cat-browser.js"
   },
   "files": [

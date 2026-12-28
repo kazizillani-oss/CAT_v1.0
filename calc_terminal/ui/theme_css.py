@@ -1866,7 +1866,7 @@ ToolsModal {
     background: transparent;
 }
 #cct-tools-box {
-    width: 44;
+    width: 46;
     min-width: 40;
     max-width: 95%;
     height: auto;
@@ -1874,8 +1874,8 @@ ToolsModal {
     border: tall;
     border-top: tall $surface-highlight;
     border-left: tall $surface-highlight;
-    border-bottom: tall $border;
-    border-right: tall $border;
+    border-bottom: tall $surface-shadow;
+    border-right: tall $surface-shadow;
     margin-right: 2;
     margin-bottom: 2;
     padding: 1 2;
@@ -1902,38 +1902,41 @@ Button.cct-tools-action-btn {
     margin-bottom: 1;
     content-align: center middle;
     text-align: center;
-    color: #ffffff;
+    color: $text;
     background: $surface-alt;
+    background-tint: transparent;
     text-style: bold;
 }
 .cct-tools-action-btn:hover,
 Button.cct-tools-action-btn:hover {
-    border-top: tall #ffffff;
-    border-left: tall $surface-highlight;
+    border-top: tall $accent;
+    border-left: tall $accent;
     border-bottom: tall $surface-shadow;
     border-right: tall $surface-shadow;
-    color: #ffffff;
-    background: $surface-active;
+    color: $app-background;
+    background: $accent;
+    background-tint: transparent;
     text-style: bold;
 }
 .cct-tools-action-btn:focus,
 Button.cct-tools-action-btn:focus {
-    border-top: tall $surface-shadow;
-    border-left: tall $surface-shadow;
+    border-top: tall $accent;
+    border-left: tall $accent;
     border-bottom: tall $surface-highlight;
     border-right: tall $surface-highlight;
-    background: $surface-dark;
-    color: #ffffff;
+    background: $surface-active;
+    color: $text;
+    background-tint: transparent;
     text-style: bold;
 }
 .cct-tools-action-btn.-active,
 Button.cct-tools-action-btn.-active {
     border-top: tall $surface-shadow;
     border-left: tall $surface-shadow;
-    border-bottom: tall $surface-highlight;
-    border-right: tall $surface-highlight;
-    background: $surface-dark;
-    color: #ffffff;
+    border-bottom: tall $accent;
+    border-right: tall $accent;
+    background: $accent;
+    color: $app-background;
 }
 #cct-tools-render-header {
     text-style: bold;
@@ -1941,6 +1944,42 @@ Button.cct-tools-action-btn.-active {
     margin-top: 1;
     margin-bottom: 1;
     width: 100%;
+}
+.cct-tools-toggle-row {
+    width: 100%;
+    height: 3;
+    min-height: 3;
+    layout: horizontal;
+    align-vertical: middle;
+    padding: 0 1;
+    margin-bottom: 1;
+    background: $surface-alt;
+    border: tall;
+    border-top: tall $surface-highlight;
+    border-left: tall $surface-highlight;
+    border-bottom: tall $surface-shadow;
+    border-right: tall $surface-shadow;
+}
+.cct-tools-toggle-row:hover {
+    background: $accent 18%;
+    border-top: tall $accent;
+    border-left: tall $accent;
+}
+.cct-tools-toggle-label {
+    width: 1fr;
+    height: 1;
+    color: $text;
+    text-style: bold;
+    content-align: left middle;
+}
+.cct-tools-3d-switch {
+    width: 8;
+    min-width: 8;
+    height: 1;
+    border: none;
+    background: transparent;
+    padding: 0;
+    margin: 0;
 }
 .cct-tools-toggle-btn,
 Button.cct-tools-toggle-btn {
@@ -1953,26 +1992,30 @@ Button.cct-tools-toggle-btn {
     margin: 0;
     color: $text;
     background: transparent;
+    background-tint: transparent;
     content-align: left middle;
+    text-align: left;
 }
 .cct-tools-toggle-btn:hover,
 Button.cct-tools-toggle-btn:hover {
     border: none;
-    color: #ffffff;
-    background: $surface-active;
+    color: $text;
+    background: $accent 24%;
+    background-tint: transparent;
     text-style: bold;
 }
 .cct-tools-toggle-btn:focus,
 Button.cct-tools-toggle-btn:focus {
     border: none;
-    background: $surface-active;
-    color: #ffffff;
+    background: $accent 20%;
+    color: $text;
+    background-tint: transparent;
 }
 .cct-tools-toggle-btn.-active,
 Button.cct-tools-toggle-btn.-active {
     border: none;
-    background: $surface-active 80%;
-    color: #ffffff;
+    background: $accent 32%;
+    color: $text;
     offset: 0 0;
 }
 

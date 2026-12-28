@@ -190,6 +190,8 @@ if TEXTUAL_AVAILABLE:
         ConversationView while a turn is genuinely in flight; removed by
         finish/fail/cancel. Chat history never contains animation frames."""
 
+        ALLOW_SELECT = False
+
         DEFAULT_CSS = """
         CATAgentIndicator {
             width: auto;
@@ -212,14 +214,17 @@ if TEXTUAL_AVAILABLE:
         def on_click(self, event) -> None:
             """Double-click the animated CAT bot while responding to launch
             embedded retro mini-games directly inside the chat section."""
+            if getattr(event, "button", 1) != 1:
+                return
+            try:
+                event.stop()
+            except Exception:
+                pass
             import time as _t
             now = _t.monotonic()
-            if now - self._last_click_at <= 0.45:
+            chain = int(getattr(event, "chain", 1) or 1)
+            if chain >= 2 or (self._last_click_at > 0.0 and now - self._last_click_at <= 0.65):
                 self._last_click_at = 0.0
-                try:
-                    event.stop()
-                except Exception:
-                    pass
                 app = getattr(self, "app", None)
                 if app is not None and hasattr(app, "_open_minigames_in_chat"):
                     app._open_minigames_in_chat()
@@ -333,12 +338,12 @@ if TEXTUAL_AVAILABLE:
 
         # ------------------------------------------------------- rendering --
         _MASCOT_CYCLES = {
-            "thinking":           ("left", "up_left", "up", "up_right", "right", "center"),
+            "thinking":           ("thinking_1", "left", "up_left", "thinking_2", "thinking_bulb", "up", "up_right", "right", "happy", "center"),
             "tool_execution":     ("down_left", "down", "down_right"),
             "tool_running":       ("down_left", "down", "down_right"),
-            "routing":            ("left", "center", "right", "center"),
-            "vision":             ("up_left", "surprised", "up_right", "center"),
-            "multi_agent":        ("stars", "up_left", "sparkle", "up_right"),
+            "routing":            ("left", "thinking_1", "right", "center"),
+            "vision":             ("up_left", "surprised", "stars", "up_right", "center"),
+            "multi_agent":        ("stars", "thinking_bulb", "sparkle", "happy"),
             "waiting_permission": ("sleepy",),
             "success":            ("love",),
             "error":              ("dizzy",),
@@ -347,10 +352,22 @@ if TEXTUAL_AVAILABLE:
 
         def _mascot_entry(self):
             try:
-                from .cat_sprites_sheet import CAT_POSE_HERO, CAT_SHEET_HERO
+                from .cat_sprites_sheet import CAT_POSE_HERO, CAT_SHEET_HERO, variant_sprite
                 seq = self._MASCOT_CYCLES.get(self._state, ("center",))
                 name = seq[self._tick % len(seq)]
-                return CAT_POSE_HERO.get(name) or CAT_SHEET_HERO.get(name) or CAT_POSE_HERO.get("center")
+                entry = CAT_POSE_HERO.get(name) or CAT_SHEET_HERO.get(name) or CAT_POSE_HERO.get("center")
+                if entry is None:
+                    return None
+                mk = self._mode_key
+                if not mk:
+                    try:
+                        from .. import ai_modes
+                        mk = ai_modes.current_mode()
+                    except Exception:
+                        mk = "agent"
+                if self._state in ("vision", "multi_agent"):
+                    mk = self._state
+                return variant_sprite(entry, mk)
             except Exception:
                 return None
 

@@ -3,7 +3,7 @@
   "displayName": "CAT — Coding Agent Terminal",
   "description": "CAT — Coding Agent Terminal (also known as CCT) is an AI CLI and AI coding assistant for VS Code — a terminal AI and coding agent for terminal-first development, coding, debugging, research and planning. Launches the real CAT terminal assistant inside the VS Code integrated terminal.",
   "publisher": "KaziZillani",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "engines": {
     "vscode": "^1.100.0"
   },
@@ -51,12 +51,12 @@
   ],
   "badges": [
     {
-      "url": "https://img.shields.io/badge/Version-v1.0.2-blue.svg",
+      "url": "https://img.shields.io/badge/Version-v1.0.3ab-blue.svg",
       "href": "https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli",
       "description": "VS Code Extension Version"
     },
     {
-      "url": "https://img.shields.io/badge/CAT%20CLI-v1.0.2-ff79c6.svg",
+      "url": "https://img.shields.io/badge/CAT%20CLI-v1.0.3ab-ff79c6.svg",
       "href": "https://github.com/kazizillani-oss/CAT_v1.0",
       "description": "CAT CLI Display Version"
     },
@@ -250,8 +250,8 @@
       "properties": {
         "cat.executable": {
           "type": "string",
-          "default": "cat",
-          "description": "CAT executable to launch. A bare name ('cat' or 'cat.exe') auto-detects the real entry point; a full command string (e.g., 'python -m calc_terminal') is used as-is. Supports {workspace}."
+          "default": "catx",
+          "description": "CAT executable to launch (defaults to 'catx' to avoid Windows PowerShell's built-in 'cat -> Get-Content' Path[0] alias prompt). Bare defaults auto-detect catx -> cat-cli -> compatible cat -> python -m calc_terminal. Supports {workspace}."
         },
         "cat.launchArguments": {
           "type": "array",

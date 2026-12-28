@@ -2744,16 +2744,17 @@ Screen Button.cct-dash-action.-active {
 
 #cct-dash-columns.mode-portrait-single {
     width: 100%;
-    max-width: 60;
+    max-width: 100%;
     height: auto;
     align: center middle;
     align-horizontal: center;
     layout: vertical;
     margin-top: 1;
+    padding: 0 1;
 }
 #cct-dash-columns.mode-portrait-single #cct-dash-col-notebooks {
     width: 100%;
-    max-width: 58;
+    max-width: 68;
     height: auto;
     margin: 0;
 }
@@ -5365,72 +5366,13 @@ if TEXTUAL_AVAILABLE:
 
         # ------------------------------------ live theme hover preview --
         def on_theme_preview_requested(self, event):
-            """Mouse moved over a theme row: temporarily apply that
-            theme WITHOUT persisting it. Debounced to eliminate lag."""
-            try:
-                name = theme.resolve_theme_name(event.name)
-                # Cancel pending restore timer if moving to another row
-                if getattr(self, "_theme_restore_timer", None) is not None:
-                    try:
-                        self._theme_restore_timer.stop()
-                    except Exception:
-                        pass
-                    self._theme_restore_timer = None
-
-                if name == self._preview_theme or name == theme.get_theme():
-                    return
-
-                # Cancel previous preview timer
-                if getattr(self, "_theme_preview_timer", None) is not None:
-                    try:
-                        self._theme_preview_timer.stop()
-                    except Exception:
-                        pass
-                    self._theme_preview_timer = None
-
-                def _do_preview():
-                    self._preview_theme = name
-                    theme.set_theme(name, persist=False, paint_bg=False)
-                    self._repaint_theme_layers(full=False)
-
-                # 60ms debounce avoids thrashing during fast mouse sweeps
-                self._theme_preview_timer = self.set_timer(0.06, _do_preview)
-            except Exception:
-                pass
+            """Hovering over a theme row must NOT trigger full-app CSS swaps
+            (eliminates theme-section hover lag). Themes apply strictly on click/Enter."""
+            return
 
         def on_theme_preview_ended(self, event):
-            """Mouse left the theme row: restore the user's saved theme
-            after a brief delay so moving across adjacent rows doesn't thrash."""
-            try:
-                # Cancel pending preview if any
-                if getattr(self, "_theme_preview_timer", None) is not None:
-                    try:
-                        self._theme_preview_timer.stop()
-                    except Exception:
-                        pass
-                    self._theme_preview_timer = None
-
-                if self._preview_theme is None and theme.get_theme() == self._selected_theme:
-                    return
-
-                # Cancel previous restore timer if any
-                if getattr(self, "_theme_restore_timer", None) is not None:
-                    try:
-                        self._theme_restore_timer.stop()
-                    except Exception:
-                        pass
-                    self._theme_restore_timer = None
-
-                def _do_restore():
-                    if self._preview_theme is not None or theme.get_theme() != self._selected_theme:
-                        self._preview_theme = None
-                        theme.set_theme(self._selected_theme, persist=False, paint_bg=False)
-                        self._repaint_theme_layers(full=False)
-
-                # 100ms debounce prevents flickering when moving from row to row
-                self._theme_restore_timer = self.set_timer(0.10, _do_restore)
-            except Exception:
-                pass
+            """No-op now that themes apply strictly on click/Enter (zero hover thrash)."""
+            return
 
         def _on_failover_message(self, message):
             """aicore failover-hook target (worker-thread safe). Notes
@@ -7160,6 +7102,10 @@ if TEXTUAL_AVAILABLE:
             changed = mode_key != self._current_ai_mode
             self._current_ai_mode = mode_key
             ai_modes.set_mode(mode_key)
+            try:
+                theme_css.invalidate_css_cache()
+            except Exception:
+                pass
             self._refresh_header_breadcrumb()
             try:
                 self.conversation.update_empty_state_mode(mode_key)
@@ -7168,6 +7114,22 @@ if TEXTUAL_AVAILABLE:
             try:
                 if hasattr(self, "composer") and self.composer:
                     self.composer.set_ai_mode(mode_key)
+            except Exception:
+                pass
+            try:
+                from . import cat_cursor
+                cat_cursor.apply_cat_cursor(app=self)
+            except Exception:
+                pass
+            try:
+                if hasattr(self, "status_line") and self.status_line:
+                    self.status_line.refresh_status()
+            except Exception:
+                pass
+            try:
+                from .cat_agent import CATAgentIndicator
+                for _ind in self.conversation.query(CATAgentIndicator):
+                    _ind.set_mode(mode_key)
             except Exception:
                 pass
             if changed and persist_chat and self._current_chat_id:
@@ -7293,6 +7255,7 @@ if TEXTUAL_AVAILABLE:
             has_prov = bool(config.get("provider"))
             model_val = (config.get("model") or "No model") if has_prov else "No model"
             fields = [
+                ("", f"v{self._version()}", ""),
                 ("Python", platform.python_version(), ""),
                 ("Model", model_val, "ready" if has_prov else "warn"),
                 ("GPU", "ready" if gpu_ok else "cpu-only", "ready" if gpu_ok else ""),

@@ -231,19 +231,8 @@ if TEXTUAL_AVAILABLE:
             faint = theme_css.current_hex("text-faint")
             muted = theme_css.current_hex("text-muted")
 
-            # --- CAT hero: responsive wordmark logo + identity + ready (centered) ---
+            # --- CAT hero: responsive wordmark logo (clean, version moved to bottom-left corner) ---
             yield Static(self._art_markup(), id="cct-empty-art")
-            yield Static(f"[{muted} b]CAT v{self._version}[/]",
-                         id="cct-empty-version", classes="cct-dash-line")
-            yield Static(
-                f"[{faint}]Chemistry \u2022 Coding \u2022 Intelligence[/]",
-                id="cct-empty-tagline", classes="cct-dash-line")
-            yield Static(self._ready_markup(), id="cct-empty-ready",
-                         classes="cct-dash-line")
-            yield Static(
-                f"[{faint}]Create \u00b7 Analyze \u00b7 Build \u00b7 Debug "
-                f"\u00b7 Research[/]",
-                id="cct-empty-suggest", classes="cct-dash-line")
 
             # --- live AI runtime status --------------------------------
             yield Static(self._ai_status_markup(), id="cct-dash-ai-status",
@@ -353,14 +342,11 @@ if TEXTUAL_AVAILABLE:
 
         # ------------------------------------- v0.7.9.0 live state APIs --
         def set_mode(self, mode_key):
-            """The ACTUAL active AI mode changed: repaint the ready line,
-            the hero art tint (mode gradient), and the CAT section in place."""
+            """The ACTUAL active AI mode changed: repaint hero art tint and the CAT section in place."""
             self._mode_key = mode_key
             try:
                 self.query_one("#cct-empty-art", Static).update(
                     self._art_markup())
-                self.query_one("#cct-empty-ready", Static).update(
-                    self._ready_markup())
                 new_cat = self._cat_section_markup(mode_key=mode_key)
                 self._last_cat_markup = new_cat
                 self.query_one("#cct-dash-cat-content", Static).update(new_cat)
@@ -373,14 +359,6 @@ if TEXTUAL_AVAILABLE:
             try:
                 self.query_one("#cct-empty-art", Static).update(
                     self._art_markup())
-                self.query_one("#cct-empty-version", Static).update(
-                    f"[{theme_css.current_hex('text-muted')} b]CAT v"
-                    f"{self._version}[/]")
-                self.query_one("#cct-empty-tagline", Static).update(
-                    f"[{theme_css.current_hex('text-faint')}]Chemistry "
-                    f"\u2022 Coding \u2022 Intelligence[/]")
-                self.query_one("#cct-empty-ready", Static).update(
-                    self._ready_markup())
                 self.query_one("#cct-dash-ai-status", Static).update(
                     self._ai_status_markup())
                 new_cat = self._cat_section_markup(mode_key=self._mode_key)
@@ -589,28 +567,12 @@ if TEXTUAL_AVAILABLE:
 
             # 2. Adjust vertical breathing room based on available height and mode
             try:
-                v_w = self.query_one("#cct-empty-version", Static)
-                t_w = self.query_one("#cct-empty-tagline", Static)
-                r_w = self.query_one("#cct-empty-ready", Static)
-                s_w = self.query_one("#cct-empty-suggest", Static)
                 ai_w = self.query_one("#cct-dash-ai-status", Static)
                 if is_portrait:
-                    self._set_display_if(v_w, False)
-                    self._set_display_if(t_w, False)
-                    self._set_display_if(r_w, False)
-                    self._set_display_if(s_w, False)
                     self._set_display_if(ai_w, h >= 32)
                 elif is_compact_floating:
-                    self._set_display_if(v_w, False)
-                    self._set_display_if(t_w, False)
-                    self._set_display_if(r_w, False)
-                    self._set_display_if(s_w, False)
                     self._set_display_if(ai_w, h >= 24)
                 else:
-                    self._set_display_if(v_w, True)
-                    self._set_display_if(t_w, True)
-                    self._set_display_if(r_w, True)
-                    self._set_display_if(s_w, h >= 28)
                     self._set_display_if(ai_w, h >= 20)
             except Exception:
                 pass
@@ -652,21 +614,22 @@ if TEXTUAL_AVAILABLE:
                 col_notebooks = self.query_one("#cct-dash-col-notebooks")
 
                 # Hide Recent Projects & Project & Workspace ONLY in portrait mode
+                # AND switch container to mode-portrait-single so CAT fills full width!
                 if is_portrait:
                     self._set_display_if(col_projects, False)
                     self._set_display_if(col_workspace, False)
                     self._set_display_if(col_notebooks, True)
+                    col_mode = "portrait-single"
                 else:
                     self._set_display_if(col_projects, True)
                     self._set_display_if(col_workspace, True)
                     self._set_display_if(col_notebooks, True)
-
-                if w >= 70 and h >= 16:
-                    col_mode = "3col"
-                elif w >= 48 and h >= 14:
-                    col_mode = "2col"
-                else:
-                    col_mode = "1col"
+                    if w >= 70 and h >= 16:
+                        col_mode = "3col"
+                    elif w >= 48 and h >= 14:
+                        col_mode = "2col"
+                    else:
+                        col_mode = "1col"
 
                 _col_cls = ("mode-portrait-single", "mode-floating-single", "mode-3col", "mode-2col", "mode-1col", "stacked")
                 want_col_cls = (f"mode-{col_mode}", "stacked") if col_mode == "1col" else (f"mode-{col_mode}",)
@@ -675,7 +638,7 @@ if TEXTUAL_AVAILABLE:
                 self._col_mode = col_mode
 
                 # Dynamic card title formatting: prevent single-letter wrap ("Workspac\ne")
-                card_col_w = int(w / 3) if col_mode == "3col" else (int(w / 2) if col_mode == "2col" else w)
+                card_col_w = max(24, w - 4) if col_mode in ("portrait-single", "1col") else (int(w / 3) if col_mode == "3col" else int(w / 2))
                 try:
                     title_ws = self.query_one("#cct-dash-title-ws", Static)
                     title_ws.update("[b]Project & Workspace[/b]" if card_col_w >= 26 else "[b]Workspace[/b]")
