@@ -689,10 +689,20 @@ if TEXTUAL_AVAILABLE:
             background: $surface-alt;
             color: #ffffff;
         }
+        #user-sky-banner {
+            width: 100%;
+            height: 8;
+            min-height: 8;
+            margin: 0 0 1 0;
+            padding: 0;
+            overflow: hidden;
+        }
         """
 
         def __init__(self, get_values):
             self._get_values = get_values
+            self._sky_tick = 0
+            self._sky_timer = None
             super().__init__()
             self.title = "\u263a  Users"
 
@@ -702,6 +712,7 @@ if TEXTUAL_AVAILABLE:
                     yield Static("\u263a  Users", classes="cct-navpanel-title")
                     yield Button("\u2715", id="user-close-btn", tooltip="Close (Esc)")
                 with ScrollableContainer(classes="cct-navpanel-body"):
+                    yield Static("", id="user-sky-banner")
                     yield Static("Account / Profile", classes="user-section")
                     yield Static("", id="user-name", classes="user-detail")
                     yield Static("", id="user-email", classes="user-detail")
@@ -771,13 +782,98 @@ if TEXTUAL_AVAILABLE:
             except Exception:
                 pass
 
+        def _render_user_sky(self):
+            try:
+                from .dashboard import render_theme_sky_banner
+                body = self.query_one(".cct-navpanel-body")
+                cr = getattr(body, "content_region", None) or getattr(body, "size", None)
+                bw = int(getattr(cr, "width", 0) or 0)
+                if bw <= 0:
+                    box = self.query_one("#cct-navpanel-box")
+                    bw = int(getattr(box.size, "width", 60) or 60) - 4
+                bw = max(28, bw)
+                pose = "happy" if (self._sky_tick % 6 in (0, 1)) else "center"
+                return render_theme_sky_banner(
+                    bw,
+                    rows=8,
+                    tick=self._sky_tick,
+                    mascot_pose=pose,
+                    show_mascot=(bw >= 32),
+                    show_grass=True,
+                )
+            except Exception:
+                return ""
+
+        def repaint_sky_theme(self):
+            try:
+                self.query_one("#user-sky-banner", Static).update(self._render_user_sky())
+            except Exception:
+                pass
+
+        def _tick_sky(self):
+            self._sky_tick += 1
+            self.repaint_sky_theme()
+
         def on_mount(self):
             self._sync_portrait_class()
             super().on_mount()
             self.call_after_refresh(self._refresh)
+            self.call_after_refresh(self.repaint_sky_theme)
+            # Static sky banner on mount (repaints on resize/theme switch) — zero idle ConPTY lag!
+            self._sky_timer = None
+
+        def on_unmount(self):
+            t = getattr(self, "_sky_timer", None)
+            if t is not None:
+                try:
+                    t.stop()
+                except Exception:
+                    pass
+                self._sky_timer = None
+            gt = getattr(self, "_guest_timer", None)
+            if gt is not None:
+                try:
+                    gt.stop()
+                except Exception:
+                    pass
+                self._guest_timer = None
+
+        def _update_guest_timer_line(self):
+            try:
+                from ..fomoji_auth import get_guest_remaining_seconds, format_guest_timer
+                rem = get_guest_remaining_seconds()
+            except Exception:
+                rem = None
+            if rem is None:
+                return False
+            hhmmss = format_guest_timer(rem)
+            col = "#f87171" if rem <= 600 else "#f5b87a"
+            try:
+                self.query_one("#user-email", Static).update(
+                    f"  Timer:  [b {col}]{hhmmss}[/]  [dim](auto-exit)[/dim]"
+                )
+            except Exception:
+                pass
+            if rem <= 0:
+                try:
+                    from ..fomoji_auth import _clear_local, stop_fomoji_server
+                    _clear_local()
+                    stop_fomoji_server()
+                except Exception:
+                    pass
+                try:
+                    self.app.exit(message="Guest session expired (3-hour limit reached).")
+                except Exception:
+                    import os as _os
+                    _os._exit(0)
+            return True
+
+        def _tick_guest_timer(self):
+            self._update_guest_timer_line()
 
         def on_resize(self, event=None):
             self._sync_portrait_class()
+            self.repaint_sky_theme()
 
         def _refresh(self):
             try:
@@ -791,14 +887,7 @@ if TEXTUAL_AVAILABLE:
             sessions = v.get("chat_sessions", "0 saved")
             authenticated = v.get("authenticated", False)
             name = user.get("name", "Anonymous")
-            email = (user.get("email") or "").strip()
-            if not email:
-                try:
-                    from ..fomoji_auth import get_user_email
-                    email = get_user_email()
-                except Exception:
-                    email = ""
-            email_display = f"[b]{email}[/b]" if email else ("[dim]Not configured[/dim]" if authenticated else "[dim]Not signed in[/dim]")
+            is_guest = bool(v.get("is_guest") or user.get("is_guest") or user.get("isGuest") or str(user.get("identityType") or "").upper() in ("TEMPORARY", "GUEST"))
 
             def _set(widget_id, text):
                 try:
@@ -807,8 +896,27 @@ if TEXTUAL_AVAILABLE:
                     pass
 
             _set("#user-name", f"  Name:  [b]{name}[/b]")
-            _set("#user-email", f"  Email:  {email_display}")
-            status_text = "[b]✓ Signed In[/b]" if authenticated else "[dim]Signed Out[/dim]"
+            if is_guest:
+                if not self._update_guest_timer_line():
+                    _set("#user-email", "  Timer:  [b #f5b87a]03:00:00[/]  [dim](auto-exit)[/dim]")
+                if getattr(self, "_guest_timer", None) is None:
+                    try:
+                        self._guest_timer = self.set_interval(1.0, self._tick_guest_timer)
+                    except Exception:
+                        self._guest_timer = None
+                status_text = "[b #f5b87a]⏱ Guest (3h)[/]"
+            else:
+                gt = getattr(self, "_guest_timer", None)
+                if gt is not None:
+                    try:
+                        gt.stop()
+                    except Exception:
+                        pass
+                    self._guest_timer = None
+                email = (user.get("email") or "").strip() if authenticated else ""
+                email_display = f"[b]{email}[/b]" if email else ("[dim]Not configured[/dim]" if authenticated else "[dim]Not signed in[/dim]")
+                _set("#user-email", f"  Email:  {email_display}")
+                status_text = "[b]✓ Signed In[/b]" if authenticated else "[dim]Signed Out[/dim]"
             _set("#user-status", f"  Status:  {status_text}")
             _set("#user-model", f"  Active:  [b]{model}[/b]")
             _set("#user-provider", f"  Provider:  {provider}")
@@ -819,12 +927,13 @@ if TEXTUAL_AVAILABLE:
                 hexc = _am.accent_hex(cur)
                 meta = _am.meta(cur) if hasattr(_am, "meta") else {}
                 k_label = meta.get("label") or cur.title()
+                k_icon = meta.get("icon") or "🐱"
                 parts = []
-                for k in _am.MODE_ORDER[:4]:
+                for k in _am.MODE_ORDER[:5]:
                     hk = _am.accent_hex(k)
                     parts.append(f"[{hk}]●[/]")
                 dots = " ".join(parts)
-                _set("#user-modecolors-preview", f"  Active Kitty: [{hexc} b]{k_label}[/]   {dots}")
+                _set("#user-modecolors-preview", f"  Active Kitty: {k_icon} [{hexc} b]{k_label}[/]   {dots}")
             except Exception:
                 _set("#user-modecolors-preview", "  Customize each AI mode's color")
             _set("#user-memory", f"  Conversation memory:  {memory}")

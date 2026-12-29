@@ -48,7 +48,7 @@ CURSOR_STYLES: Dict[str, Dict[str, str]] = {
     "steady-bar": {
         "label": "Steady Bar (calm vertical bar)",
         "decscusr": "\x1b[6 q",
-        "glyph": "\u258e",
+        "glyph": "\u276f",
         "streaming_glyph": "\u2026",
         "color": "",
     },
@@ -68,7 +68,7 @@ CURSOR_STYLES: Dict[str, Dict[str, str]] = {
     },
 }
 
-DEFAULT_CURSOR_STYLE = "off"
+DEFAULT_CURSOR_STYLE = "steady-bar"
 _RESTORE_REGISTERED = False
 
 

@@ -16,6 +16,8 @@ const {
 const webauthnRouter = require('./routes/webauthn');
 const { router: authRouter } = require('./routes/auth');
 const oauthRouter = require('./routes/oauth');
+const authUnifiedRouter = require('./routes/authUnified');
+const e2eeVaultRouter = require('./routes/e2eeVault');
 const authCardRouter = require('./routes/authCard');
 const connectorRouter = require('./routes/connector');
 const { router: groupsRouter } = require('./routes/groups');
@@ -44,7 +46,7 @@ app.use(
     saveUninitialized: false,
     cookie: {
       httpOnly: true,
-      sameSite: 'strict',
+      sameSite: 'lax',
       secure: IS_PRODUCTION || ORIGIN.startsWith('https://'),
       maxAge: 1000 * 60 * 60 * 24 * 30, // 30 days
     },
@@ -56,6 +58,8 @@ app.use(
 app.use(catBrowserExclusivityMiddleware);
 
 app.use('/api/webauthn', webauthnRouter);
+app.use('/api/auth', authUnifiedRouter);
+app.use('/api/vault', e2eeVaultRouter);
 app.use('/api', authRouter);
 app.use('/api', oauthRouter);
 app.use('/api/auth-card', authCardRouter);
@@ -82,7 +86,7 @@ app.use(express.static(path.join(__dirname, '..', 'public'), { dotfiles: 'ignore
 // Production-grade centralized error handler (sanitizes all 500 errors and includes correlationId)
 app.use(errorHandler);
 
-// Periodic TTL reaper: permanently delete expired guest/temporary accounts (2h TTL)
+// Periodic TTL reaper: permanently delete expired guest/temporary accounts (3h TTL)
 // and prune stale IP ban/event history so the SQLite DB stays clean and bounded.
 const db = require('./db');
 function _reapExpiredRecords() {

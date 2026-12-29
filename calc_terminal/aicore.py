@@ -161,7 +161,15 @@ def _get_provider_info(provider_id):
 # the provider's own response body when it reports one (OpenAI/Anthropic/
 # Gemini/native-Ollama all do); anything that doesn't is estimated at ~4
 # chars/token, the same rule-of-thumb every provider's own docs use.
-SESSION_USAGE = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "requests": 0}
+SESSION_USAGE = {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "total_tokens": 0,
+    "requests": 0,
+    "real_requests": 0,
+    "estimated_requests": 0,
+    "last_is_estimated": False,
+}
 
 # Known context-window sizes are data-driven now: curated model metadata
 # lives in models/model_metadata.json (context_length), with the provider's
@@ -216,7 +224,7 @@ def _load_metadata_items():
         return iter(())
 
 
-def record_usage(prompt_tokens, completion_tokens, cached_tokens=0, model=None, provider=None):
+def record_usage(prompt_tokens, completion_tokens, cached_tokens=0, model=None, provider=None, is_estimated=False):
     p_tok = int(prompt_tokens or 0)
     c_tok = int(completion_tokens or 0)
     cached = int(cached_tokens or 0)
@@ -224,6 +232,11 @@ def record_usage(prompt_tokens, completion_tokens, cached_tokens=0, model=None, 
     SESSION_USAGE["completion_tokens"] += c_tok
     SESSION_USAGE["total_tokens"] += p_tok + c_tok
     SESSION_USAGE["requests"] += 1
+    if is_estimated:
+        SESSION_USAGE["estimated_requests"] = SESSION_USAGE.get("estimated_requests", 0) + 1
+    else:
+        SESSION_USAGE["real_requests"] = SESSION_USAGE.get("real_requests", 0) + 1
+    SESSION_USAGE["last_is_estimated"] = bool(is_estimated)
     try:
         from .ai_cost_manager import get_ai_cost_manager
         cfg = load_config() or {}
@@ -253,6 +266,9 @@ def get_session_usage():
         "completion_tokens": SESSION_USAGE["completion_tokens"],
         "total_tokens": used,
         "requests": SESSION_USAGE["requests"],
+        "real_requests": SESSION_USAGE.get("real_requests", 0),
+        "estimated_requests": SESSION_USAGE.get("estimated_requests", 0),
+        "last_is_estimated": bool(SESSION_USAGE.get("last_is_estimated", False)),
         "model": model or "(not configured)",
         "context_window": window,
         "remaining_estimate": max(0, window - used),
@@ -260,7 +276,15 @@ def get_session_usage():
 
 
 def reset_session_usage():
-    SESSION_USAGE.update({"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "requests": 0})
+    SESSION_USAGE.update({
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "requests": 0,
+        "real_requests": 0,
+        "estimated_requests": 0,
+        "last_is_estimated": False,
+    })
 
 
 def _track_usage_from_data(api_style, data, prompt_text, completion_text):
@@ -893,6 +917,24 @@ _ERROR_SUBSTRINGS = (
 )
 
 
+def _strip_think_for_error_check(text):
+    import re as _re
+    return _re.sub(r"<think\b[^>]*>.*?</think>", "", text, flags=_re.DOTALL | _re.IGNORECASE).strip()
+
+
+def _is_mid_stream_error(piece):
+    if not piece or not isinstance(piece, str):
+        return False
+    t = piece.strip()
+    if not t or len(t) > 360:
+        return False
+    if t.startswith(_ERROR_SIGNATURES) or t.endswith(_ERROR_SUFFIX):
+        return True
+    if "\n" not in t and any(sub in t for sub in _ERROR_SUBSTRINGS):
+        return True
+    return False
+
+
 def is_error_response(text):
     """True if `text` is one of query_ai's own failure messages rather
     than an actual model answer."""
@@ -901,12 +943,17 @@ def is_error_response(text):
     t = text.strip()
     if not t:
         return False
-    # If the text has thoughts or markdown structure, it's model output, not an error signature!
-    if t.startswith("<think>") or "</think>" in t or t.startswith("```") or "\n```" in t:
+    # Check stripped content so a leaked <think> wrapper never masks a provider error!
+    if "<think" in t.lower():
+        t_clean = _strip_think_for_error_check(t)
+        if not t_clean:
+            return False
+        t = t_clean
+    if t.startswith("```") or "\n```" in t:
         return False
     if t.startswith(_ERROR_SIGNATURES) or t.endswith(_ERROR_SUFFIX):
         return True
-    if len(t) <= 320 and "\n" not in t and any(sub in t for sub in _ERROR_SUBSTRINGS):
+    if len(t) <= 360 and "\n" not in t and any(sub in t for sub in _ERROR_SUBSTRINGS):
         return True
     if len(t) <= 300 and "\n- " not in t and "\n* " not in t:
         low = t.lower()
@@ -1038,7 +1085,11 @@ def _should_failover(text):
     t = text.strip()
     if not t:
         return True
-    if t.startswith("<think>") or "</think>" in t or t.startswith("```") or "\n```" in t:
+    if "<think" in t.lower():
+        t_clean = _strip_think_for_error_check(t)
+        if t_clean:
+            t = t_clean
+    if t.startswith("```") or "\n```" in t:
         return False
     if is_error_response(t):
         return True
@@ -1059,7 +1110,11 @@ def _retryable_failure(text):
     if not text:
         return False
     t = text.strip()
-    if t.startswith("<think>") or "</think>" in t or t.startswith("```") or "\n```" in t:
+    if "<think" in t.lower():
+        t_clean = _strip_think_for_error_check(t)
+        if t_clean:
+            t = t_clean
+    if t.startswith("```") or "\n```" in t:
         return False
     if not is_error_response(t):
         return False
@@ -1840,9 +1895,9 @@ def stream_ai(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                         break
                 else:
                     # Once streaming has begun, individual fragments (including whitespace/newlines)
-                    # are NOT provider failures. Only known error signatures break the stream.
-                    t = piece.strip() if isinstance(piece, str) else ""
-                    if t and (t.startswith(_ERROR_SIGNATURES) or t.endswith(_ERROR_SUFFIX)):
+                    # are NOT provider failures — EXCEPT real mid-stream provider error strings
+                    # (HTTP 500/502/503, rate limits, quota), which must NEVER be spliced into code!
+                    if _is_mid_stream_error(piece):
                         error_piece = piece
                         break
                 # Real content: stream it out immediately
@@ -2477,22 +2532,35 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                 "model": model,
                 "messages": _msgs,
                 "stream": True,
+                "stream_options": {"include_usage": True},
             }
             mod_lower = (model or "").lower()
             is_o_reasoning = ("o1" in mod_lower or "o3" in mod_lower) and "openrouter" not in str(base_url).lower()
             is_nvidia = (provider == "nvidia") or ("integrate.api.nvidia.com" in str(base_url).lower())
+            is_nemotron_any = "nemotron" in mod_lower
             if is_o_reasoning:
                 payload["max_completion_tokens"] = 4096
             elif temperature is not None:
                 payload["temperature"] = temperature
-            if is_nvidia:
-                is_nemotron_ultra = "ultra" in mod_lower and ("nemotron" in mod_lower or is_nvidia)
+            if is_nvidia or is_nemotron_any:
+                is_nemotron_ultra = ("ultra" in mod_lower or "super" in mod_lower) and is_nemotron_any
                 payload.setdefault("max_tokens", 16384 if is_nemotron_ultra else 4096)
-                if is_nemotron_ultra:
+                if is_nvidia and is_nemotron_ultra:
                     payload.setdefault("reasoning_effort", "medium")
                     payload.setdefault("reasoning_budget", 8192)
             resp = _track(requests.post(url, headers=headers, json=payload,
                                          timeout=t_connect_idle, stream=True))
+            # Some third-party OpenAI-compatible gateways reject stream_options with HTTP 400/422;
+            # retry once cleanly without stream_options while preserving real usage on supported hosts.
+            if getattr(resp, "status_code", 0) in (400, 422):
+                try:
+                    _err_preview = str(getattr(resp, "text", "") or "").lower()
+                except Exception:
+                    _err_preview = ""
+                if "stream_options" in _err_preview or "include_usage" in _err_preview:
+                    payload.pop("stream_options", None)
+                    resp = _track(requests.post(url, headers=headers, json=payload,
+                                                 timeout=t_connect_idle, stream=True))
             _raise_for_status(resp)
             pending_payload = None
             _ctype = str((getattr(resp, "headers", None) or {}).get("Content-Type", "")).lower()
@@ -2680,10 +2748,11 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
             if usage:
                 record_usage(usage.get("prompt_tokens", estimate_tokens(usage_prompt_text)),
                              usage.get("completion_tokens", estimate_tokens(completion_text)),
-                             model=model, provider=provider, cached_tokens=_cached_tok)
+                             model=model, provider=provider, cached_tokens=_cached_tok,
+                             is_estimated=False)
             else:
                 record_usage(estimate_tokens(usage_prompt_text), estimate_tokens(completion_text),
-                             model=model, provider=provider)
+                             model=model, provider=provider, is_estimated=True)
             return
 
         elif api_style == "anthropic":

@@ -138,7 +138,152 @@ def test_dashboard_cleaned_bottom_left_version_only_and_theme_hover_preview():
 def test_personalize_and_tools_hover_css_theme_safe():
     pc_src = open("calc_terminal/ui/personalize_center.py", "r", encoding="utf-8").read()
     tc_src = open("calc_terminal/ui/theme_css.py", "r", encoding="utf-8").read()
-    assert ".pc-nav-btn:hover { background: $accent 28%;" in pc_src
-    assert "border-left: thick $accent;" in pc_src
+    # Zero thick left borders on height:1 buttons (caused blank solid blue hover boxes!)
+    assert "border-left: thick $accent;" not in pc_src
+    assert "content-align: left middle;" in pc_src
+    assert "text-align: left;" in pc_src
     assert "Button.cct-tools-action-btn:hover" in tc_src
+    assert ".cct-tools-3d-switch" in tc_src
     assert "color: $app-background;" in tc_src
+
+
+def test_batch_bevels_switches_alex_nova_opus56_send_and_sidebar():
+    from calc_terminal.ui import cat_sprites_sheet
+
+    # 1. Tall bevels across Personalize, Gestures, MCP, AddMcpForm, AddProviderForm, Kitties Studio prompt
+    for path in (
+        "calc_terminal/ui/personalize_center.py",
+        "calc_terminal/ui/gestures_panel.py",
+        "calc_terminal/ui/mcp_panel.py",
+        "calc_terminal/ui/backup_panel.py",
+        "calc_terminal/ui/mode_colors_panel.py",
+    ):
+        src = open(path, "r", encoding="utf-8").read()
+        assert "border: tall" in src or "border-left: tall" in src, path
+
+    # 2. Anthropic Claude Opus 5.6 & Sonnet 5.6 present in metadata & providers catalog
+    with open("calc_terminal/models/model_metadata.json", "r", encoding="utf-8") as f:
+        meta = json.load(f)
+    meta_ids = {m["id"] for m in meta.get("models", [])}
+    assert "claude-opus-5-6" in meta_ids and "claude-sonnet-5-6" in meta_ids
+    with open("calc_terminal/providers/providers.json", "r", encoding="utf-8") as f:
+        provs = json.load(f)
+    plist = provs["providers"]
+    anth = next(p for p in plist if p.get("id") == "anthropic") if isinstance(plist, list) else plist["anthropic"]
+    assert "claude-opus-5-6" in anth["fallback_models"]
+    assert "claude-sonnet-5-6" in anth["fallback_models"]
+
+    # 3. Merged alex (yellow->saffron) & /nova operator + legacy aliases
+    assert "alex" in ai_modes.MODE_ORDER and "nova" in ai_modes.MODE_ORDER
+    assert "build" not in ai_modes.MODE_ORDER and "debugger" not in ai_modes.MODE_ORDER
+    assert ai_modes.normalize_mode_key("build") == "alex"
+    assert ai_modes.normalize_mode_key("aria") == "alex"
+    assert ai_modes.normalize_mode_key("dex") == "alex"
+    assert ai_modes.normalize_mode_key("debugger") == "alex"
+    assert ai_modes.normalize_mode_key("agent") == "nova"
+
+    # 4. Explorer sidebar ALWAYS starts closed
+    assert config.CCTConfig().sidebar_collapsed is True
+    ws_src = open("calc_terminal/ui/workspace.py", "r", encoding="utf-8").read()
+    assert "start_collapsed = True" in ws_src
+    assert "force_reflow" in ws_src
+
+    # 5. Send button CSS uses $accent (not hardcoded #e0af68!)
+    tc_src = open("calc_terminal/ui/theme_css.py", "r", encoding="utf-8").read()
+    assert "#e0af68" not in tc_src.split("Button#btn-send")[1].split("}")[0] if "Button#btn-send" in tc_src else True
+
+    # 6. Sprite cache helper eliminates per-frame disk thrash
+    cat_sprites_sheet.invalidate_sprite_cache()
+    e1 = cat_sprites_sheet.variant_sprite(CAT_SHEET_HERO["happy"], "alex")
+    e2 = cat_sprites_sheet.variant_sprite(CAT_SHEET_HERO["happy"], "alex")
+    assert e1 is e2
+
+    # 7. ToolsModal 3D switches, AgentModeMenu mascots, UserPanel active kitty, MessageRow buttons
+    sb_src = open("calc_terminal/ui/statusbar.py", "r", encoding="utf-8").read()
+    assert "cct-tools-ttfd-sw" in sb_src and "cct-tools-token-sw" in sb_src and "cct-tools-verbose-sw" in sb_src
+    conv_src = open("calc_terminal/ui/conversation.py", "r", encoding="utf-8").read()
+    assert "Copy Text" in conv_src and "Edit Prompt" in conv_src and "Regenerate" in conv_src
+    nav_src = open("calc_terminal/ui/nav_screens.py", "r", encoding="utf-8").read()
+    assert "MODE_ORDER[:5]" in nav_src
+    dash_src = open("calc_terminal/ui/dashboard.py", "r", encoding="utf-8").read()
+    assert "cct-empty-mascot" in dash_src
+
+
+def test_dashboard_sky_hero_wordmark_and_walk_in():
+    from calc_terminal.ui.dashboard import WelcomeDashboard
+
+    dash = WelcomeDashboard([], "v1.0.3ab", "claude-sonnet-5-6", 0, mode_key="nova")
+    dash._get_viewport_size = lambda: (110, 32)
+    # Initial walk-in frame differs from settled frame (mascot walks in from left!)
+    dash._walk_done = False
+    dash._walk_step = 1
+    dash._scene_tick = 1
+    f_start = dash._render_hero_scene()
+    dash._walk_done = True
+    dash._walk_step = 12
+    dash._scene_tick = 4
+    f_done = dash._render_hero_scene()
+    assert f_start.plain != f_done.plain
+    lines = f_done.plain.splitlines()
+    assert len(lines) >= 8
+    # Every line strictly fits inside narrow Explorer-open pane (zero line-wrap shredding!)
+    dash._get_viewport_size = lambda: (72, 34)
+    narrow_lines = dash._render_hero_scene().plain.splitlines()
+    assert max(len(ln) for ln in narrow_lines) == 72
+    # Fullscreen hero spans 100% edge-to-edge (clouds/moon/stars across ENTIRE window!)
+    dash._get_viewport_size = lambda: (160, 44)
+    wide_lines = dash._render_hero_scene().plain.splitlines()
+    assert max(len(ln) for ln in wide_lines) == 160
+    # Grass turf green (theme-derived!) & particles present!
+    import re as _re
+    styles_str = " ".join(str(sp.style) for sp in f_done.spans)
+    grass_found = any(
+        int(g, 16) > int(r, 16) and int(g, 16) > int(b, 16)
+        for r, g, b in _re.findall(r"#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})", styles_str)
+    )
+    assert grass_found
+    assert "*" in f_done.plain or "·" in "\n".join(lines[:-2])
+    # Ensure both mascot AND CAT wordmark are painted (rich non-empty center)
+    assert len({sp.style for sp in f_done.spans}) >= 8
+
+    # Theme reactivity: switching theme changes the sky banner's actual palette!
+    from calc_terminal.ui import theme_css as _tc
+    orig_fn = _tc.current_hex
+    try:
+        _tc.current_hex = lambda role, *a, **kw: {
+            "app-background": "#1d2021", "surface": "#32302f", "accent": "#fe8019",
+            "text-faint": "#928374", "text-muted": "#ebdbb2", "success": "#b8bb26", "warning": "#fabd2f",
+        }.get(role, "#1d2021")
+        s_gruv = dash._render_hero_scene()
+        _tc.current_hex = lambda role, *a, **kw: {
+            "app-background": "#f8fafc", "surface": "#e2e8f0", "accent": "#2563eb",
+            "text-faint": "#64748b", "text-muted": "#334155", "success": "#16a34a", "warning": "#d97706",
+        }.get(role, "#f8fafc")
+        s_light = dash._render_hero_scene()
+        assert {sp.style for sp in s_gruv.spans} != {sp.style for sp in s_light.spans}
+    finally:
+        _tc.current_hex = orig_fn
+
+    # UserPanel includes the shared night-sky banner with moon & animation lifecycle
+    nav_src = open("calc_terminal/ui/nav_screens.py", "r", encoding="utf-8").read()
+    assert "user-sky-banner" in nav_src and "render_theme_sky_banner" in nav_src
+
+    # AgentModeMenu & Kitties Studio mascot animations intentionally disabled (clean static Kitties!)
+    am_src = open("calc_terminal/ui/agent_menu.py", "r", encoding="utf-8").read()
+    assert "self._anim_timer = None" in am_src and "ACTIVE" in am_src
+    mc_src = open("calc_terminal/ui/mode_colors_panel.py", "r", encoding="utf-8").read()
+    assert "self._mascot_timer = None" in mc_src
+    assert '"stars"' not in mc_src
+    # Dashboard tree + seamless app_bg + dirt/stones underground terrain + cursor eye-tracking!
+    d_src = open("calc_terminal/ui/dashboard.py", "r", encoding="utf-8").read()
+    assert "build_terrain_pixel_grid" in d_src and "_TerrainUnderground" in d_src and "track_cursor" in d_src and "cct-dash-underground" in d_src
+
+    # ToolsModal & PersonalizeCenter hover regression: zero thick left border on height-1 buttons!
+    tc_src = open("calc_terminal/ui/theme_css.py", "r", encoding="utf-8").read()
+    tools_hover = tc_src.split(".cct-tools-toggle-btn:hover")[1].split("}")[0] if ".cct-tools-toggle-btn:hover" in tc_src else ""
+    assert "border-left: thick" not in tools_hover
+    pc_src = open("calc_terminal/ui/personalize_center.py", "r", encoding="utf-8").read()
+    pc_hover = pc_src.split(".pc-nav-btn:hover")[1].split("}")[0]
+    assert "border-left: thick" not in pc_hover
+    assert "content-align: left middle" in pc_src
+

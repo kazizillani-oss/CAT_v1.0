@@ -908,37 +908,57 @@ ModelRow.selected {
     color: #ffffff;
 }
 
-/* Portrait compact layout for Provider Center */
+/* Portrait / mobile compact layout for Provider Center */
+.is-portrait #main-panes {
+    layout: vertical;
+}
+.is-portrait #left-col {
+    width: 100%;
+    height: 1fr;
+}
+.is-portrait #right-col {
+    width: 100%;
+    height: 1fr;
+    border-left: none;
+    border-top: solid #414868;
+}
 .is-portrait #filter-bar {
-    height: 3;
+    height: 1;
+    min-height: 1;
     padding: 0;
+    overflow-x: auto;
 }
 .is-portrait #filter-bar Button {
     margin: 0 1 0 0;
-    min-width: 6;
-    height: 2;
+    min-width: 5;
+    height: 1;
+    min-height: 1;
     padding: 0 1;
     border: none;
 }
 .is-portrait #provider-actions,
 .is-portrait #model-actions,
 .is-portrait #model-nav-bar {
-    height: 3;
+    height: 1;
+    min-height: 1;
     padding: 0;
+    overflow-x: auto;
 }
 .is-portrait #provider-actions Button,
 .is-portrait #model-actions Button,
 .is-portrait #model-nav-bar Button {
     margin: 0 1 0 0;
-    min-width: 6;
-    height: 2;
+    min-width: 5;
+    height: 1;
+    min-height: 1;
     padding: 0 1;
     border: none;
 }
 .is-portrait #model-search,
 .is-portrait #search-input {
-    height: 2;
-    margin: 0 0 1 0;
+    height: 1;
+    min-height: 1;
+    margin: 0;
 }
 
 #btn-hf-hub {
@@ -1535,13 +1555,16 @@ if TEXTUAL_OK:
                 right = self.query_one("#right-col", Vertical)
                 if size_class == "large":
                     left.styles.width = "2fr"
+                    right.styles.width = "3fr"
                     right.styles.display = "block"
                 elif size_class == "medium":
                     left.styles.width = "3fr"
+                    right.styles.width = "4fr"
                     right.styles.display = "block"
                 else:
                     left.styles.width = "100%"
-                    right.styles.display = "none"
+                    right.styles.width = "100%"
+                    right.styles.display = "block"
             except Exception:
                 pass
 

@@ -1160,6 +1160,41 @@ if TEXTUAL_AVAILABLE:
             for p in files[:rem]:
                 yield p
 
+    class _ExplorerFadeEdge(Static):
+        """1-row seamless top or bottom fade band blending Explorer into app-background."""
+
+        def __init__(self, edge: str = "top", **kwargs):
+            super().__init__("", **kwargs)
+            self._edge = edge
+
+        def render_line(self, y: int):
+            from rich.segment import Segment
+            from rich.style import Style
+            from textual.strip import Strip
+            from . import theme_css
+
+            def _rgb(h, fallback):
+                s = (h or fallback).strip().lstrip("#")
+                if len(s) == 3:
+                    s = "".join(c * 2 for c in s)
+                return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)) if len(s) == 6 else _rgb(fallback, "#1c1f2b")
+
+            def _mix(a, b, t):
+                it = 1.0 - t
+                return f"#{int(a[0]*it + b[0]*t):02x}{int(a[1]*it + b[1]*t):02x}{int(a[2]*it + b[2]*t):02x}"
+
+            w = max(1, int(getattr(self.size, "width", 1) or 1))
+            app_bg = _rgb(theme_css.current_hex("app-background"), "#1c1f2b")
+            surf_hex = theme_css.current_hex("surface-alt" if self._edge == "top" else "surface")
+            surf = _rgb(surf_hex, "#24283b")
+            if self._edge == "top":
+                c_top = _mix(app_bg, surf, 0.20)
+                c_bot = _mix(app_bg, surf, 0.68)
+            else:
+                c_top = _mix(app_bg, surf, 0.68)
+                c_bot = _mix(app_bg, surf, 0.16)
+            return Strip([Segment("▀" * w, Style(color=c_top, bgcolor=c_bot))], w)
+
     class Explorer(Vertical):
         """The Explorer sidebar (spec v0.7 Sidebar section). Sections,
         top to bottom: Open Folder button, the open folder's file tree
@@ -1190,6 +1225,7 @@ if TEXTUAL_AVAILABLE:
             # (spec v0.7.4: the File Explorer behaves like a real IDE
             # sidebar — visible chevron, open/close at any time). The
             # chevron flips ▼/▶ with the panel's width state.
+            yield _ExplorerFadeEdge("top", id="cct-sidebar-fade-top", classes="cct-sidebar-fade-edge")
             with Horizontal(id="cct-sidebar-titlebar"):
                 yield Button(_safe_glyph("← Back to CAT", "<- Back"), id="cct-sidebar-back-btn", classes="cct-sidebar-back-btn", tooltip="Return to CAT Dashboard")
                 yield Static("[b]Explorer[/b]", id="cct-sidebar-title")
@@ -1202,6 +1238,7 @@ if TEXTUAL_AVAILABLE:
             with Vertical(id="cct-sidebar-body"):
                 yield Static("No folder open.", id="cct-sidebar-empty")
             yield DebugInformationWidget(id="cct-sidebar-debug-info")
+            yield _ExplorerFadeEdge("bottom", id="cct-sidebar-fade-bot", classes="cct-sidebar-fade-edge")
 
         def on_mount(self):
             self._render_projects()

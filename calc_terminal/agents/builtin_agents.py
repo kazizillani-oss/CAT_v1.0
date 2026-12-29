@@ -79,8 +79,8 @@ DEX = AgentSpec(
     allowed_modes=["debugger", "build", "research", "notebook", "agent"],
     tools=[
         "read_file", "edit_file", "search_workspace", "run_tests",
-        "run_terminal", "inspect_project", "list_directory", "device_action",
-        "install_skill", "manage_skills"
+        "run_terminal", "inspect_project", "list_directory", "cat_browser",
+        "device_action", "install_skill", "manage_skills"
     ],
     permissions={
         "level": "restricted",
@@ -115,7 +115,8 @@ MIRA = AgentSpec(
     primary_mode="plan",
     allowed_modes=["plan", "notebook", "build", "research", "agent"],
     tools=[
-        "read_file", "list_directory", "inspect_project", "search_workspace", "manage_skills"
+        "read_file", "list_directory", "inspect_project", "search_workspace",
+        "cat_browser", "manage_skills"
     ],
     permissions={
         "level": "ask",
@@ -189,7 +190,8 @@ NOVA = AgentSpec(
     tools=[
         "read_file", "write_file", "edit_file", "search_workspace", "list_directory",
         "inspect_project", "run_terminal", "run_build", "run_tests", "install_packages",
-        "web_search", "deep_research", "fetch_web_page", "cat_browser", "device_action",
+        "web_search", "deep_research", "fetch_web_page", "cat_browser", "verify_website",
+        "design_tokens", "design_document", "device_action",
         "delegate_task_to_kitty", "ask_question", "customize_cat_cli", "archive_list",
         "archive_extract", "archive_validate", "install_skill", "manage_skills",
         "run_cat_command", "manage_providers"
@@ -235,7 +237,7 @@ QALA = AgentSpec(
         "simulate_atom_2d", "simulate_atom_3d", "simulate_orbital",
         "orbital_grid", "bonding_map", "bloch_sphere", "read_file", "write_file",
         "qala_solve_math", "qala_notebook_ops", "qala_render_latex", "qala_compile_latex",
-        "install_skill", "manage_skills"
+        "cat_browser", "install_skill", "manage_skills"
     ],
     permissions={
         "level": "restricted",

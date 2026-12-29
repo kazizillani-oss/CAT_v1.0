@@ -588,7 +588,11 @@ if TEXTUAL_AVAILABLE:
         _AddProviderForm { align: center middle; background: $app-background 70%; }
         #apf-box {
             width: 62; height: auto; max-height: 92%; background: $surface;
-            border: round $border; padding: 0;
+            border-top: tall $surface-highlight;
+            border-left: tall $surface-highlight;
+            border-bottom: tall $surface-shadow;
+            border-right: tall $surface-shadow;
+            padding: 0;
             opacity: 0; offset-y: 1;
             transition: opacity 150ms, offset 180ms;
         }

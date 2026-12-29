@@ -11,6 +11,7 @@
     apple: '🍎',
     microsoft: '🪟',
     github: '🐙',
+    meta: '🔷',
     facebook: '🔷',
   };
 
@@ -20,19 +21,28 @@
     list.innerHTML = '';
     let providers;
     try {
-      const res = await fetch('/api/oauth/providers');
+      const res = await fetch('/api/auth/providers');
       ({ providers } = await res.json());
     } catch {
       return; // backend unreachable
     }
 
+    const hasHostBridge = Boolean(window.catAuth && typeof window.catAuth.start === 'function');
     Object.entries(providers).forEach(([key, info]) => {
       const el = document.createElement('a');
       el.className = 'btn btn-ghost';
       el.style.cssText = 'justify-content:center; text-decoration:none; margin-bottom:4px;';
       const icon = ICONS[key] ? `${ICONS[key]} ` : '';
       if (info.configured) {
-        el.href = `/api/oauth/${key}/start`;
+        if (hasHostBridge) {
+          el.href = '#';
+          el.addEventListener('click', (e) => {
+            e.preventDefault();
+            window.catAuth.start(key);
+          });
+        } else {
+          el.href = `/api/auth/${key}/start`;
+        }
         el.innerHTML = `<span class="btn-label">${icon}Sign in with ${info.label}</span>`;
       } else {
         el.href = `oauth-config.html#${key}`;
@@ -48,7 +58,7 @@
     cfgLink.href = 'oauth-config.html';
     cfgLink.className = 'btn btn-ghost';
     cfgLink.style.cssText = 'justify-content:center; text-decoration:none; font-size:12px; opacity:0.8; border:1px dashed var(--line); margin-top:4px;';
-    cfgLink.innerHTML = '<span class="btn-label">⚙ Configure Providers (Google, GitHub, Microsoft, Facebook, Apple)</span>';
+    cfgLink.innerHTML = '<span class="btn-label">⚙ Configure Providers (Google, GitHub, Microsoft, Apple, Meta)</span>';
     list.appendChild(cfgLink);
   }
 

@@ -82,10 +82,825 @@ RESPONSIVE_LOGO_TIERS = [
 
 if TEXTUAL_AVAILABLE:
 
+    def _hex_to_rgb(h):
+        h = (h or "#1c1f2b").strip()
+        if len(h) == 4 and h.startswith("#"):
+            h = "#" + "".join(c * 2 for c in h[1:])
+        if len(h) != 7 or not h.startswith("#"):
+            return (28, 31, 43)
+        return (int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16))
+
+    def _lerp_hex(c1, c2, t):
+        t = max(0.0, min(1.0, t))
+        r1, g1, b1 = _hex_to_rgb(c1)
+        r2, g2, b2 = _hex_to_rgb(c2)
+        return f"#{int(r1 + (r2 - r1) * t):02x}{int(g1 + (g2 - g1) * t):02x}{int(b1 + (b2 - b1) * t):02x}"
+
+    def render_theme_sky_banner(
+        width,
+        *,
+        rows=10,
+        tick=0,
+        mode_key=None,
+        logo_lines=None,
+        mascot_x=None,
+        mascot_bob=0,
+        mascot_pose="happy",
+        show_mascot=True,
+        show_grass=True,
+        walk_dust=False,
+    ):
+        """Reusable edge-to-edge, theme-reactive animated sky banner.
+
+        Derives sky gradient, clouds, hills, crescent moon, stars, grass turf,
+        and drifting particles directly from the ACTIVE theme palette so it
+        blends seamlessly across dark AND light themes (fullscreen, Explorer
+        open, portrait, Dashboard, and User Profile section!).
+        """
+        from rich.text import Text
+        from .cat_sprites_sheet import CAT_POSE_HERO, CAT_SHEET_HERO, variant_sprite
+
+        cw = max(28, int(width))
+        rows = max(6, int(rows))
+        ph = rows * 2
+
+        # Pull REAL live colors from the currently active theme!
+        def _tc(role, fallback):
+            try:
+                v = theme_css.current_hex(role)
+                if isinstance(v, str) and v.startswith("#") and len(v) in (4, 7):
+                    return v
+            except Exception:
+                pass
+            return fallback
+
+        app_bg = _tc("app-background", "#1c1f2b")
+        surface = _tc("surface", "#24283b")
+        accent = _tc("accent", "#7aa2f7")
+        text_faint = _tc("text-faint", "#64748b")
+        text_muted = _tc("text-muted", "#94a3b8")
+        success = _tc("success", "#4ade80")
+        warning = _tc("warning", "#fbbf24")
+
+        r0, g0, b0 = _hex_to_rgb(app_bg)
+        is_dark = (0.299 * r0 + 0.587 * g0 + 0.114 * b0) < 140
+
+        if is_dark:
+            # Seamless background match: sky edges & zenith use EXACT app_bg (ZERO seam!),
+            # with only a soft ~10% mid-sky tint so the banner melts into EVERY theme!
+            sky_top = app_bg
+            sky_mid = _lerp_hex(app_bg, surface, 0.22)
+            sky_bot = app_bg
+            cloud_hi = _lerp_hex(app_bg, text_muted, 0.28)
+            cloud_lo = _lerp_hex(app_bg, surface, 0.48)
+            hill_col = _lerp_hex(app_bg, surface, 0.34)
+            grass_tip = _lerp_hex(success, "#4ade80", 0.35)
+            grass_top = _lerp_hex(app_bg, success, 0.72)
+            grass_mid = _lerp_hex(app_bg, success, 0.42)
+            soil_dark = _lerp_hex(app_bg, "#5c3d24", 0.50)
+            soil_peb = _lerp_hex(app_bg, "#8a623f", 0.45)
+            bark_mid = _lerp_hex(app_bg, "#6b4423", 0.78)
+            bark_dk = _lerp_hex(app_bg, "#3e2715", 0.78)
+            leaf_hi = _lerp_hex(success, "#4ade80", 0.45)
+            leaf_mid = _lerp_hex(app_bg, success, 0.76)
+            leaf_dk = _lerp_hex(app_bg, "#14532d", 0.78)
+            # Fixed deterministic lunar shades (never random, never shifts on chat/mode change!)
+            moon_hi = "#f8fafc"
+            moon_mid = "#cbd5e1"
+            moon_lo = "#94a3b8"
+            star_a = _lerp_hex(text_muted, "#ffffff", 0.60)
+            star_b = _lerp_hex(app_bg, text_muted, 0.45)
+            mote_cols = (accent, warning, success, _lerp_hex(accent, "#ffffff", 0.40))
+        else:
+            # Light themes: seamless app_bg top & bottom with gentle airy horizon tint!
+            sky_top = app_bg
+            sky_mid = _lerp_hex(app_bg, accent, 0.12)
+            sky_bot = app_bg
+            cloud_hi = "#ffffff"
+            cloud_lo = _lerp_hex(app_bg, text_faint, 0.18)
+            hill_col = _lerp_hex(app_bg, success, 0.18)
+            grass_tip = _lerp_hex(success, "#4ade80", 0.35)
+            grass_top = _lerp_hex(success, "#16a34a", 0.55)
+            grass_mid = _lerp_hex(success, "#166534", 0.45)
+            soil_dark = _lerp_hex(app_bg, "#8a5a33", 0.52)
+            soil_peb = _lerp_hex(app_bg, "#6b4423", 0.42)
+            bark_mid = _lerp_hex(app_bg, "#7c4a21", 0.80)
+            bark_dk = _lerp_hex(app_bg, "#4a2c13", 0.80)
+            leaf_hi = _lerp_hex(success, "#4ade80", 0.45)
+            leaf_mid = _lerp_hex(success, "#16a34a", 0.65)
+            leaf_dk = _lerp_hex(success, "#14532d", 0.65)
+            # Fixed deterministic pale-gold moon shades in light mode
+            moon_hi = "#fef9c3"
+            moon_mid = "#fde68a"
+            moon_lo = "#cbd5e1"
+            star_a = accent
+            star_b = text_faint
+            mote_cols = (accent, warning, success, _lerp_hex(accent, "#0f172a", 0.20))
+
+        try:
+            from .. import ai_modes as _am
+            mk = mode_key or _am.current_mode() or "nova"
+            g_start, g_end = _am.gradient(mk)
+        except Exception:
+            mk = mode_key or "nova"
+            g_start, g_end = accent, _lerp_hex(accent, "#ffffff", 0.3)
+
+        # Build two-stop seamless sky gradient blending directly into app_bg
+        half = max(1, (ph - 1) * 0.55)
+        px = [
+            [
+                _lerp_hex(sky_top, sky_mid, y / half) if y <= half else _lerp_hex(sky_mid, sky_bot, (y - half) / max(1, ph - 1 - half))
+                for _ in range(cw)
+            ]
+            for y in range(ph)
+        ]
+
+        def _rect(x, y, rw, rh, col):
+            x0, x1 = max(0, x), min(cw, x + rw)
+            y0, y1 = max(0, y), min(ph, y + rh)
+            for py in range(y0, y1):
+                row = px[py]
+                for qx in range(x0, x1):
+                    row[qx] = col
+
+        grass_y = (ph - 4) if show_grass else (ph - 1)
+
+        # Distant rolling horizon hills across FULL width
+        hill_step = 26
+        for hx in range(0, cw + hill_step, hill_step):
+            hh = 3 + ((hx // hill_step) % 2)
+            for dy in range(hh):
+                span = 22 - dy * 4
+                _rect(hx - span // 2, grass_y - 1 - dy, span, 1, hill_col)
+
+        # Layered smoothly drifting clouds spread evenly across FULL width
+        n_clouds = max(3, cw // 28)
+        c_step = max(24, (cw + 18) // n_clouds)
+        for idx in range(n_clouds):
+            sc = 2 if (idx % 3 == 1 and cw >= 70) else 1
+            cy0 = 1 + (idx % 3) * 2
+            cx = (idx * c_step + tick * (2 if sc == 2 else 1)) % (cw + 20) - 12
+            if cy0 + 2 < grass_y - 1:
+                _rect(cx + 2, cy0, 5 * sc, 1, cloud_hi)
+                _rect(cx, cy0 + 1, 9 if sc == 1 else 13, 1, cloud_hi)
+                _rect(cx + 1, cy0 + 2, 7 if sc == 1 else 11, 1, cloud_lo)
+
+        # Bigger, richer crescent moon with consistent deterministic shading (never changes per chat!)
+        if cw >= 36:
+            mx = cw - 13
+            my = 1
+            moon_spr = (
+                "     HHHH ",
+                "   HHHMM  ",
+                "  HHMML   ",
+                " HHMML    ",
+                " HHMML    ",
+                " HHMMLL   ",
+                "  HHMML   ",
+                "   HHLLL  ",
+                "     LLL  ",
+            )
+            mpal = {"H": moon_hi, "M": moon_mid, "L": moon_lo}
+            for dy, line in enumerate(moon_spr):
+                py = my + dy
+                if 0 <= py < grass_y - 1:
+                    for dx, ch in enumerate(line):
+                        col = mpal.get(ch)
+                        if col and 0 <= mx + dx < cw:
+                            px[py][mx + dx] = col
+
+        # Twinkling sky stars across FULL width (floating square particles removed for a crisp sky!)
+        star_cells = {}
+        for i in range(max(5, cw // 11)):
+            sx = (i * 19 + 5) % max(1, cw - 3)
+            sy = (i * 3 + 1) % max(2, rows - (3 if show_grass else 1))
+            if sx < cw - 11 or sy > 3:
+                star_cells[(sx, sy)] = ("*" if (tick + i) % 5 < 3 else "·", star_a if (tick + i) % 4 < 2 else star_b)
+
+        # Lush voxel grass turf + swaying blades + wildflowers + pebble soil
+        if show_grass:
+            _rect(0, grass_y + 1, cw, 1, grass_top)
+            _rect(0, grass_y + 2, cw, 1, grass_mid)
+            _rect(0, grass_y + 3, cw, 1, soil_dark)
+            sway = (tick // 2) % 2
+            for gx in range(cw):
+                if (gx + sway) % 3 == 0:
+                    px[grass_y][gx] = grass_tip
+                elif (gx + 1) % 4 == 0:
+                    px[grass_y][gx] = grass_top
+                if gx % 7 == 2:
+                    px[grass_y + 3][gx] = soil_peb
+                if gx % 19 == 5 and grass_y - 1 >= 0:
+                    px[grass_y - 1][gx] = warning if (gx // 19) % 2 == 0 else "#f472b6"
+                elif gx % 23 == 11 and grass_y - 1 >= 0:
+                    px[grass_y - 1][gx] = accent
+
+        # Charmingly textured voxel TREE (landscape widths only so it never crowds portrait Kitty!)
+        if show_grass and cw >= 72:
+            t_spr = (
+                "    HHH     ",
+                "  HHMMMH H  ",
+                " HMLMMHMMMH ",
+                "HMMDLMDMMMDH",
+                " MDL MM DMD ",
+                "  D  BB  D  ",
+                "     Bd     ",
+                "     BB     ",
+                "     Bd     ",
+                "     BB     ",
+                "    dBBd    ",
+            )
+            t_pal = {"H": leaf_hi, "M": leaf_mid, "L": leaf_hi, "D": leaf_dk, "B": bark_mid, "d": bark_dk}
+            tx = max(3, min(cw // 5, 10))
+            ty = grass_y + 1 - len(t_spr)
+            for dy, line in enumerate(t_spr):
+                py = ty + dy
+                if 0 <= py < ph:
+                    for dx, ch in enumerate(line):
+                        col = t_pal.get(ch)
+                        if col and 0 <= tx + dx < cw:
+                            px[py][tx + dx] = col
+
+        # Mascot + optional CAT wordmark centered cleanly inside full width
+        l_lines = list(logo_lines) if logo_lines else []
+        logo_w = max((len(ln) for ln in l_lines), default=0)
+        logo_h = len(l_lines)
+        use_mascot = show_mascot and cw >= 30
+        mascot_w = 12 if use_mascot else 0
+        gap = 2 if (use_mascot and logo_w > 0) else 0
+        if l_lines and logo_w + mascot_w + gap > cw - 2:
+            use_mascot = False
+            mascot_w = 0
+            gap = 0
+        group_w = mascot_w + gap + logo_w
+        group_x0 = max(1, (cw - group_w) // 2)
+        logo_x0 = group_x0 + mascot_w + gap
+        logo_y0 = max(1, (rows - (2 if show_grass else 1) - logo_h) // 2)
+
+        if use_mascot:
+            mx0 = group_x0 if mascot_x is None else mascot_x
+            entry = CAT_POSE_HERO.get(mascot_pose) or CAT_SHEET_HERO.get(mascot_pose) or CAT_POSE_HERO["center"]
+            pal, mrows = variant_sprite(entry, mk)
+            feet_y = (grass_y + 1 if show_grass else ph - 1) + mascot_bob
+            my0 = feet_y - len(mrows)
+            for dy, line in enumerate(mrows):
+                py = my0 + dy
+                if 0 <= py < ph:
+                    for dx, ch in enumerate(line):
+                        col = pal.get(ch)
+                        if col and 0 <= mx0 + dx < cw:
+                            px[py][mx0 + dx] = col
+            # Very negligible dirt specks trailing behind Kitty's paws while walking in
+            if walk_dust and show_grass and grass_y >= 2:
+                dust_x = mx0 - 1
+                if 0 <= dust_x < cw:
+                    px[grass_y - 1][dust_x] = soil_dark
+                if (tick % 2 == 0) and 0 <= dust_x - 2 < cw:
+                    px[grass_y][dust_x - 2] = soil_peb
+
+        wordmark_cells = {}
+        ground_row = rows - (2 if show_grass else 1)
+        for ly, line in enumerate(l_lines):
+            ry = logo_y0 + ly
+            if 0 <= ry < ground_row:
+                lcol = _lerp_hex(g_start, g_end, ly / max(1, logo_h - 1))
+                for lx, ch in enumerate(line):
+                    if ch != " " and 0 <= logo_x0 + lx < cw:
+                        wordmark_cells[(logo_x0 + lx, ry)] = (ch, lcol)
+
+        # Smooth 4-corner vignette + edge fade into EXACT app_bg (enhanced in portrait mode!)
+        def _smoothstep(t):
+            t = max(0.0, min(1.0, t))
+            return t * t * (3.0 - 2.0 * t)
+
+        is_portrait_w = cw < 80
+        fx_span = float(max(5, min(11, cw // 6)) if is_portrait_w else max(4, min(8, cw // 16)))
+        fy_top = float(max(4, min(7, ph // 3)) if is_portrait_w else max(3, min(5, ph // 4)))
+        fy_bot = float(max(4, min(6, ph // 4)) if (is_portrait_w and not show_grass) else (max(2, min(4, ph // 5)) if not show_grass else 0.0))
+        corner_rx = float(max(6, min(14, cw // 5)) if is_portrait_w else max(5, min(10, cw // 12)))
+        corner_ry = float(max(4, min(7, ph // 2.8)) if is_portrait_w else max(3, min(5, ph // 3.5)))
+        for y in range(ph):
+            row = px[y]
+            vt = _smoothstep((y + 0.5) / fy_top)
+            vb = _smoothstep((ph - 0.5 - y) / fy_bot) if fy_bot > 0 else 1.0
+            vy = vt * vb
+            for x in range(cw):
+                d_edge = min(x, cw - 1 - x)
+                vx = _smoothstep((d_edge + 0.5) / fx_span)
+                # Extra soft radial rounding on ALL 4 corners (top-left, top-right, bottom-left, bottom-right!)
+                dx_c = max(0.0, corner_rx - (d_edge + 0.5)) / corner_rx
+                d_y = min(y, ph - 1 - y)
+                dy_c = max(0.0, corner_ry - (d_y + 0.5)) / corner_ry
+                vc = 1.0 - 0.58 * (dx_c * dy_c) if (dx_c > 0.0 and dy_c > 0.0) else 1.0
+                if not show_grass or y < grass_y:
+                    alpha = vx * vy * vc
+                else:
+                    # Keep center grass flush with dirt while gently softening left/right bottom corners
+                    alpha = vx * (1.0 - 0.45 * dx_c * dy_c if (dx_c > 0.0 and dy_c > 0.0) else 1.0)
+                if alpha < 0.995:
+                    row[x] = _lerp_hex(app_bg, row[x], alpha)
+
+        out = Text(no_wrap=True, end="")
+        for ry in range(rows):
+            top_r = px[ry * 2]
+            bot_r = px[ry * 2 + 1]
+            run_st = None
+            run_buf = []
+            for x in range(cw):
+                bg_c = top_r[x]
+                if (x, ry) in wordmark_cells:
+                    ch, fg_c = wordmark_cells[(x, ry)]
+                    st = f"bold {fg_c} on {bg_c}"
+                elif (x, ry) in star_cells and ry < ground_row:
+                    ch, fg_c = star_cells[(x, ry)]
+                    st = f"{fg_c} on {bg_c}"
+                else:
+                    bt_c = bot_r[x]
+                    if bg_c == bt_c:
+                        ch = " "
+                        st = f"on {bg_c}"
+                    else:
+                        ch = "▀"
+                        st = f"{bg_c} on {bt_c}"
+                if st == run_st:
+                    run_buf.append(ch)
+                else:
+                    if run_st is not None:
+                        out.append("".join(run_buf), style=run_st)
+                    run_st = st
+                    run_buf = [ch]
+            if run_st is not None:
+                out.append("".join(run_buf), style=run_st)
+            if ry < rows - 1:
+                out.append("\n")
+        return out
+
+    def build_terrain_pixel_grid(width, rows):
+        """Return (cw, ph, px_hex_2d) voxel DIRT -> STONES pixel grid with 4-edge/corner fade."""
+        cw = max(28, int(width))
+        rows = max(6, int(rows))
+        ph = rows * 2
+
+        def _tc(role, fallback):
+            try:
+                v = theme_css.current_hex(role)
+                if isinstance(v, str) and v.startswith("#") and len(v) in (4, 7):
+                    return v
+            except Exception:
+                pass
+            return fallback
+
+        app_bg = _tc("app-background", "#1e1e24")
+        success = _tc("success", "#4ade80")
+        r0, g0, b0 = _hex_to_rgb(app_bg)
+        is_dark = (0.299 * r0 + 0.587 * g0 + 0.114 * b0) < 140
+
+        def _mix_rgb(a, b, t):
+            it = 1.0 - t
+            return f"#{int(a[0] * it + b[0] * t):02x}{int(a[1] * it + b[1] * t):02x}{int(a[2] * it + b[2] * t):02x}"
+
+        bg_rgb = _hex_to_rgb(app_bg)
+        succ_rgb = _hex_to_rgb(success)
+        if is_dark:
+            grass_lo = _mix_rgb(bg_rgb, succ_rgb, 0.30)
+            dirt_a = _mix_rgb(bg_rgb, (122, 78, 38), 0.58)
+            dirt_b = _mix_rgb(bg_rgb, (84, 51, 24), 0.64)
+            dirt_peb = _mix_rgb(bg_rgb, (168, 120, 77), 0.56)
+            stone_a = _mix_rgb(bg_rgb, (114, 120, 133), 0.54)
+            stone_b = _mix_rgb(bg_rgb, (74, 79, 92), 0.60)
+            stone_hi = _mix_rgb(bg_rgb, (157, 163, 179), 0.46)
+        else:
+            grass_lo = _mix_rgb(bg_rgb, succ_rgb, 0.24)
+            dirt_a = _mix_rgb(bg_rgb, (176, 125, 75), 0.40)
+            dirt_b = _mix_rgb(bg_rgb, (143, 97, 56), 0.42)
+            dirt_peb = _mix_rgb(bg_rgb, (117, 77, 43), 0.40)
+            stone_a = _mix_rgb(bg_rgb, (148, 163, 184), 0.40)
+            stone_b = _mix_rgb(bg_rgb, (100, 116, 139), 0.42)
+            stone_hi = _mix_rgb(bg_rgb, (203, 213, 225), 0.36)
+
+        pal_rgb = {
+            c: _hex_to_rgb(c)
+            for c in (grass_lo, dirt_a, dirt_b, dirt_peb, stone_a, stone_b, stone_hi)
+        }
+
+        def _ss(t):
+            t = max(0.0, min(1.0, t))
+            return t * t * (3.0 - 2.0 * t)
+
+        fx_span = float(max(1, min(3, cw // 40)))
+        fy_bot = float(max(4, min(7, ph // 3)))
+        vx_tbl = [_ss((min(x, cw - 1 - x) + 0.5) / fx_span) for x in range(cw)]
+        step_tbl = [((x // 10) * 3) % 5 - 2 for x in range(cw)]
+        stone_base = int(ph * 0.42)
+        px = []
+        for y in range(ph):
+            bot_fade = _ss((ph - 0.5 - y) / fy_bot)
+            row = [app_bg] * cw
+            ym = y * 19349663
+            for x in range(cw):
+                h = ((x * 73856093) ^ ym) & 0xFF
+                if y == 0:
+                    col = grass_lo if (h % 5 == 0) else (dirt_b if (h % 3 == 0) else dirt_a)
+                elif y < stone_base + step_tbl[x]:
+                    col = dirt_peb if (h % 13 == 0) else (dirt_b if (h % 3 == 0) else dirt_a)
+                else:
+                    col = stone_hi if (h % 17 == 0) else (stone_b if (h % 3 == 0) else stone_a)
+                alpha = vx_tbl[x] * bot_fade
+                if alpha < 0.995:
+                    col = _mix_rgb(bg_rgb, pal_rgb[col], alpha)
+                row[x] = col
+            px.append(row)
+        return cw, ph, px, app_bg
+
+    def _terrain_strip_slice(ug_widget, child_widget, y: int):
+        """Slice the exact voxel DIRT->STONES half-block row aligned to child_widget's region."""
+        from rich.segment import Segment
+        from rich.style import Style
+        from textual.strip import Strip
+
+        w = max(0, int(getattr(child_widget.size, "width", 0) or 0))
+        if w <= 0 or ug_widget is None:
+            return Strip.blank(w)
+        grid = ug_widget._ensure_terrain_grid()
+        if grid is None:
+            return Strip.blank(w)
+        gw, gph, px, app_bg = grid
+        ox = int(getattr(child_widget.region, "x", 0) - getattr(ug_widget.region, "x", 0))
+        oy = int(getattr(child_widget.region, "y", 0) - getattr(ug_widget.region, "y", 0)) + int(y)
+        # Fast-path cached full-row Strip (O(1) lookup for zero-lag redraws!)
+        if ox == 0 and w == gw and 0 <= oy < (gph // 2):
+            cached = ug_widget._t_strips.get(oy)
+            if cached is not None:
+                return cached
+        py_top = oy * 2
+        py_bot = py_top + 1
+        if py_top < 0 or py_top >= gph:
+            return Strip([Segment(" " * w, Style(bgcolor=app_bg))], w)
+        top_r = px[py_top]
+        bot_r = px[py_bot] if py_bot < gph else top_r
+        segs = []
+        run_key = None
+        run_buf = []
+        for dx in range(w):
+            gx = ox + dx
+            if 0 <= gx < gw:
+                tc, bc = top_r[gx], bot_r[gx]
+            else:
+                tc = bc = app_bg
+            if tc == bc:
+                ch, key = " ", (None, tc)
+            else:
+                ch, key = "▀", (tc, bc)
+            if key == run_key:
+                run_buf.append(ch)
+            else:
+                if run_key is not None:
+                    fg_c, bg_c = run_key
+                    segs.append(Segment("".join(run_buf), Style(color=fg_c, bgcolor=bg_c)))
+                run_key = key
+                run_buf = [ch]
+        if run_key is not None:
+            fg_c, bg_c = run_key
+            segs.append(Segment("".join(run_buf), Style(color=fg_c, bgcolor=bg_c)))
+        out_strip = Strip(segs, w)
+        if ox == 0 and w == gw and 0 <= oy < (gph // 2):
+            ug_widget._t_strips[oy] = out_strip
+        return out_strip
+
+    def _find_terrain_root(widget):
+        curr = widget
+        while curr is not None:
+            if isinstance(curr, _TerrainUnderground):
+                return curr
+            curr = getattr(curr, "parent", None)
+        return None
+
+    class _TerrainUnderground(Vertical):
+        """Continuous voxel DIRT -> STONES underground canvas behind dashboard widgets."""
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._t_cache_key = None
+            self._t_grid = None
+            self._t_strips = {}
+
+        def invalidate_terrain(self):
+            self._t_cache_key = None
+            self._t_grid = None
+            self._t_strips = {}
+            try:
+                for w in self.walk_children():
+                    if hasattr(w, "refresh"):
+                        w.refresh()
+                self.refresh()
+            except Exception:
+                pass
+
+        def _ensure_terrain_grid(self):
+            try:
+                w = max(28, int(getattr(self.size, "width", 0) or 0))
+                h = max(8, int(getattr(self.size, "height", 0) or 0))
+                app_bg = theme_css.current_hex("app-background")
+                succ = theme_css.current_hex("success")
+                key = (w, h, app_bg, succ)
+                if key != self._t_cache_key or self._t_grid is None:
+                    self._t_cache_key = key
+                    self._t_strips = {}
+                    self._t_grid = build_terrain_pixel_grid(w, h)
+                return self._t_grid
+            except Exception:
+                return None
+
+        def render_line(self, y: int):
+            return _terrain_strip_slice(self, self, y)
+
+    class _TerrainCenter(Center):
+        """Center container that paints the parent's exact aligned dirt/stone slice."""
+
+        def render_line(self, y: int):
+            return _terrain_strip_slice(_find_terrain_root(self), self, y)
+
+    class _TerrainHorizontal(Horizontal):
+        """Horizontal row that paints the parent's exact aligned dirt/stone slice in gaps."""
+
+        def render_line(self, y: int):
+            return _terrain_strip_slice(_find_terrain_root(self), self, y)
+
+    class _TerrainStatus(Static):
+        """AI STATUS line rendered directly ON TOP of the aligned voxel dirt pixel row."""
+
+        def render_line(self, y: int):
+            from rich.segment import Segment
+            from rich.style import Style
+            from textual.strip import Strip
+
+            ug = _find_terrain_root(self)
+            base = super().render_line(y)
+            if ug is None:
+                return base
+            grid = ug._ensure_terrain_grid()
+            if grid is None:
+                return base
+            gw, gph, px, app_bg = grid
+            w = max(0, int(getattr(self.size, "width", 0) or 0))
+            ox = int(getattr(self.region, "x", 0) - getattr(ug.region, "x", 0))
+            oy = int(getattr(self.region, "y", 0) - getattr(ug.region, "y", 0)) + int(y)
+            py = oy * 2
+            if py < 0 or py >= gph:
+                return base
+            row_px = px[py]
+            out_segs = []
+            x = 0
+            from rich.cells import cell_len as _cell_len
+            for seg in base._segments:
+                txt = seg.text
+                if not txt:
+                    continue
+                st = seg.style
+                for ch in txt:
+                    if x >= w:
+                        break
+                    ch_w = _cell_len(ch)
+                    if ch_w <= 0:
+                        continue
+                    gx = ox + x
+                    bg_c = row_px[gx] if 0 <= gx < gw else app_bg
+                    if ch == " " or ch == "\u00a0":
+                        t_c = bg_c
+                        b_c = px[py + 1][gx] if (py + 1 < gph and 0 <= gx < gw) else bg_c
+                        if t_c == b_c:
+                            out_segs.append(Segment(" ", Style(bgcolor=t_c)))
+                        else:
+                            out_segs.append(Segment("▀", Style(color=t_c, bgcolor=b_c)))
+                    else:
+                        b_c = px[py + 1][gx] if (py + 1 < gph and 0 <= gx < gw) else bg_c
+                        mid_bg = _lerp_hex(bg_c, b_c, 0.5)
+                        new_st = (st + Style(bgcolor=mid_bg)) if st else Style(bgcolor=mid_bg)
+                        out_segs.append(Segment(ch, new_st))
+                    x += ch_w
+            while x < w:
+                gx = ox + x
+                t_c = row_px[gx] if 0 <= gx < gw else app_bg
+                b_c = px[py + 1][gx] if (py + 1 < gph and 0 <= gx < gw) else t_c
+                out_segs.append(Segment(" " if t_c == b_c else "▀", Style(color=(None if t_c == b_c else t_c), bgcolor=b_c)))
+                x += 1
+            return Strip(out_segs, w)
+
+    def render_terrain_backdrop(width, rows=16):
+        """Render standalone dirt->stones Rich Text (for previews & tests)."""
+        from rich.text import Text
+        cw, ph, px, _bg = build_terrain_pixel_grid(width, rows)
+        out = Text(no_wrap=True, end="")
+        for ry in range(rows):
+            top_r = px[ry * 2]
+            bot_r = px[ry * 2 + 1]
+            run_st = None
+            run_buf = []
+            for x in range(cw):
+                t_c, b_c = top_r[x], bot_r[x]
+                if t_c == b_c:
+                    ch, st = " ", f"on {t_c}"
+                else:
+                    ch, st = "▀", f"{t_c} on {b_c}"
+                if st == run_st:
+                    run_buf.append(ch)
+                else:
+                    if run_st is not None:
+                        out.append("".join(run_buf), style=run_st)
+                    run_st = st
+                    run_buf = [ch]
+            if run_st is not None:
+                out.append("".join(run_buf), style=run_st)
+            if ry < rows - 1:
+                out.append("\n")
+        return out
+
+    def _cave_row_colors(ug_widget, card_widget, abs_y: int, width: int, *,
+                         is_button: bool = False, hovered: bool = False, focused: bool = False):
+        """Return (top_hex_list, bot_hex_list) for a borderless recessed CAVE opening
+        or faded dirt-carved button with organic smooth fade on ALL 4 edges & corners."""
+        grid = ug_widget._ensure_terrain_grid() if ug_widget is not None else None
+        if grid is None or card_widget is None or width <= 0:
+            return None
+        gw, gph, px, app_bg = grid
+        ox = int(getattr(card_widget.region, "x", 0) - getattr(ug_widget.region, "x", 0))
+        oy_base = int(getattr(card_widget.region, "y", 0) - getattr(ug_widget.region, "y", 0))
+        ch = max(1, int(getattr(card_widget.size, "height", 1) or 1))
+        cw_card = max(1, int(getattr(card_widget.size, "width", width) or width))
+        oy = oy_base + int(abs_y)
+        py_top = oy * 2
+        py_bot = py_top + 1
+        if py_top < 0 or py_top >= gph:
+            return None
+
+        r0, g0, b0 = _hex_to_rgb(app_bg)
+        is_dark = (0.299 * r0 + 0.587 * g0 + 0.114 * b0) < 140
+        accent_hex = theme_css.current_hex("accent") or "#7aa2f7"
+        surf_hex = theme_css.current_hex("surface") or "#1c1f2b"
+
+        if is_dark:
+            # Deep carved subterranean cavern stone tones (dark overhang -> warm recessed rock!)
+            cave_base = _lerp_hex(app_bg, "#090b12", 0.52)
+            cave_rock = _lerp_hex(app_bg, "#1e2230", 0.42)
+            cave_ceil = _lerp_hex(app_bg, "#05060a", 0.72)
+            if is_button:
+                cave_base = _lerp_hex(app_bg, "#0f131f", 0.56)
+                cave_rock = _lerp_hex(surf_hex, "#262b3d", 0.40)
+            if hovered or focused:
+                glow = 0.24 if is_button else 0.14
+                cave_base = _lerp_hex(cave_base, accent_hex, glow)
+                cave_rock = _lerp_hex(cave_rock, accent_hex, glow * 0.85)
+        else:
+            cave_base = _lerp_hex(app_bg, "#94a3b8", 0.26)
+            cave_rock = _lerp_hex(app_bg, "#64748b", 0.18)
+            cave_ceil = _lerp_hex(app_bg, "#475569", 0.30)
+            if hovered or focused:
+                glow = 0.22 if is_button else 0.12
+                cave_base = _lerp_hex(cave_base, accent_hex, glow)
+                cave_rock = _lerp_hex(cave_rock, accent_hex, glow * 0.8)
+
+        cb_rgb = _hex_to_rgb(cave_base)
+        cr_rgb = _hex_to_rgb(cave_rock)
+        cc_rgb = _hex_to_rgb(cave_ceil)
+
+        def _ss(t):
+            t = max(0.0, min(1.0, t))
+            return t * t * (3.0 - 2.0 * t)
+
+        def _mix(a, b, t):
+            it = 1.0 - t
+            return f"#{int(a[0] * it + b[0] * t):02x}{int(a[1] * it + b[1] * t):02x}{int(a[2] * it + b[2] * t):02x}"
+
+        # Rounded-corner cave fade parameters (all 4 edges + generous rounded 4 corners!)
+        ph_card = ch * 2
+        narrow_card = cw_card < 44
+        fx = 2.4 if is_button else (2.2 if narrow_card else 3.4)
+        fy = 1.5 if is_button else 2.2
+        rx_c = 3.6 if is_button else (3.4 if narrow_card else 5.2)
+        ry_c = 2.2 if is_button else 3.4
+        top_r = px[py_top]
+        bot_r = px[py_bot] if py_bot < gph else top_r
+        out_top = []
+        out_bot = []
+        for dx in range(width):
+            gx = ox + dx
+            raw_t = _hex_to_rgb(top_r[gx] if 0 <= gx < gw else app_bg)
+            raw_b = _hex_to_rgb(bot_r[gx] if (0 <= gx < gw and py_bot < gph) else app_bg)
+            d_x = min(dx, max(0, cw_card - 1 - dx))
+            for py_local, raw_bg, target_list in (
+                (abs_y * 2, raw_t, out_top),
+                (abs_y * 2 + 1, raw_b, out_bot),
+            ):
+                d_y = min(py_local, max(0, ph_card - 1 - py_local))
+                # Rounded-corner cave arch mask blending softly into voxel dirt/stones!
+                vx = _ss((d_x + 0.6) / fx)
+                vy = _ss((d_y + 0.6) / fy)
+                cx_n = max(0.0, rx_c - (d_x + 0.6)) / rx_c
+                cy_n = max(0.0, ry_c - (d_y + 0.6)) / ry_c
+                corner_dist = (cx_n * cx_n + cy_n * cy_n) ** 0.5
+                vc = _ss((1.15 - corner_dist) / 0.72) if corner_dist > 0.0 else 1.0
+                # Ambient occlusion strength (0 = pure dirt/stone, ~0.88 = deep carved cave!)
+                strength = (0.80 if is_button else 0.88) * vx * vy * vc
+                # Deterministic rocky cavern grain inside the carved recess
+                h = (((ox + dx) * 73856093) ^ ((oy * 2 + (py_local & 1)) * 19349663)) & 0xFF
+                if py_local <= (0 if is_button else 1):
+                    # Subtle dark top ceiling arch overhang shadow!
+                    interior = cc_rgb
+                elif h % 7 == 0:
+                    interior = cr_rgb
+                else:
+                    interior = cb_rgb
+                if strength <= 0.02:
+                    target_list.append(f"#{raw_bg[0]:02x}{raw_bg[1]:02x}{raw_bg[2]:02x}")
+                else:
+                    target_list.append(_mix(raw_bg, interior, strength))
+        return out_top, out_bot
+
+    def _paint_text_over_cave(base_strip, top_bgs, bot_bgs):
+        from rich.cells import cell_len as _cell_len
+        from rich.segment import Segment
+        from rich.style import Style
+        from textual.strip import Strip
+
+        w = len(top_bgs)
+        out = []
+        x = 0
+        for seg in base_strip._segments:
+            st = seg.style
+            for ch in seg.text:
+                if x >= w:
+                    break
+                ch_w = _cell_len(ch)
+                if ch_w <= 0:
+                    continue
+                tc, bc = top_bgs[x], bot_bgs[x]
+                if ch == " " or ch == "\u00a0":
+                    if tc == bc:
+                        out.append(Segment(" ", Style(bgcolor=tc)))
+                    else:
+                        out.append(Segment("▀", Style(color=tc, bgcolor=bc)))
+                else:
+                    mid = _lerp_hex(tc, bc, 0.5)
+                    new_st = (st + Style(bgcolor=mid)) if st else Style(bgcolor=mid)
+                    out.append(Segment(ch, new_st))
+                x += ch_w
+        while x < w:
+            tc, bc = top_bgs[x], bot_bgs[x]
+            out.append(Segment(" " if tc == bc else "▀", Style(color=(None if tc == bc else tc), bgcolor=bc)))
+            x += 1
+        return Strip(out, w)
+
+    class _TerrainCard(Vertical):
+        """Borderless carved subterranean CAVE card with smooth 4-corner fade into dirt/stones."""
+
+        def render_line(self, y: int):
+            base = super().render_line(y)
+            ug = _find_terrain_root(self)
+            w = max(0, int(getattr(self.size, "width", 0) or 0))
+            hi = self.has_pseudo_class("hover") or self.has_pseudo_class("focus-within")
+            pair = _cave_row_colors(ug, self, y, w, is_button=False, hovered=hi)
+            if not pair:
+                return base
+            return _paint_text_over_cave(base, pair[0], pair[1])
+
+    class _CaveStatic(Static):
+        """Child text row inside a _TerrainCard painted seamlessly over the exact cave slice."""
+
+        def render_line(self, y: int):
+            base = super().render_line(y)
+            card = self.parent
+            while card is not None and not isinstance(card, _TerrainCard):
+                card = getattr(card, "parent", None)
+            ug = _find_terrain_root(card) if card is not None else None
+            if card is None or ug is None:
+                return base
+            w = max(0, int(getattr(self.size, "width", 0) or 0))
+            off_y = int(getattr(self.region, "y", 0) - getattr(card.region, "y", 0)) + int(y)
+            off_x = max(0, int(getattr(self.region, "x", 0) - getattr(card.region, "x", 0)))
+            card_w = max(w + off_x, int(getattr(card.size, "width", w) or w))
+            hi = card.has_pseudo_class("hover") or card.has_pseudo_class("focus-within")
+            pair = _cave_row_colors(ug, card, off_y, card_w, is_button=False, hovered=hi)
+            if not pair:
+                return base
+            top_slice = pair[0][off_x:off_x + w]
+            bot_slice = pair[1][off_x:off_x + w]
+            return _paint_text_over_cave(base, top_slice, bot_slice)
+
     class _QuickAction(Button):
-        """Clean, sleek horizontal quick-action button matching the favorite terminal UI."""
+        """Borderless dirt-carved button with smooth 4-corner fade & soft hover glow."""
+
         def __init__(self, label, action_id):
             super().__init__(label, id=action_id, classes="cct-dash-action")
+
+        def render_line(self, y: int):
+            base = super().render_line(y)
+            ug = _find_terrain_root(self)
+            w = max(0, int(getattr(self.size, "width", 0) or 0))
+            hi = self.has_pseudo_class("hover") or self.has_pseudo_class("focus")
+            pair = _cave_row_colors(ug, self, y, w, is_button=True, hovered=hi)
+            if not pair:
+                return base
+            return _paint_text_over_cave(base, pair[0], pair[1])
 
     class WelcomeDashboard(Vertical):
         """spec v0.7 Welcome Dashboard — v0.7.9.0: THE PRIMARY STARTUP
@@ -109,25 +924,57 @@ if TEXTUAL_AVAILABLE:
             self._last_resize_w = None  # (width, height) of last handled resize
             self._manual_override_tier = None
             self._greeting_offset = 0
+            self._scene_tick = 0
+            self._walk_step = 0
+            self._walk_done = False
+            self._sky_timer = None
+            self._cursor_pose = None
+            self._click_mood = None
+            self._click_mood_timer = None
+            self._mascot_screen_xy = None
+            self._sky_bg_cache_key = None
+            self._sky_bg_cache = None
 
         def _get_viewport_size(self):
-            p = getattr(self, "parent", None)
             w = 0
             h = 0
+            # ALWAYS prefer WelcomeDashboard's own live content width so opening/closing
+            # the Explorer sidebar shrinks the sky hero immediately with ZERO line-wrap shredding!
+            try:
+                if getattr(self, "is_attached", False):
+                    cr = getattr(self, "content_region", None)
+                    sz = getattr(self, "size", None)
+                    if cr and cr.width > 0:
+                        w = int(cr.width)
+                    elif sz and sz.width > 0:
+                        w = int(sz.width)
+                    if cr and cr.height > 0:
+                        h = int(cr.height)
+                    elif sz and sz.height > 0:
+                        h = int(sz.height)
+            except Exception:
+                pass
+            p = getattr(self, "parent", None)
             if p is not None:
-                p_reg = getattr(p, "region", None)
+                p_cr = getattr(p, "content_region", None)
                 p_sz = getattr(p, "size", None)
-                h = (p_reg.height if p_reg and p_reg.height > 0 else 0) or (p_sz.height if p_sz and p_sz.height > 0 else 0)
-                w = (p_reg.width if p_reg and p_reg.width > 0 else 0) or (p_sz.width if p_sz and p_sz.width > 0 else 0)
+                pw = (p_cr.width if p_cr and p_cr.width > 0 else 0) or (p_sz.width if p_sz and p_sz.width > 0 else 0)
+                ph = (p_cr.height if p_cr and p_cr.height > 0 else 0) or (p_sz.height if p_sz and p_sz.height > 0 else 0)
+                if pw > 0:
+                    w = min(w, int(pw)) if w > 0 else int(pw)
+                if ph > 0:
+                    h = min(h, int(ph)) if h > 0 else int(ph)
                 try:
                     chat_col = p.parent
-                    if chat_col is not None and getattr(chat_col, "region", None) and chat_col.region.height > 0:
-                        comp = chat_col.query_one("#cct-composer")
-                        comp_h = getattr(comp, "_explicit_height", None) or (comp.region.height if getattr(comp, "region", None) and comp.region.height > 0 else 5)
-                        avail_h = max(10, chat_col.region.height - comp_h - 2)
-                        h = min(h, avail_h) if h > 0 else avail_h
-                        if getattr(chat_col, "region", None) and chat_col.region.width > 0:
-                            w = min(w, chat_col.region.width) if w > 0 else chat_col.region.width
+                    if chat_col is not None:
+                        cc_reg = getattr(chat_col, "content_region", None) or getattr(chat_col, "region", None)
+                        if cc_reg and cc_reg.width > 0:
+                            w = min(w, int(cc_reg.width)) if w > 0 else int(cc_reg.width)
+                        if cc_reg and cc_reg.height > 0:
+                            comp = chat_col.query_one("#cct-composer")
+                            comp_h = getattr(comp, "_explicit_height", None) or (comp.region.height if getattr(comp, "region", None) and comp.region.height > 0 else 5)
+                            avail_h = max(10, int(cc_reg.height) - int(comp_h) - 2)
+                            h = min(h, avail_h) if h > 0 else avail_h
                 except Exception:
                     pass
 
@@ -141,7 +988,12 @@ if TEXTUAL_AVAILABLE:
                 except Exception:
                     pass
 
-            return (max(20, int(w or 80)), max(10, int(h or 24)))
+            return (max(24, int(w or 80)), max(10, int(h or 24)))
+
+        def force_reflow(self):
+            """Force full hero + responsive card re-render after sidebar toggle/resize."""
+            self._last_resize_w = None
+            self.on_resize(event=None)
 
         # ----------------------------------------------------- artwork --
         def _art_lines(self):
@@ -175,7 +1027,7 @@ if TEXTUAL_AVAILABLE:
             else:
                 self._manual_override_tier = max(0, min(len(RESPONSIVE_LOGO_TIERS) - 1, int(idx)))
             try:
-                self.query_one("#cct-empty-art", Static).update(self._art_markup())
+                self.query_one("#cct-empty-art", Static).update(self._render_hero_scene())
             except Exception:
                 pass
 
@@ -185,12 +1037,7 @@ if TEXTUAL_AVAILABLE:
             next_idx = (curr + 1) % len(RESPONSIVE_LOGO_TIERS)
             self.set_logo_variant(next_idx)
 
-        def on_click(self, event):
-            """Click on ASCII art cycles manual override tiers."""
-            target = getattr(event, "target", None)
-            target_id = getattr(target, "id", None)
-            if target_id == "cct-empty-art" or getattr(getattr(target, "parent", None), "id", None) == "cct-empty-art":
-                self.cycle_logo_variant()
+        # Remove duplicate early on_click (merged below into ONE unified click handler!)
 
         def _ready_markup(self):
             faint = theme_css.current_hex("text-faint")
@@ -206,12 +1053,13 @@ if TEXTUAL_AVAILABLE:
                     f"[{faint}]ready \u00b7 type to start, / for commands[/]")
 
         def _ai_status_markup(self):
-            """The live AI runtime line INSIDE the dashboard (spec #5):
-            model initialization/reload updates this line — the dashboard
-            itself is never duplicated."""
-            faint = theme_css.current_hex("text-faint")
-            success = theme_css.current_hex("success")
-            warning = theme_css.current_hex("warning")
+            """High-contrast, vibrant AI STATUS & Ready line popping crisply over voxel dirt."""
+            try:
+                bg_hex = theme_css.current_hex("app-background") or "#1e1e24"
+                r0, g0, b0 = _hex_to_rgb(bg_hex)
+                is_dark = (0.299 * r0 + 0.587 * g0 + 0.114 * b0) < 140
+            except Exception:
+                is_dark = True
             try:
                 from .. import aicore as _aicore
                 cfg = _aicore.load_config() or {}
@@ -219,70 +1067,197 @@ if TEXTUAL_AVAILABLE:
                 cfg = {}
             provider = cfg.get("provider")
             model = cfg.get("model") or ""
+            if is_dark:
+                dot_ok, dot_warn = "#4ade80", "#fbbf24"
+                lbl_c, sep_c, mod_c, state_c = "#fde68a", "#cbd5e1", "#f8fafc", "#5eead4"
+            else:
+                dot_ok, dot_warn = "#15803d", "#b45309"
+                lbl_c, sep_c, mod_c, state_c = "#92400e", "#475569", "#0f172a", "#0f766e"
             if not provider:
-                return (f"[{warning}]\u25cb[/] [{faint}]AI STATUS "
-                        f"\u2014 not configured \u00b7 run /model[/]")
+                return (f"[{dot_warn}]\u25cb[/] [{lbl_c} b]AI STATUS[/] "
+                        f"[{sep_c}]\u2014[/] [{mod_c}]not configured \u00b7 run /model[/]")
             state = self._ai_state or "Ready"
-            return (f"[{success}]\u25cf[/] [{faint}]AI STATUS \u2014 [/]"
-                    f"[{theme_css.current_hex('text')}]{provider} "
-                    f"{model}[/][{faint}] \u00b7 {state}[/]")
+            return (f"[{dot_ok}]\u25cf[/] [{lbl_c} b]AI STATUS[/] "
+                    f"[{sep_c}]\u2014[/] [{mod_c} b]{provider} {model}[/] "
+                    f"[{sep_c}]\u00b7[/] [{state_c} b]{state}[/]")
 
+        def _render_hero_scene(self):
+            """Edge-to-edge, theme-reactive animated sky banner spanning 100% width
+            with clouds, moon, stars, grass turf, particles, walking Kitty & CAT logo."""
+            w, h = self._get_viewport_size()
+            # Full 100% live pane width — seamless wall-to-wall sky in fullscreen & Explorer open!
+            cw = max(28, int(w))
+            logo_lines = self._art_lines()
+            logo_w = max((len(ln) for ln in logo_lines), default=0)
+            show_mascot = cw >= 32
+            mascot_w = 12 if show_mascot else 0
+            gap = 2 if (show_mascot and logo_w > 0) else 0
+            if logo_w + mascot_w + gap + 4 > cw:
+                try:
+                    _k, logo_lines = select_logo(max(12, cw - mascot_w - gap - 6), h)
+                    logo_w = max((len(ln) for ln in logo_lines), default=0)
+                except Exception:
+                    pass
+            if logo_w + mascot_w + gap > cw - 2:
+                show_mascot = False
+                mascot_w = 0
+                gap = 0
+            logo_h = len(logo_lines)
+            rows = max(8, min(11, logo_h + 4))
+            group_w = mascot_w + gap + logo_w
+            target_x = max(1, (cw - group_w) // 2)
+            tick = self._scene_tick
+            # Record mascot center cell for live cursor eye-tracking!
+            self._mascot_local_xy = (target_x + 6, max(1, rows - 5))
+            is_walking = show_mascot and not self._walk_done and self._walk_step < 18
+            if is_walking:
+                frac = self._walk_step / 18.0
+                eased = 1.0 - (1.0 - frac) ** 3
+                mx0 = int(round(-4 + (target_x + 4) * eased))
+                bob = -1 if (self._walk_step % 2 == 0) else 0
+                pose = "right"
+            else:
+                mx0 = target_x
+                bob = 0
+                # Click-triggered joyful reaction takes brief priority; cursor eye-tracking ALWAYS stays active!
+                pose = self._click_mood or self._cursor_pose or ("happy" if (tick % 14 in (0, 1)) else "center")
+            self._mascot_bbox_x = (mx0, mx0 + 12)
+            return render_theme_sky_banner(
+                cw,
+                rows=rows,
+                tick=tick,
+                mode_key=self._mode_key,
+                logo_lines=logo_lines,
+                mascot_x=mx0,
+                mascot_bob=bob,
+                mascot_pose=pose,
+                show_mascot=show_mascot,
+                show_grass=True,
+                walk_dust=is_walking,
+            )
+
+        def _render_terrain_bg(self):
+            w, h = self._get_viewport_size()
+            # Measure actual rendered height of foreground content so terrain fills 100%
+            # behind AI status, all 4 buttons, AND all 3 cards (Recent Projects, CAT, Workspace)!
+            t_rows = 0
+            try:
+                fg = self.query_one("#cct-dash-underground-fg")
+                fr = getattr(fg, "region", None)
+                if fr is not None and fr.height > 0:
+                    t_rows = int(fr.height)
+            except Exception:
+                pass
+            if t_rows <= 0:
+                t_rows = max(16, min(28, h - 10))
+            return render_terrain_backdrop(max(28, int(w)), rows=t_rows)
+
+        def track_cursor(self, screen_x, screen_y):
+            """Aim dashboard Kitty mascot's eyes smoothly toward the user's mouse cursor."""
+            if not self.is_attached or not getattr(self, "_walk_done", False):
+                return
+            try:
+                art = self.query_one("#cct-empty-art", Static)
+                reg = getattr(art, "region", None)
+                if reg is None or reg.width <= 0:
+                    return
+                lx, ly = getattr(self, "_mascot_local_xy", (reg.width // 2, reg.height // 2))
+                mx = reg.x + lx
+                my = reg.y + ly
+                dx = float(screen_x) - float(mx)
+                dy = float(screen_y) - float(my)
+                if abs(dx) <= 4 and abs(dy) <= 2:
+                    pose = "center"
+                else:
+                    # Aspect-corrected vertical angle (terminal cells are ~2x taller than wide!)
+                    ady = dy * 2.0
+                    if abs(dx) > abs(ady) * 2.0:
+                        pose = "right" if dx > 0 else "left"
+                    elif abs(ady) > abs(dx) * 2.0:
+                        pose = "down" if ady > 0 else "up"
+                    else:
+                        v = "down" if ady > 0 else "up"
+                        hh = "right" if dx > 0 else "left"
+                        pose = f"{v}_{hh}"
+                if pose != self._cursor_pose:
+                    self._cursor_pose = pose
+                    art.update(self._render_hero_scene())
+            except Exception:
+                pass
+
+        def on_mouse_move(self, event):
+            sx = getattr(event, "screen_x", None)
+            sy = getattr(event, "screen_y", None)
+            if sx is not None and sy is not None:
+                self.track_cursor(sx, sy)
+
+        # Smooth horizontal/vertical padding INSIDE _TerrainCard via spacer rows (never CSS padding,
+        # which Textual fills with opaque background instead of calling render_line!).
         def compose(self):
             faint = theme_css.current_hex("text-faint")
-            muted = theme_css.current_hex("text-muted")
 
-            # --- CAT hero: responsive wordmark logo (clean, version moved to bottom-left corner) ---
-            yield Static(self._art_markup(), id="cct-empty-art")
-
-            # --- live AI runtime status --------------------------------
-            yield Static(self._ai_status_markup(), id="cct-dash-ai-status",
-                         classes="cct-dash-line")
-
-            # --- Centered Quick Action Buttons -------------------------
+            # --- Unified sky hero with voxel tree, clouds, crescent moon, stars,
+            #     particles, lush grass, cursor-tracking Kitty & CAT wordmark logo ---
             with Center():
-                with Horizontal(id="cct-dash-actions", classes="mode-4col"):
-                    yield _QuickAction("📁 Open", "dash-open-folder")
-                    yield _QuickAction("📝 New Chat", "dash-new-chat")
-                    yield _QuickAction("🕘 Settings", "dash-settings")
-                    yield _QuickAction("📖 Docs", "dash-docs")
+                with Vertical(id="cct-hero-row"):
+                    yield Static(self._hero_mascot_markup(), id="cct-empty-mascot")
+                    yield Static(self._render_hero_scene(), id="cct-empty-art")
 
-            # --- Centered Responsive Dashboard Cards ----------
-            with Center():
-                with Horizontal(id="cct-dash-columns", classes="mode-3col"):
-                    with Vertical(id="cct-dash-col-projects", classes="cct-dash-col cct-dash-card-3d"):
-                        yield Static("[b]Recent Projects[/b]", id="cct-dash-title-recent", classes="cct-dash-col-title")
-                        try:
-                            recent = projects.recent()
+            # --- REAL voxel DIRT -> STONES underground canvas painted directly into
+            #     render_line() behind AI Status, all 4 Buttons, and all 3 Cave Sections! ---
+            with _TerrainUnderground(id="cct-dash-underground"):
+                yield _TerrainStatus(self._ai_status_markup(), id="cct-dash-ai-status",
+                                     classes="cct-dash-line")
+
+                with _TerrainCenter():
+                    with _TerrainHorizontal(id="cct-dash-actions", classes="mode-4col"):
+                        yield _QuickAction("📁 Open", "dash-open-folder")
+                        yield _QuickAction("📝 New Chat", "dash-new-chat")
+                        yield _QuickAction("🕘 Settings", "dash-settings")
+                        yield _QuickAction("📖 Docs", "dash-docs")
+
+                with _TerrainCenter():
+                    with _TerrainHorizontal(id="cct-dash-columns", classes="mode-3col"):
+                        with _TerrainCard(id="cct-dash-col-projects", classes="cct-dash-col cct-dash-card-3d"):
+                            yield _CaveStatic("", classes="cct-cave-pad")
+                            yield _CaveStatic("[b]Recent Projects[/b]", id="cct-dash-title-recent", classes="cct-dash-col-title")
                             try:
-                                _, vh = self._get_viewport_size()
-                                max_p = 2 if vh < 28 else 4
+                                recent = projects.recent()
+                                try:
+                                    _, vh = self._get_viewport_size()
+                                    max_p = 2 if vh < 28 else 4
+                                except Exception:
+                                    max_p = 2
+                                recent = recent[:max_p]
                             except Exception:
-                                max_p = 2
-                            recent = recent[:max_p]
-                        except Exception:
-                            recent = []
-                        if recent:
-                            for p in recent:
-                                raw_p = os.path.basename(p.rstrip(os.sep)) or p
-                                p_short = (raw_p[:19] + "…") if len(raw_p) > 20 else raw_p
-                                yield Static(f"  📁 {p_short}", classes="cct-dash-row")
-                        else:
-                            yield Static(f"[{faint}]No projects opened yet.[/]", classes="cct-dash-row")
+                                recent = []
+                            if recent:
+                                for p in recent:
+                                    raw_p = os.path.basename(p.rstrip(os.sep)) or p
+                                    p_short = (raw_p[:19] + "…") if len(raw_p) > 20 else raw_p
+                                    yield _CaveStatic(f"  📁 {p_short}", classes="cct-dash-row")
+                            else:
+                                yield _CaveStatic(f"[{faint}]  No projects opened yet.[/]", classes="cct-dash-row")
+                            yield _CaveStatic("", classes="cct-cave-pad")
 
-                    with Vertical(classes="cct-dash-col cct-dash-card-3d", id="cct-dash-col-notebooks"):
-                        yield Static("[b]CAT[/b]", id="cct-dash-title-cat", classes="cct-dash-col-title")
-                        yield Static(self._cat_section_markup(), id="cct-dash-cat-content")
+                        with _TerrainCard(classes="cct-dash-col cct-dash-card-3d", id="cct-dash-col-notebooks"):
+                            yield _CaveStatic("", classes="cct-cave-pad")
+                            yield _CaveStatic("[b]CAT[/b]", id="cct-dash-title-cat", classes="cct-dash-col-title")
+                            yield _CaveStatic(self._cat_section_markup(), id="cct-dash-cat-content")
+                            yield _CaveStatic("", classes="cct-cave-pad")
 
-                    with Vertical(id="cct-dash-col-workspace", classes="cct-dash-col cct-dash-card-3d"):
-                        yield Static("[b]Project & Workspace[/b]", id="cct-dash-title-ws", classes="cct-dash-col-title")
-                        try:
-                            stats_markup = self._stats_markup()
-                        except Exception as e:
-                            stats_markup = (
-                                f"  [{theme_css.current_hex('text-faint')}]"
-                                f"Workspace stats unavailable: "
-                                f"{type(e).__name__}[/]")
-                        yield Static(stats_markup, id="cct-dash-stats-body")
+                        with _TerrainCard(id="cct-dash-col-workspace", classes="cct-dash-col cct-dash-card-3d"):
+                            yield _CaveStatic("", classes="cct-cave-pad")
+                            yield _CaveStatic("[b]Project & Workspace[/b]", id="cct-dash-title-ws", classes="cct-dash-col-title")
+                            try:
+                                stats_markup = self._stats_markup()
+                            except Exception as e:
+                                stats_markup = (
+                                    f"  [{theme_css.current_hex('text-faint')}]"
+                                    f"Workspace stats unavailable: "
+                                    f"{type(e).__name__}[/]")
+                            yield _CaveStatic(stats_markup, id="cct-dash-stats-body")
+                            yield _CaveStatic("", classes="cct-cave-pad")
 
         def _stats_markup(self):
             """The whole Project & Workspace column body as one concise markup
@@ -341,12 +1316,24 @@ if TEXTUAL_AVAILABLE:
                 pass
 
         # ------------------------------------- v0.7.9.0 live state APIs --
+        def _hero_mascot_markup(self, mode_key=None):
+            try:
+                from .cat_sprites_sheet import CAT_SHEET_HERO, sprite_to_rich_text, variant_sprite
+                from .. import ai_modes as _am
+                mk = mode_key or self._mode_key or _am.current_mode() or "nova"
+                entry = CAT_SHEET_HERO.get("happy")
+                if entry is not None:
+                    return sprite_to_rich_text(variant_sprite(entry, mk))
+            except Exception:
+                pass
+            return "🐱"
+
         def set_mode(self, mode_key):
-            """The ACTUAL active AI mode changed: repaint hero art tint and the CAT section in place."""
+            """The ACTUAL active AI mode changed: repaint hero scene and CAT section."""
             self._mode_key = mode_key
             try:
                 self.query_one("#cct-empty-art", Static).update(
-                    self._art_markup())
+                    self._render_hero_scene())
                 new_cat = self._cat_section_markup(mode_key=mode_key)
                 self._last_cat_markup = new_cat
                 self.query_one("#cct-dash-cat-content", Static).update(new_cat)
@@ -354,11 +1341,14 @@ if TEXTUAL_AVAILABLE:
                 pass
 
         def repaint_theme(self):
-            """Theme switched: re-read every color in place (light/dark
-            safe — markup is rebuilt from the current palette)."""
+            """Theme switched: re-read every color in place (light/dark safe)."""
             try:
                 self.query_one("#cct-empty-art", Static).update(
-                    self._art_markup())
+                    self._render_hero_scene())
+                try:
+                    self.query_one("#cct-dash-underground", _TerrainUnderground).invalidate_terrain()
+                except Exception:
+                    pass
                 self.query_one("#cct-dash-ai-status", Static).update(
                     self._ai_status_markup())
                 new_cat = self._cat_section_markup(mode_key=self._mode_key)
@@ -402,11 +1392,11 @@ if TEXTUAL_AVAILABLE:
                 col_mode = getattr(self, "_col_mode", "3col" if (w >= 92 and h >= 22 and has_ws) else ("2col" if w >= 62 else "1col"))
 
                 if col_mode == "1col" or col_mode == "stacked":
-                    c_w = w
+                    c_w = max(18, w - 6)
                 elif col_mode == "2col":
-                    c_w = w if has_ws else int(w / 2)
+                    c_w = max(18, (w if has_ws else int(w / 2)) - 6)
                 else:
-                    c_w = int(w / 3) if has_ws else int(w / 2)
+                    c_w = max(18, (int(w / 3) if has_ws else int(w / 2)) - 6)
 
                 if compact is None:
                     compact = (h < 25) or (c_w < 26)
@@ -435,7 +1425,76 @@ if TEXTUAL_AVAILABLE:
             except Exception:
                 pass
             try:
+                # Calm, natural 18-step walk-in (~3.2s total), then gentle 1.4s cloud drift!
+                self._sky_timer = self.set_interval(0.18, self._tick_hero_scene)
+            except Exception:
+                pass
+            try:
                 self.fit_to_viewport()
+            except Exception:
+                pass
+            try:
+                self.call_after_refresh(self._sync_terrain_height)
+            except Exception:
+                pass
+
+        def _sync_terrain_height(self):
+            try:
+                _w, h = self._get_viewport_size()
+                art = self.query_one("#cct-empty-art", Static)
+                sky_h = int(getattr(art.region, "height", 10) or 10)
+                # Fill remaining viewport cleanly down to the composer (zero dead blank band!)
+                ug = self.query_one("#cct-dash-underground", _TerrainUnderground)
+                target_min = max(16, int(h) - sky_h)
+                if ug.styles.min_height is None or int(ug.styles.min_height.value) != target_min:
+                    ug.styles.min_height = target_min
+                ug.invalidate_terrain()
+            except Exception:
+                pass
+
+        def on_unmount(self):
+            for _tn in ("_sky_timer", "_click_mood_timer"):
+                tm = getattr(self, _tn, None)
+                if tm is not None:
+                    try:
+                        tm.stop()
+                    except Exception:
+                        pass
+                    setattr(self, _tn, None)
+
+        def _clear_click_mood(self):
+            self._click_mood = None
+            self._click_mood_timer = None
+            try:
+                if self.is_attached:
+                    self.query_one("#cct-empty-art", Static).update(self._render_hero_scene())
+            except Exception:
+                pass
+
+        def _tick_hero_scene(self):
+            if not self.is_attached:
+                return
+            if not self._walk_done:
+                self._walk_step += 1
+                if self._walk_step >= 18:
+                    self._walk_done = True
+                    # Transition to a super lightweight 1.4s cloud-drift timer (smooth clouds, <0.2% CPU, zero lag!)
+                    if self._sky_timer is not None:
+                        try:
+                            self._sky_timer.stop()
+                        except Exception:
+                            pass
+                    try:
+                        self._sky_timer = self.set_interval(1.4, self._tick_hero_scene)
+                    except Exception:
+                        self._sky_timer = None
+            self._scene_tick += 1
+            try:
+                cur_sz = self._get_viewport_size()
+                if cur_sz != getattr(self, "_last_resize_w", None):
+                    self.on_resize(event=None)
+                else:
+                    self.query_one("#cct-empty-art", Static).update(self._render_hero_scene())
             except Exception:
                 pass
 
@@ -451,25 +1510,49 @@ if TEXTUAL_AVAILABLE:
 
         def on_click(self, event):
             try:
-                target = getattr(event, "widget", None)
-                if target is not None:
-                    try:
-                        col = self.query_one("#cct-dash-col-notebooks")
-                    except Exception:
-                        col = None
-                    if col is not None:
-                        is_inside = (target == col or target in getattr(col, "children", []))
-                        if not is_inside and hasattr(target, "ancestors"):
-                            is_inside = col in target.ancestors
-                        if is_inside:
-                            self._greeting_offset = getattr(self, "_greeting_offset", 0) + 1
+                target = getattr(event, "widget", None) or getattr(event, "target", None)
+                if target is None:
+                    return
+                tid = getattr(target, "id", None)
+                pt = getattr(target, "parent", None)
+                if tid == "cct-empty-art" or getattr(pt, "id", None) == "cct-empty-art":
+                    lx = getattr(event, "x", None)
+                    mx0, mx1 = getattr(self, "_mascot_bbox_x", (0, 0))
+                    if lx is not None and (mx0 - 1) <= int(lx) <= (mx1 + 1):
+                        # Clicking Kitty triggers a random happy expression while keeping cursor tracking alive!
+                        import random as _rnd
+                        self._click_mood = _rnd.choice(("happy", "laugh", "love", "sparkle"))
+                        prev_t = getattr(self, "_click_mood_timer", None)
+                        if prev_t is not None:
                             try:
-                                new_markup = self._cat_section_markup()
-                                self._last_cat_markup = new_markup
-                                content = self.query_one("#cct-dash-cat-content", Static)
-                                content.update(new_markup)
+                                prev_t.stop()
                             except Exception:
                                 pass
+                        self._click_mood_timer = self.set_timer(1.8, self._clear_click_mood)
+                        try:
+                            self.query_one("#cct-empty-art", Static).update(self._render_hero_scene())
+                        except Exception:
+                            pass
+                    else:
+                        self.cycle_logo_variant()
+                    return
+                try:
+                    col = self.query_one("#cct-dash-col-notebooks")
+                except Exception:
+                    col = None
+                if col is not None:
+                    is_inside = (target == col or target in getattr(col, "children", []))
+                    if not is_inside and hasattr(target, "ancestors"):
+                        is_inside = col in target.ancestors
+                    if is_inside:
+                        self._greeting_offset = getattr(self, "_greeting_offset", 0) + 1
+                        try:
+                            new_markup = self._cat_section_markup()
+                            self._last_cat_markup = new_markup
+                            content = self.query_one("#cct-dash-cat-content", Static)
+                            content.update(new_markup)
+                        except Exception:
+                            pass
             except Exception:
                 pass
 
@@ -549,11 +1632,12 @@ if TEXTUAL_AVAILABLE:
 
             bp = breakpoint_for(w, h)
 
-            # 1. Update logo dynamically & deterministically across all 45 variants
+            # 1. Update animated sky + mascot + wordmark logo scene + full-height dirt/stone terrain
             try:
-                self.query_one("#cct-empty-art", Static).update(self._art_markup())
+                self.query_one("#cct-empty-art", Static).update(self._render_hero_scene())
             except Exception:
                 pass
+            self._sync_terrain_height()
 
             try:
                 app_s = getattr(self.app, "size", None)

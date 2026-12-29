@@ -94,7 +94,8 @@ CAT_SHEET_HERO['happy'] = _paint_pixels(CAT_SHEET_HERO['happy'], [
 CAT_SHEET_MINI['happy'] = _paint_pixels(CAT_SHEET_MINI['happy'], [
     (2, 3, '#1a0d06'), (5, 3, '#1a0d06'),
     (1, 4, '#ff8aa3'), (6, 4, '#ff8aa3'),
-    (3, 4, '#221008'), (4, 4, '#f2d4b8'),
+    # Centered symmetric cute smile (fixes single dark pixel shifted under left eye)
+    (3, 4, '#7a3426'), (4, 4, '#7a3426'),
 ])
 
 # Bold golden sparkling star-eyes + joyful open coral-pink mouth on stars
@@ -159,12 +160,14 @@ KITTY_SKIN_TONES: Dict[str, Tuple[str, str]] = {
 }
 
 AGENT_MASCOT_VARIANTS: Dict[str, Dict[str, Any]] = {
-    "agent":    {"name": "Golden Agent",    "tint": (245, 169, 98),  "blend": 0.0,  "accessory": "crown",       "acc_hi": "#fde047", "acc_lo": "#ca8a04", "acc_mid": "#f59e0b"},
-    "build":    {"name": "Builder Blue",    "tint": (56, 189, 248),  "blend": 0.62, "accessory": "hardhat",     "acc_hi": "#facc15", "acc_lo": "#b45309", "acc_mid": "#eab308"},
-    "research": {"name": "Scholar Violet",  "tint": (167, 139, 250), "blend": 0.60, "accessory": "mortarboard", "acc_hi": "#fde047", "acc_lo": "#1e1b4b", "acc_mid": "#4f46e5"},
+    "nova":     {"name": "Nova Operator",   "tint": (187, 154, 247), "blend": 0.58, "accessory": "crown",       "acc_hi": "#fde047", "acc_lo": "#7c3aed", "acc_mid": "#c084fc"},
+    "agent":    {"name": "Nova Operator",   "tint": (187, 154, 247), "blend": 0.58, "accessory": "crown",       "acc_hi": "#fde047", "acc_lo": "#7c3aed", "acc_mid": "#c084fc"},
+    "alex":     {"name": "Alex Saffron",    "tint": (250, 204, 21),  "tint_end": (255, 140, 0), "blend": 0.72, "accessory": "hardhat", "acc_hi": "#fde047", "acc_lo": "#c2410c", "acc_mid": "#fb923c"},
+    "build":    {"name": "Alex Saffron",    "tint": (250, 204, 21),  "tint_end": (255, 140, 0), "blend": 0.72, "accessory": "hardhat", "acc_hi": "#fde047", "acc_lo": "#c2410c", "acc_mid": "#fb923c"},
+    "research": {"name": "Scholar Violet",  "tint": (255, 105, 180), "blend": 0.60, "accessory": "mortarboard", "acc_hi": "#fde047", "acc_lo": "#1e1b4b", "acc_mid": "#4f46e5"},
     "plan":     {"name": "Scout Emerald",   "tint": (52, 211, 153),  "blend": 0.60, "accessory": "beret",       "acc_hi": "#10b981", "acc_lo": "#064e3b", "acc_mid": "#059669"},
-    "debugger": {"name": "Ruby Detective",  "tint": (248, 113, 113), "blend": 0.58, "accessory": "cap",         "acc_hi": "#ef4444", "acc_lo": "#7f1d1d", "acc_mid": "#dc2626"},
-    "notebook": {"name": "Caramel Scholar", "tint": (129, 140, 248), "blend": 0.50, "accessory": "bowtie",      "acc_hi": "#818cf8", "acc_lo": "#312e81", "acc_mid": "#6366f1"},
+    "debugger": {"name": "Alex Saffron",    "tint": (250, 204, 21),  "tint_end": (255, 140, 0), "blend": 0.72, "accessory": "hardhat", "acc_hi": "#fde047", "acc_lo": "#c2410c", "acc_mid": "#fb923c"},
+    "notebook": {"name": "Caramel Scholar", "tint": (122, 162, 247), "blend": 0.56, "accessory": "bowtie",      "acc_hi": "#818cf8", "acc_lo": "#312e81", "acc_mid": "#6366f1"},
     "vision":   {"name": "Sakura Vision",   "tint": (244, 114, 182), "blend": 0.60, "accessory": "goggles",     "acc_hi": "#22d3ee", "acc_lo": "#0e7490", "acc_mid": "#ecfeff"},
     "multi_ai": {"name": "Astral Multi-AI", "tint": (250, 204, 21),  "blend": 0.45, "accessory": "halo",        "acc_hi": "#fef08a", "acc_lo": "#f59e0b", "acc_mid": "#fde047"},
 }
@@ -180,30 +183,48 @@ def _hex_to_rgb_safe(hx: str) -> Tuple[int, int, int] | None:
         return None
 
 
+_SKIN_CACHE: Dict[str, Any] = {"ts": 0.0, "tones": {}, "accents": {}}
+_VARIANT_CACHE: Dict[Tuple[Any, ...], SpriteEntry] = {}
+
+
+def invalidate_sprite_cache() -> None:
+    _SKIN_CACHE["ts"] = 0.0
+    _VARIANT_CACHE.clear()
+
+
 def resolve_kitty_skin_hex(mode_key: str = "agent") -> str | None:
-    """Return user-chosen skin tone hex for ``mode_key`` if configured."""
-    mk = str(mode_key or "agent").strip().lower()
-    try:
-        from .. import config as _cfg
-        cfg = _cfg.load_config()
-        tones = getattr(cfg, "kitty_skin_tones", None) or {}
-        if isinstance(tones, dict) and mk in tones and _hex_to_rgb_safe(tones[mk]):
-            return tones[mk]
-    except Exception:
-        pass
-    try:
-        from .. import ai_modes
-        if mk in getattr(ai_modes, "MODE_META", {}):
-            # Sync custom agent color back to skin tone if changed from default
-            cur = ai_modes.accent_hex(mk)
-            if cur and mk in getattr(ai_modes, "_DEFAULT_MODE_META", {}):
-                def_rgb = ai_modes._DEFAULT_MODE_META[mk]["accent"]
-                def_hex = f"#{def_rgb[0]:02x}{def_rgb[1]:02x}{def_rgb[2]:02x}"
-                if cur.lower() != def_hex.lower():
-                    return cur
-    except Exception:
-        pass
-    return None
+    """Return user-chosen skin tone hex for ``mode_key`` if configured.
+    Cached for 1.0s (invalidated instantly on skin-tone edits) to avoid
+    per-frame disk reads that previously caused 1 FPS animation stutter!"""
+    import time as _t
+    mk = str(mode_key or "nova").strip().lower()
+    now = _t.monotonic()
+    if now - _SKIN_CACHE["ts"] > 1.0:
+        tones_map: Dict[str, str] = {}
+        acc_map: Dict[str, str] = {}
+        try:
+            from .. import config as _cfg
+            cfg = _cfg.load_config()
+            raw_t = getattr(cfg, "kitty_skin_tones", None) or {}
+            if isinstance(raw_t, dict):
+                tones_map = {str(k).lower(): str(v) for k, v in raw_t.items() if _hex_to_rgb_safe(v)}
+        except Exception:
+            pass
+        try:
+            from .. import ai_modes
+            for k in getattr(ai_modes, "MODE_META", {}):
+                cur = ai_modes.accent_hex(k)
+                if cur and k in getattr(ai_modes, "_DEFAULT_MODE_META", {}):
+                    def_rgb = ai_modes._DEFAULT_MODE_META[k]["accent"]
+                    def_hex = f"#{def_rgb[0]:02x}{def_rgb[1]:02x}{def_rgb[2]:02x}"
+                    if cur.lower() != def_hex.lower():
+                        acc_map[k.lower()] = cur
+        except Exception:
+            pass
+        _SKIN_CACHE["ts"] = now
+        _SKIN_CACHE["tones"] = tones_map
+        _SKIN_CACHE["accents"] = acc_map
+    return _SKIN_CACHE["tones"].get(mk) or _SKIN_CACHE["accents"].get(mk)
 
 
 def _recolor_hex_for_fur(hx: str, tint_rgb: Tuple[int, int, int], blend: float) -> str:
@@ -235,18 +256,57 @@ def _recolor_hex_for_fur(hx: str, tint_rgb: Tuple[int, int, int], blend: float) 
     return hx
 
 
-def variant_sprite(entry: SpriteEntry, mode_key: str = "agent", skin_hex: str | None = None) -> SpriteEntry:
-    """Return a recolored copy of ``entry`` matching the kitty skin tone / active agent + cute accessory."""
+def variant_sprite(entry: SpriteEntry, mode_key: str = "nova", skin_hex: str | None = None) -> SpriteEntry:
+    """Return a cached recolored copy of ``entry`` matching kitty skin tone + accessory."""
     base_pal, base_rows = entry
-    mk = str(mode_key or "agent").strip().lower()
-    cfg = AGENT_MASCOT_VARIANTS.get(mk, AGENT_MASCOT_VARIANTS["agent"])
+    mk = str(mode_key or "nova").strip().lower()
     eff_hex = skin_hex or resolve_kitty_skin_hex(mk)
+    ck = (id(base_rows), mk, (eff_hex or "").lower())
+    cached = _VARIANT_CACHE.get(ck)
+    if cached is not None:
+        return cached
+    cfg = AGENT_MASCOT_VARIANTS.get(mk, AGENT_MASCOT_VARIANTS["nova"])
     custom_rgb = _hex_to_rgb_safe(eff_hex) if eff_hex else None
     tint_rgb = custom_rgb if custom_rgb is not None else cfg["tint"]
+    tint_end = cfg.get("tint_end") if custom_rgb is None else None
     blend = 0.68 if custom_rgb is not None else cfg["blend"]
     pal = {k: _recolor_hex_for_fur(v, tint_rgb, blend) for k, v in base_pal.items()}
+    # Apply rich vertical gradient skin tone (e.g. Alex: bright Yellow crown -> deep Saffron paws!)
+    _key_chars = (
+        "!@#$%^&*()-+=[]{}|;:,.<>?/~0123456789"
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        + "".join(chr(c) for c in range(0x00C0, 0x0180))
+    )
+    if tint_end is not None and len(base_rows) >= 2:
+        h_g = len(base_rows)
+        row_pool = [ch for ch in _key_chars if ch not in pal]
+        grad_grid = [list(r) for r in base_rows]
+        grad_cache: dict[tuple[str, int], str] = {}
+        for ry in range(h_g):
+            band = min(2, (ry * 3) // max(1, h_g))
+            t = band / 2.0
+            row_tint = (
+                int(tint_rgb[0] + (tint_end[0] - tint_rgb[0]) * t),
+                int(tint_rgb[1] + (tint_end[1] - tint_rgb[1]) * t),
+                int(tint_rgb[2] + (tint_end[2] - tint_rgb[2]) * t),
+            )
+            for rx, ch in enumerate(grad_grid[ry]):
+                if ch not in base_pal:
+                    continue
+                new_hx = _recolor_hex_for_fur(base_pal[ch], row_tint, blend)
+                if new_hx != pal.get(ch):
+                    g_ck = (ch, band)
+                    if g_ck not in grad_cache:
+                        if len(row_pool) > 4:
+                            nk = row_pool.pop(0)
+                            pal[nk] = new_hx
+                            grad_cache[g_ck] = nk
+                        else:
+                            grad_cache[g_ck] = ch
+                    grad_grid[ry][rx] = grad_cache[g_ck]
+        base_rows = tuple("".join(r) for r in grad_grid)
     acc = cfg["accessory"]
-    _pool = [ch for ch in "!@#$%^&*()-+=[]{}|;:,.<>?/~0123456789" if ch not in pal]
+    _pool = [ch for ch in _key_chars if ch not in pal]
     hi_k, lo_k, mid_k = _pool[0], _pool[1], _pool[2]
     pal[hi_k] = cfg["acc_hi"]
     pal[lo_k] = cfg["acc_lo"]
@@ -339,7 +399,11 @@ def variant_sprite(entry: SpriteEntry, mode_key: str = "agent", skin_hex: str | 
             for dx, k_c in ((-1, hi_k), (0, lo_k), (1, hi_k)):
                 if 0 <= cx + dx < w:
                     grid[by][cx + dx] = k_c
-    return pal, tuple("".join(row) for row in grid)
+    res = (pal, tuple("".join(row) for row in grid))
+    if len(_VARIANT_CACHE) > 256:
+        _VARIANT_CACHE.clear()
+    _VARIANT_CACHE[ck] = res
+    return res
 
 
 def sprite_to_rich_text(entry: SpriteEntry, side_lines: list[tuple[str, str]] | None = None):

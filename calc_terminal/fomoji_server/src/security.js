@@ -121,15 +121,18 @@ function getClientIp(req) {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const { hashIpForLookup, encryptIp, decryptIp } = require('./ipCrypto');
+
 function isIpBanned(ip) {
   if (!ip) return { banned: false };
   try {
     const db = require('./db');
-    const row = db.prepare(`SELECT reason, banned_until FROM ip_bans WHERE ip = ?`).get(String(ip));
+    const ipHash = hashIpForLookup(ip);
+    const row = db.prepare(`SELECT reason, banned_until FROM ip_bans WHERE ip = ?`).get(ipHash);
     if (!row) return { banned: false };
     const now = Date.now();
     if (Number(row.banned_until) <= now) {
-      db.prepare(`DELETE FROM ip_bans WHERE ip = ?`).run(String(ip));
+      db.prepare(`DELETE FROM ip_bans WHERE ip = ?`).run(ipHash);
       return { banned: false };
     }
     return {
@@ -147,15 +150,18 @@ function banIp(ip, reason, durationMs = DAY_MS) {
   if (!ip) return;
   try {
     const db = require('./db');
+    const ipHash = hashIpForLookup(ip);
+    const ipEnc = encryptIp(ip);
     const until = Date.now() + Number(durationMs || DAY_MS);
     db.prepare(`
-      INSERT INTO ip_bans (ip, reason, banned_until, updated_at)
-      VALUES (?, ?, ?, datetime('now'))
+      INSERT INTO ip_bans (ip, ip_enc, reason, banned_until, updated_at)
+      VALUES (?, ?, ?, ?, datetime('now'))
       ON CONFLICT(ip) DO UPDATE SET
+        ip_enc = excluded.ip_enc,
         reason = excluded.reason,
         banned_until = MAX(ip_bans.banned_until, excluded.banned_until),
         updated_at = datetime('now')
-    `).run(String(ip), String(reason || 'abuse'), until);
+    `).run(ipHash, ipEnc, String(reason || 'abuse'), until);
   } catch (_) {}
 }
 
@@ -163,10 +169,12 @@ function recordIpEvent(ip, eventType, userId = null) {
   if (!ip || !eventType) return;
   try {
     const db = require('./db');
+    const ipHash = hashIpForLookup(ip);
+    const ipEnc = encryptIp(ip);
     db.prepare(`
-      INSERT INTO ip_events (ip, event_type, user_id, created_at)
-      VALUES (?, ?, ?, ?)
-    `).run(String(ip), String(eventType), userId ? String(userId) : null, Date.now());
+      INSERT INTO ip_events (ip, ip_enc, event_type, user_id, created_at)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(ipHash, ipEnc, String(eventType), userId ? String(userId) : null, Date.now());
   } catch (_) {}
 }
 
@@ -174,11 +182,12 @@ function countDistinctUsersForIp(ip, windowMs = DAY_MS) {
   if (!ip) return 0;
   try {
     const db = require('./db');
+    const ipHash = hashIpForLookup(ip);
     const since = Date.now() - Number(windowMs || DAY_MS);
     const row = db.prepare(`
       SELECT COUNT(DISTINCT user_id) AS c FROM ip_events
       WHERE ip = ? AND event_type = 'login_user' AND user_id IS NOT NULL AND created_at >= ?
-    `).get(String(ip), since);
+    `).get(ipHash, since);
     return Number(row && row.c) || 0;
   } catch (_) {
     return 0;
@@ -189,11 +198,12 @@ function countEventsForIp(ip, eventType, windowMs = DAY_MS) {
   if (!ip || !eventType) return 0;
   try {
     const db = require('./db');
+    const ipHash = hashIpForLookup(ip);
     const since = Date.now() - Number(windowMs || DAY_MS);
     const row = db.prepare(`
       SELECT COUNT(*) AS c FROM ip_events
       WHERE ip = ? AND event_type = ? AND created_at >= ?
-    `).get(String(ip), String(eventType), since);
+    `).get(ipHash, String(eventType), since);
     return Number(row && row.c) || 0;
   } catch (_) {
     return 0;
@@ -218,7 +228,7 @@ function createRateLimiter({ windowMs, max, message, keyGenerator }) {
   if (cleanupTimer.unref) cleanupTimer.unref();
 
   return function rateLimiter(req, res, next) {
-    const key = keyGenerator ? keyGenerator(req) : getClientIp(req);
+    const key = keyGenerator ? keyGenerator(req) : hashIpForLookup(getClientIp(req));
     const now = Date.now();
     const timestamps = (hits.get(key) || []).filter((t) => now - t < windowMs);
 
@@ -240,19 +250,97 @@ function createRateLimiter({ windowMs, max, message, keyGenerator }) {
   };
 }
 
-// 5 attempts per minute per IP for login
-const loginRateLimiter = createRateLimiter({
-  windowMs: 60 * 1000,
-  max: 5,
-  message: 'Too many login attempts. Please wait 1 minute before trying again.',
-});
+function getOldestEventTimeForIp(ip, eventType, windowMs = DAY_MS) {
+  if (!ip || !eventType) return null;
+  try {
+    const db = require('./db');
+    const ipHash = hashIpForLookup(ip);
+    const since = Date.now() - Number(windowMs || DAY_MS);
+    const row = db.prepare(`
+      SELECT MIN(created_at) AS t FROM ip_events
+      WHERE ip = ? AND event_type = ? AND created_at >= ?
+    `).get(ipHash, String(eventType), since);
+    return row && row.t ? Number(row.t) : null;
+  } catch (_) {
+    return null;
+  }
+}
 
-// 5 attempts per minute per IP for account registration
-const signupRateLimiter = createRateLimiter({
+/**
+ * Persistent SQLite-backed sliding-window rate limiter keyed by HMAC blind-indexed IP.
+ * Survives server restarts and stores ZERO plaintext IPs.
+ */
+function createPersistentRateLimiter({ eventType, windowMs = DAY_MS, max = 20, message }) {
+  return function persistentRateLimiter(req, res, next) {
+    const ip = getClientIp(req);
+    const limit = Math.max(1, Number(max) || 1);
+    const count = countEventsForIp(ip, eventType, windowMs);
+    if (count >= limit) {
+      const oldest = getOldestEventTimeForIp(ip, eventType, windowMs) || Date.now();
+      const retryAfter = Math.max(1, Math.ceil((oldest + windowMs - Date.now()) / 1000));
+      res.setHeader('Retry-After', String(retryAfter));
+      res.setHeader('X-RateLimit-Limit', String(limit));
+      res.setHeader('X-RateLimit-Remaining', '0');
+      res.setHeader('X-RateLimit-Window', '86400');
+      return res.status(429).json({
+        error: 'rate_limit_exceeded',
+        window: '24h',
+        limit,
+        retryAfterSeconds: retryAfter,
+        message: message || `24-hour limit (${limit}) reached. Please try again in ${Math.ceil(retryAfter / 60)} min.`,
+        correlationId: req.correlationId,
+      });
+    }
+    recordIpEvent(ip, eventType);
+    res.setHeader('X-RateLimit-Limit', String(limit));
+    res.setHeader('X-RateLimit-Remaining', String(Math.max(0, limit - count - 1)));
+    res.setHeader('X-RateLimit-Window', '86400');
+    next();
+  };
+}
+
+function chainLimiters(...limiters) {
+  return function chainedLimiter(req, res, next) {
+    let idx = 0;
+    const step = (err) => {
+      if (err) return next(err);
+      if (idx >= limiters.length) return next();
+      const fn = limiters[idx++];
+      fn(req, res, step);
+    };
+    step();
+  };
+}
+
+const LOGIN_24H_MAX = Math.max(1, parseInt(process.env.FOMOJI_LOGIN_24H_MAX || '20', 10) || 20);
+const SIGNUP_24H_MAX = Math.max(1, parseInt(process.env.FOMOJI_SIGNUP_24H_MAX || '5', 10) || 5);
+
+// Burst (5/min in-memory) + Persistent 24-hour cap (SQLite, encrypted/blind-indexed IP)
+const _loginBurstLimiter = createRateLimiter({
   windowMs: 60 * 1000,
   max: 5,
-  message: 'Too many account creation attempts. Please wait 1 minute before trying again.',
+  message: 'Too many sign-in attempts. Please wait 1 minute before trying again.',
 });
+const login24hRateLimiter = createPersistentRateLimiter({
+  eventType: 'login_attempt_24h',
+  windowMs: DAY_MS,
+  max: LOGIN_24H_MAX,
+  message: `Sign-in limit reached (max ${LOGIN_24H_MAX} attempts per 24 hours). Please try again later.`,
+});
+const loginRateLimiter = chainLimiters(_loginBurstLimiter, login24hRateLimiter);
+
+const _signupBurstLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 5,
+  message: 'Too many sign-up attempts. Please wait 1 minute before trying again.',
+});
+const signup24hRateLimiter = createPersistentRateLimiter({
+  eventType: 'signup_attempt_24h',
+  windowMs: DAY_MS,
+  max: SIGNUP_24H_MAX,
+  message: `Sign-up limit reached (max ${SIGNUP_24H_MAX} accounts/attempts per 24 hours). Please try again later.`,
+});
+const signupRateLimiter = chainLimiters(_signupBurstLimiter, signup24hRateLimiter);
 
 // 3 attempts per hour (3600s) per IP for password reset
 const passwordResetRateLimiter = createRateLimiter({
@@ -382,6 +470,24 @@ function catBrowserExclusivityMiddleware(req, res, next) {
     return next();
   }
 
+  // Allow OAuth provider callbacks ONLY when they carry a valid non-expired one-time DB state
+  // (enables isolated system-browser loopback auth callbacks without opening the rest of Fomoji).
+  const oauthCbMatch = /^\/api\/auth\/(google|github|microsoft|apple|meta|facebook)\/callback$/i.exec(req.path || '');
+  if (oauthCbMatch) {
+    const p = req.method === 'POST' ? (req.body || {}) : (req.query || {});
+    const st = typeof p.state === 'string' ? p.state : '';
+    const provKey = oauthCbMatch[1].toLowerCase() === 'facebook' ? 'meta' : oauthCbMatch[1].toLowerCase();
+    if (st) {
+      try {
+        const db = require('./db');
+        const row = db
+          .prepare(`SELECT state FROM oauth_states WHERE state = ? AND provider = ? AND expires_at >= datetime('now')`)
+          .get(st, provKey);
+        if (row) return next();
+      } catch (_) {}
+    }
+  }
+
   // Allow strictly bearer-token API status/session calls for already-paired CLI tokens.
   // Never serves HTML, JS, CSS, or static files.
   const isConnectorBearerApi =
@@ -443,13 +549,22 @@ module.exports = {
   securityHeadersMiddleware,
   corsMiddleware,
   getClientIp,
+  hashIpForLookup,
+  encryptIp,
+  decryptIp,
   isIpBanned,
   banIp,
   recordIpEvent,
   countDistinctUsersForIp,
   countEventsForIp,
+  getOldestEventTimeForIp,
   DAY_MS,
+  LOGIN_24H_MAX,
+  SIGNUP_24H_MAX,
   createRateLimiter,
+  createPersistentRateLimiter,
+  login24hRateLimiter,
+  signup24hRateLimiter,
   loginRateLimiter,
   signupRateLimiter,
   passwordResetRateLimiter,

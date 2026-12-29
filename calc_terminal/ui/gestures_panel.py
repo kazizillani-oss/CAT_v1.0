@@ -79,7 +79,6 @@ if TEXTUAL_AVAILABLE:
         #gestures-box {
             width: 80; max-width: 96%; height: auto; max-height: 90%;
             background: $surface;
-            border: tall;
             border-top: tall $surface-highlight;
             border-left: tall $surface-highlight;
             border-bottom: tall $surface-shadow;

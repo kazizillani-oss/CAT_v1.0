@@ -475,22 +475,31 @@ def get_cat_routine_display(
 
     short_greeting = data["numbered"].split(">", 1)[-1].strip() if ">" in data["numbered"] else data["numbered"]
 
+    art_w = max((len(ln) for ln in data["art_lines"]), default=28)
     art = "\n".join(f"[{accent_hex} b]{line}[/]" for line in data["art_lines"])
     mode_part = f"[{accent_hex} b]{mode_icon} {mode_label} Mode[/] · " if mode_label else ""
 
-    # Portrait mode: Display CAT 3D ASCII greeting art + full status
+    # Portrait mode: Display CAT 3D ASCII greeting art when it fits + full status
     if is_portrait:
         badge = f"  {mode_part}[{accent_hex}]⚡[/] [b]{data['period_icon']} {data['time_str']}[/] · [{text_faint_hex}]{data['period_name']}[/]"
         greeting = f"  [{accent_hex} b]{data['numbered']}[/]"
         sub_greeting = f"  [{text_muted_hex}]{data['feline']}[/]"
-        return f"{art}\n\n{badge}\n{greeting}\n{sub_greeting}"
+        if card_width >= art_w + 1:
+            return f"{art}\n\n{badge}\n{greeting}\n{sub_greeting}"
+        return f"{badge}\n{greeting}\n{sub_greeting}"
 
-    line1 = f"  [{accent_hex} b]/\\_/\\ [/] {mode_part}[b]{data['period_icon']} Routine {data['time_str']}[/]  [{text_faint_hex}]{data['period_name']}[/]"
-    line2 = f"  [{accent_hex} b](o.o)[/] [{accent_hex} b]{short_greeting}[/]"
+    # Compact status lines so 3-column CAT card NEVER truncates "Routine 6:3..."!
+    # Space before [/] ensures Rich NEVER interprets the right ear backslash as escaping [/]!
+    if card_width < 48:
+        short_mode = f"{mode_icon} {mode_label}" if mode_label else "CAT"
+        line1 = f"  [{accent_hex} b]/\\_/\\ [/][{accent_hex} b]{short_mode}[/] · {data['time_str']}"
+        line2 = f"  [{accent_hex} b](o.o)[/] [{text_muted_hex}]{short_greeting[:max(12, card_width - 10)]}[/]"
+    else:
+        line1 = f"  [{accent_hex} b]/\\_/\\ [/]{mode_part}[b]{data['period_icon']} {data['time_str']}[/]  [{text_faint_hex}]{data['period_name']}[/]"
+        line2 = f"  [{accent_hex} b](o.o)[/] [{accent_hex} b]{short_greeting}[/]"
 
-    # Wide landscape mode / fullscreen terminal: Always show the 3D ASCII greeting art!
-    # Only omit in ultra-constrained compact cards (width < 14).
-    if card_width >= 14:
+    # Only show wide 3D block word when the card can actually hold it without shredding!
+    if card_width >= art_w + 1:
         return f"{art}\n\n{line1}\n{line2}"
 
     return f"{line1}\n{line2}"

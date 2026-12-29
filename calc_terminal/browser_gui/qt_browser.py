@@ -2148,6 +2148,13 @@ class CATBrowserWindow(QMainWindow):
                                         b"(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 CATBrowser/1.0.0",
                                     )
                                     info.setHttpHeader(b"X-CAT-Vault-Token", self._token)
+                                    try:
+                                        from .security_guard import fomoji_enclave_headers
+                                        for hk, hv in fomoji_enclave_headers().items():
+                                            if hk.lower() != "x-cat-vault-token":
+                                                info.setHttpHeader(hk.encode("latin-1"), str(hv).encode("latin-1"))
+                                    except Exception:
+                                        pass
                                 elif self._block_trackers and _is_tracker_host(host):
                                     info.block(True)
                             except Exception:

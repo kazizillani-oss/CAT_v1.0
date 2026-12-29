@@ -116,7 +116,6 @@ if TEXTUAL_AVAILABLE:
         #mcp-box {
             width: 92; max-width: 100%; height: auto; max-height: 92%;
             background: $surface;
-            border: tall;
             border-top: tall $surface-highlight;
             border-left: tall $surface-highlight;
             border-bottom: tall $surface-shadow;
@@ -354,7 +353,6 @@ if TEXTUAL_AVAILABLE:
         _AddMcpForm { align: center middle; background: $app-background 70%; }
         #amf-box {
             width: 66; height: auto; max-height: 92%; background: $surface;
-            border: tall;
             border-top: tall $surface-highlight;
             border-left: tall $surface-highlight;
             border-bottom: tall $surface-shadow;

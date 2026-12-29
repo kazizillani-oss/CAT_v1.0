@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 from .agent_pool import AgentResearchPool, AgentWorkflowMonitor
+from .auth_bridge import AuthBridgeGuard, HOST_AUTH_BRIDGE_JS, HostOAuthController
 from .error_pages import ERROR_PAGE_MAP, build_error_page_url, render_error_page
 from .history_store import BrowserHistoryStore
 from .platform_shell import (
@@ -347,6 +348,12 @@ class CATWryBrowser:
         self._hwnd_kind = get_parent_hwnd_kind()
 
         self.vault = FomojiVaultStore()
+        self.host_auth = HostOAuthController()
+        self.auth_bridge = AuthBridgeGuard(
+            on_start=lambda prov: self.host_auth.start_system_browser_login(prov),
+            on_get_summary=self.host_auth.get_session_summary,
+            on_logout=self.host_auth.logout,
+        )
         self.crash_guard = ProcessFailedGuard(browser_restart_cooldown_s=30.0)
         self.task_monitor = WryTaskMonitor()
         self.history = BrowserHistoryStore(self._data_dir)
@@ -459,7 +466,7 @@ class CATWryBrowser:
             autoplay=True,
             javascript_enabled=True,
             hotkeys_zoom=True,
-            initialization_script=LOCKDOWN_INIT_SCRIPT,
+            initialization_script=LOCKDOWN_INIT_SCRIPT + "\n" + HOST_AUTH_BRIDGE_JS,
             custom_protocols={"cat": self._proto_handler},
             web_context=self._web_context,
             ipc_handler=self._handle_ipc,
@@ -1017,6 +1024,18 @@ class CATWryBrowser:
             self._shell_ready = True
             self._push_shell_state(force=True)
             self.monitor.maybe_flush(force=True)
+        elif cmd == "auth_bridge":
+            result = self.auth_bridge.dispatch(
+                data,
+                caller_origin=str(data.get("origin") or ""),
+                is_top_frame=data.get("isTopFrame") is True,
+            )
+            payload = json.dumps(result.to_dict(), separators=(",", ":"))
+            if self._shell_view is not None and not self._closing:
+                try:
+                    self._shell_view.eval_js(f"window.__catAuthBridgeResult && window.__catAuthBridgeResult({payload});")
+                except Exception:
+                    pass
         elif cmd == "window_close":
             self.shell.close()
         elif cmd == "window_minimize":

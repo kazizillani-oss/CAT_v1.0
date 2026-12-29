@@ -10,6 +10,8 @@ const {
   signupRateLimiter,
   passwordResetRateLimiter,
   getClientIp,
+  hashIpForLookup,
+  encryptIp,
   isIpBanned,
   banIp,
   recordIpEvent,
@@ -25,10 +27,35 @@ const router = express.Router();
 // GET /session, so an expired guest never keeps acting on an identity
 // the spec says must expire.
 function isExpired(user) {
-  return user.identity_type === 'TEMPORARY' && user.expires_at && new Date(user.expires_at).getTime() < Date.now();
+  return user.identity_type === 'TEMPORARY' && user.expires_at && new Date(user.expires_at).getTime() <= Date.now();
+}
+
+function purgeExpiredGuests() {
+  try {
+    const nowIso = new Date().toISOString();
+    const res = db.prepare(
+      `DELETE FROM users WHERE identity_type IN ('TEMPORARY', 'GUEST') AND expires_at IS NOT NULL AND expires_at <= ?`
+    ).run(nowIso);
+    return Number(res && res.changes) || 0;
+  } catch (_) {
+    return 0;
+  }
+}
+
+function deleteGuestById(userId) {
+  if (!userId) return 0;
+  try {
+    const res = db.prepare(
+      `DELETE FROM users WHERE id = ? AND identity_type IN ('TEMPORARY', 'GUEST')`
+    ).run(userId);
+    return Number(res && res.changes) || 0;
+  } catch (_) {
+    return 0;
+  }
 }
 
 function requireAuth(req, res, next) {
+  purgeExpiredGuests();
   if (!req.session.userId) return res.status(401).json({ error: 'not_authenticated' });
   const user = db.prepare(`SELECT identity_type, expires_at FROM users WHERE id = ?`).get(req.session.userId);
   if (!user) {
@@ -36,6 +63,7 @@ function requireAuth(req, res, next) {
     return res.status(401).json({ error: 'not_authenticated' });
   }
   if (isExpired(user)) {
+    deleteGuestById(req.session.userId);
     req.session.destroy(() => {});
     return res.status(401).json({ error: 'expired' });
   }
@@ -109,8 +137,11 @@ function publicCredential(row) {
 
 // Who am I, if anyone
 router.get('/session', (req, res) => {
+  purgeExpiredGuests();
+  const cookieHeader = req.get('cookie') || '';
+  const hasLogoutCookie = /(?:^|;\s*)fomoji_logged_out=1(?:;|$)/.test(cookieHeader);
   // 1. If not yet in session, check Bearer token, query token, or local CAT connector on loopback
-  if (!req.session.userId && !req.session.loggedOut) {
+  if (!req.session.userId && !req.session.loggedOut && !hasLogoutCookie) {
     let token = null;
     const authHeader = req.get('authorization') || '';
     const match = /^Bearer\s+(fct_[A-Za-z0-9_-]+)$/.exec(authHeader.trim());
@@ -155,6 +186,7 @@ router.get('/session', (req, res) => {
   if (!req.session.userId) return res.json({ user: null });
   const user = db.prepare(`SELECT * FROM users WHERE id = ?`).get(req.session.userId);
   if (!user || isExpired(user)) {
+    if (user && isExpired(user)) deleteGuestById(user.id);
     req.session.destroy(() => {});
     return res.json({ user: null });
   }
@@ -162,16 +194,16 @@ router.get('/session', (req, res) => {
 });
 
 router.post('/logout', (req, res) => {
+  const uid = req.session && req.session.userId ? req.session.userId : null;
+  if (uid) {
+    // Delete expired guest accounts immediately on logout (keep non-expired guests blocked by IP TTL reaper)
+    purgeExpiredGuests();
+  }
   req.session.loggedOut = true;
+  req.session.userId = null;
   req.session.destroy((err) => {
-    // Destroying the session removes it server-side, but express-session
-    // does NOT send a Set-Cookie to expire the cookie itself unless we
-    // ask it to — without this, the browser keeps holding onto the old
-    // (now-meaningless) fomoji.sid cookie. Harmless on its own since the
-    // server no longer recognizes it, but clearing it explicitly is what
-    // makes "signed out" true client-side too, immediately, rather than
-    // relying on every caller to also drop local state correctly.
     res.clearCookie('fomoji.sid');
+    res.cookie('fomoji_logged_out', '1', { httpOnly: true, sameSite: 'lax', path: '/' });
     try {
       const os = require('os');
       const path = require('path');
@@ -230,6 +262,7 @@ router.post('/password/register', signupRateLimiter, (req, res) => {
   ).run(internalId, fomojiId, (name || '').trim() || username, username, email || null, passwordHash, recoveryCodeHash);
 
   req.session.userId = internalId;
+  res.clearCookie('fomoji_logged_out', { path: '/' });
   logEvent(internalId, 'account_created', 'password');
 
   const user = db.prepare(`SELECT * FROM users WHERE id = ?`).get(internalId);
@@ -244,8 +277,8 @@ router.post('/password/register', signupRateLimiter, (req, res) => {
 // server-side (see connectorPermissions.RESTRICTED_IDENTITY_TYPES) no
 // matter what an application asks for, and the account itself expires.
 // ---------------------------------------------------------------------
-const TEMP_MAX_HOURS = 2; // strictly 2-hour maximum lifetime for temporary/guest accounts
-const TEMP_DEFAULT_HOURS = 2;
+const TEMP_MAX_HOURS = 3; // strictly 3-hour maximum lifetime for temporary/guest accounts
+const TEMP_DEFAULT_HOURS = 3;
 
 function _checkBanResponse(res, ip) {
   const ban = isIpBanned(ip);
@@ -262,13 +295,16 @@ function _checkBanResponse(res, ip) {
 }
 
 router.post('/temporary/create', signupRateLimiter, (req, res) => {
+  purgeExpiredGuests();
   const ip = getClientIp(req);
   if (_checkBanResponse(res, ip)) return;
 
-  // Enforce max 1 active guest/temporary account per IP; repeated attempts ban the IP.
+  // Enforce max 1 active guest/temporary account per IP (blind-indexed lookup; encrypted at rest).
+  const ipHash = hashIpForLookup(ip);
+  const ipEnc = encryptIp(ip);
   const activeGuest = db.prepare(
-    `SELECT id FROM users WHERE created_ip = ? AND identity_type IN ('TEMPORARY', 'GUEST') AND (expires_at IS NULL OR expires_at > ?)`
-  ).get(ip, new Date().toISOString());
+    `SELECT id FROM users WHERE created_ip_hash = ? AND identity_type IN ('TEMPORARY', 'GUEST') AND (expires_at IS NULL OR expires_at > ?)`
+  ).get(ipHash, new Date().toISOString());
   if (activeGuest) {
     banIp(ip, 'multiple_guest_accounts', DAY_MS);
     return res.status(403).json({
@@ -289,8 +325,8 @@ router.post('/temporary/create', signupRateLimiter, (req, res) => {
 
   const internalId = randomInternalId();
   db.prepare(
-    `INSERT INTO users (id, fomoji_id, name, identity_type, expires_at, created_ip) VALUES (?, ?, ?, 'TEMPORARY', ?, ?)`
-  ).run(internalId, fomojiId, (name || '').trim() || 'Guest', expiresAt, ip);
+    `INSERT INTO users (id, fomoji_id, name, identity_type, expires_at, created_ip, created_ip_hash) VALUES (?, ?, ?, 'TEMPORARY', ?, ?, ?)`
+  ).run(internalId, fomojiId, (name || '').trim() || 'Guest', expiresAt, ipEnc, ipHash);
 
   req.session.userId = internalId;
   logEvent(internalId, 'account_created', 'temporary');
@@ -606,4 +642,4 @@ function handleAccountDeletion(req, res) {
 router.delete('/account', handleAccountDeletion);
 router.post('/account/delete', handleAccountDeletion);
 
-module.exports = { router, requireAuth };
+module.exports = { router, requireAuth, purgeExpiredGuests, deleteGuestById };

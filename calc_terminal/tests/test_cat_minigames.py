@@ -199,12 +199,19 @@ def test_compact_panel_no_controller_themed_tabs_and_auto_win():
             await pilot.pause(0.15)
             assert panel._game.px > px0
 
+            # Keyboard-only nav: AI / Reset / Close pills removed, selection highlight disabled!
+            assert panel.ALLOW_SELECT is False
+            assert len(panel.query("#mg-tab-ai")) == 0
+            assert len(panel.query("#mg-tab-rst")) == 0
+            assert len(panel.query("#mg-tab-close")) == 0
+            assert panel.query_one("#mg-canvas").allow_select is False
+
             # Toggle Smart CAT AI Auto-Pilot via 'p'
             panel.switch_game("mario")
             await pilot.press("p")
             await pilot.pause(0.05)
             assert panel._autopilot is True
-            assert panel.query_one("#mg-tab-ai", _CompactPill).has_class("mg-ai-on")
+            assert "AI:ON" in str(panel.query_one("#mg-hint").render())
             for _ in range(10):
                 panel._tick()
             assert panel._game.game_over is False
@@ -334,8 +341,8 @@ def test_chibi_sprite_sheet_portrait_responsive_and_floating_close():
             for sz in ((40, 24), (64, 36), (100, 32), (136, 44)):
                 await pilot.resize_terminal(sz[0], sz[1])
                 await pilot.pause(0.12)
-                assert panel._view_w <= max(24, sz[0] - 2), (sz, panel._view_w)
-                assert panel._view_h <= 20, (sz, panel._view_h)
+                assert panel._view_w == max(24, int(panel.size.width) - 2), (sz, panel.size.width, panel._view_w)
+                assert panel._view_h <= 26, (sz, panel._view_h)
                 if sz[0] <= 54:
                     t0 = str(panel.query_one("#mg-tab-mario", _CompactPill).render())
                     assert "Cat The Rescuer" not in t0
@@ -455,3 +462,98 @@ def test_chat_hides_while_playing_and_esc_closes_arcade_not_stream():
             app.action_cancel_streaming = orig_cancel
 
     asyncio.run(_run())
+
+
+def test_fruits_bosses_obstacles_weather_and_3d_titles():
+    from calc_terminal.ui.cat_minigames import (
+        BOSS_MECHA_RAT,
+        FRUIT_SPRITES,
+        OBST_BARREL,
+        OBST_CONE,
+        OBST_DRONE,
+        _TITLE_3D_ART,
+        _apply_weather_and_time,
+    )
+    assert {"apple", "orange", "grapes", "strawberry", "starfruit", "crystal"}.issubset(FRUIT_SPRITES.keys())
+    assert OBST_CONE and OBST_BARREL and OBST_DRONE and BOSS_MECHA_RAT
+    assert {"PLAY", "GAME OVER", "TRY AGAIN", "YOU WIN", "BOSS"}.issubset(_TITLE_3D_ART.keys())
+
+    # Cat-Tail spawns fruits & crystal triggers rainbow tail
+    s = CatSnakeGame()
+    assert len(s.mice) >= 1 and s.mice[0][3] in FRUIT_SPRITES
+    hx, hy = s.body[0]
+    s.mice = [[hx + 1, hy, 999, "crystal"]]
+    s.dir = (1, 0)
+    s.next_dir = (1, 0)
+    s.step()
+    assert s.rainbow_ticks > 0
+
+    # Cat Mario has a King Rat boss with hp=3 guarding the flagpole
+    m = CatMarioGame()
+    assert m.boss[3] == 3
+    # Weather & day/night overlay runs on canvas
+    phase, weather = _apply_weather_and_time(m.render(), 42, 240)
+    assert phase in ("DAY", "SUNSET", "NIGHT", "DAWN")
+    assert weather in ("CLEAR", "RAIN", "SNOW", "FIREFLIES")
+
+    # Cat Rush spawns Turbo Mecha-Mouse Boss at >= 150 pts
+    r = CatRushGame()
+    assert r.boss_hp == 0
+    r.score = 160
+    r.step()
+    assert r.boss_hp == 3
+
+
+def test_full_area_scaling_rain_storm_and_single_lucky_q():
+    # Native 1:1 viewport rendering (zero nearest-neighbor stretching/duplication!)
+    m = CatMarioGame(width=118, height=22)
+    m.ticks = 10
+    m.score = 10
+    m.level_weather = "RAIN"  # ONE weather per level (RAIN/SPRING/WINTER 99%, FIREFLIES 1%)
+    m.enemies[0][0] = 20.0  # trigger floating '!' danger badge
+    cv_r = m.render()
+    rt = cv_r.to_rich_text()
+    lines = rt.plain.splitlines()
+    assert len(lines) == 22
+    assert all(len(ln) == 118 for ln in lines)
+    assert "DAY/RAIN" in lines[0]
+    assert "FLAG 150m" in lines[0]
+    assert "DAY/RAIN" not in lines[1]
+    assert "BOSS" not in rt.plain
+
+    # Floating '!' alert pill sits strictly ABOVE kitty's head/cap (never on nose/eyes!)
+    bang_labels = [lbl for lbl in cv_r._labels if "!" in lbl[2]]
+    assert len(bang_labels) >= 1
+    k_top_row = int(round(m.py + 1)) - 6
+    assert bang_labels[0][1] < k_top_row
+
+    # Brick headroom clears standing kitty & lucky '?' blocks are standalone 4-col gold blocks
+    g = m.ground_y
+    assert all(by <= g - 8 for _bx, by, _bw, _q in m.blocks)
+    assert all(bw == 4 for _bx, _by, bw, is_q in m.blocks if is_q)
+
+    # Storm clouds darkened the sky & added slanted cyan rain streaks
+    top_colors = {cv_r.px[y][x] for y in range(2, 8) for x in range(0, cv_r.w)}
+    assert "#1e293b" in top_colors and "#0f172a" in top_colors
+    rain_colors = {cv_r.px[y][x] for y in range(8, cv_r.ph - 5) for x in range(0, cv_r.w)}
+    assert "#38bdf8" in rain_colors and "#e0f2fe" in rain_colors
+
+    # Weather stays FIXED for the entire level (never cycling rapidly across ticks!)
+    s = CatSnakeGame(width=84, height=20)
+    s.level_weather = "SPRING"
+    assert "SPRING" in "".join(c for _x, _y, t, *_ in s.render()._labels for c in t)
+    s.ticks = 999
+    assert "SPRING" in "".join(c for _x, _y, t, *_ in s.render()._labels for c in t)
+    r = CatRushGame(width=84, height=20)
+    r.level_weather = "WINTER"
+    assert "WINTER" in "".join(c for _x, _y, t, *_ in r.render()._labels for c in t)
+
+    # Pixel-art '?' glyph inside lucky blocks (never smeared label '??')
+    assert len(m.blocks) >= 10
+
+    # Level 2 is Inside-Castle dungeon level!
+    m.level = 2
+    m._build_level()
+    assert m.is_castle is True
+    assert "CASTLE" in "".join(c for _x, _y, t, *_ in m.render()._labels for c in t)
+

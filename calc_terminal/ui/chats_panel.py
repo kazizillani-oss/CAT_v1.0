@@ -445,8 +445,8 @@ if TEXTUAL_AVAILABLE:
             self._active_id = active_id
             self._workspace_root = workspace_root or ""
             self._selected: Optional[Tuple[str, str]] = None  # (kind, id)
-            self._filter = "current_workspace"
-            self._scope = "current"
+            self._filter = "all"
+            self._scope = "all"
             self._search = ""
             self._collapsed_ws: set = set()
             self._flat_rows: List[Tuple[str, str, Dict]] = []

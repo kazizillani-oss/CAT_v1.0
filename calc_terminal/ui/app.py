@@ -1586,17 +1586,21 @@ Button.cct-perm-close-btn:hover {
 
 /* --------------------------------------------------------------- sidebar -- */
 #cct-sidebar {
-    width: 32; min-width: 0; max-width: 45; height: 100%;
+    width: 32; min-width: 0; max-width: 80; height: 100%;
     background: $surface;
+    border: none;
     border-right: none;
-    transition: width 150ms;
 }
 #cct-sidebar.cct-sidebar-collapsed { border-right: none; }
+.cct-sidebar-fade-edge {
+    width: 100%; height: 1; min-height: 1; max-height: 1;
+    padding: 0; margin: 0; border: none; background: transparent;
+}
 #cct-sidebar-titlebar {
-    height: 3; padding: 0 1; align: center middle; layout: horizontal;
+    height: 1; min-height: 1; max-height: 1;
+    padding: 0 1; align: center middle; layout: horizontal;
     background: $surface-alt;
-    border-top: solid $surface-highlight;
-    border-bottom: solid $surface-dark;
+    border: none;
     overflow: hidden;
 }
 #cct-sidebar-title { height: 1; padding: 0 1; width: 1fr; color: $text; text-style: bold; }
@@ -2036,19 +2040,22 @@ Button.cct-switch.-active {
 #cct-editor {
     height: 100%;
     background: $surface;
-    border: tall $border;
+    border: none;
+    padding: 0;
 }
 #cct-editor-tabs { height: 1fr; }
 #cct-editor-tabs Tabs {
     background: $surface-alt;
     border: none;
+    height: 1;
 }
 #cct-editor-tabs Tab {
-    padding: 0 2;
+    padding: 0 1;
+    height: 1;
     background: transparent;
     color: $text-muted;
     border: none;
-    transition: background 120ms, color 120ms;
+    transition: background 100ms, color 100ms;
 }
 #cct-editor-tabs Tab:hover {
     background: $surface;
@@ -2056,7 +2063,7 @@ Button.cct-switch.-active {
 }
 #cct-editor-tabs Tab.-active {
     background: $surface;
-    color: $text;
+    color: $accent;
     text-style: bold;
 }
 
@@ -2065,8 +2072,7 @@ Button.cct-switch.-active {
     height: 3;
     background: $surface-alt;
     padding: 0 1;
-    border-top: solid $border;
-    border-bottom: solid $border;
+    border: none;
 }
 .cct-editor-findbar Input { width: 1fr; margin-right: 1; }
 /* Warning banner keeps its meaning through color + weight */
@@ -2075,38 +2081,75 @@ Button.cct-switch.-active {
     text-style: bold;
 }
 
-/* Live Preview pane (v0.7.8 editor upgrade) — hidden until the
-   toolbar's Preview pill toggles it on. */
+/* Live Preview & Inline All-Diff pane inside Code Editor */
 #cct-editor-preview {
     height: 1fr; max-height: 45%; display: none;
-    background: $surface; border-top: solid $border;
+    background: $surface; border: none;
     padding: 1 2; overflow-y: auto;
     color: $text-muted;
 }
+#cct-editor-diff {
+    height: 1fr; max-height: 100%; display: none;
+    background: $app-background;
+    border: none;
+    layout: vertical;
+}
+#cct-editor-diff-bar {
+    height: 1; width: 100%; layout: horizontal;
+    background: $surface-alt;
+    padding: 0 1;
+}
+#cct-editor-diff-title {
+    width: 1fr; height: 1; color: $text; text-style: bold;
+    overflow: hidden; text-wrap: nowrap; text-overflow: ellipsis;
+}
+#cct-editor-diff-scroll {
+    height: 1fr; width: 100%;
+    padding: 0 1;
+    overflow-y: auto;
+    overflow-x: auto;
+}
+#cct-editor-diff-body {
+    width: auto;
+    color: $text;
+}
 
-/* Status toolbar: file · language · UTF-8 · Ln/Col · Spaces · Modified · ✕ */
+/* Compact icon-first editor toolbar (ultra-responsive down to 24 cols!) */
 #cct-editor-toolbar {
     height: 1; width: 100%; layout: horizontal;
     background: $surface-alt;
     border: none;
+    overflow: hidden;
 }
-.cct-tb-file { width: 1fr; height: 1; padding: 0 1; color: $text; text-style: bold; }
+.cct-tb-file {
+    width: 1fr; min-width: 6; height: 1; padding: 0 1;
+    color: $text; text-style: bold;
+    overflow: hidden; text-wrap: nowrap; text-overflow: ellipsis;
+}
 .cct-tb-pill {
-    width: auto; height: 1; padding: 0 1; margin: 0 1;
-    color: $text-muted; background: $surface;
+    width: auto; height: 1; padding: 0 1; margin: 0;
+    color: $text-muted; background: transparent;
     border: none;
+    text-wrap: nowrap;
 }
-.cct-tb-pill:hover { color: $text; background: $surface-highlight; }
+.cct-tb-pill:hover { color: $text; background: $surface-highlight 35%; }
 .cct-tb-pill.-on { color: $accent; text-style: bold; }
-.cct-tb-close {
-    width: 3; height: 1; padding: 0;
-    color: $text-muted; content-align: center middle;
-    background: $surface-alt;
+.cct-tb-icon {
+    width: 3; min-width: 3; max-width: 3;
+    height: 1; padding: 0; margin: 0;
+    content-align: center middle;
+    color: $text-muted; background: transparent;
     border: none;
 }
-.cct-tb-close:hover { color: $error; }
-/* ▷ Live Web Preview pill — visible only while an HTML file is the
-   active tab (the editor shows/hides it in _refresh_toolbar). */
+.cct-tb-icon:hover { color: $accent; background: $surface-highlight 35%; text-style: bold; }
+.cct-tb-icon.-on { color: $accent; text-style: bold; }
+.cct-tb-close {
+    width: 3; min-width: 3; max-width: 3; height: 1; padding: 0; margin: 0;
+    color: $text-muted; content-align: center middle;
+    background: transparent;
+    border: none;
+}
+.cct-tb-close:hover { color: $error; background: $error 22%; }
 .cct-tb-pill.cct-tb-run { color: $success; }
 .cct-tb-pill.cct-tb-run:hover { color: $accent; text-style: bold; }
 .cct-tb-pill.cct-tb-split { color: $text-muted; }
@@ -2227,7 +2270,7 @@ Button.cct-switch.-active {
     width: 100%;
     height: auto;
     min-height: 0;
-    padding: 0 1 1 1;
+    padding: 0 0 1 0;
     overflow: hidden;
     scrollbar-size-vertical: 0;
     scrollbar-gutter: auto;
@@ -2235,10 +2278,13 @@ Button.cct-switch.-active {
 }
 #cct-empty-art {
     width: 100%;
+    max-width: 100%;
+    height: auto;
     text-align: center;
     content-align: center middle;
-    min-height: 1;
+    min-height: 6;
     margin: 0;
+    overflow: hidden;
 }
 .cct-dash-line {
     width: 100%;
@@ -2302,74 +2348,50 @@ Screen Button.cct-dash-action {
     height: 3;
     min-height: 3;
     max-height: 3;
-    padding: 0 1;
+    padding: 0;
     margin: 0;
-    background: $surface-alt;
+    background: transparent;
     color: $text;
     text-style: bold;
     content-align: center middle;
-    border: tall;
-    border-top: tall $surface-highlight;
-    border-left: tall $surface-highlight;
-    border-bottom: tall $surface-dark;
-    border-right: tall $surface-dark;
-    tint: $surface-highlight 6%;
-    transition: background 90ms, border 90ms, offset 70ms, tint 90ms;
+    /* Borderless dirt-carved button faded softly on all 4 corners! */
+    border: none;
 }
 .cct-dash-action:hover, Button.cct-dash-action:hover,
 Screen Button.cct-dash-action:hover {
-    background: $accent 28%;
-    color: #ffffff;
+    background: transparent;
+    color: $accent;
     text-style: bold;
-    border: tall;
-    border-top: tall #ffffff;
-    border-left: tall $accent-highlight;
-    border-bottom: tall $accent;
-    border-right: tall $accent;
-    tint: $accent 12%;
+    border: none;
 }
 .cct-dash-action:focus, Button.cct-dash-action:focus,
 Screen Button.cct-dash-action:focus {
-    background: $accent 20%;
-    color: #ffffff;
+    background: transparent;
+    color: $accent;
     text-style: bold;
-    background-tint: transparent;
-    border: tall;
-    border-top: tall #ffffff;
-    border-left: tall $accent-highlight;
-    border-bottom: tall $accent;
-    border-right: tall $accent;
-    tint: $accent 8%;
+    border: none;
 }
 .cct-dash-action.-active, Button.cct-dash-action.-active,
 Screen Button.cct-dash-action.-active {
-    background: $accent 40%;
-    color: #ffffff;
+    background: transparent;
+    color: $accent-highlight;
     text-style: bold;
-    border: tall;
-    border-top: tall $surface-shadow;
-    border-left: tall $surface-shadow;
-    border-bottom: tall $surface-highlight;
-    border-right: tall $surface-highlight;
-    offset-y: 1;
-    tint: $app-background 20%;
+    border: none;
 }
 #cct-dash-columns {
     height: auto;
     width: 100%;
     max-width: 100%;
-    padding-top: 0;
-    padding-bottom: 1;
-    margin-bottom: 0;
+    padding: 0;
+    margin: 0;
     overflow: hidden;
     align: center middle;
     align-horizontal: center;
-    margin: 0 0 1 0;
 }
 #cct-dash-columns.mode-3col {
     layout: grid;
     grid-size: 3;
-    grid-gutter: 0 1;
+    grid-gutter: 0 2;
     width: 96%;
     max-width: 132;
 }
@@ -2388,8 +2410,8 @@ Screen Button.cct-dash-action.-active {
     layout: vertical;
     width: 94%;
     max-width: 52;
-    margin-bottom: 2;
-    padding-bottom: 1;
+    margin-bottom: 1;
+    padding-bottom: 0;
     align-horizontal: center;
 }
 #cct-dash-columns.mode-1col .cct-dash-col,
@@ -2402,51 +2424,52 @@ Screen Button.cct-dash-action.-active {
 .cct-dash-col {
     width: 100%;
     min-width: 22;
-    height: auto;
-    background: $surface;
-    border: tall;
-    border-top: tall $surface-highlight;
-    border-left: tall $surface-highlight;
-    border-bottom: tall $surface-shadow;
-    border-right: tall $surface-shadow;
-    tint: $surface-highlight 3%;
-    padding: 0 1;
+    height: 100%;
+    background: transparent;
+    /* Borderless subterranean cave carved into voxel dirt & cobblestone with 4-corner fade! */
+    border: none;
+    padding: 0;
     margin: 0;
-    transition: border 100ms, tint 100ms;
+}
+.cct-cave-pad {
+    height: 1;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+    background: transparent;
 }
 .cct-dash-col:hover, .cct-dash-col:focus-within {
-    border: tall;
-    border-top: tall $accent-highlight;
-    border-left: tall $accent-highlight;
-    border-bottom: tall $accent-shadow;
-    border-right: tall $accent-shadow;
-    tint: $accent 6%;
+    border: none;
+    background: transparent;
 }
 .cct-dash-col Static {
     text-wrap: nowrap;
     overflow-x: hidden;
     text-overflow: ellipsis;
+    background: transparent;
 }
 .cct-dash-col-title {
     color: $accent;
     padding-bottom: 0;
     margin-bottom: 0;
-    border-bottom: tall $surface-shadow;
+    border: none;
     text-style: bold;
     content-align: center middle;
     text-wrap: nowrap;
     overflow-x: hidden;
     text-overflow: ellipsis;
+    background: transparent;
 }
 .cct-dash-row {
     color: $text-muted;
     height: 1;
-    padding: 0 1;
-    transition: color 100ms, background 100ms;
+    padding: 0;
+    background: transparent;
+    transition: color 100ms;
 }
 .cct-dash-row:hover {
     color: #ffffff;
-    background: $surface-alt;
+    background: transparent;
 }
 .cct-dash-nb-subtitle {
     color: $accent;
@@ -2515,8 +2538,8 @@ Screen Button.cct-dash-action.-active {
 #cct-workspace-main { overflow: hidden; }
 #cct-workspace-body { overflow: hidden; layout: horizontal; }
 #cct-chat-col { width: 1fr; min-width: 24; height: 100%; overflow: hidden; }
-#cct-right-pane { width: 44; min-width: 24; height: 100%; overflow: hidden; border-left: solid $border; }
-#cct-conversation { overflow-y: auto; overflow-x: hidden; padding: 0 1; scrollbar-size: 2 1; scrollbar-gutter: stable; scrollbar-color: #565f89 #14151f; scrollbar-color-hover: #7aa2f7 #1a1b26; scrollbar-color-active: #bb9af7 #101018; }
+#cct-right-pane { width: 44; min-width: 24; height: 100%; overflow: hidden; border: none; }
+#cct-conversation { overflow-y: auto; overflow-x: hidden; padding: 0; scrollbar-size: 2 1; scrollbar-gutter: auto; scrollbar-color: #565f89 #14151f; scrollbar-color-hover: #7aa2f7 #1a1b26; scrollbar-color-active: #bb9af7 #101018; }
 #cct-composer { min-height: 5; }
 
 /* -------------------- PORTRAIT RESPONSIVE RULES -------------------- */
@@ -2721,19 +2744,22 @@ Screen Button.cct-dash-action.-active {
     border-left: none !important;
 }
 #cct-tb-close {
+    width: 3;
+    min-width: 3;
+    max-width: 3;
     height: 1;
     min-height: 1;
     max-height: 1;
     border: none;
-    background: $surface-alt;
+    background: transparent;
     color: $text-muted;
-    padding: 0 1;
-    min-width: 7;
+    padding: 0;
+    content-align: center middle;
     text-style: bold;
 }
 #cct-tb-close:hover {
     color: $error;
-    background: $surface-highlight 25%;
+    background: $error 22%;
 }
 .is-portrait #cct-cmdpalette,
 #cct-workspace.is-portrait #cct-cmdpalette {
@@ -3035,21 +3061,8 @@ if TEXTUAL_AVAILABLE:
                 _th.Thread(target=_ext.startup, daemon=True, name="cat-ext-startup").start()
             except Exception:
                 pass
-            # Unified Retro Blue BIOS Boot Animation & Welcome Screen:
-            # push WelcomeModal as the VERY FIRST frame in on_mount (before
-            # dashboard/header/autoload work) so there is zero blank blue flash
-            # or separate pre-welcome screen on launch.
-            _show_welcome = not (
-                os.environ.get("PYTEST_CURRENT_TEST")
-                or getattr(self, "is_headless", False)
-                or getattr(self, "_suppress_welcome_modal", False)
-            )
-            if _show_welcome:
-                try:
-                    from .welcome_modal import WelcomeModal
-                    self.push_screen(WelcomeModal(), self._on_welcome_finished)
-                except Exception:
-                    pass
+            # Startup goes straight to the live Dashboard (startup Welcome greeting
+            # modal removed per user request; /welcome remains available manually).
             self._show_dashboard_home()
             self._refresh_header_breadcrumb()
             self._refresh_header_right()
@@ -3068,7 +3081,7 @@ if TEXTUAL_AVAILABLE:
             except Exception:
                 pass
             # v0.7.10: drain preview-subsystem events onto the UI thread.
-            _drain_cadence = 0.8 if os.environ.get("CAT_ECO_MODE") == "1" else 0.3
+            _drain_cadence = 0.8
             self.set_interval(_drain_cadence, self._drain_preview_events)
             # v0.7.9.5: install the aicore failover hook so provider
             # switchovers surface in the chat ("⚠ ... Switching to Backup
@@ -3085,6 +3098,17 @@ if TEXTUAL_AVAILABLE:
             self.set_interval(1.6, self._tick_idle_animation)
             # Apply CAT's custom theme-synced terminal cursor (DECSCUSR + OSC 12)
             try:
+                from ..fomoji_auth import start_guest_watchdog
+                def _on_guest_expire():
+                    try:
+                        self.call_from_thread(self.exit, message="Guest session expired (3-hour limit reached).")
+                    except Exception:
+                        import os as _os
+                        _os._exit(0)
+                start_guest_watchdog(on_expire=_on_guest_expire)
+            except Exception:
+                pass
+            try:
                 from . import cat_cursor
                 cat_cursor.apply_cat_cursor(app=self)
             except Exception:
@@ -3094,7 +3118,7 @@ if TEXTUAL_AVAILABLE:
             # WINDOW_BUFFER_SIZE_EVENT (prevents frozen half-width smear).
             if not (os.environ.get("PYTEST_CURRENT_TEST") or getattr(self, "is_headless", False)):
                 try:
-                    self.set_interval(0.30, self._sync_console_size_tick)
+                    self.set_interval(1.2, self._sync_console_size_tick)
                 except Exception:
                     pass
             try:
@@ -3669,7 +3693,8 @@ if TEXTUAL_AVAILABLE:
                 # there's no visible flash of the expanded panel.
                 try:
                     from .resizers import EXPLORER_DEFAULT_WIDTH
-                    if self._workspace_shell.is_portrait():
+                    if self._workspace_shell.is_portrait() or not getattr(self._workspace_shell, "_explorer_manually_opened", False):
+                        self._workspace_shell.explorer.display = False
                         self._workspace_shell.explorer.set_width(0)
                     else:
                         if not self._workspace_shell.explorer.display:
@@ -3847,15 +3872,13 @@ if TEXTUAL_AVAILABLE:
                 pass
 
         def _persist_sidebar_state(self, collapsed):
-            """Explorer open/closed state survives restarts (spec v0.7.4:
-            "The state should be remembered until the user changes it")
-            — stored in ~/.cct_config.json alongside the other scalar
-            UI settings."""
+            """Keep Explorer defaulting to collapsed on fresh launch so users
+            always get a clean startup canvas and open Explorer on demand."""
             try:
                 from .. import config as cct_config
                 cfg = cct_config.load_config()
-                if bool(cfg.sidebar_collapsed) != collapsed:
-                    cfg.sidebar_collapsed = collapsed
+                if not bool(cfg.sidebar_collapsed):
+                    cfg.sidebar_collapsed = True
                     cct_config.save_config(cfg)
             except Exception:
                 pass
@@ -3966,20 +3989,21 @@ if TEXTUAL_AVAILABLE:
         def _user_panel_values(self):
             """Live value snapshot for the User panel."""
             user = {}
+            is_guest = False
+            guest_remaining = None
             try:
-                from ..fomoji_auth import get_identity, get_user_email
+                from ..fomoji_auth import get_identity, get_user_email, is_guest_session, get_guest_remaining_seconds
                 ident = get_identity()
-                email = get_user_email()
+                is_guest = is_guest_session()
+                if is_guest:
+                    guest_remaining = get_guest_remaining_seconds()
                 if ident:
                     user = {
-                        "name": ident.get("name", "User"),
-                        "email": ident.get("email") or email,
+                        "name": ident.get("name", "Guest User" if is_guest else "User"),
+                        "email": "" if is_guest else (ident.get("email") or get_user_email()),
                         "fomojiId": ident.get("fomojiId", ""),
-                    }
-                elif email:
-                    user = {
-                        "name": os.environ.get("USERNAME", "User"),
-                        "email": email,
+                        "identityType": ident.get("identityType", "TEMPORARY" if is_guest else "PERSON"),
+                        "is_guest": is_guest,
                     }
             except Exception:
                 pass
@@ -4003,6 +4027,8 @@ if TEXTUAL_AVAILABLE:
                     prov_lbl = model_lbl.split("/", 1)[0].upper()
             return {
                 "user": user,
+                "is_guest": is_guest,
+                "guest_remaining": guest_remaining,
                 "model": model_lbl,
                 "provider": prov_lbl or "not configured",
                 "memory": f"{memory_turns} turns",
@@ -4587,10 +4613,20 @@ if TEXTUAL_AVAILABLE:
                 self._system_note(f"Could not export: {e}")
 
         def _generate_quick_title(self, text: str) -> str:
-            """Derives a concise, smart title (3-6 words, <= 28 chars) from prompt text."""
+            """Derives a concise, smart title: greeting-only chats become 'Greeting';
+            longer chats receive a clean topic summary (<= 32 chars)."""
             if not text:
                 return "New Chat"
             clean = text.strip()
+            low_norm = re.sub(r"[^a-z0-9\s]+", "", clean.lower()).strip()
+            _greetings = {
+                "hi", "hii", "hiii", "hello", "helo", "hey", "heyy", "yo",
+                "sup", "hola", "namaste", "gm", "gn", "good morning",
+                "good afternoon", "good evening", "good night", "hi there",
+                "hello there", "hey there", "whats up", "how are you",
+            }
+            if low_norm in _greetings or (len(low_norm.split()) <= 2 and any(g == low_norm for g in _greetings)):
+                return "Greeting"
             lines = [l.strip() for l in clean.splitlines() if l.strip()]
             first_line = lines[0] if lines else clean
             first_line = re.sub(r'^[#*\->\s]+', '', first_line).strip()
@@ -4601,8 +4637,8 @@ if TEXTUAL_AVAILABLE:
                     first_line = first_line[len(prefix):].strip()
                     break
             words = first_line.split()
-            title = " ".join(words[:5]) if len(words) > 5 else " ".join(words)
-            title = title[:27].strip()
+            title = " ".join(words[:6]) if len(words) > 6 else " ".join(words)
+            title = title[:32].strip()
             if not title:
                 return "New Chat"
             return title[:1].upper() + title[1:]
@@ -5291,11 +5327,37 @@ if TEXTUAL_AVAILABLE:
                 return
 
             if action == "diff_viewer":
-                self.push_screen(InfoPanel(
-                    "Diff Viewer",
-                    ["This isn't wired up to a real backend yet in this build.",
-                     "It's shown here as a placeholder destination, not "
-                     "fabricated data — see the v0.7.4 changelog."]))
+                try:
+                    from .diff_panel import DiffViewerPanel, collect_workspace_diffs
+                    editor = self._workspace_shell.editor if self._workspace_shell else None
+                    orig_map = dict(getattr(editor, "_original_content", {}) or {}) if editor else {}
+                    cur_map = {}
+                    if editor:
+                        for p in list(getattr(editor, "_open_paths", {}).keys()):
+                            try:
+                                tab_id = editor._open_paths[p]
+                                tabs = editor.query_one("#cct-editor-tabs")
+                                pane = tabs.get_pane(tab_id)
+                                area = next(iter(pane.query("TextArea")), None)
+                                if area is not None:
+                                    cur_map[p] = area.text
+                            except Exception:
+                                pass
+                    ws_root = self._active_workspace_path() or os.getcwd()
+                    items = collect_workspace_diffs(ws_root, orig_map, cur_map)
+                    if items:
+                        panel = DiffViewerPanel(
+                            path=items[0]["path"],
+                            diff_lines=items[0]["diff_lines"],
+                            original=items[0]["original"],
+                            current=items[0]["current"],
+                        )
+                        panel._items = items
+                        self.push_screen(panel)
+                    else:
+                        self.push_screen(DiffViewerPanel())
+                except Exception as e:
+                    self._system_note(f"Diff viewer unavailable: {e}")
                 return
 
         # ----------------------------------------------- workspace menu --
@@ -5324,6 +5386,12 @@ if TEXTUAL_AVAILABLE:
                     pass
             try:
                 self.conversation.repaint_empty_state_theme()
+            except Exception:
+                pass
+            try:
+                scr = getattr(self, "screen", None)
+                if scr is not None and hasattr(scr, "repaint_sky_theme"):
+                    scr.repaint_sky_theme()
             except Exception:
                 pass
             try:
@@ -5481,17 +5549,18 @@ if TEXTUAL_AVAILABLE:
                 if editor:
                     try:
                         original = editor.get_original(event.path) or ""
-                        # Get current text from open tab if present
-                        tab_id = editor._open_paths.get(os.path.abspath(event.path)) if hasattr(editor, "_open_paths") else None
+                        ap = os.path.abspath(event.path)
+                        tab_id = editor._open_paths.get(ap) if hasattr(editor, "_open_paths") else None
                         if tab_id:
                             try:
-                                tabs = editor.query_one(editor.query_one.__self__ if False else None)
+                                tabs = editor.query_one("#cct-editor-tabs")
+                                pane = tabs.get_pane(tab_id)
+                                area = next(iter(pane.query("TextArea")), None)
+                                if area is not None:
+                                    current = area.text
                             except Exception:
-                                pass
-                            # Fallback: read file directly
-                            with open(event.path, "r", encoding="utf-8", errors="replace") as f:
-                                current = f.read()
-                        else:
+                                current = ""
+                        if not current and os.path.isfile(event.path):
                             with open(event.path, "r", encoding="utf-8", errors="replace") as f:
                                 current = f.read()
                     except Exception:
@@ -6033,6 +6102,21 @@ if TEXTUAL_AVAILABLE:
             try:
                 from ..terminal_host import sanitize_terminal
                 sanitize_terminal()
+            except Exception:
+                pass
+
+        def on_mouse_move(self, event):
+            # Track cursor with dashboard Kitty mascot's eyes (zero work unless pose changes!)
+            try:
+                if len(getattr(self, "screen_stack", ())) > 1:
+                    return
+                conv = getattr(self, "conversation", None)
+                dash = getattr(conv, "_dashboard", None) if conv is not None else None
+                if dash is not None and getattr(dash, "is_attached", False) and hasattr(dash, "track_cursor"):
+                    sx = getattr(event, "screen_x", None)
+                    sy = getattr(event, "screen_y", None)
+                    if sx is not None and sy is not None:
+                        dash.track_cursor(sx, sy)
             except Exception:
                 pass
 
@@ -7037,9 +7121,10 @@ if TEXTUAL_AVAILABLE:
                                 pass
                 except Exception:
                     pass
-                # Show ASCII goodbye screen — auto-exits after 3s
+                # Show ASCII goodbye screen — auto-exits after 3s (single instance!)
                 try:
                     from .goodbye_screen import GoodbyeScreen
+                    self._goodbye_shown = True
                     farewell = f"Signed out — {who} disconnected. See you soon! \U0001F43E" if who else "Signed out. See you soon! \U0001F43E"
                     self.push_screen(GoodbyeScreen(farewell=farewell))
                 except Exception:
@@ -7142,12 +7227,23 @@ if TEXTUAL_AVAILABLE:
                     pass
             if changed:
                 try:
-                    # Skip expensive full-app refresh_css() on every agent/mode click;
-                    # refresh brand header & mode badge smoothly on next frame.
+                    # Sync CSS $accent/$accent-highlight/tabs/tools/Select hover to active Kitty color!
+                    def _sync_mode_ui():
+                        try:
+                            self.refresh_css(animate=False)
+                        except Exception:
+                            try:
+                                self.refresh_css()
+                            except Exception:
+                                pass
+                        try:
+                            self.brand_header.refresh_brand()
+                        except Exception:
+                            pass
                     if hasattr(self, "call_after_refresh"):
-                        self.call_after_refresh(self.brand_header.refresh_brand)
+                        self.call_after_refresh(_sync_mode_ui)
                     else:
-                        self.brand_header.refresh_brand()
+                        _sync_mode_ui()
                 except Exception:
                     pass
                 _log.info("mode switched to %s (chat=%s)", mode_key, self._current_chat_id)
@@ -7699,7 +7795,20 @@ if TEXTUAL_AVAILABLE:
                     self.conversation.hide_welcome()
                 except Exception:
                     pass
-                # Auto-create a chat session if none active
+                # Auto-create chat only AFTER skipping slash commands / shortcuts so empty 0-turn chats are never persisted!
+                clean_text = text.strip()
+                low_text = clean_text.lower()
+                if low_text in ("browser", "browse", "cat browser", "cat browse", "open browser") or low_text.startswith(("/browser", "/browse", "browser ", "browse ", "cat browser ", "cat browse ")):
+                    cmd_to_run = clean_text if clean_text.startswith("/") else ("/" + clean_text)
+                    self._handle_command(cmd_to_run)
+                    return
+                if low_text in ("mascot", "mascots", "cat mascot", "page mascot") or low_text.startswith(("/mascot", "/mascots", "mascot ", "mascots ")):
+                    cmd_to_run = clean_text if clean_text.startswith("/") else ("/" + clean_text)
+                    self._handle_command(cmd_to_run)
+                    return
+                if text.startswith("/"):
+                    self._handle_command(text)
+                    return
                 if not self._current_chat_id:
                     try:
                         from .. import chat_store
@@ -7718,19 +7827,6 @@ if TEXTUAL_AVAILABLE:
                         _log.info("auto-created chat %s workspace=%s", self._current_chat_id, ws)
                     except Exception:
                         pass
-                clean_text = text.strip()
-                low_text = clean_text.lower()
-                if low_text in ("browser", "browse", "cat browser", "cat browse", "open browser") or low_text.startswith(("/browser", "/browse", "browser ", "browse ", "cat browser ", "cat browse ")):
-                    cmd_to_run = clean_text if clean_text.startswith("/") else ("/" + clean_text)
-                    self._handle_command(cmd_to_run)
-                    return
-                if low_text in ("mascot", "mascots", "cat mascot", "page mascot") or low_text.startswith(("/mascot", "/mascots", "mascot ", "mascots ")):
-                    cmd_to_run = clean_text if clean_text.startswith("/") else ("/" + clean_text)
-                    self._handle_command(cmd_to_run)
-                    return
-                if text.startswith("/"):
-                    self._handle_command(text)
-                    return
                 turn = self.session.add_user_turn(text, event.attachments,
                                                    mode=self._current_ai_mode,
                                                    workspace=self._current_workspace)
@@ -8661,15 +8757,33 @@ if TEXTUAL_AVAILABLE:
                         )
                         # Auto-generate descriptive chat title if using a default title
                         cur_title = getattr(self, "_current_chat_title", "") or ""
-                        if not cur_title or cur_title == "New Chat" or cur_title.startswith("Chat "):
-                            user_turns = [t for t in self.session.turns if t.role == "user" and t.text]
-                            if user_turns:
-                                smart_title = self._generate_quick_title(user_turns[0].text)
-                                if smart_title and smart_title != "New Chat":
-                                    chat_store.rename_chat(self._current_chat_id, smart_title)
-                                    self._current_chat_title = smart_title
-                                    if self.brand_header:
-                                        self.brand_header.set_chat_title(smart_title)
+                        user_turns = [t for t in self.session.turns if t.role == "user" and t.text]
+                        # Title immediately on first reply ("Greeting" for hi/hello, topic title for prompts)
+                        # and refresh from "Greeting" once the conversation grows longer!
+                        should_retitle = (
+                            not cur_title
+                            or cur_title == "New Chat"
+                            or cur_title.startswith("Chat ")
+                            or (cur_title == "Greeting" and len(user_turns) >= 2)
+                        )
+                        if should_retitle and user_turns:
+                            pick_src = next(
+                                (t.text for t in user_turns if self._generate_quick_title(t.text) != "Greeting"),
+                                user_turns[0].text,
+                            )
+                            smart_title = self._generate_quick_title(pick_src)
+                            if smart_title and smart_title != "New Chat" and smart_title != cur_title:
+                                chat_store.rename_chat(self._current_chat_id, smart_title)
+                                self._current_chat_title = smart_title
+                                if self.brand_header:
+                                    self.brand_header.set_chat_title(smart_title)
+                                try:
+                                    from .session_tabs import ChatSessionTabBar
+                                    self.query_one(ChatSessionTabBar).update_session_title(
+                                        self._current_chat_id, smart_title
+                                    )
+                                except Exception:
+                                    pass
                 except Exception:
                     pass
                 try:
@@ -8808,12 +8922,19 @@ if TEXTUAL_AVAILABLE:
                 model = config.get("model") or None
                 usage = event.usage if isinstance(event.usage, dict) else {}
                 tokens = usage.get("total_tokens") or usage.get("completion_tokens")
+                is_est = bool(usage.get("last_is_estimated", False))
+                diff_stats = None
+                try:
+                    diff_stats = cct_agent.consume_turn_diff_stats()
+                except Exception:
+                    diff_stats = None
                 prompt = self._turn_prompts.pop(event.turn_id, "")
                 commands = thinking.commands_used(prompt, event.full_text)
                 contributions = getattr(event, "contributions", None) or aicore.get_last_contributions(event.turn_id)
                 lines = thinking.completion_summary_lines(
                     provider=provider, model=model, duration=event.duration,
                     tokens=tokens, commands=commands, contributions=contributions,
+                    is_estimated=is_est, diff_stats=diff_stats,
                 )
                 # Real per-request measurements for THIS turn, when recorded.
                 mreq = None
@@ -10268,15 +10389,15 @@ if TEXTUAL_AVAILABLE:
                 self._handle_signout()
                 return
 
-            # AI Modes (spec section 3, 4, 55, 56) + Persona Aliases (Qala, Sage, Mira, Aria, Dex, Nova, Automator)
+            # AI Modes + Kitty Persona Aliases (Qala, Sage, Mira, Alex [Build+Debug], Nova [Head Operator])
             _alias_to_mode = {
-                "/agent": "agent", "/nova": "agent",
-                "/build": "build", "/aria": "build",
+                "/nova": "nova", "/agent": "nova",
+                "/alex": "alex", "/build": "alex", "/aria": "alex",
+                "/debug": "alex", "/debugger": "alex", "/dex": "alex",
                 "/plan": "plan", "/mira": "plan",
                 "/notebook": "notebook", "/ai": "notebook", "/qala": "notebook",
                 "/research": "research", "/sage": "research",
-                "/debug": "debugger", "/debugger": "debugger", "/dex": "debugger",
-                "/automator": "automator",
+                "/automator": "nova",
             }
             if word in _alias_to_mode:
                 self._switch_mode_command(_alias_to_mode[word])

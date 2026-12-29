@@ -48,7 +48,7 @@ except Exception:
 GAME_W = 84
 GAME_H = 20
 PIXEL_H = GAME_H * 2  # 40 true-color vertical pixels!
-TICK_INTERVAL = 0.085  # ~12 FPS snappy retro arcade feel
+TICK_INTERVAL = 0.080  # ~12.5 FPS silky low-CPU retro arcade feel!
 
 _SCORES_PATH = os.path.join(os.path.expanduser("~"), ".cct_minigames.json")
 
@@ -182,6 +182,8 @@ class _PixelCanvas:
         self.px: List[List[str]] = [[bg for _ in range(width)] for _ in range(self.ph)]
         # Sparse text overlay: (x, row_y) -> (ch, fg, bold)
         self.text_layer: Dict[Tuple[int, int], Tuple[str, str, bool]] = {}
+        self._text_rows: set = set()
+        self._labels: List[Tuple[int, int, str, str, bool, Optional[str]]] = []
 
     def vgrad(self, top_hex: str, bot_hex: str, y0: int = 0, y1: Optional[int] = None) -> None:
         end = self.ph if y1 is None else min(self.ph, y1)
@@ -220,6 +222,7 @@ class _PixelCanvas:
     def label(self, x: int, row_y: int, text: str, fg: str, bold: bool = True, pill_bg: Optional[str] = None) -> None:
         if not (0 <= row_y < self.rows):
             return
+        self._labels.append((x, row_y, text, fg, bold, pill_bg))
         for i, ch in enumerate(text):
             cx = x + i
             if 0 <= cx < self.w:
@@ -227,6 +230,7 @@ class _PixelCanvas:
                     self.px[row_y * 2][cx] = pill_bg
                     self.px[row_y * 2 + 1][cx] = pill_bg
                 self.text_layer[(cx, row_y)] = (ch, fg, bold)
+                self._text_rows.add(row_y)
 
     def to_rich_text(
         self,
@@ -234,7 +238,90 @@ class _PixelCanvas:
         max_h: Optional[int] = None,
         focus_x: Optional[int] = None,
         focus_y: Optional[int] = None,
+        target_w: Optional[int] = None,
+        target_h: Optional[int] = None,
     ):
+        # Full-area nearest-neighbor scaling when target_w / target_h are supplied
+        # (fills 100% edge-to-edge while keeping HUD badges & '?' text 1:1 unstretched!).
+        if target_w is not None and target_h is not None and (target_w != self.w or target_h != self.rows):
+            tw = max(24, int(target_w))
+            th = max(8, int(target_h))
+            x_map = [(dx * self.w) // tw for dx in range(tw)]
+            # Build 1:1 unstretched text overlay anchored to scaled target cells
+            scaled_ov: Dict[Tuple[int, int], Tuple[str, str, bool, Optional[str]]] = {}
+            scaled_rows: set = set()
+            seen_y_map: Dict[int, int] = {}
+            for ry in range(th):
+                if ry == 0:
+                    src_ry = 0
+                elif ry == th - 1:
+                    src_ry = self.rows - 1
+                else:
+                    src_ry = 1 + ((ry - 1) * max(1, self.rows - 2)) // max(1, th - 2)
+                if src_ry not in seen_y_map:
+                    seen_y_map[src_ry] = ry
+            # Map row 0 strictly to ry=0 so top HUD pills stay flush at the top edge
+            for lx, lry, ltxt, lfg, lbold, lpill in self._labels:
+                if lry == 0:
+                    try_y = 0
+                elif lry == self.rows - 1:
+                    try_y = th - 1
+                else:
+                    try_y = seen_y_map.get(lry, min(th - 1, (lry * th) // self.rows))
+                # Right-aligned badges stay flush right cleanly
+                if lx >= self.w - 22 and lry == 0:
+                    tx0 = max(0, tw - len(ltxt) - 2)
+                else:
+                    tx0 = max(0, min(tw - len(ltxt), (lx * tw) // self.w))
+                for i, ch in enumerate(ltxt):
+                    tx = tx0 + i
+                    if 0 <= tx < tw:
+                        scaled_ov[(tx, try_y)] = (ch, lfg, lbold, lpill)
+                scaled_rows.add(try_y)
+            # Clear original pill pixels so stretched row 1 never echoes dark pill boxes
+            px_all = self.px
+            t = Text(no_wrap=True, end="")
+            for ry in range(th):
+                # Keep interior rows smooth; pin top & bottom so borders/clouds never double at edges
+                if ry == 0:
+                    src_ry = 0
+                elif ry == th - 1:
+                    src_ry = self.rows - 1
+                else:
+                    src_ry = 1 + ((ry - 1) * max(1, self.rows - 2)) // max(1, th - 2)
+                top_row = px_all[src_ry * 2]
+                bot_row = px_all[src_ry * 2 + 1]
+                row_has_txt = ry in scaled_rows
+                run_s: Optional[str] = None
+                run_buf: List[str] = []
+                for dx in range(tw):
+                    sx = x_map[dx]
+                    top = top_row[sx]
+                    bot = bot_row[sx]
+                    ov = scaled_ov.get((dx, ry)) if row_has_txt else None
+                    if ov is not None:
+                        ch, fg, bold, pbg = ov
+                        bg_use = pbg if pbg else top
+                        st = f"{'bold ' if bold else ''}{fg} on {bg_use}"
+                    elif top == bot:
+                        ch = " "
+                        st = f"on {top}"
+                    else:
+                        ch = "▀"
+                        st = f"{top} on {bot}"
+                    if st == run_s:
+                        run_buf.append(ch)
+                    else:
+                        if run_s is not None:
+                            t.append("".join(run_buf), style=run_s)
+                        run_s = st
+                        run_buf = [ch]
+                if run_s is not None:
+                    t.append("".join(run_buf), style=run_s)
+                if ry < th - 1:
+                    t.append("\n")
+            return t
+
         # Responsive viewport slicing centered on kitty hero (zero wrapping on portrait terminals!)
         vw = self.w if max_w is None else max(24, min(self.w, int(max_w)))
         vh = self.rows if max_h is None else max(8, min(self.rows, int(max_h)))
@@ -248,15 +335,19 @@ class _PixelCanvas:
             y0 = max(0, min(self.rows - vh, fy - vh // 2))
 
         t = Text(no_wrap=True, end="")
+        has_text = bool(self.text_layer)
+        tl = self.text_layer
+        tr = self._text_rows
         for ry in range(y0, y0 + vh):
             top_row = self.px[ry * 2]
             bot_row = self.px[ry * 2 + 1]
+            row_has_txt = has_text and (ry in tr)
             run_s: Optional[str] = None
             run_buf: List[str] = []
             for x in range(x0, x0 + vw):
                 top = top_row[x]
                 bot = bot_row[x]
-                ov = self.text_layer.get((x, ry))
+                ov = tl.get((x, ry)) if row_has_txt else None
                 if ov is not None:
                     ch, fg, bold = ov
                     st = f"{'bold ' if bold else ''}{fg} on {top}"
@@ -292,19 +383,19 @@ class _PixelCanvas:
         wing_mid: bool = False,
         squish_y: bool = False,
         scarf: bool = False,
+        tail_wag: bool = False,
         cap: bool = False,
     ) -> None:
-        """Draw the user's EXACT peach-apricot mascot (18 expressions + directional poses!)
-        recolored dynamically with the active agent's color variant & cute accessory."""
+        """Draw the user's EXACT mascot (cached skin tone & accessory — zero disk I/O!)."""
         if use_mini:
             entry = CAT_POSE_MINI.get(mood) or CAT_SHEET_MINI.get(mood) or CAT_POSE_MINI["center"]
         else:
             entry = CAT_POSE_HERO.get(mood) or CAT_SHEET_HERO.get(mood) or CAT_POSE_HERO["center"]
         try:
             from .. import ai_modes
-            active_mk = ai_modes.current_mode() or "agent"
+            active_mk = ai_modes.current_mode() or "nova"
         except Exception:
-            active_mk = "agent"
+            active_mk = "nova"
         pal, rows = variant_sprite(entry, active_mk)
         if squish_y and len(rows) >= 8:
             rows = rows[0:1] + rows[2:3] + rows[4:6] + rows[8:10] + rows[-2:]
@@ -312,33 +403,306 @@ class _PixelCanvas:
         w = len(rows[0]) if rows else 0
         x0 = center_x - w // 2
         y0 = feet_px - h
-        if wings:
-            # Big layered pure-white feathered angel wings!
-            if wing_mid:
-                wy = y0 + max(2, h // 3)
-                for dx in range(1, 5):
-                    self.pset(x0 - dx, wy, "#ffffff")
-                    self.pset(x0 - dx, wy + 1, "#cbd5e1")
-                    self.pset(x0 - dx, wy + 2, "#64748b")
-            elif wing_up:
-                wy = y0 + 1
-                self.rect(x0 - 5, wy, 4, 2, "#ffffff")
-                self.rect(x0 - 4, wy + 2, 3, 2, "#cbd5e1")
-                self.pset(x0 - 2, wy + 4, "#64748b")
+        if tail_wag:
+            # Cute curved wagging tail anchored cleanly to the kitty's back hip (clear of scarf!)
+            fur_c, hi_c = _active_kitty_colors()
+            ty = y0 + h - (6 if scarf else 4)
+            tx = x0 - 1
+            if (wing_up):
+                self.rect(tx - 2, ty - 2, 2, 1, hi_c)
+                self.rect(tx - 3, ty - 3, 2, 1, fur_c)
+                self.pset(tx - 1, ty - 1, fur_c)
+                self.pset(tx, ty, fur_c)
             else:
-                wy = y0 + h // 2
-                self.rect(x0 - 2, wy - 1, 2, 2, "#64748b")
-                self.rect(x0 - 4, wy + 1, 3, 2, "#cbd5e1")
-                self.rect(x0 - 5, wy + 3, 4, 2, "#ffffff")
+                self.rect(tx - 2, ty - 1, 3, 1, fur_c)
+                self.rect(tx - 4, ty - 2, 2, 1, hi_c)
+                self.pset(tx, ty, fur_c)
+        if wings:
+            # Sculpted, dark-outlined, layered feathered angel wing sprites flush to shoulder!
+            _wp = {"K": "#475569", "W": "#ffffff", "L": "#e2e8f0", "S": "#94a3b8"}
+            if wing_mid:
+                _wg = (
+                    " KKKKK  ",
+                    "KWWWWWKK",
+                    "KLLWWLLK",
+                    " KSSSSK ",
+                    "  KKKK  ",
+                )
+                self.sprite(x0 - 6, y0 + max(2, h // 2 - 2), _wg, _wp)
+            elif wing_up:
+                _wg = (
+                    "KKK     ",
+                    "KWWK    ",
+                    "KWWWK   ",
+                    "KWWWLK  ",
+                    " KWWLLK ",
+                    "  KSSLK ",
+                    "   KKK  ",
+                )
+                self.sprite(x0 - 5, y0 - 1, _wg, _wp)
+            else:
+                _wg = (
+                    "   KKK  ",
+                    "  KSSLK ",
+                    " KWWLLK ",
+                    "KWWWLK  ",
+                    "KWWWK   ",
+                    "KWWK    ",
+                    "KKK     ",
+                )
+                self.sprite(x0 - 5, y0 + max(3, h // 2 - 2), _wg, _wp)
         if scarf:
             sy = y0 + h - 4
             self.rect(x0 - 4, sy, 4, 1, "#38bdf8")
             self.rect(x0 - 3, sy + 1, 3, 1, "#0284c7")
         self.sprite(x0, y0, rows, pal, flip_x=flip_x)
         if cap:
-            # Tiny iconic hero red cap nestled cleanly between the mascot's pointy ears
-            self.rect(x0 + 3, y0 + 1, w - 6, 1, "#ef4444")
-            self.rect(x0 + 2, y0 + 2, w - 4, 1, "#b91c1c")
+            # Cute red hero cap resting cleanly across the brow (keeping pointed ears visible!)
+            self.rect(x0 + 3, y0 + 2, max(2, w - 6), 1, "#ef4444")
+            self.rect(x0 + 2, y0 + 3, max(3, w - 4), 1, "#b91c1c")
+            self.pset(x0 + w - 2, y0 + 3, "#dc2626")
+        return y0
+
+
+def _active_kitty_colors() -> Tuple[str, str]:
+    """Cached active Kitty skin tone + lighter gradient highlight (zero disk thrash)."""
+    try:
+        from .. import ai_modes
+        mk = ai_modes.current_mode() or "nova"
+        base = ai_modes.accent_hex(mk) or "#f5a962"
+        g0, g1 = ai_modes.gradient(mk)
+        return base, (g1 or _lerp_hex(base, "#ffffff", 0.32))
+    except Exception:
+        return "#f5a962", "#ffdfb8"
+
+
+# ── Weather + Day/Night Atmosphere System (ALL 5 Mini-Games!) ─────────────────
+_TIME_PHASES = ("DAY", "SUNSET", "NIGHT", "DAWN")
+# Mostly normal weather (RAIN / SPRING / WINTER = 99%); rare special weather (FIREFLIES) = 1%!
+_NORMAL_WEATHERS = ("RAIN", "SPRING", "WINTER")
+_SPECIAL_WEATHERS = ("FIREFLIES",)
+_WEATHERS = _NORMAL_WEATHERS + _SPECIAL_WEATHERS
+
+
+def _pick_level_weather(rng: Optional[random.Random] = None) -> str:
+    """Pick ONE weather for the entire level/run: 99% RAIN/SPRING/WINTER, 1% rare special."""
+    r = rng.random() if rng is not None else random.random()
+    if r < 0.01:
+        return (rng.choice if rng is not None else random.choice)(_SPECIAL_WEATHERS)
+    return (rng.choice if rng is not None else random.choice)(_NORMAL_WEATHERS)
+
+
+def _draw_alert_badge(cv: _PixelCanvas, center_x: int, kitty_top_px: int) -> None:
+    """Float a crisp mini '!' warning badge cleanly ABOVE the kitty's ears/cap (never on face!)."""
+    alert_row = max(1, (kitty_top_px // 2) - 2)
+    bx = max(1, min(cv.w - 4, center_x - 1))
+    cv.label(bx, alert_row, " ! ", "#fef08a", bold=True, pill_bg="#b91c1c")
+
+
+def _draw_storm_cloud(cv: _PixelCanvas, x: int, y: int, flash: bool = False) -> None:
+    """Solid, seamless puffy dark thunderhead cloud (zero split-rim gaps!)."""
+    pal = {
+        "H": "#94a3b8" if flash else "#475569",
+        "M": "#475569" if flash else "#334155",
+        "D": "#1e293b" if flash else "#1e293b",
+        "B": "#0f172a",
+    }
+    spr = (
+        "   HHHH   HHH  ",
+        " HMMMMMHHMMMMH ",
+        "HMMMMMMMMMMMMMH",
+        "DDDDDDDDDDDDDDD",
+        " BBBBBBBBBBBBB ",
+    )
+    cv.sprite(x, y, spr, pal)
+    if flash:
+        cv.pset(x + 7, y + 5, "#fef08a")
+        cv.pset(x + 6, y + 6, "#fde047")
+        cv.pset(x + 7, y + 7, "#fef9c3")
+
+
+def _draw_round_sun(cv: _PixelCanvas, x: int, y: int, col_hi: str = "#fef08a", col_mid: str = "#fde047") -> None:
+    """Smooth circular pixel sun (never a detached bar!)."""
+    spr = (
+        "  HHH  ",
+        " HHHHH ",
+        "HHMMMHH",
+        "HHMMMHH",
+        " HHHHH ",
+        "  HHH  ",
+    )
+    cv.sprite(x, y, spr, {"H": col_hi, "M": col_mid})
+
+
+def _apply_weather_and_time(
+    cv: _PixelCanvas,
+    ticks: int,
+    score: int,
+    *,
+    weather_offset: int = 0,
+    keep_top_row: bool = True,
+    forced_weather: Optional[str] = None,
+) -> Tuple[str, str]:
+    """Single-weather atmosphere per run/level (99% RAIN/SPRING/WINTER, 1% rare FIREFLIES)."""
+    phase = _TIME_PHASES[(score // 120) % len(_TIME_PHASES)]
+    if forced_weather:
+        weather = str(forced_weather).upper()
+    else:
+        # Deterministic single weather fallback when called directly without a game instance
+        weather = _NORMAL_WEATHERS[weather_offset % len(_NORMAL_WEATHERS)]
+
+    top_y = 2 if keep_top_row else 0
+    if phase == "NIGHT":
+        for i in range(max(7, cv.w // 11)):
+            sx = (i * 13 + 7) % cv.w
+            sy = top_y + (i * 3 + 1) % 6
+            cv.pset(sx, sy, "#fef9c3" if (ticks + i) % 8 < 5 else "#93c5fd")
+
+    if weather == "RAIN":
+        flash = (ticks % 84) in (0, 2)
+        tint_target = "#64748b" if flash else "#0f172a"
+        dim_h = max(top_y + 4, cv.ph - 4)
+        for y in range(top_y, dim_h):
+            frac = 1.0 - (y - top_y) / float(dim_h - top_y)
+            t_amt = (0.28 * frac) if flash else (0.62 * (frac ** 1.35))
+            row = cv.px[y]
+            for x in range(cv.w):
+                row[x] = _lerp_hex(row[x], tint_target, t_amt)
+        cloud_count = max(3, cv.w // 22)
+        step = max(18, (cv.w + 18) // cloud_count)
+        for idx in range(cloud_count):
+            cx = (idx * step - ticks // 3) % (cv.w + 18) - 12
+            _draw_storm_cloud(cv, cx, top_y + (idx % 2), flash=(flash and idx == 1))
+        streak_count = max(22, cv.w // 3)
+        for i in range(streak_count):
+            rx = (i * 11 + ticks * 2 + (i % 5)) % cv.w
+            ry = top_y + 5 + ((i * 7 + ticks * 3) % max(4, cv.ph - 11))
+            cv.pset(rx, ry, "#38bdf8")
+            if ry + 1 < cv.ph - 3:
+                cv.pset((rx - 1) % cv.w, ry + 1, "#7dd3fc")
+            if ry + 2 < cv.ph - 3:
+                cv.pset((rx - 2) % cv.w, ry + 2, "#e0f2fe")
+        splash_y = cv.ph - 5
+        for s_i in range(max(6, cv.w // 12)):
+            sx = (s_i * 13 + ticks * 3) % cv.w
+            if (ticks + s_i) % 3 == 0:
+                cv.pset(sx, splash_y, "#bae6fd")
+                cv.pset((sx + 1) % cv.w, splash_y - 1, "#e0f2fe")
+    elif weather in ("SNOW", "WINTER"):
+        for y in range(top_y, min(cv.ph - 8, 14)):
+            row = cv.px[y]
+            for x in range(cv.w):
+                row[x] = _lerp_hex(row[x], "#cbd5e1", 0.16 * (1.0 - (y - top_y) / 14.0))
+        for i in range(max(14, cv.w // 5)):
+            sx = (i * 9 + ticks + (i % 3)) % cv.w
+            sy = top_y + (i * 4 + ticks // 2) % max(4, cv.ph - 5)
+            cv.pset(sx, sy, "#ffffff" if i % 2 == 0 else "#cbd5e1")
+            if i % 4 == 0 and sx + 1 < cv.w:
+                cv.pset(sx + 1, sy, "#e2e8f0")
+    elif weather == "SPRING":
+        # Gentle fluttering sakura blossom petals & soft spring pollen
+        for i in range(max(8, cv.w // 10)):
+            px_s = (i * 13 + ticks + (i % 4)) % cv.w
+            py_s = top_y + 2 + (i * 5 + ticks // 3) % max(4, cv.ph - 7)
+            col_p = "#fbcfe8" if i % 3 == 0 else ("#f9a8d4" if i % 3 == 1 else "#fef9c3")
+            cv.pset(px_s, py_s, col_p)
+    elif weather == "FIREFLIES":
+        for i in range(max(10, cv.w // 7)):
+            fx = (i * 13 + (ticks // 2) * (1 if i % 2 == 0 else -1)) % cv.w
+            fy = top_y + 3 + (i * 4 + (ticks // 3)) % max(6, cv.ph - 10)
+            cv.pset(fx, fy, "#fde047" if (ticks + i * 2) % 6 < 3 else "#86efac")
+    else:
+        # Gentle living breeze / sunlit pollen motes even on CLEAR skies!
+        for i in range(max(6, cv.w // 14)):
+            mx = (i * 17 + ticks) % cv.w
+            my = top_y + 4 + (i * 5 + (ticks // 3)) % max(6, cv.ph - 10)
+            if (ticks + i) % 3 != 0:
+                cv.pset(mx, my, "#fef9c3" if i % 2 == 0 else "#e0f2fe")
+    return phase, weather
+
+
+# ── Bold 3D Block Title Art for Play / Try Again / Boss / Win Banners ─────────
+_TITLE_3D_ART: Dict[str, Tuple[str, ...]] = {
+    "PLAY": (
+        "█▀▀█ █   █▀▀█ █  █",
+        "█▄▄█ █   █▄▄█ ▀▄▄▀",
+        "█    ▀▀▀ ▀  ▀  ▀▀ ",
+    ),
+    "GAME OVER": (
+        "█▀▀▀ █▀▀█ █▄ ▄█ █▀▀   █▀▀█ █  █ █▀▀ █▀▀▄",
+        "█ ▀█ █▄▄█ █ ▀ █ █▀▀   █  █ █  █ █▀▀ █▄▄▀",
+        "▀▀▀▀ ▀  ▀ ▀   ▀ ▀▀▀   ▀▀▀▀  ▀▀  ▀▀▀ ▀  ▀",
+    ),
+    "TRY AGAIN": (
+        "▀█▀ █▀▀▄ █  █   █▀▀█ █▀▀▀ █▀▀█ ▀█▀ █▄ █",
+        " █  █▄▄▀ ▀▄▄▀   █▄▄█ █ ▀█ █▄▄█  █  █ ▀█",
+        " ▀  ▀  ▀  ▀▀    ▀  ▀ ▀▀▀▀ ▀  ▀ ▀▀▀ ▀  ▀",
+    ),
+    "YOU WIN": (
+        "█  █ █▀▀█ █  █   █   █ ▀█▀ █▄ █",
+        "▀▄▄▀ █  █ █  █   █ █ █  █  █ ▀█",
+        " ▀▀  ▀▀▀▀ ▀▀▀▀    ▀ ▀  ▀▀▀ ▀  ▀",
+    ),
+    "BOSS": (
+        "█▀▀▄ █▀▀█ █▀▀ █▀▀",
+        "█▀▀▄ █  █ ▀▀█ ▀▀█",
+        "▀▀▀  ▀▀▀▀ ▀▀▀ ▀▀▀",
+    ),
+}
+
+
+# ── Cat-Tail Fruits & Special Fruits Sprites (4x4 true-color!) ────────────────
+_FRUIT_PAL: Dict[str, str] = {
+    "R": "#ef4444", "r": "#991b1b", "G": "#22c55e", "g": "#166534",
+    "O": "#f97316", "o": "#c2410c", "P": "#a855f7", "p": "#6b21a8",
+    "S": "#fb7185", "Y": "#fde047", "y": "#eab308", "W": "#ffffff",
+    "C": "#38bdf8", "c": "#0284c7", "K": "#0f172a",
+}
+FRUIT_SPRITES: Dict[str, Tuple[Tuple[str, ...], int, int]] = {
+    "apple":      (("  G ", " RWR", " RRR", "  r "), 10, 1),
+    "orange":     (("  G ", " OWO", " OOO", "  o "), 15, 1),
+    "grapes":     (("  g ", " PPP", " pPp", "  P "), 20, 1),
+    "strawberry": ((" GgG", " SWS", " SRS", "  r "), 25, 1),
+    "starfruit":  (("  Y ", " YWY", "YYYY", "  y "), 40, 2),
+    "crystal":    (("  C ", " CWC", "cCCC", "  c "), 60, 3),
+}
+
+
+# ── Cat Rush Extra Obstacles (cone, barrel, laser drone) & Boss Mecha-Mouse ───
+_OBST_PAL: Dict[str, str] = {
+    "O": "#f97316", "W": "#ffffff", "D": "#7c2d12", "K": "#0f172a",
+    "S": "#94a3b8", "s": "#475569", "R": "#ef4444", "Y": "#fde047", "C": "#22d3ee",
+}
+OBST_CONE = (
+    "  OO  ",
+    " OWW O",
+    " OOOO ",
+    "OWWWWO",
+    "DDDDDD",
+)
+OBST_BARREL = (
+    " KSSK ",
+    "KYYYYK",
+    "KssssK",
+    "KYYYYK",
+    " KSSK ",
+)
+OBST_DRONE = (
+    " C  C ",
+    "KSSSSK",
+    "KRRRRK",
+    " KsYK ",
+    "  CC  ",
+)
+BOSS_MECHA_RAT = (
+    "  KPPK   KPPK  ",
+    " KRWWKSSSKWWRK ",
+    " KSSSSSSSSSSSK ",
+    "KSSRRRSSSRRSSK ",
+    "KSSYYYYYYYYSSK ",
+    " KssSSSSSSssK  ",
+    "  KK      KK   ",
+)
 
 
 # ── Shared 3D Pixel-Art Sprites (unmistakable CAT heroes & MOUSE enemies!) ────
@@ -883,6 +1247,49 @@ class _BaseCatGame:
         self.game_over = False
         self.ticks = 0
         self.mood_override = None
+        self.level_weather = _pick_level_weather()
+
+    def resize_viewport(self, width: int, height: int) -> None:
+        """Adapt game resolution natively to viewport (1:1 pixels, ZERO stretching!)."""
+        nw = max(28, int(width))
+        nh = max(10, int(height))
+        if nw == self.w and nh == self.h:
+            return
+        self.w = nw
+        self.h = nh
+        if hasattr(self, "ground_y"):
+            old_g = self.ground_y
+            self.ground_y = self.h - 3
+            dg = self.ground_y - old_g
+            if hasattr(self, "cy"):
+                self.cy = min(float(self.ground_y), max(2.0, self.cy + dg))
+            if hasattr(self, "py"):
+                self.py = min(float(self.ground_y - 1), max(2.0, self.py + dg))
+            if hasattr(self, "blocks") and dg != 0:
+                self.blocks = [(bx, max(4, by + dg), bw, q) for bx, by, bw, q in self.blocks]
+            if hasattr(self, "coins") and dg != 0:
+                self.coins = {(cx, max(2, cy + dg)) for cx, cy in self.coins}
+            if hasattr(self, "enemies") and dg != 0:
+                for en in self.enemies:
+                    en[1] = max(3.0, en[1] + dg)
+            if hasattr(self, "boss") and dg != 0:
+                self.boss[1] = float(self.ground_y - 1)
+            if hasattr(self, "obstacles") and dg != 0:
+                for ob in self.obstacles:
+                    ob[2] = max(3, ob[2] + dg)
+            if hasattr(self, "level_len"):
+                self.level_len = max(168, self.w + 80)
+        if hasattr(self, "lane_ys"):
+            top_l = max(5, int(self.h * 0.28))
+            bot_l = max(top_l + 6, self.h - 3)
+            mid_l = (top_l + bot_l) // 2
+            self.lane_ys = (top_l, mid_l, bot_l)
+        if hasattr(self, "body"):
+            self.body = [(max(1, min(self.w - 2, x)), max(1, min(self.h - 2, y))) for x, y in self.body]
+            if hasattr(self, "mice"):
+                for m in self.mice:
+                    m[0] = max(3, min(self.w - 5, m[0]))
+                    m[1] = max(2, min(self.h - 3, m[1]))
 
     def focus_cell(self) -> Tuple[int, int]:
         return (self.w // 2, self.h // 2)
@@ -925,8 +1332,10 @@ class CatMarioGame(_BaseCatGame):
         self._build_level()
 
     def _build_level(self) -> None:
-        self.level_len = 160
+        self.level_len = max(186, self.w + 98)
         self.ground_y = self.h - 3
+        self.is_castle = (self.level % 2 == 0)
+        self.level_weather = "CLEAR" if self.is_castle else _pick_level_weather()
         self.px = 8.0
         self.py = float(self.ground_y - 1)
         self.vx = 0.0
@@ -938,40 +1347,46 @@ class CatMarioGame(_BaseCatGame):
         self.move_dir = 0
         self.cam_x = 0
         self.coyote = 0
+        self.particles: List[List[float]] = []  # [x, y_px, vx, vy, ttl, color]
+        self.q_bounce: Dict[Tuple[int, int], int] = {}
 
         g = self.ground_y
+        # Spacious platform heights clearing the 6-row Kitty hero + standalone golden Lucky '?' blocks!
+        low_y = max(5, g - 8)
+        hi_y = max(4, g - 11)
         self.blocks = [
-            (20, g - 6, 8, False),
-            (23, g - 6, 2, True),
-            (36, g - 8, 10, False),
-            (40, g - 8, 2, True),
-            (54, g - 6, 8, False),
-            (68, g - 7, 10, False),
-            (72, g - 7, 2, True),
-            (88, g - 6, 8, False),
-            (104, g - 8, 10, False),
-            (108, g - 8, 2, True),
-            (122, g - 6, 8, False),
-            (136, g - 8, 6, False),
+            (22, low_y, 8, False),
+            (32, low_y, 4, True),      # Standalone golden Lucky '?' block!
+            (44, hi_y, 10, False),
+            (56, hi_y, 4, True),       # Standalone golden Lucky '?' block!
+            (68, low_y, 8, False),
+            (84, low_y - 1, 10, False),
+            (96, low_y - 1, 4, True),  # Standalone golden Lucky '?' block!
+            (108, low_y, 8, False),
+            (122, hi_y, 10, False),
+            (134, hi_y, 4, True),
+            (142, low_y, 8, False),
         ]
         self.q_hit: set = set()
         self.coins: set = set()
-        for cx in (22, 24, 26, 38, 40, 42, 44, 56, 58, 70, 72, 74, 90, 92, 106, 108, 110, 124, 126, 138):
+        for cx in (24, 26, 28, 46, 48, 50, 70, 72, 86, 88, 90, 110, 112, 124, 126, 144, 146):
             plat_y = next((by for bx, by, bw, _q in self.blocks if bx <= cx < bx + bw), g - 2)
-            self.coins.add((cx, plat_y - 2))
-        for cx in (14, 30, 48, 63, 83, 98, 116):
+            self.coins.add((cx, max(2, plat_y - 2)))
+        for cx in (16, 38, 62, 78, 102, 116, 138):
             self.coins.add((cx, g - 2))
 
-        # Varied mouse & opponent squads! [x, y_feet, dir, min_x, max_x, variant]
+        # Well-spaced mouse & opponent squads (plenty of safe breathing room at spawn!)
         self.enemies = [
-            [30.0, float(g - 1), -1, 18.0, 46.0, "grey"],
-            [42.0, float(g - 9), -1, 36.0, 42.0, "gold"],
-            [62.0, float(g - 1), 1, 50.0, 78.0, "armor"],
-            [86.0, float(g - 1), -1, 74.0, 102.0, "yarn"],
-            [110.0, float(g - 9), 1, 104.0, 110.0, "armor"],
-            [128.0, float(g - 1), -1, 112.0, 144.0, "gold"],
+            [40.0, float(g - 1), -1, 26.0, 56.0, "grey"],
+            [50.0, float(hi_y - 1), -1, 44.0, 52.0, "gold"],
+            [74.0, float(g - 1), 1, 60.0, 92.0, "armor"],
+            [102.0, float(g - 1), -1, 88.0, 118.0, "yarn"],
+            [126.0, float(hi_y - 1), 1, 122.0, 130.0, "armor"],
+            [138.0, float(g - 1), -1, 120.0, 148.0, "gold"],
         ]
-        self.flag_x = 148
+        # King Rat / Mecha-Mouse Boss guarding the rescue flag (stomp 3x to defeat!)
+        self.boss = [152.0, float(g - 1), -1, 3]  # [x, feet_y, dir, hp]
+        self.flag_x = 158
         self.banner_ticks = 14 if self.level > 1 else 0
 
     def handle_key(self, key: str) -> None:
@@ -1002,14 +1417,19 @@ class CatMarioGame(_BaseCatGame):
         self.vx = 1.55
         if self.on_ground:
             mouse_ahead = any(
-                0 <= (en[0] - (self.px + 4)) <= 9.5 and abs(en[1] - self.py) <= 2
+                0 <= (en[0] - (self.px + 4)) <= 12.0 and abs(en[1] - self.py) <= 2
                 for en in self.enemies
+            )
+            boss_ahead = bool(
+                getattr(self, "boss", None)
+                and self.boss[3] > 0
+                and 0 <= (self.boss[0] - (self.px + 4)) <= 16.0
             )
             q_above = any(
                 bx <= self.px + 4 <= bx + bw and self.py - 8 <= by <= self.py - 4 and (bx, by) not in self.q_hit
                 for bx, by, bw, is_q in self.blocks if is_q
             )
-            if mouse_ahead or q_above:
+            if mouse_ahead or boss_ahead or q_above:
                 self.jump_buf = 4
 
     def _find_floor_under(self, x_left: int, x_right: int, old_y: float, new_y: float) -> Optional[float]:
@@ -1046,29 +1466,50 @@ class CatMarioGame(_BaseCatGame):
         if self.jump_buf > 0:
             self.jump_buf -= 1
             if self.on_ground or self.coyote > 0:
-                self.vy = -2.05
+                self.vy = -2.35
                 self.on_ground = False
                 self.coyote = 0
                 self.jump_buf = 0
 
         old_y = self.py
-        self.vy = min(1.8, self.vy + 0.28)
+        self.vy = min(1.85, self.vy + 0.25)
         new_y = self.py + self.vy
         ix = int(round(self.px))
 
-        # Golden ? blocks bonk from underneath; brick ledges are smooth jump-through platforms
+        # Golden ? blocks & bricks bonk cleanly from underneath with tiny negligible particles!
         if self.vy < 0:
             head_y = new_y - 2.0
             for bx, by, bw, is_q in self.blocks:
-                if not is_q:
-                    continue
-                if (ix + 4 >= bx and ix + 1 <= bx + bw) and (old_y - 2.0 >= by) and head_y <= by:
-                    self.vy = 0.25
-                    new_y = float(by + 3)
-                    if (bx, by) not in self.q_hit:
-                        self.q_hit.add((bx, by))
-                        self.score += 15
-                    break
+                if (ix + 4 >= bx and ix + 1 <= bx + bw) and (old_y - 2.0 >= by) and head_y <= by + 0.5:
+                    if is_q:
+                        self.vy = 0.25
+                        new_y = float(by + 3)
+                        self.q_bounce[(bx, by)] = 4
+                        if (bx, by) not in self.q_hit:
+                            self.q_hit.add((bx, by))
+                            self.score += 20
+                            # Very negligible 3-speck golden dust puff!
+                            for pdx, pvy in ((-0.5, -1.1), (0.0, -1.4), (0.6, -1.0)):
+                                self.particles.append([float(bx + bw / 2.0), float(by * 2), pdx, pvy, 7, "#fde047"])
+                        break
+                    else:
+                        # Negligible 3-speck brick crumb puff when grazing/bumping a brick!
+                        for pdx, pvy in ((-0.4, -0.8), (0.4, -0.9)):
+                            self.particles.append([float(ix + 2), float(by * 2 + 4), pdx, pvy, 5, "#94a3b8" if self.is_castle else "#fdba74"])
+                        break
+        # Step tiny block particles & decay bounces
+        if getattr(self, "particles", None):
+            next_p = []
+            for pt in self.particles:
+                pt[0] += pt[2]
+                pt[1] += pt[3]
+                pt[3] += 0.25
+                pt[4] -= 1
+                if pt[4] > 0:
+                    next_p.append(pt)
+            self.particles = next_p
+        if getattr(self, "q_bounce", None):
+            self.q_bounce = {k: v - 1 for k, v in self.q_bounce.items() if v > 1}
 
         floor_y = self._find_floor_under(ix, ix + 5, old_y, new_y) if self.vy >= 0 else None
         if floor_y is not None:
@@ -1110,6 +1551,26 @@ class CatMarioGame(_BaseCatGame):
             alive.append(en)
         self.enemies = alive
 
+        # Boss fight AI & 3-stomp defeat!
+        if getattr(self, "boss", None) and self.boss[3] > 0:
+            bx_f, by_f, bdir, bhp = self.boss
+            bx_f += bdir * (0.48 + 0.08 * min(self.level, 4))
+            b_min = float(self.flag_x - 16)
+            b_max = float(self.flag_x - 4)
+            if bx_f <= b_min or bx_f >= b_max:
+                bdir *= -1
+                bx_f = max(b_min, min(b_max, bx_f))
+            self.boss[0], self.boss[2] = bx_f, bdir
+            bxi, byi = int(round(bx_f)), int(round(by_f))
+            if (ix + 5 >= bxi) and (ix + 1 <= bxi + 7) and (py_i >= byi - 2) and (py_i - 2 <= byi):
+                if self.vy > 0.05 and old_y <= byi - 0.35:
+                    self.boss[3] -= 1
+                    self.vy = -2.0
+                    self.score += 250 if self.boss[3] <= 0 else 60
+                else:
+                    self.game_over = True
+                    return
+
         if ix + 5 >= self.flag_x:
             self.score += 100
             self.level += 1
@@ -1123,54 +1584,150 @@ class CatMarioGame(_BaseCatGame):
         return (max(0, min(self.w - 1, int(round(self.px)) - self.cam_x)), int(round(self.py)))
 
     def render(self) -> _PixelCanvas:
-        cv = _PixelCanvas(self.w, self.h, bg="#3b82f6")
+        cv = _PixelCanvas(self.w, self.h, bg="#111827" if getattr(self, "is_castle", False) else "#3b82f6")
         gy_px = self.ground_y * 2
-        # Smooth sunlit sky gradient (NO harsh zebra stripes!)
-        cv.vgrad("#1d4ed8", "#60a5fa", 0, gy_px // 2)
-        cv.vgrad("#60a5fa", "#bae6fd", gy_px // 2, gy_px)
-        # Warm glowing sun
-        cv.rect(68, 4, 8, 5, "#fde68a")
-        cv.rect(69, 3, 6, 7, "#fef08a")
-        # Fluffy 3D shaded clouds
-        for cx in (6, 30, 56, 86, 114, 140):
-            sx = cx - (self.cam_x // 2) % 150
-            _draw_cloud(cv, sx, 4 + (cx % 3))
-        # Distant layered rolling hills (smooth parallax!)
-        for hx in (0, 34, 70, 108, 144):
-            sx = hx - (self.cam_x // 3) % 156
-            _draw_hill(cv, sx, gy_px - 1, 24, 10, "#15803d", "#166534")
-        for hx in (12, 48, 84, 122):
-            sx = hx - (self.cam_x // 2) % 150
-            _draw_hill(cv, sx, gy_px - 1, 18, 7, "#22c55e", "#15803d")
+        is_castle = bool(getattr(self, "is_castle", False))
+        # Engaging distinct level palettes (Outdoor Meadow -> Inside Castle -> Sunset Fortress -> Inside Castle...)
+        lv_theme = (self.level - 1) % 3
+        if is_castle:
+            sky_top, sky_mid, sky_bot = "#090d16", "#18181b", "#27272a"
+            hill_far, hill_near, soil_a, soil_b = "#27272a", "#3f3f46", "#334155", "#1e293b"
+        elif lv_theme == 0:
+            sky_top, sky_mid, sky_bot = "#1d4ed8", "#60a5fa", "#bae6fd"
+            hill_far, hill_near, soil_a, soil_b = "#15803d", "#22c55e", "#92400e", "#b45309"
+        elif lv_theme == 1:
+            sky_top, sky_mid, sky_bot = "#4c1d95", "#db2777", "#fdba74"
+            hill_far, hill_near, soil_a, soil_b = "#7c2d12", "#c2410c", "#78350f", "#9a3412"
+        else:
+            sky_top, sky_mid, sky_bot = "#020617", "#1e1b4b", "#312e81"
+            hill_far, hill_near, soil_a, soil_b = "#1e293b", "#334155", "#334155", "#475569"
 
-        # Grass top edge & 3D beveled terracotta soil
-        cv.rect(0, gy_px, self.w, 1, "#86efac")
-        cv.rect(0, gy_px + 1, self.w, 1, "#16a34a")
-        cv.rect(0, gy_px + 2, self.w, 4, "#92400e")
-        for bx in range(-(self.cam_x % 6), self.w, 6):
-            cv.rect(bx, gy_px + 2, 5, 1, "#b45309")
-            cv.rect(bx + 3, gy_px + 4, 5, 1, "#78350f")
-
-        # 3D Beveled platforms & golden ? blocks
-        for bx, by, bw, is_q in self.blocks:
-            sx = bx - self.cam_x
-            py = by * 2
-            if is_q:
-                used = (bx, by) in self.q_hit
-                if used:
-                    cv.rect(sx, py, bw, 2, "#64748b")
-                    cv.rect(sx, py, bw, 1, "#94a3b8")
-                else:
-                    cv.rect(sx, py, bw, 2, "#eab308")
-                    cv.rect(sx, py, bw, 1, "#fef08a")
-                    cv.rect(sx + bw - 1, py + 1, 1, 1, "#a16207")
-                    cv.label(sx, by, "?", "#713f12", bold=True)
+        cv.vgrad(sky_top, sky_mid, 0, gy_px // 2)
+        cv.vgrad(sky_mid, sky_bot, gy_px // 2, gy_px)
+        if is_castle:
+            # Inside-Castle dungeon masonry backdrop, vaulted pillars & flickering torches!
+            for row_y in range(0, gy_px, 4):
+                off = 4 if (row_y // 4) % 2 else 0
+                for bx_c in range(-off - (self.cam_x % 8), self.w, 8):
+                    cv.rect(bx_c, row_y, 7, 3, "#1f2430")
+                    cv.rect(bx_c, row_y, 7, 1, "#2a3040")
+            for tx_w in (18, 48, 78, 108, 138):
+                sx = tx_w - self.cam_x
+                if -4 <= sx < self.w + 4:
+                    # Stone pillar + flickering wall torch
+                    cv.rect(sx - 2, 0, 5, gy_px, "#334155")
+                    cv.rect(sx - 1, 0, 1, gy_px, "#475569")
+                    cv.rect(sx, 11, 1, 4, "#78350f")
+                    fl = (self.ticks // 2 + tx_w) % 3
+                    cv.rect(sx - 1, 9, 3, 2, "#f97316" if fl != 0 else "#ea580c")
+                    cv.pset(sx, 8 - (1 if fl == 1 else 0), "#fef08a")
+        else:
+            # Smooth circular pixel sun / crescent moon positioned relative to viewport width
+            sun_x = max(14, self.w - 16)
+            if lv_theme < 2:
+                _draw_round_sun(cv, sun_x, 3, "#fef9c3", "#fde047")
             else:
-                cv.rect(sx, py, bw, 2, "#b45309")
-                cv.rect(sx, py, bw, 1, "#fb923c")
-                cv.rect(sx, py + 1, bw, 1, "#7c2d12")
-                for dx in range(1, bw, 2):
-                    cv.pset(sx + dx, py + 1, "#431407")
+                cv.rect(sun_x, 3, 6, 5, "#e2e8f0")
+                cv.rect(sun_x + 2, 3, 4, 4, sky_top)
+            # Fluffy 3D shaded clouds (culled to camera viewport for high FPS!)
+            for cx in (6, 30, 56, 86, 114, 140):
+                sx = cx - (self.cam_x // 2) % 150
+                if -12 <= sx <= self.w + 2:
+                    _draw_cloud(cv, sx, 4 + (cx % 3))
+            # Distant layered rolling hills (culled!)
+            for hx in (0, 34, 70, 108, 144):
+                sx = hx - (self.cam_x // 3) % 156
+                if -26 <= sx <= self.w + 4:
+                    _draw_hill(cv, sx, gy_px - 1, 24, 10, hill_far, "#0f172a" if lv_theme == 2 else hill_far)
+            for hx in (12, 48, 84, 122):
+                sx = hx - (self.cam_x // 2) % 150
+                if -20 <= sx <= self.w + 4:
+                    _draw_hill(cv, sx, gy_px - 1, 18, 7, hill_near, hill_far)
+
+        # Lush grass blades (or dark castle floor + molten lava glow pools!)
+        if is_castle:
+            cv.rect(0, gy_px, self.w, 1, "#64748b")
+            cv.rect(0, gy_px + 1, self.w, 1, "#475569")
+            cv.rect(0, gy_px + 2, self.w, 4, "#1e293b")
+            for lv_x in (34, 72, 112):
+                lx_s = lv_x - self.cam_x
+                if -12 <= lx_s < self.w + 12:
+                    cv.rect(lx_s, gy_px + 1, 10, 3, "#dc2626")
+                    cv.rect(lx_s + 1, gy_px + 1, 8, 1, "#fb923c" if (self.ticks // 3) % 2 else "#fde047")
+        else:
+            cv.rect(0, gy_px, self.w, 1, "#86efac" if lv_theme == 0 else ("#fdba74" if lv_theme == 1 else "#67e8f9"))
+            cv.rect(0, gy_px + 1, self.w, 1, "#16a34a" if lv_theme == 0 else ("#ea580c" if lv_theme == 1 else "#0284c7"))
+            sway = (self.ticks // 4) % 2
+            if lv_theme == 0:
+                for gx in range(self.w):
+                    if (gx + self.cam_x + sway) % 3 == 0:
+                        cv.pset(gx, gy_px - 1, "#4ade80")
+                    if (gx + self.cam_x) % 17 == 5:
+                        cv.pset(gx, gy_px - 1, "#fde047" if (gx // 17) % 2 == 0 else "#f472b6")
+            cv.rect(0, gy_px + 2, self.w, 4, soil_a)
+            for bx in range(-(self.cam_x % 6), self.w, 6):
+                cv.rect(bx, gy_px + 2, 5, 1, soil_b)
+                cv.rect(bx + 3, gy_px + 4, 5, 1, "#431407" if lv_theme < 2 else "#1e293b")
+
+        # Pass 1: chunky 4px-tall 3D beveled terracotta bricks aligned AT platform surface
+        # (by * 2 downward so coins & walking mice sit cleanly on top with zero overlap!).
+        pulse = (self.ticks // 4) % 2 == 0
+        for bx, by, bw, is_q in self.blocks:
+            if is_q:
+                continue
+            sx = bx - self.cam_x
+            if sx + bw < -4 or sx > self.w + 4:
+                continue
+            py = max(0, by * 2)
+            cv.rect(sx, py, bw, 4, "#b45309" if lv_theme == 0 else ("#9a3412" if lv_theme == 1 else "#334155"))
+            cv.rect(sx, py, bw, 1, "#fdba74" if lv_theme == 0 else ("#fb923c" if lv_theme == 1 else "#94a3b8"))
+            cv.rect(sx, py + 1, bw, 1, "#ea580c" if lv_theme == 0 else ("#c2410c" if lv_theme == 1 else "#475569"))
+            cv.rect(sx, py + 2, bw, 1, "#9a3412" if lv_theme == 0 else ("#7c2d12" if lv_theme == 1 else "#1e293b"))
+            cv.rect(sx, py + 3, bw, 1, "#431407" if lv_theme < 2 else "#0f172a")
+            for dx in range(2, bw, 4):
+                cv.pset(sx + dx, py + 1, "#431407" if lv_theme < 2 else "#0f172a")
+            for dx in range(0, bw, 4):
+                cv.pset(sx + dx, py + 2, "#431407" if lv_theme < 2 else "#0f172a")
+
+        # Pass 2: pulsing golden Lucky '?' blocks drawn cleanly ON TOP of masonry bricks!
+        for bx, by, bw, is_q in self.blocks:
+            if not is_q:
+                continue
+            sx = bx - self.cam_x
+            if sx + bw < -4 or sx > self.w + 4:
+                continue
+            bounce_dy = -1 if getattr(self, "q_bounce", {}).get((bx, by), 0) > 0 else 0
+            py = max(0, by * 2 + bounce_dy)
+            used = (bx, by) in self.q_hit
+            qx = sx - 1 if bw < 4 else sx
+            qw = max(4, bw)
+            if used:
+                cv.rect(qx, py, qw, 4, "#475569")
+                cv.rect(qx, py, qw, 1, "#94a3b8")
+                cv.rect(qx, py + 3, qw, 1, "#1e293b")
+                cv.pset(qx, py, "#e2e8f0")
+                cv.pset(qx + qw - 1, py, "#e2e8f0")
+                cv.pset(qx, py + 3, "#0f172a")
+                cv.pset(qx + qw - 1, py + 3, "#0f172a")
+            else:
+                body_c = "#fbbf24" if pulse else "#f59e0b"
+                hi_c = "#fef08a" if pulse else "#fde047"
+                cv.rect(qx, py, qw, 4, body_c)
+                cv.rect(qx, py, qw, 1, hi_c)
+                cv.rect(qx, py, 1, 4, hi_c)
+                cv.rect(qx, py + 3, qw, 1, "#92400e")
+                cv.rect(qx + qw - 1, py, 1, 4, "#b45309")
+                cv.pset(qx, py, "#ffffff")
+                cv.pset(qx + qw - 1, py, "#fef3c7")
+                cv.pset(qx, py + 3, "#451a03")
+                cv.pset(qx + qw - 1, py + 3, "#451a03")
+                # Crisp pixel-art '?' centered inside the 4x4 Lucky block!
+                q_col = "#451a03"
+                cv.pset(qx + 1, py + 0, "#fef08a")
+                cv.pset(qx + 1, py + 1, q_col)
+                cv.pset(qx + 2, py + 1, q_col)
+                cv.pset(qx + 2, py + 2, q_col)
+                cv.pset(qx + 1, py + 3, q_col)
 
         # Spinning 3D golden coins
         wide = (self.ticks // 3) % 2 == 0
@@ -1184,12 +1741,44 @@ class CatMarioGame(_BaseCatGame):
             else:
                 cv.rect(sx, py, 1, 2, "#fde047")
 
-        # Flagpole & rescue banner
+        # Tiny negligible dust/spark particles when bumping bricks or Lucky '?' blocks!
+        for pt in getattr(self, "particles", []):
+            psx = int(round(pt[0])) - self.cam_x
+            psy = int(round(pt[1]))
+            if 0 <= psx < cv.w and 0 <= psy < cv.ph:
+                cv.pset(psx, psy, pt[5])
+
+        # FULL bottom-to-top Flagpole + detailed pixel-art Castle right behind it!
         fx = self.flag_x - self.cam_x
-        cv.rect(fx, 6, 1, gy_px - 6, "#e2e8f0")
-        cv.rect(fx - 1, 4, 3, 2, "#facc15")
-        cv.rect(fx + 1, 6, 5, 3, "#dc2626")
-        cv.rect(fx + 2, 7, 3, 1, "#fef08a")
+        if -4 <= fx <= self.w + 24:
+            cv.rect(fx, 0, 1, gy_px, "#e2e8f0")
+            cv.rect(fx - 1, 0, 3, 2, "#facc15")
+            cv.rect(fx + 1, 2, 6, 3, "#dc2626")
+            cv.rect(fx + 2, 3, 4, 1, "#fef08a")
+            # Pixel Castle (twin crenellated towers, arched gate, stone bricks & roof pennant!)
+            cx_c = fx + 8
+            if cx_c < self.w:
+                c_hi = "#94a3b8" if is_castle else "#cbd5e1"
+                c_mid = "#64748b" if is_castle else "#94a3b8"
+                c_dk = "#334155" if is_castle else "#475569"
+                # Main castle keep
+                cv.rect(cx_c, max(6, gy_px - 12), 16, 12, c_mid)
+                cv.rect(cx_c, max(6, gy_px - 12), 16, 1, c_hi)
+                # Battlement merlons across top
+                for mx_b in range(cx_c, cx_c + 16, 4):
+                    cv.rect(mx_b, max(4, gy_px - 14), 2, 2, c_hi)
+                # Raised central keep tower + golden roof pennant
+                cv.rect(cx_c + 4, max(2, gy_px - 18), 8, 6, c_mid)
+                cv.rect(cx_c + 4, max(2, gy_px - 18), 2, 2, c_hi)
+                cv.rect(cx_c + 7, max(2, gy_px - 18), 2, 2, c_hi)
+                cv.rect(cx_c + 10, max(2, gy_px - 18), 2, 2, c_hi)
+                cv.rect(cx_c + 7, max(0, gy_px - 22), 1, 4, "#f8fafc")
+                cv.rect(cx_c + 8, max(0, gy_px - 22), 4, 2, "#ef4444")
+                # Arched dark doorway & lit castle windows
+                cv.rect(cx_c + 6, max(10, gy_px - 6), 4, 6, "#090d16")
+                cv.rect(cx_c + 7, max(9, gy_px - 7), 2, 1, "#090d16")
+                cv.rect(cx_c + 2, max(8, gy_px - 9), 2, 2, "#fde047" if is_castle else c_dk)
+                cv.rect(cx_c + 12, max(8, gy_px - 9), 2, 2, "#fde047" if is_castle else c_dk)
 
         # 5 Distinct Opponent Variants (grey mouse, armored rat, golden mouse, rolling yarn!)
         for en in self.enemies:
@@ -1218,11 +1807,22 @@ class CatMarioGame(_BaseCatGame):
             mpose = "up_right" if self.facing >= 0 else "up_left"
         else:
             mpose = "right" if self.facing >= 0 else "left"
-        cv.kitty(px_s + 3, py_feet_px + bob, mpose, cap=True)
-        if danger and int(round(self.py)) - 6 >= 0:
-            cv.label(px_s + 2, max(1, int(round(self.py)) - 6), "!", "#fef08a", pill_bg="#dc2626")
+        k_top = cv.kitty(px_s + 3, py_feet_px + bob, mpose, cap=True)
+        # Render King Rat Boss guarding flagpole (only label when boss is actually onscreen!)
+        if getattr(self, "boss", None) and self.boss[3] > 0:
+            bx_s = int(round(self.boss[0])) - self.cam_x
+            if -16 <= bx_s < self.w + 8:
+                by_fpx = int(round(self.boss[1] + 1)) * 2
+                cv.sprite(bx_s - 4, by_fpx - len(BOSS_MECHA_RAT), BOSS_MECHA_RAT, _OBST_PAL, flip_x=(self.boss[2] > 0))
+                if 0 <= bx_s - 1 < self.w - 8:
+                    hp_str = "♥" * self.boss[3] + "·" * (3 - self.boss[3])
+                    cv.label(bx_s - 1, max(1, int(round(self.boss[1])) - 5), f"BOSS {hp_str}", "#fef08a", pill_bg="#991b1b")
+        if danger:
+            _draw_alert_badge(cv, px_s + 3, k_top)
 
-        cv.label(2, 0, f" WORLD 1-{self.level} ", "#fde047", pill_bg="#0f172a")
+        zone_lbl = "CASTLE" if is_castle else f"LV {self.level}"
+        phase, weather = _apply_weather_and_time(cv, self.ticks, self.score, forced_weather=getattr(self, "level_weather", None))
+        cv.label(2, 0, f" {zone_lbl} · {phase}/{weather} ", "#fde047", pill_bg="#0f172a")
         cv.label(self.w - 17, 0, f" FLAG {max(0, self.flag_x - int(self.px)):3d}m ", "#7dd3fc", pill_bg="#0f172a")
         if self.banner_ticks > 0:
             cv.label(self.w // 2 - 6, 4, f" LEVEL {self.level}! ", "#0f172a", pill_bg="#fde047")
@@ -1244,6 +1844,7 @@ class CatSnakeGame(_BaseCatGame):
         self._dir_queue: List[Tuple[int, int]] = []
         self.move_accum = 0
         self.mice_eaten = 0
+        self.rainbow_ticks = 0
         self.mice: List[List[Any]] = []
         self._spawn_mouse()
         self._spawn_mouse()
@@ -1262,13 +1863,20 @@ class CatSnakeGame(_BaseCatGame):
         return x, y
 
     def _spawn_mouse(self) -> None:
+        """Spawn fresh fruits & rare special fruits (starfruit +40, crystal +60!)."""
         occupied = set(self.body) | {(int(m[0]), int(m[1])) for m in self.mice}
         for _ in range(150):
             mx = random.randint(4, self.w - 7)
             my = random.randint(2, self.h - 3)
             if (mx, my) not in occupied:
-                variant = "gold" if random.random() < 0.28 else "grey"
-                self.mice.append([mx, my, random.randint(4, 9) if variant == "gold" else random.randint(6, 12), variant])
+                r = random.random()
+                if r < 0.12:
+                    fruit = "crystal"
+                elif r < 0.28:
+                    fruit = "starfruit"
+                else:
+                    fruit = random.choice(("apple", "orange", "grapes", "strawberry"))
+                self.mice.append([mx, my, 999, fruit])
                 return
 
     def handle_key(self, key: str) -> None:
@@ -1396,10 +2004,16 @@ class CatSnakeGame(_BaseCatGame):
             if self._toroidal_dist(nx, ny, m[0], m[1]) <= 2 and not ate:
                 ate = True
                 self.mice_eaten += 1
-                var = m[3] if len(m) > 3 else "grey"
-                self.score += 30 if var == "gold" else 10
-                self.body.append(self.body[-1])
-                if var == "gold":
+                var = m[3] if len(m) > 3 else "apple"
+                if var in FRUIT_SPRITES:
+                    _spr, pts, grow = FRUIT_SPRITES[var]
+                else:
+                    pts = 30 if var == "gold" else 10
+                    grow = 2 if var == "gold" else 1
+                self.score += pts
+                if var == "crystal":
+                    self.rainbow_ticks = 45
+                for _g in range(grow):
                     self.body.append(self.body[-1])
             else:
                 keep_mice.append(m)
@@ -1422,27 +2036,41 @@ class CatSnakeGame(_BaseCatGame):
                 cv.px[ry * 2][rx] = c
                 cv.px[ry * 2 + 1][rx] = c
 
-        # Soft dotted cyan wrap-portal perimeter (visual cue: walls wrap safely!)
-        for x in range(0, self.w, 2):
-            cv.pset(x, 0, "#2dd4bf")
-            cv.pset(x, cv.ph - 1, "#2dd4bf")
-        for y in range(0, cv.ph, 2):
-            cv.pset(0, y, "#2dd4bf")
-            cv.pset(self.w - 1, y, "#2dd4bf")
+        # Clean CLOSED glowing wrap-portal border (zero gaps or broken corners!)
+        for x in range(self.w):
+            c_b = "#2dd4bf" if x % 2 == 0 else "#0f766e"
+            cv.pset(x, 0, c_b)
+            cv.pset(x, cv.ph - 1, c_b)
+        for y in range(cv.ph):
+            c_b = "#2dd4bf" if y % 2 == 0 else "#0f766e"
+            cv.pset(0, y, c_b)
+            cv.pset(self.w - 1, y, c_b)
+        for cx_c, cy_c in ((0, 0), (self.w - 1, 0), (0, cv.ph - 1), (self.w - 1, cv.ph - 1)):
+            cv.pset(cx_c, cy_c, "#99f6e4")
 
-        # Grey (+10) & Golden Speed Mice (+30)!
+        # Fruits & Special Fruits (apple, orange, grapes, strawberry, starfruit, crystal!)
         for m in self.mice:
             mx, my = m[0], m[1]
-            var = m[3] if len(m) > 3 else "grey"
-            _draw_opponent(cv, mx - 4, my * 2 + 3, var, tick=self.ticks)
+            var = m[3] if len(m) > 3 else "apple"
+            spr_info = FRUIT_SPRITES.get(var, FRUIT_SPRITES["apple"])
+            cv.sprite(mx - 1, my * 2 - 1, spr_info[0], _FRUIT_PAL)
 
-        # Seamless continuous 3D-shaded mascot peach-apricot/cream CAT tail (zero gaps!)
+        # Seamless 3D-shaded tail colored dynamically by the ACTIVE KITTY skin tone!
+        if getattr(self, "rainbow_ticks", 0) > 0:
+            self.rainbow_ticks -= 1
+        fur_main, fur_hi = _active_kitty_colors()
+        fur_dark = _lerp_hex(fur_main, "#090d1a", 0.35)
+        rainbow_cols = ("#f472b6", "#facc15", "#34d399", "#38bdf8", "#a78bfa")
         last = len(self.body) - 1
         for i in range(last, 0, -1):
             bx, by = self.body[i]
             px, py = bx, by * 2
-            c_top = "#f5a962" if i % 3 == 0 else ("#ffdfb8" if i % 3 == 1 else "#fff6eb")
-            c_bot = "#d98245" if i % 3 == 0 else ("#e8904a" if i % 3 == 1 else "#f5a962")
+            if getattr(self, "rainbow_ticks", 0) > 0:
+                c_top = rainbow_cols[(i + self.ticks) % len(rainbow_cols)]
+                c_bot = _lerp_hex(c_top, "#000000", 0.25)
+            else:
+                c_top = fur_main if i % 3 == 0 else (fur_hi if i % 3 == 1 else "#fff6eb")
+                c_bot = fur_dark if i % 3 == 0 else (fur_main if i % 3 == 1 else fur_hi)
             nbx, nby = self.body[i - 1]
             if abs(bx - nbx) <= 1 and abs(by - nby) <= 1:
                 mx = (bx + nbx) // 2
@@ -1450,8 +2078,8 @@ class CatSnakeGame(_BaseCatGame):
                 cv.rect(mx, my, 2, 2, c_bot)
                 cv.rect(mx, my, 2, 1, c_top)
             if i == last:
-                cv.rect(px, py, 2, 2, "#fff6eb")
-                cv.pset(px, py, "#ffdfb8")
+                cv.rect(px, py, 2, 2, fur_hi)
+                cv.pset(px, py, "#ffffff")
             else:
                 cv.rect(px, py, 2, 2, c_bot)
                 cv.rect(px, py, 2, 1, c_top)
@@ -1473,16 +2101,18 @@ class CatSnakeGame(_BaseCatGame):
             mpose = "down"
         else:
             mpose = "right"
-        cv.kitty(
+        k_top = cv.kitty(
             max(4, min(self.w - 4, hx)),
             max(8, min(cv.ph - 1, hy * 2 + 4)),
             mpose,
             use_mini=True,
         )
-        if danger and hy > 3:
-            cv.label(max(1, hx), max(0, hy - 3), "!", "#fef08a", pill_bg="#dc2626")
+        if danger:
+            _draw_alert_badge(cv, max(4, min(self.w - 4, hx)), k_top)
 
-        cv.label(2, 0, f" TAIL {len(self.body):2d} · MICE {self.mice_eaten:2d} · WALLS WRAP ", "#5eead4", pill_bg="#042f2e")
+        # Single consistent level weather for Cat-Tail!
+        phase, weather = _apply_weather_and_time(cv, self.ticks, self.score, forced_weather=getattr(self, "level_weather", None))
+        cv.label(2, 0, f" TAIL {len(self.body):2d} · FRUITS {self.mice_eaten:2d} · {phase}/{weather} ", "#5eead4", pill_bg="#042f2e")
         return cv
 
 
@@ -1498,6 +2128,10 @@ class CatRushGame(_BaseCatGame):
         self.items: List[List[Any]] = []
         self.combo = 1
         self.spawn_cd = 6
+        self.boss_hp = 0
+        self.next_boss_at = 150
+        self.boss_lane = 1
+        self.boss_timer = 0
 
     def handle_key(self, key: str) -> None:
         if key in ("up", "w", "left", "a"):
@@ -1550,9 +2184,22 @@ class CatRushGame(_BaseCatGame):
             if random.random() < 0.38 or len(blocked_lanes) >= 2:
                 self.items.append([float(self.w - 7), ln, "star", "star"])
             else:
-                var = random.choice(("grey", "armor", "gold", "yarn"))
+                var = random.choice(("grey", "armor", "gold", "yarn", "cone", "barrel", "drone"))
                 self.items.append([float(self.w - 7), ln, "mouse", var])
             self.spawn_cd = max(6, 12 - int(self.score // 100))
+
+        # Turbo Mecha-Mouse Boss wave every 150 points!
+        if self.score >= 150 and getattr(self, "boss_hp", 0) <= 0 and self.score >= getattr(self, "next_boss_at", 150):
+            self.boss_hp = 3
+            self.boss_lane = 1
+            self.boss_timer = 0
+            self.next_boss_at = self.score + 200
+        if getattr(self, "boss_hp", 0) > 0:
+            self.boss_timer += 1
+            if self.boss_timer % 28 == 0:
+                self.boss_lane = (self.boss_lane + random.choice((-1, 1))) % 3
+            if self.boss_timer % 22 == 0:
+                self.items.append([float(self.w - 18), self.boss_lane, "mouse", "drone"])
 
         cat_x = 10
         nxt = []
@@ -1564,6 +2211,10 @@ class CatRushGame(_BaseCatGame):
                     self.score += 10 * self.combo
                     self.combo = min(5, self.combo + 1)
                     self.star_flash = 4
+                    if getattr(self, "boss_hp", 0) > 0:
+                        self.boss_hp -= 1
+                        if self.boss_hp <= 0:
+                            self.score += 250
                     continue
                 else:
                     self.game_over = True
@@ -1581,20 +2232,23 @@ class CatRushGame(_BaseCatGame):
 
     def render(self) -> _PixelCanvas:
         cv = _PixelCanvas(self.w, self.h, bg="#140926")
-        # Synthwave horizon sky + glowing retro sun
+        # Synthwave horizon sky + centered glowing retro sun
         cv.vgrad("#090418", "#581c87", 0, 8)
-        cv.rect(62, 1, 14, 7, "#fb7185")
-        cv.rect(64, 0, 10, 8, "#fbbf24")
-        cv.rect(62, 4, 14, 1, "#581c87")
-        cv.rect(62, 6, 14, 1, "#4c1d95")
+        sun_rx = max(20, (self.w // 2) - 7)
+        cv.rect(sun_rx, 1, 14, 7, "#fb7185")
+        cv.rect(sun_rx + 2, 0, 10, 8, "#fbbf24")
+        cv.rect(sun_rx, 4, 14, 1, "#581c87")
+        cv.rect(sun_rx, 6, 14, 1, "#4c1d95")
         # Neon asphalt highway gradient + 3D perspective road shoulders & chevrons!
         cv.vgrad("#1e1038", "#0f0722", 8, cv.ph)
         cv.rect(0, 8, self.w, 1, "#e879f9")
         cv.rect(0, 9, self.w, 1, "#701a75")
         cv.rect(0, cv.ph - 2, self.w, 1, "#0891b2")
         cv.rect(0, cv.ph - 1, self.w, 1, "#22d3ee")
-        # Animated neon lane dashes + subtle speed chevrons
-        for div_py in (18, 29):
+        # Animated neon lane dashes responsive to native viewport height!
+        d1 = (self.lane_ys[0] + self.lane_ys[1])
+        d2 = (self.lane_ys[1] + self.lane_ys[2])
+        for div_py in (d1, d2):
             for x in range(self.w):
                 if (x + self.ticks * 2) % 10 < 5:
                     cv.pset(x, div_py, "#c084fc")
@@ -1615,10 +2269,23 @@ class CatRushGame(_BaseCatGame):
                 cv.pset(x, py_base - 2, "#eab308")
                 cv.pset(x + 4, py_base - 2, "#eab308")
                 cv.pset(x + 2, py_base - 1, "#fde047")
+            elif var == "cone":
+                cv.sprite(x, py_base - len(OBST_CONE) + 1, OBST_CONE, _OBST_PAL)
+            elif var == "barrel":
+                cv.sprite(x, py_base - len(OBST_BARREL) + 1, OBST_BARREL, _OBST_PAL)
+            elif var == "drone":
+                cv.sprite(x, py_base - len(OBST_DRONE) - (1 if (self.ticks // 2) % 2 == 0 else 0), OBST_DRONE, _OBST_PAL)
             else:
                 _draw_opponent(cv, x, py_base + 1, var, tick=self.ticks)
 
-        # Authentic right-facing peach-apricot mascot racing with billowing cyan scarf!
+        # Render Turbo Mecha-Mouse Boss sweeping the right edge!
+        if getattr(self, "boss_hp", 0) > 0:
+            by_py = self.lane_ys[self.boss_lane] * 2
+            cv.sprite(self.w - 17, by_py - len(BOSS_MECHA_RAT) + 2, BOSS_MECHA_RAT, _OBST_PAL)
+            hp_s = "♥" * self.boss_hp + "·" * (3 - self.boss_hp)
+            cv.label(self.w - 19, max(1, self.lane_ys[self.boss_lane] - 5), f"BOSS {hp_s}", "#fef08a", pill_bg="#991b1b")
+
+        # Authentic right-facing Kitty racing with wagging Kitty-colored tail & scarf!
         cy_py = self.lane_ys[self.lane] * 2
         danger = self.danger_nearby()
         bob = -1 if (self.ticks // 2) % 2 == 0 else 0
@@ -1627,13 +2294,15 @@ class CatRushGame(_BaseCatGame):
             cv.rect(1 + k * 2, cy_py - 4 + (k % 2), 2, 1, col)
         mpose = (
             self.mood_override if self.mood_override
-            else ("dizzy" if self.game_over else ("surprised" if danger else ("stars" if self.combo >= 3 else "right")))
+            else ("dizzy" if self.game_over else ("surprised" if danger else ("happy" if self.combo >= 3 else "right")))
         )
-        cv.kitty(14, cy_py + 2 + bob, mpose, scarf=True)
-        if danger and self.lane_ys[self.lane] - 6 >= 0:
-            cv.label(14, max(1, self.lane_ys[self.lane] - 6), "!", "#fef08a", pill_bg="#dc2626")
+        k_top = cv.kitty(14, cy_py + 2 + bob, mpose, scarf=True, tail_wag=True, wing_up=((self.ticks // 2) % 2 == 0))
+        if danger:
+            _draw_alert_badge(cv, 14, k_top)
 
-        cv.label(2, 0, f" COMBO x{self.combo} · LANE {self.lane + 1} ", "#67e8f9", pill_bg="#241046")
+        # Single consistent level weather for Cat Rush!
+        phase, weather = _apply_weather_and_time(cv, self.ticks, self.score, forced_weather=getattr(self, "level_weather", None))
+        cv.label(2, 0, f" COMBO x{self.combo} · L{self.lane + 1} · {phase}/{weather} ", "#67e8f9", pill_bg="#241046")
         return cv
 
 
@@ -1667,14 +2336,15 @@ class FlappyCatGame(_BaseCatGame):
     def smart_move(self) -> None:
         target_y = self.h * 0.50
         upcoming = [p for p in self.pipes if p[0] + 6 >= 16]
-        min_safe_y = 4.2
+        min_safe_y = 5.2
         if upcoming:
             nxt = min(upcoming, key=lambda p: p[0])
             gap_top, gap_h, has_m = nxt[1], nxt[2], nxt[4]
-            target_y = gap_top + gap_h * (0.48 if has_m else 0.58)
-            min_safe_y = gap_top + 2.8
+            target_y = gap_top + gap_h * (0.52 if has_m else 0.62)
+            # Reserve headroom for upward flap impulse (~2.5 rows) so Kitty never clips top lip!
+            min_safe_y = gap_top + 4.3
         if self.cy > min_safe_y and ((self.vy >= 0.0 and self.cy >= target_y + 0.3) or self.cy >= self.h - 4.0):
-            self.vy = -1.45
+            self.vy = -1.35
 
     def step(self) -> None:
         if self.game_over:
@@ -1801,7 +2471,7 @@ class FlappyCatGame(_BaseCatGame):
             mpose = "down_right"
         else:
             mpose = "right"
-        cv.kitty(
+        k_top = cv.kitty(
             18,
             cy_py,
             mpose,
@@ -1809,8 +2479,10 @@ class FlappyCatGame(_BaseCatGame):
             wing_up=(self.vy < -0.35),
             wing_mid=(-0.35 <= self.vy <= 0.35),
         )
-        if danger and int(round(self.cy)) - 5 >= 0:
-            cv.label(18, max(0, int(round(self.cy)) - 5), "!", "#fef08a", pill_bg="#dc2626")
+        if danger:
+            _draw_alert_badge(cv, 18, k_top)
+        phase, weather = _apply_weather_and_time(cv, self.ticks, self.score, forced_weather=getattr(self, "level_weather", None))
+        cv.label(2, 0, f" LV {1 + self.score // 80} · {phase}/{weather} ", "#fde047", pill_bg="#0c3d5e")
         return cv
 
 
@@ -1936,13 +2608,17 @@ class CatDinoGame(_BaseCatGame):
         gy_px = (self.ground_y + 1) * 2
         cv.vgrad(sky_a, sky_b, 0, gy_px)
 
-        # Sun / Moon & Stars
-        cv.rect(68, 3, 6, 5, orb)
+        # Smooth Sun / Moon & Stars positioned relative to native width
+        orb_x = max(14, self.w - 16)
         if phase == 2:
-            cv.rect(70, 3, 4, 4, sky_a)  # crescent moon
-            for sx, sy in ((8, 3), (20, 6), (34, 2), (48, 7), (58, 4), (78, 6)):
-                cv.pset((sx - self.ticks // 5) % self.w, sy, "#fef08a")
+            cv.rect(orb_x, 3, 6, 5, orb)
+            cv.rect(orb_x + 2, 3, 4, 4, sky_a)  # crescent moon
+            for i in range(max(6, self.w // 12)):
+                sx = (i * 13 + 7 - self.ticks // 5) % self.w
+                sy = 2 + (i * 3) % 6
+                cv.pset(sx, sy, "#fef08a")
         else:
+            _draw_round_sun(cv, orb_x, 3, orb, "#fbbf24")
             for cx in (10, 38, 62):
                 _draw_cloud(cv, (cx - self.ticks // 4) % self.w, 5 + (cx % 2), cloud_hi, cloud_sh)
 
@@ -1986,11 +2662,12 @@ class CatDinoGame(_BaseCatGame):
             mpose = "up_right"
         else:
             mpose = "right"
-        cv.kitty(15, cy_feet_px + hop, mpose, squish_y=(self.duck_ticks > 0))
-        if danger and int(round(self.cy)) - 6 >= 0:
-            cv.label(14, max(1, int(round(self.cy)) - 6), "!", "#fef08a", pill_bg="#dc2626")
+        k_top = cv.kitty(15, cy_feet_px + hop, mpose, squish_y=(self.duck_ticks > 0), tail_wag=True, wing_up=((self.ticks // 2) % 2 == 0))
+        if danger:
+            _draw_alert_badge(cv, 15, k_top)
 
-        cv.label(2, 0, f" {phase_name} · {self.score:04d}m ", badge_fg, pill_bg=badge_bg)
+        _ph, weather = _apply_weather_and_time(cv, self.ticks, self.score, forced_weather=getattr(self, "level_weather", None))
+        cv.label(2, 0, f" {phase_name}/{weather} · {self.score:04d}m ", badge_fg, pill_bg=badge_bg)
         return cv
 
 
@@ -2011,10 +2688,16 @@ def create_game(game_id: str) -> _BaseCatGame:
 
 if TEXTUAL_OK:
 
+    class _NoSelectStatic(Static):
+        """Static widget with text-selection highlight strictly disabled."""
+
+        ALLOW_SELECT = False
+
     class _CompactPill(Static):
         """Sleek 1-row clickable pill (zero bulky 3-row Button chrome, never steals focus)."""
 
         can_focus = False
+        ALLOW_SELECT = False
 
         def __init__(self, label: str, action: str, pill_id: str = "", **kwargs):
             super().__init__(label, id=pill_id or None, **kwargs)
@@ -2032,6 +2715,7 @@ if TEXTUAL_OK:
         """Compact, game-themed 3D pixel-art retro CAT vs MOUSE arcade (NO bulky controller!)."""
 
         can_focus = True
+        ALLOW_SELECT = False
 
         BINDINGS = [
             Binding("left", "game_key('left')", "Left", show=False, priority=True),
@@ -2084,21 +2768,9 @@ if TEXTUAL_OK:
             background: transparent;
             text-style: bold;
         }
-        #mg-tab-spacer {
-            width: 1fr;
-            height: 1;
-        }
         #mg-tabs > _CompactPill.mg-active {
             background: #dc2626;
             color: #fef08a;
-        }
-        #mg-tabs > _CompactPill.mg-ai-on {
-            background: #16a34a;
-            color: #ffffff;
-        }
-        #mg-tabs > _CompactPill#mg-tab-close {
-            color: #fecaca;
-            background: #7f1d1d;
         }
         #mg-hud {
             height: 1;
@@ -2121,7 +2793,14 @@ if TEXTUAL_OK:
             height: auto;
             width: 100%;
             text-align: center;
+            content-align: center middle;
+            padding: 0 1;
         }
+        #mg-banner.mg-b-over { background: #dc2626; color: #ffffff; }
+        #mg-banner.mg-b-win  { background: #16a34a; color: #052e16; }
+        #mg-banner.mg-b-play { background: #1e293b; color: #fef08a; }
+        #mg-banner.mg-b-boss { background: #991b1b; color: #fef08a; }
+        #mg-banner.mg-b-pause { background: #f59e0b; color: #090d1a; }
         #mg-win-actions {
             height: 1;
             width: 100%;
@@ -2181,24 +2860,24 @@ if TEXTUAL_OK:
             self._key_flash_ticks = 0
             self._started_at = time.monotonic()
             self._timer = None
+            self._hud_w = None
+            self._canvas_w = None
+            self._banner_w = None
+            self._hint_w = None
 
         def compose(self):
             with Horizontal(id="mg-tabs"):
                 for gid, label, _hint in GAME_LIST:
                     cls = "mg-active" if gid == self._game_id else ""
                     yield _CompactPill(label, f"tab:{gid}", pill_id=f"mg-tab-{gid}", classes=cls)
-                yield Static("", id="mg-tab-spacer")
-                yield _CompactPill("AI", "ai", pill_id="mg-tab-ai")
-                yield _CompactPill("↻", "restart", pill_id="mg-tab-rst")
-                yield _CompactPill("✕", "close", pill_id="mg-tab-close")
-            yield Static("", id="mg-hud")
-            yield Static("", id="mg-canvas")
-            yield Static("", id="mg-banner")
+            yield _NoSelectStatic("", id="mg-hud")
+            yield _NoSelectStatic("", id="mg-canvas")
+            yield _NoSelectStatic("", id="mg-banner")
             with Horizontal(id="mg-win-actions"):
                 yield _CompactPill("▶ Keep Playing", "keep", pill_id="mg-keep-playing")
                 yield _CompactPill("↻ Replay", "restart", pill_id="mg-replay")
                 yield _CompactPill("✕ View Reply", "close", pill_id="mg-view-reply")
-            yield Static("", id="mg-hint")
+            yield _NoSelectStatic("", id="mg-hint")
 
         def _sync_viewport(self) -> None:
             try:
@@ -2207,19 +2886,26 @@ if TEXTUAL_OK:
                     pw = int(getattr(self.parent.size, "width", 0) or 0)
                 if pw <= 0:
                     pw = int(getattr(self.app.size, "width", GAME_W + 4) or (GAME_W + 4))
+                ph = 0
+                if self.parent is not None:
+                    ph = int(getattr(self.parent.size, "height", 0) or 0)
                 app_h = int(getattr(self.app.size, "height", 40) or 40)
             except Exception:
-                pw, app_h = GAME_W + 2, 40
+                pw, ph, app_h = GAME_W + 2, 26, 40
             inner_w = max(24, pw - 2)
-            self._view_w = min(GAME_W, inner_w)
+            # FILL 100% edge-to-edge NATIVELY (1:1 pixel accuracy, ZERO stretching!)
+            self._view_w = inner_w
+            avail_h = (ph - 6) if ph >= 18 else (app_h - 14)
             if app_h <= 26:
-                self._view_h = 10
+                self._view_h = max(10, min(14, avail_h))
             elif app_h <= 32:
-                self._view_h = 14
-            elif self._view_w < 60:
-                self._view_h = 16
+                self._view_h = max(14, min(20, avail_h))
             else:
-                self._view_h = GAME_H
+                self._view_h = max(18, min(26, avail_h))
+            try:
+                self._game.resize_viewport(self._view_w, self._view_h)
+            except Exception:
+                pass
             for gid, full_label, _hint in GAME_LIST:
                 try:
                     pill = self.query_one(f"#mg-tab-{gid}", _CompactPill)
@@ -2232,7 +2918,7 @@ if TEXTUAL_OK:
                 except Exception:
                     pass
             try:
-                canvas = self.query_one("#mg-canvas", Static)
+                canvas = self._canvas_w or self.query_one("#mg-canvas", Static)
                 canvas.styles.height = self._view_h
             except Exception:
                 pass
@@ -2243,6 +2929,13 @@ if TEXTUAL_OK:
             self._render_frame()
 
         def on_mount(self) -> None:
+            try:
+                self._hud_w = self.query_one("#mg-hud", _NoSelectStatic)
+                self._canvas_w = self.query_one("#mg-canvas", _NoSelectStatic)
+                self._banner_w = self.query_one("#mg-banner", _NoSelectStatic)
+                self._hint_w = self.query_one("#mg-hint", _NoSelectStatic)
+            except Exception:
+                pass
             self._sync_viewport()
             self._apply_game_theme()
             self._sync_hint()
@@ -2271,23 +2964,12 @@ if TEXTUAL_OK:
                         pill.styles.background = "transparent"
                         pill.styles.color = th["tab_fg"]
                         pill.remove_class("mg-active")
-                ai_pill = self.query_one("#mg-tab-ai", _CompactPill)
-                if self._autopilot:
-                    ai_pill.styles.background = "#16a34a"
-                    ai_pill.styles.color = "#ffffff"
-                    ai_pill.add_class("mg-ai-on")
-                else:
-                    ai_pill.styles.background = "transparent"
-                    ai_pill.styles.color = th["tab_fg"]
-                    ai_pill.remove_class("mg-ai-on")
-                rst = self.query_one("#mg-tab-rst", _CompactPill)
-                rst.styles.color = th["tab_fg"]
-                hud = self.query_one("#mg-hud", Static)
+                hud = self._hud_w or self.query_one("#mg-hud", Static)
                 hud.styles.background = th["hud_bg"]
                 hud.styles.color = th["hud_fg"]
-                canvas = self.query_one("#mg-canvas", Static)
+                canvas = self._canvas_w or self.query_one("#mg-canvas", Static)
                 canvas.styles.background = th["panel_bg"]
-                hint = self.query_one("#mg-hint", Static)
+                hint = self._hint_w or self.query_one("#mg-hint", Static)
                 hint.styles.background = th["hud_bg"]
                 hint.styles.color = th["hint_fg"]
             except Exception:
@@ -2397,12 +3079,7 @@ if TEXTUAL_OK:
 
         def action_toggle_autopilot(self) -> None:
             self._autopilot = not self._autopilot
-            try:
-                ai_pill = self.query_one("#mg-tab-ai", _CompactPill)
-                ai_pill.update("AI•" if self._autopilot else "AI")
-            except Exception:
-                pass
-            self._apply_game_theme()
+            self._sync_hint()
             self._render_frame()
 
         def action_switch_to(self, game_id: str) -> None:
@@ -2434,15 +3111,24 @@ if TEXTUAL_OK:
 
         def _sync_hint(self) -> None:
             _, hint = GAME_META.get(self._game_id, ("", ""))
+            ai_tag = "AI:ON" if self._autopilot else "P AI"
             txt = (
-                f"{hint} · 1-5 · P AI · R Retry · Esc Close"
+                f"{hint} · 1-5 · {ai_tag} · R Retry · Esc Close"
                 if self._view_w >= 72
-                else ("←→↑↓/Space · P AI · R · Esc" if self._view_w >= 40 else "P:AI R:↻ Esc:✕")
+                else (f"←→↑↓/Space · {ai_tag} · R · Esc" if self._view_w >= 40 else f"{ai_tag} R:↻ Esc")
             )
             try:
-                self.query_one("#mg-hint", Static).update(txt[:self._view_w])
+                hint_w = self._hint_w or self.query_one("#mg-hint", Static)
+                hint_w.update(txt[:self._view_w])
             except Exception:
                 pass
+
+        def _banner_3d(self, key: str, subtitle: str, style: str) -> Text:
+            lines = _TITLE_3D_ART.get(key)
+            if lines and self._view_w >= (len(lines[0]) + 4):
+                art = "\n".join(lines) + f"\n{subtitle}"
+                return Text(art, style=style)
+            return Text(f" {key}! {subtitle} ", style=style)
 
         def _tick(self) -> None:
             if self._paused_for_permission or self._ai_finished_win or self._game.game_over:
@@ -2471,7 +3157,7 @@ if TEXTUAL_OK:
             elif self._game.game_over:
                 self._game.mood_override = "dizzy"
             elif self._autopilot:
-                self._game.mood_override = "stars"
+                self._game.mood_override = "happy"
             else:
                 self._game.mood_override = None
 
@@ -2490,40 +3176,62 @@ if TEXTUAL_OK:
             else:
                 hud_txt = f" {self._game.score:04d} │ {status_tag}{ktag} "
             try:
-                self.query_one("#mg-hud", Static).update(hud_txt[:self._view_w])
+                if hud_txt != getattr(self, "_last_hud_txt", None):
+                    self._last_hud_txt = hud_txt
+                    hud_w = self._hud_w or self.query_one("#mg-hud", Static)
+                    hud_w.update(hud_txt[:self._view_w])
             except Exception:
                 pass
             try:
-                fx, fy = self._game.focus_cell()
-                self.query_one("#mg-canvas", Static).update(
-                    self._game.render().to_rich_text(
-                        max_w=self._view_w,
-                        max_h=self._view_h,
-                        focus_x=fx,
-                        focus_y=fy,
-                    )
+                self._game.resize_viewport(self._view_w, self._view_h)
+                canvas_w = self._canvas_w or self.query_one("#mg-canvas", Static)
+                canvas_w.update(self._game.render().to_rich_text())
+            except Exception:
+                pass
+            try:
+                banner = self._banner_w or self.query_one("#mg-banner", Static)
+                for _bc in ("mg-b-over", "mg-b-win", "mg-b-play", "mg-b-boss", "mg-b-pause"):
+                    banner.remove_class(_bc)
+                mario_boss = getattr(self._game, "boss", None)
+                boss_active = bool(
+                    (mario_boss and mario_boss[3] > 0 and getattr(self._game, "px", 0) >= mario_boss[0] - 46)
+                    or getattr(self._game, "boss_hp", 0) > 0
                 )
-            except Exception:
-                pass
-            try:
-                banner = self.query_one("#mg-banner", Static)
                 if self._paused_for_permission:
+                    banner.add_class("mg-b-pause")
                     banner.update(Text(
                         " ⏸ PAUSED — Permission Request Waiting ",
-                        style="bold #090d1a on #fbbf24",
+                        style="bold #090d1a on #f59e0b",
                     ))
                 elif self._ai_finished_win:
-                    banner.update(Text(
-                        f" ★ YOU WIN! CAT finished responding while you survived! Score {self._game.score} · {elapsed}s ",
-                        style="bold #090d1a on #22c55e",
+                    banner.add_class("mg-b-win")
+                    banner.update(self._banner_3d(
+                        "YOU WIN",
+                        f"★ CAT finished while you survived! Score {self._game.score} · {elapsed}s",
+                        "bold #052e16 on #16a34a",
                     ))
                 elif self._game.game_over:
-                    msg = (
-                        f" ✖ BIT OWN TAIL! Score {self._game.score} · Press R or Space to retry "
-                        if self._game_id == "snake"
-                        else f" ✖ CAUGHT BY MOUSE! Score {self._game.score} · Press R or Space to retry "
-                    )
-                    banner.update(Text(msg, style="bold #ffffff on #dc2626"))
+                    banner.add_class("mg-b-over")
+                    reason = "BIT OWN TAIL!" if self._game_id == "snake" else "CAUGHT BY MOUSE!"
+                    banner.update(self._banner_3d(
+                        "TRY AGAIN" if self._game.score > 0 else "GAME OVER",
+                        f"× {reason} Score {self._game.score} · Press R or Space to retry",
+                        "bold #ffffff on #dc2626",
+                    ))
+                elif boss_active:
+                    banner.add_class("mg-b-boss")
+                    banner.update(self._banner_3d(
+                        "BOSS",
+                        "⚔ BOSS FIGHT! Hit/Stomp 3× to defeat!",
+                        "bold #fef08a on #991b1b",
+                    ))
+                elif self._game.ticks < 8 and self._game.score == 0:
+                    banner.add_class("mg-b-play")
+                    banner.update(self._banner_3d(
+                        "PLAY",
+                        f"{title} · Press R Retry · P AI · Esc Close",
+                        "bold #fef08a on #1e293b",
+                    ))
                 else:
                     banner.update("")
             except Exception:

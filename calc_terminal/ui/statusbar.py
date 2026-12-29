@@ -166,7 +166,7 @@ class StatusFields:
 
 if TEXTUAL_AVAILABLE:
     from textual.containers import Horizontal, Vertical
-    from textual.widgets import Static, Button
+    from textual.widgets import Static, Button, Switch
     from textual.screen import Screen
     from textual.binding import Binding
 
@@ -286,7 +286,7 @@ if TEXTUAL_AVAILABLE:
                 self.action_dismiss_modal()
 
     class ToolsModal(Screen):
-        """Interactive Tools popover opened via 'Tools' tab in footer with 3D tactile switches."""
+        """Interactive Tools popover opened via 'Tools' tab in footer matching Image 2."""
 
         BINDINGS = [
             Binding("escape", "dismiss_modal", "Close", show=False),
@@ -300,42 +300,60 @@ if TEXTUAL_AVAILABLE:
             self._token_usage = True
             self._token_verbose = False
 
-        def _switch_markup(self, on: bool) -> str:
-            """3D pill toggle switch rendered cleanly in crisp Unicode blocks."""
-            if on:
-                return "[#14532d on #22c55e]━━[/][bold #ffffff on #16a34a]● [/]"
-            return "[bold #e2e8f0 on #475569] ●[/][#334155 on #1e293b]━━[/]"
-
         def _fmt_label(self, checked: bool, text: str):
-            sw = self._switch_markup(checked)
-            return f"{sw}  {text}"
+            if _RichText is not None:
+                t = _RichText()
+                t.append("[x] " if checked else "[ ] ", style="bold #a6e3a1" if checked else "bold #6c7086")
+                t.append(text, style="bold #ffffff")
+                return t
+            mark = r"\[x] " if checked else r"\[ ] "
+            return f"{mark}{text}"
 
         def compose(self):
             with Vertical(id="cct-tools-box"):
                 yield Static("Tools", id="cct-tools-title")
                 yield Button("📷 Write Debug Snapshot", id="cct-tools-snapshot-btn", classes="cct-tools-action-btn")
-                yield Button("🗑 Clear Session Display", id="cct-tools-clear-btn", classes="cct-tools-action-btn")
+                yield Button("🗑  Clear Session Display", id="cct-tools-clear-btn", classes="cct-tools-action-btn")
                 yield Button("🔄 Refresh Connection", id="cct-tools-refresh-btn", classes="cct-tools-action-btn")
                 yield Static("Render", id="cct-tools-render-header")
-                yield Button(self._fmt_label(self._ttfd, "Time to first draw (TTFD)"), id="cct-tools-ttfd-btn", classes="cct-tools-toggle-btn")
-                yield Button(self._fmt_label(self._token_usage, "Turn token usage"), id="cct-tools-token-btn", classes="cct-tools-toggle-btn")
-                yield Button(self._fmt_label(self._token_verbose, "Turn token usage (verbose)"), id="cct-tools-verbose-btn", classes="cct-tools-toggle-btn")
+                with Horizontal(classes="cct-tools-switch-row", id="cct-tools-row-ttfd"):
+                    yield Static("Time to first draw (TTFD)", classes="cct-tools-switch-lbl")
+                    yield Switch(value=self._ttfd, id="cct-tools-ttfd-sw", classes="cct-tools-3d-switch")
+                with Horizontal(classes="cct-tools-switch-row", id="cct-tools-row-token"):
+                    yield Static("Turn token usage", classes="cct-tools-switch-lbl")
+                    yield Switch(value=self._token_usage, id="cct-tools-token-sw", classes="cct-tools-3d-switch")
+                with Horizontal(classes="cct-tools-switch-row", id="cct-tools-row-verbose"):
+                    yield Static("Turn token usage (verbose)", classes="cct-tools-switch-lbl")
+                    yield Switch(value=self._token_verbose, id="cct-tools-verbose-sw", classes="cct-tools-3d-switch")
 
         def on_mount(self):
             opts = getattr(self.app, "tools_render_options", None)
             if isinstance(opts, dict):
-                self._ttfd = opts.get("time_to_first_draw", False)
-                self._token_usage = opts.get("turn_token_usage", True)
-                self._token_verbose = opts.get("turn_token_usage_verbose", False)
+                self._ttfd = bool(opts.get("time_to_first_draw", False))
+                self._token_usage = bool(opts.get("turn_token_usage", True))
+                self._token_verbose = bool(opts.get("turn_token_usage_verbose", False))
                 self._refresh_checkboxes()
 
         def _refresh_checkboxes(self):
             try:
-                self.query_one("#cct-tools-ttfd-btn", Button).label = self._fmt_label(self._ttfd, "Time to first draw (TTFD)")
-                self.query_one("#cct-tools-token-btn", Button).label = self._fmt_label(self._token_usage, "Turn token usage")
-                self.query_one("#cct-tools-verbose-btn", Button).label = self._fmt_label(self._token_verbose, "Turn token usage (verbose)")
+                self.query_one("#cct-tools-ttfd-sw", Switch).value = self._ttfd
+                self.query_one("#cct-tools-token-sw", Switch).value = self._token_usage
+                self.query_one("#cct-tools-verbose-sw", Switch).value = self._token_verbose
             except Exception:
                 pass
+
+        def on_switch_changed(self, event):
+            sid = getattr(event.switch, "id", "")
+            val = bool(event.value)
+            if sid == "cct-tools-ttfd-sw":
+                self._ttfd = val
+                self._sync_to_app()
+            elif sid == "cct-tools-token-sw":
+                self._token_usage = val
+                self._sync_to_app()
+            elif sid == "cct-tools-verbose-sw":
+                self._token_verbose = val
+                self._sync_to_app()
 
         def _sync_to_app(self):
             if hasattr(self, "app") and self.app:

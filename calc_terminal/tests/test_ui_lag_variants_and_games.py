@@ -27,18 +27,26 @@ def test_theme_hover_no_longer_triggers_css_thrash():
 def test_agent_switch_updates_cursor_and_model_color():
     orig = ai_modes.current_mode()
     try:
+        # build/aria/debugger/dex all merge into alex (yellow -> saffron gradient)
         ai_modes.set_mode("build")
+        assert ai_modes.current_mode() == "alex"
         theme_css.invalidate_css_cache()
-        build_acc = ai_modes.accent_hex()
-        seq_build = cat_cursor.build_escape_sequence("paw-bar")
-        assert build_acc in seq_build
+        alex_acc = ai_modes.accent_hex()
+        seq_alex = cat_cursor.build_escape_sequence("paw-bar")
+        assert alex_acc in seq_alex
 
         ai_modes.set_mode("debugger")
+        assert ai_modes.current_mode() == "alex"
+        assert ai_modes.accent_hex() == alex_acc
+
+        # Switching to nova (merged /agent operator) updates cursor color distinctly
+        ai_modes.set_mode("agent")
+        assert ai_modes.current_mode() == "nova"
         theme_css.invalidate_css_cache()
-        dbg_acc = ai_modes.accent_hex()
-        seq_dbg = cat_cursor.build_escape_sequence("paw-bar")
-        assert dbg_acc in seq_dbg
-        assert dbg_acc != build_acc
+        nova_acc = ai_modes.accent_hex()
+        seq_nova = cat_cursor.build_escape_sequence("paw-bar")
+        assert nova_acc in seq_nova
+        assert nova_acc != alex_acc
 
         # Composer set_ai_mode refreshes footer model badge + app calls apply_cat_cursor
         comp_src = open("calc_terminal/ui/composer.py", "r", encoding="utf-8").read()
@@ -51,17 +59,21 @@ def test_agent_switch_updates_cursor_and_model_color():
 
 
 def test_eight_agent_mascot_variants_have_distinct_colors_and_accessories():
-    assert len(AGENT_MASCOT_VARIANTS) == 8
+    # 5 core kitties (notebook, research, plan, alex, nova) + vision + multi_ai + 3 legacy aliases
+    assert len(AGENT_MASCOT_VARIANTS) == 10
+    assert "alex" in AGENT_MASCOT_VARIANTS and "nova" in AGENT_MASCOT_VARIANTS
+    assert AGENT_MASCOT_VARIANTS["alex"].get("tint_end") is not None
     palettes = set()
     accessories = set()
-    for mk, cfg in AGENT_MASCOT_VARIANTS.items():
+    for mk in ("notebook", "research", "plan", "alex", "nova", "vision", "multi_ai"):
+        cfg = AGENT_MASCOT_VARIANTS[mk]
         pal, rows = variant_sprite(CAT_POSE_HERO["center"], mk)
         assert len(rows) == 12
         assert all(len(k) == 1 and ord(k) >= 32 for k in pal.keys())
         palettes.add(tuple(sorted(pal.items())))
         accessories.add(cfg["accessory"])
-    assert len(palettes) == 8
-    assert len(accessories) == 8
+    assert len(palettes) == 7
+    assert len(accessories) == 7
 
 
 def test_research_and_vision_variants_leave_eyes_unobstructed():

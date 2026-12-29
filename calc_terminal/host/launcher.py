@@ -70,6 +70,136 @@ def _webview2_runtime_version() -> str:
 
 
 _PENDING_VERIFICATION_PATH = pathlib.Path.home() / ".cat_pending_verification.json"
+_AUTH_BROWSER_PID_PATH = pathlib.Path.home() / ".cat_auth_browser.pid"
+
+
+def record_auth_browser_pid(pid: int) -> None:
+    """Persist the CAT Browser PID launched/reused for connector authentication."""
+    try:
+        pid_i = int(pid or 0)
+        if pid_i > 0 and pid_i != os.getpid():
+            _AUTH_BROWSER_PID_PATH.write_text(str(pid_i), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def close_auth_browser(timeout: float = 2.5) -> bool:
+    """Gracefully close the CAT Browser window used for connector verification.
+
+    Strictly targets ONLY the tracked auth browser PID (never unrelated apps).
+    Sends WM_CLOSE / SIGTERM first so session/cookies flush, then falls back to
+    terminating the tracked process tree if it has not exited within `timeout`.
+    """
+    import json
+    import subprocess
+    import time
+
+    pid = 0
+    try:
+        if _AUTH_BROWSER_PID_PATH.exists():
+            raw = _AUTH_BROWSER_PID_PATH.read_text(encoding="utf-8", errors="ignore").strip()
+            if raw.isdigit():
+                pid = int(raw)
+    except Exception:
+        pid = 0
+
+    hb_path = pathlib.Path.home() / ".cat_browser_heartbeat"
+    hb_pid = 0
+    if hb_path.exists():
+        try:
+            raw_hb = hb_path.read_text(encoding="utf-8", errors="ignore").strip()
+            if raw_hb.startswith("{"):
+                data = json.loads(raw_hb)
+                if (time.time() - float(data.get("ts", 0))) < 10.0:
+                    hb_pid = int(data.get("pid", 0))
+        except Exception:
+            hb_pid = 0
+
+    if pid <= 0:
+        pid = hb_pid
+
+    # Clean stale verification markers regardless of PID state
+    for p in (
+        _AUTH_BROWSER_PID_PATH,
+        _PENDING_VERIFICATION_PATH,
+        pathlib.Path.home() / ".cat_pending_verification.tmp",
+    ):
+        try:
+            p.unlink(missing_ok=True)
+        except Exception:
+            pass
+
+    if pid <= 0 or pid == os.getpid() or not _is_pid_alive(pid):
+        return False
+
+    closed = False
+    if sys.platform == "win32":
+        # 1. Polite WM_CLOSE to all windows owned by the auth browser PID
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            WM_CLOSE = 0x0010
+
+            def _close_cb(hwnd, extra):
+                lp = ctypes.c_ulong()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(lp))
+                if lp.value == pid:
+                    user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+                    extra.append(hwnd)
+                return True
+
+            WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.py_object)
+            user32.EnumWindows.argtypes = [WNDENUMPROC, ctypes.py_object]
+            user32.EnumWindows.restype = ctypes.c_bool
+            matched: list = []
+            user32.EnumWindows(WNDENUMPROC(_close_cb), matched)
+        except Exception:
+            pass
+
+        deadline = time.monotonic() + max(0.2, float(timeout))
+        while time.monotonic() < deadline:
+            if not _is_pid_alive(pid):
+                closed = True
+                break
+            time.sleep(0.15)
+
+        if not closed and _is_pid_alive(pid):
+            try:
+                subprocess.run(
+                    ["taskkill", "/T", "/F", "/PID", str(pid)],
+                    timeout=5,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+                closed = True
+            except Exception:
+                pass
+    else:
+        import signal
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            closed = True
+        deadline = time.monotonic() + max(0.2, float(timeout))
+        while not closed and time.monotonic() < deadline:
+            if not _is_pid_alive(pid):
+                closed = True
+                break
+            time.sleep(0.15)
+        if not closed and _is_pid_alive(pid):
+            try:
+                os.kill(pid, signal.SIGKILL)
+                closed = True
+            except OSError:
+                closed = True
+
+    if hb_pid == pid or not _is_pid_alive(hb_pid):
+        try:
+            hb_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+    return closed
 
 def _store_pending_verification(url: str):
     try:
@@ -284,6 +414,7 @@ def launch_cat_host(
     start_mode: str = "terminal",
     repl=None,
     block: bool = True,
+    track_for_auth: bool = False,
 ) -> int:
     """Launch CAT's own browser window.
 
@@ -414,6 +545,8 @@ def launch_cat_host(
                                     hwnd = found[0]
 
                             if hwnd > 0 and user32.IsWindow(hwnd) and user32.IsWindowVisible(hwnd):
+                                if track_for_auth and pid > 0:
+                                    record_auth_browser_pid(pid)
                                 kernel32 = ctypes.windll.kernel32
                                 if user32.IsIconic(hwnd):
                                     user32.ShowWindow(hwnd, 9)  # SW_RESTORE
@@ -439,6 +572,8 @@ def launch_cat_host(
                             is_running = False
                             hb_path.unlink(missing_ok=True)
                     else:
+                        if track_for_auth and pid > 0:
+                            record_auth_browser_pid(pid)
                         return 0
                 else:
                     # Stale heartbeat file from dead/crashed process -> clean it up
@@ -476,7 +611,7 @@ def launch_cat_host(
             if sys.platform == "win32":
                 creationflags = subprocess.CREATE_NEW_PROCESS_GROUP
             try:
-                subprocess.Popen(
+                proc = subprocess.Popen(
                     cmd,
                     env=env,
                     creationflags=creationflags,
@@ -485,6 +620,8 @@ def launch_cat_host(
                     stderr=subprocess.DEVNULL,
                     **popen_kwargs,
                 )
+                if track_for_auth and getattr(proc, "pid", None):
+                    record_auth_browser_pid(proc.pid)
                 return 0
             except Exception as e:
                 print(f"[CAT Browser] failed to spawn background browser: {e}", file=sys.stderr)

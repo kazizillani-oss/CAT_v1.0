@@ -249,6 +249,12 @@ class ChatSessionTabBar(Horizontal if TEXTUAL_AVAILABLE else object):
         except Exception:
             pass
 
+    def update_session_title(self, session_id: str, title: str):
+        existing = next((s for s in self.sessions if s["id"] == session_id), None)
+        if existing is not None and title and existing.get("title") != title:
+            existing["title"] = title
+            self.refresh_tabs()
+
     def add_session(self, session_id: str, title: str = "New Session"):
         existing = next((s for s in self.sessions if s["id"] == session_id), None)
         if existing is not None:

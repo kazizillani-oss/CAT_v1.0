@@ -488,15 +488,73 @@ def _tool_read_attachment(args):
 # there's exactly one place (run_agent) that can possibly forget to.
 
 _last_change: dict = {}
-"""One-slot side channel for structured file-change info. The mutating
-file tools put their before/after snapshot here on success; run_agent
-reads (and clears) it right after spec['run'], so each executed step can
-carry a 4th 'change' element without changing what tools return."""
+_turn_diff_lock = threading.Lock()
+_turn_diff_files: dict = {}  # path -> (added_lines, removed_lines)
+
+
+def reset_turn_diff():
+    """Clear per-turn file diff accumulator before a new agent run."""
+    with _turn_diff_lock:
+        _turn_diff_files.clear()
+
+
+def get_turn_diff_stats():
+    """Return {'files': int, 'added': int, 'removed': int, 'paths': list[str]} for the latest turn."""
+    with _turn_diff_lock:
+        total_add = sum(v[0] for v in _turn_diff_files.values())
+        total_rem = sum(v[1] for v in _turn_diff_files.values())
+        paths = list(_turn_diff_files.keys())
+    return {
+        "files": len(paths),
+        "added": total_add,
+        "removed": total_rem,
+        "paths": paths,
+    }
+
+
+def consume_turn_diff_stats():
+    """Return and clear the accumulated per-turn file diff statistics."""
+    with _turn_diff_lock:
+        stats = {
+            "files": len(_turn_diff_files),
+            "added": sum(v[0] for v in _turn_diff_files.values()),
+            "removed": sum(v[1] for v in _turn_diff_files.values()),
+            "paths": list(_turn_diff_files.keys()),
+        }
+        _turn_diff_files.clear()
+    return stats
+
+
+def _compute_line_diff_counts(old_text, new_text):
+    import difflib as _dl
+    old_lines = (old_text or "").replace("\r\n", "\n").splitlines()
+    new_lines = (new_text or "").replace("\r\n", "\n").splitlines()
+    added = 0
+    removed = 0
+    for tag, i1, i2, j1, j2 in _dl.SequenceMatcher(a=old_lines, b=new_lines).get_opcodes():
+        if tag == "insert":
+            added += (j2 - j1)
+        elif tag == "delete":
+            removed += (i2 - i1)
+        elif tag == "replace":
+            removed += (i2 - i1)
+            added += (j2 - j1)
+    return added, removed
 
 
 def _mark_change(**fields):
     _last_change.clear()
     _last_change.update(fields)
+    # Accumulate real added/removed line counts per modified file for turn diff summary.
+    try:
+        _p = fields.get("path") or fields.get("new_path")
+        if _p and ("old" in fields or "new" in fields):
+            _a, _r = _compute_line_diff_counts(fields.get("old"), fields.get("new"))
+            with _turn_diff_lock:
+                prev_a, prev_r = _turn_diff_files.get(str(_p), (0, 0))
+                _turn_diff_files[str(_p)] = (prev_a + _a, prev_r + _r)
+    except Exception:
+        pass
     # v0.7.9.0: any known mutation instantly invalidates cached directory
     # listings (requirement: never serve stale filesystem information).
     try:
@@ -3209,11 +3267,17 @@ TOOLS = {
 _TOOL_DOCS = "\n".join(f"- {name}({spec['args']}) \u2014 {spec['desc']}" for name, spec in TOOLS.items())
 
 _PROTOCOL = f"""Reply with EXACTLY ONE JSON object per turn and nothing else (no markdown fences, no
-commentary outside the JSON). The "action" field must be literally the
+commentary outside the JSON, and NEVER emit <system>...</system> tags or fake ```bash scripts
+pretending to execute commands). The "action" field must be literally the
 string "tool" or "final" — NEVER the tool's name itself — and every tool
 argument MUST be nested inside "args", never placed at the top level:
   To use a tool:  {{"action": "tool", "tool": "<name>", "args": {{...}}, "thought": "<why>"}}
   To finish:      {{"action": "final", "text": "<answer for the user>"}}
+
+Quality & Teamwork rules:
+- Execute real actions via tools (`list_directory`, `read_file`, `write_file`, `edit_file`, `run_terminal`, etc.) — never dump bash heredocs like `cat > file` as plain text.
+- For multi-part tasks, collaborate with specialized Kitties using `delegate_task_to_kitty` and verify web/UI work with `cat_browser` / `verify_website`.
+- When explaining comparisons, options, specs, summaries, or plans in your final text, include crisp Markdown tables (`| Col | Col |`) where helpful.
 
 Correct example for the calculate tool:
   {{"action": "tool", "tool": "calculate", "args": {{"expression": "2+2"}}, "thought": "..."}}
@@ -3888,13 +3952,13 @@ def clean_final_text(text):
     # Strip hallucinated role/conversation scaffolding headers
     text = re.sub(r"^(?:USER|ASSISTANT|SYSTEM|TOOL RESULT|HUMAN|AI)\s*:\s*(?:TOOL RESULT:\s*)?\[?[^\]\n]*\]?[^\n]*\n*", "", text, flags=re.IGNORECASE)
 
-    # Strip XML-like tool call tags that some providers emit
+    # Strip XML-like tool call tags, leaked <system> blocks, and any closed/unclosed <think> blocks
     text = strip_tool_markup(text)
-    # Strip <think>...</think> from final output if prose follows
-    if "<think>" in text and "</think>" in text:
-        post_think = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
-        if post_think:
-            text = post_think
+    if "<think" in text.lower():
+        post_think = _THINK_BLOCK_RE.sub("", text).strip()
+        if "<think" in post_think.lower():
+            post_think = _UNCLOSED_THINK_RE.sub("", post_think).strip()
+        text = post_think or ""
     # Clean up any leftover empty lines from removed tags + collapse spam/fake turns
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
     try:
@@ -3907,6 +3971,20 @@ def clean_final_text(text):
 
 # Compiled regex patterns for streaming chunk sanitization (shared,
 # avoids recompilation on every chunk).
+_XML_SYSTEM_BLOCK_RE = re.compile(
+    r"<system\b[^>]*>.*?</system>|<system\b[^>]*>|<\s*/\s*system\s*>",
+    re.DOTALL | re.IGNORECASE,
+)
+_THINK_BLOCK_RE = re.compile(
+    r"<think\b[^>]*>.*?</think>", re.DOTALL | re.IGNORECASE
+)
+_UNCLOSED_THINK_RE = re.compile(
+    r"<think\b[^>]*>.*$", re.DOTALL | re.IGNORECASE
+)
+_FAKE_BASH_TOOL_RE = re.compile(
+    r"```(?:bash|sh|shell|zsh)\s*\n[\s\S]*?(?:\bls\b|\bcat\s*>|\bmkdir\s+-p|\bnpm\b|\bpython\b|\bgit\b)",
+    re.IGNORECASE,
+)
 _XML_TOOLCALL_RE = re.compile(
     r"<(?:minimax|anthropic|openai|gemini|provider)?\s*:?\s*toolcall\s*>"
     r".*?"
@@ -3950,6 +4028,7 @@ def strip_tool_markup(text):
     leaves the app."""
     if not text or not isinstance(text, str):
         return text or ""
+    text = _XML_SYSTEM_BLOCK_RE.sub("", text)
     text = _XML_TOOLCALL_RE.sub("", text)
     text = _XML_INVOKE_RE.sub("", text)
     text = _XML_BARE_INVOKE_RE.sub("", text) if "<invoke" in text.lower() else text
@@ -3982,6 +4061,10 @@ def sanitize_stream_chunk(chunk):
     """
     if not chunk or not isinstance(chunk, str):
         return chunk or ""
+    chunk = _XML_SYSTEM_BLOCK_RE.sub("", chunk)
+    if "<system" in chunk.lower():
+        chunk = chunk[:chunk.lower().find("<system")]
+    chunk = _THINK_BLOCK_RE.sub("", chunk)
     chunk = _XML_TOOLCALL_RE.sub("", chunk)
     if "<invoke" in chunk.lower():
         # a partial <invoke> in one chunk can't be matched by the closed
@@ -4320,6 +4403,7 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
 
     _prev_spec = getattr(_CURRENT_AGENT_SPEC, "spec", None)
     _CURRENT_AGENT_SPEC.spec = agent_spec
+    reset_turn_diff()
 
     def _cancelled():
         try:
@@ -4441,8 +4525,8 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
         from .skills.registry import get_skill_registry
         _ut_low = str(user_text or "").lower()
         _auto_skill_map = (
-            (("website", "web app", "landing page", "portfolio", "frontend", "html", "css", "ui ", "ux ", "redesign"), ("frontend-design", "ui-ux-pro-max")),
-            (("architecture", "diagram", "system design", "api ", "database", "backend", "schema"), ("archify", "cat-api-builder")),
+            (("website", "web app", "landing page", "portfolio", "frontend", "html", "css", "ui ", "ux ", "redesign", "responsive", "3d"), ("frontend-design", "ui-ux-pro-max", "impeccable")),
+            (("architecture", "diagram", "system design", "api ", "database", "backend", "schema", "server"), ("cat-api-builder", "cat-database", "archify")),
             (("document", "report", "pdf", "docx", "proposal", "whitepaper", "manual", "docs"), ("documentation",)),
             (("verify site", "audit", "browser", "playwright", "scrape", "check website", "seo"), ("browser-automation", "seo-optimization")),
         )
@@ -4455,7 +4539,7 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
         if _wanted:
             _sreg = get_skill_registry()
             _blocks = []
-            for _sid in _wanted[:2]:
+            for _sid in _wanted[:3]:
                 _sdef = _sreg.get(_sid)
                 if _sdef and _sdef.is_enabled():
                     _instr = (_sreg.get_instructions(_sdef.id) or _sdef.prompt_instructions or "").strip()
@@ -5336,12 +5420,36 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                     if _clean_prose
                     else "The model's tool call was truncated before completing. Please retry or switch models with `/model`."
                 )
+            # Guard against free/reasoning models emitting fake ```bash blocks or <system> tags
+            # instead of calling real CAT JSON tools (seen with Nemotron on kilo-free).
+            _raw_str = raw or ""
+            _looks_fake_shell = (
+                len(steps) == 0
+                and i + 1 < max_steps
+                and (bool(_FAKE_BASH_TOOL_RE.search(_raw_str)) or "<system" in _raw_str.lower())
+            )
+            if _looks_fake_shell and locals().get("_fake_shell_retries", 0) < 1:
+                _fake_shell_retries = locals().get("_fake_shell_retries", 0) + 1
+                convo.append({"role": "user", "text": (
+                    "Do NOT emit `<system>` tags or fake ```bash / `cat >` code blocks — nothing ran. "
+                    "Invoke a real CAT tool right now as ONE valid JSON object, e.g. "
+                    '{"action": "tool", "tool": "list_directory", "args": {"path": "."}} or '
+                    '{"action": "tool", "tool": "write_file", "args": {"path": "...", "content": "..."}}.'
+                )})
+                _trace("FAKE_SHELL_PROTOCOL_RETRY", step=i + 1)
+                continue
             # Model didn't follow the JSON protocol at all and no parser
             # recognized a tool call. If it at least produced real prose,
             # that's a usable answer — only bail with the "couldn't reach"
             # message when there's truly nothing.
-            _trace("NO_TOOL_IN_RESPONSE", snippet=(raw or "")[:120])
-            return _finish(raw or "I couldn't reach the AI provider. Try /verify.")
+            _trace("NO_TOOL_IN_RESPONSE", snippet=_raw_str[:120])
+            _cleaned_fallback = clean_final_text(_raw_str)
+            if not _cleaned_fallback and "<think" in _raw_str.lower():
+                return _finish(
+                    "The model returned only internal reasoning with no answer or tool call. "
+                    "Please retry or switch models with `/model`."
+                )
+            return _finish(_cleaned_fallback or "I couldn't reach the AI provider. Try /verify.")
 
         if action.get("action") == "final":
             text = action.get("text") or raw

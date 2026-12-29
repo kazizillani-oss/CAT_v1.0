@@ -854,23 +854,28 @@ if TEXTUAL_AVAILABLE:
                         (" ",)
                     )
 
-            # assistant — real Markdown
+            # assistant — real Markdown (strip leaked <system> blocks and handle multiple/unclosed <think> tags)
+            import re as _re
             raw_text = self._text or ""
+            raw_text = _re.sub(
+                r"<system\b[^>]*>.*?</system>|<system\b[^>]*>|<\s*/\s*system\s*>",
+                "",
+                raw_text,
+                flags=_re.DOTALL | _re.IGNORECASE,
+            )
             thought_text = ""
             answer_text = raw_text
 
-            if "<think>" in raw_text:
-                parts = raw_text.split("<think>", 1)
-                pre_think = parts[0]
-                rest = parts[1]
-                if "</think>" in rest:
-                    thought_part, post_think = rest.split("</think>", 1)
-                    thought_text = thought_part.strip()
-                    answer_text = (pre_think + post_think).strip()
-                else:
-                    # Still streaming thinking!
-                    thought_text = rest.strip()
-                    answer_text = pre_think.strip()
+            if "<think" in raw_text.lower():
+                _t_parts = _re.findall(r"<think\b[^>]*>(.*?)</think>", raw_text, flags=_re.DOTALL | _re.IGNORECASE)
+                _stripped = _re.sub(r"<think\b[^>]*>.*?</think>", "", raw_text, flags=_re.DOTALL | _re.IGNORECASE)
+                if "<think" in _stripped.lower():
+                    _m = _re.search(r"<think\b[^>]*>(.*)$", _stripped, flags=_re.DOTALL | _re.IGNORECASE)
+                    if _m:
+                        _t_parts.append(_m.group(1))
+                        _stripped = _stripped[:_m.start()]
+                thought_text = "\n\n".join(p.strip() for p in _t_parts if p.strip())
+                answer_text = _stripped.strip()
 
             # Separate activity/tool execution lines from the clean answer body
             act_items, clean_answer = _parse_activity_and_body(answer_text)
@@ -1380,16 +1385,34 @@ if TEXTUAL_AVAILABLE:
             min-height: 1;
             max-height: 1;
             width: auto;
-            margin-top: 0;
+            margin-top: 1;
             padding: 0;
+            layout: horizontal;
         }
         MessageRow .cct-msg-btn {
             height: 1;
             min-height: 1;
             max-height: 1;
-            width: 11;
+            width: auto;
             min-width: 11;
-            max-width: 11;
+            padding: 0 1;
+            margin-right: 1;
+            border: none;
+            background: $surface-alt;
+            background-tint: transparent;
+            color: $text-muted;
+            text-style: bold;
+            content-align: center middle;
+        }
+        MessageRow .cct-msg-btn:hover {
+            background: $accent;
+            background-tint: transparent;
+            color: $app-background;
+            border: none;
+            text-style: bold;
+        }
+        MessageRow .cct-msg-btn-primary {
+            color: $accent;
         }
         """
 
@@ -1401,13 +1424,14 @@ if TEXTUAL_AVAILABLE:
         def compose(self):
             with Vertical(classes=f"cct-msg-card cct-msg-card-{self.role}"):
                 yield self._bubble
-                if self.role in ("user", "assistant"):
+                if self.role == "user":
                     with Horizontal(classes="cct-msg-actions"):
-                        yield Button("\U0001f4cb Copy", classes="cct-msg-btn", id=f"msg-copy-{self._bubble.turn_id}", tooltip="Copy message text")
-                        if self.role == "user":
-                            yield Button("\u270f Edit", classes="cct-msg-btn", id=f"msg-edit-{self._bubble.turn_id}", tooltip="Edit prompt in composer")
-                        elif self.role == "assistant":
-                            yield Button("\U0001f504 Retry", classes="cct-msg-btn", id=f"msg-retry-{self._bubble.turn_id}", tooltip="Regenerate turn")
+                        yield Button("📋 Copy Text", classes="cct-msg-btn", id=f"msg-copy-{self._bubble.turn_id}", tooltip="Copy message text")
+                        yield Button("✎ Edit Prompt", classes="cct-msg-btn cct-msg-btn-primary", id=f"msg-edit-{self._bubble.turn_id}", tooltip="Load this prompt into composer to edit")
+                elif self.role == "assistant":
+                    with Horizontal(classes="cct-msg-actions"):
+                        yield Button("📋 Copy Text", classes="cct-msg-btn", id=f"msg-copy-{self._bubble.turn_id}", tooltip="Copy assistant reply text")
+                        yield Button("↻ Regenerate", classes="cct-msg-btn cct-msg-btn-primary", id=f"msg-retry-{self._bubble.turn_id}", tooltip="Regenerate this turn")
 
         def on_button_pressed(self, event):
             bid = getattr(event.button, "id", "") or ""
@@ -1415,10 +1439,10 @@ if TEXTUAL_AVAILABLE:
                 event.stop()
                 btn = event.button
                 try:
-                    btn.label = "\u2713 Copied"
+                    btn.label = "✓ Copied!"
                     def _restore():
                         try:
-                            btn.label = "\U0001f4cb Copy"
+                            btn.label = "📋 Copy Text"
                         except Exception:
                             pass
                     btn.set_timer(1.2, _restore)

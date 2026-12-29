@@ -247,8 +247,36 @@ def _index_entry(chat: Dict) -> Dict:
     return {k: v for k, v in chat.items() if k != "turns"}
 
 
+def _reconcile_disk_chats(index: List[Dict]) -> List[Dict]:
+    """Discover any orphaned {chat_id}.cat or .json files missing from _index.cat
+    so old/yesterday/cross-session chats are never lost or invisible."""
+    try:
+        d = _chats_dir()
+        if not os.path.isdir(d):
+            return index
+        known = {str(e.get("id")) for e in index if e.get("id")}
+        added = False
+        for fname in os.listdir(d):
+            if fname.startswith("_") or not (fname.endswith(".cat") or fname.endswith(".json")):
+                continue
+            cid = os.path.splitext(fname)[0]
+            if cid in known:
+                continue
+            chat = _load_chat_file(cid)
+            if isinstance(chat, dict) and chat.get("id"):
+                index.append(_index_entry(chat))
+                known.add(str(chat.get("id")))
+                added = True
+        if added:
+            _save_index(index)
+    except Exception:
+        pass
+    return index
+
+
 def list_chats() -> List[Dict]:
-    return [_migrate_chat(dict(e)) for e in _load_index()]
+    idx = _reconcile_disk_chats(_load_index())
+    return [_migrate_chat(dict(e)) for e in idx]
 
 
 def get_chat(chat_id: str) -> Optional[Dict]:
@@ -521,19 +549,27 @@ def get_chat_summaries(
     *,
     include_archived: bool = False,
     include_legacy: bool = True,
+    include_empty: bool = False,
 ) -> List[Dict]:
-    """Metadata-only list; optionally scoped to one workspace."""
+    """Metadata-only list; optionally scoped to one workspace.
+
+    Skips empty 0-turn chats by default so unopened / command-only sessions
+    never clutter the user's chat history.
+    """
     summaries = []
     target = normalize_workspace_path(workspace_root) if workspace_root else ""
-    for entry in _load_index():
+    for entry in _reconcile_disk_chats(_load_index()):
         s = _summary_from_entry(entry)
         if not include_archived and s.get("archived"):
             continue
+        if not include_empty and int(s.get("turn_count") or 0) <= 0:
+            continue
         if s.get("legacy_unassigned") and not include_legacy:
             continue
-        if target:
-            if s.get("legacy_unassigned"):
+        if target and not include_legacy:
+            if not paths_equal(s.get("workspace_root"), target):
                 continue
+        elif target and not s.get("legacy_unassigned"):
             if not paths_equal(s.get("workspace_root"), target):
                 continue
         summaries.append(s)
@@ -566,7 +602,11 @@ def filter_chats(
     elif filter_name == "archived":
         items = [c for c in items if c.get("archived")]
     elif filter_name == "today":
-        items = [c for c in items if c.get("updated_at", 0) >= today_start and not c.get("archived")]
+        items = [c for c in items if today_start <= c.get("updated_at", 0) < (today_start + 86400) and not c.get("archived")]
+    elif filter_name == "yesterday":
+        items = [c for c in items if yesterday_start <= c.get("updated_at", 0) < today_start and not c.get("archived")]
+    elif filter_name == "tomorrow":
+        items = [c for c in items if c.get("updated_at", 0) >= (today_start + 86400) and not c.get("archived")]
     elif filter_name == "recent":
         items = [c for c in items if c.get("updated_at", 0) >= week_start and not c.get("archived")]
     else:
@@ -623,6 +663,10 @@ def _date_bucket(ts: float) -> str:
     today = datetime(now.year, now.month, now.day)
     chat_day = datetime(dt.year, dt.month, dt.day)
     delta = (today - chat_day).days
+    if delta == -1:
+        return "Tomorrow"
+    if delta < -1:
+        return "Upcoming"
     if delta == 0:
         return "Today"
     if delta == 1:
@@ -633,7 +677,7 @@ def _date_bucket(ts: float) -> str:
 
 
 def group_chats_by_date(chats: Sequence[Dict]) -> List[Tuple[str, List[Dict]]]:
-    order = ["Today", "Yesterday", "This Week", "Previous"]
+    order = ["Upcoming", "Tomorrow", "Today", "Yesterday", "This Week", "Previous"]
     buckets: Dict[str, List[Dict]] = {k: [] for k in order}
     seen_ids: set = set()
     for c in chats:

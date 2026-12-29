@@ -231,7 +231,6 @@ if TEXTUAL_AVAILABLE:
         #pc-box {
             width: 92; max-width: 96%; height: 88%; max-height: 92%;
             background: $surface;
-            border: tall;
             border-top: tall $surface-highlight;
             border-left: tall $surface-highlight;
             border-bottom: tall $surface-shadow;
@@ -271,24 +270,30 @@ if TEXTUAL_AVAILABLE:
         #pc-search Input:focus { border: none; background: transparent; color: $text; }
         #pc-sidebar-inner { width: 100%; height: 1fr; min-height: 0; overflow-y: auto; scrollbar-size-vertical: 1; }
         .pc-nav-section { color: $text-faint; height: 1; min-height: 1; padding: 1 1 0 1; text-style: bold; }
-        .pc-nav-btn {
+        Button.pc-nav-btn, .pc-nav-btn {
             width: 100%; height: 1; min-height: 1; max-height: 1;
-            padding: 0 1; text-align: left; content-align: left middle;
-            background: transparent; background-tint: transparent;
-            border: none; color: $text-muted; offset: 0 0;
-        }
-        .pc-nav-btn:hover {
-            background: $accent 28%; background-tint: transparent;
-            color: $text; border: none; text-style: bold;
-        }
-        .pc-nav-btn:focus {
-            background: $accent 24%; background-tint: transparent;
-            color: $text; border: none; text-style: bold;
-        }
-        .pc-nav-btn-sel {
-            background: $accent 34%; color: $accent;
-            text-style: bold; border: none;
+            padding: 0 1; margin: 0;
             content-align: left middle; text-align: left;
+            background: transparent; background-tint: transparent;
+            border: none; border-top: none; border-bottom: none; border-left: none; border-right: none;
+            outline: none; color: $text-muted; offset: 0 0;
+        }
+        Button.pc-nav-btn:hover, .pc-nav-btn:hover,
+        Button.pc-nav-btn:focus, .pc-nav-btn:focus,
+        Button.pc-nav-btn.-active, .pc-nav-btn.-active {
+            background: $accent 24%; background-tint: transparent;
+            color: $text; text-style: bold;
+            border: none; border-top: none; border-bottom: none; border-left: none; border-right: none;
+            outline: none; content-align: left middle; text-align: left;
+            height: 1; min-height: 1; max-height: 1; padding: 0 1; offset: 0 0;
+        }
+        Button.pc-nav-btn.pc-nav-btn-sel, .pc-nav-btn-sel,
+        Button.pc-nav-btn.pc-nav-btn-sel:hover, .pc-nav-btn-sel:hover,
+        Button.pc-nav-btn.pc-nav-btn-sel:focus, .pc-nav-btn-sel:focus {
+            background: $accent 28%; background-tint: transparent; color: $accent; text-style: bold;
+            border: none; border-top: none; border-bottom: none; border-left: none; border-right: none;
+            outline: none; content-align: left middle; text-align: left;
+            height: 1; min-height: 1; max-height: 1; padding: 0 1; offset: 0 0;
         }
         #pc-content { width: 1fr; height: 100%; min-height: 0; padding: 1 2; overflow-y: auto; scrollbar-size-vertical: 1; }
         .pc-section-title { color: $accent; height: 1; min-height: 1; padding-top: 1; margin-top: 1; text-style: bold; }

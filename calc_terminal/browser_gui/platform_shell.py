@@ -30,20 +30,43 @@ WEBVIEW2_SAFE_ARGS = (
     "--disable-component-update "
     "--disable-sync "
     "--disable-default-apps "
-    "--disable-features=msEdgeSidebar,msEdgeShopping,msEdgeTranslate,OptimizationHints,MediaRouter "
+    "--disable-save-password-bubble "
+    "--disable-features=msEdgeSidebar,msEdgeShopping,msEdgeTranslate,OptimizationHints,MediaRouter,AutofillServerCommunication "
     "--renderer-process-limit=3 "
     "--js-flags=--max-old-space-size=384"
 )
 
 
+_BLOCKED_DEBUG_FLAGS = (
+    "--remote-debugging-port",
+    "--remote-debugging-pipe",
+    "--remote-debugging-address",
+    "--remote-allow-origins",
+    "--inspect",
+    "--inspect-brk",
+)
+
+
+def _strip_debug_flags(raw_args: str) -> str:
+    tokens = []
+    for tok in str(raw_args or "").split():
+        low = tok.lower()
+        if any(low == flag or low.startswith(flag + "=") for flag in _BLOCKED_DEBUG_FLAGS):
+            continue
+        tokens.append(tok)
+    return " ".join(tokens)
+
+
 def configure_native_runtime_env() -> None:
-    """Apply extension-free native WebView flags before the first WebContext is created."""
+    """Apply extension-free, remote-debug-blocked native WebView flags before first WebContext."""
     if sys.platform == "win32":
-        existing = os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "").strip()
+        existing = _strip_debug_flags(os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", ""))
         if "--disable-extensions" not in existing:
             os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (
                 f"{existing} {WEBVIEW2_SAFE_ARGS}".strip() if existing else WEBVIEW2_SAFE_ARGS
             )
+        else:
+            os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = existing
     elif sys.platform.startswith("linux"):
         try:
             import wryview

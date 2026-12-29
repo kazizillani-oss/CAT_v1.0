@@ -251,8 +251,8 @@ def css_variables():
             "background": t.hex("background"),
             "surface": t.hex("surface"),
             "surface-highlight": "#ffffff",
-            "accent-highlight": blue_hex,
-            "accent-light": blue_hex,
+            "accent-highlight": ai_modes.accent_hex() if hasattr(ai_modes, "accent_hex") else blue_hex,
+            "accent-light": ai_modes.accent_hex() if hasattr(ai_modes, "accent_hex") else blue_hex,
             "surface-shadow": t.hex("border"),
             "surface-dark": blend_hex(t.background, (0, 0, 0), 0.08),
             "surface-active": blend_hex(t.surface, t.text, 0.08),
@@ -342,7 +342,22 @@ Screen { background: $app-background; }
     width: 100%;
     height: auto;
     min-height: 0;
-    padding: 0 1 1 1;
+    padding: 0 0 1 0;
+}
+#cct-dash-underground {
+    width: 100%;
+    height: auto;
+    min-height: 15;
+    layout: vertical;
+    overflow: hidden;
+    padding: 0 0 1 0;
+    margin: 0;
+}
+#cct-dash-underground _TerrainCenter,
+#cct-dash-actions,
+#cct-dash-columns,
+#cct-dash-ai-status {
+    background: transparent;
 }
 
 .cct-dashboard-header {
@@ -538,9 +553,7 @@ Screen Button.cct-btn-3d-skeu:disabled {
     tint: $border 18%;
 }
 
-/* ---- v0.7.9.6: dashboard quick actions — heavier bevel + glow on
-   hover so they read as the primary call-to-action rather than just
-   another row of buttons. Replaces the old .cct-dash-action block. */
+/* ---- Dashboard borderless carved cave buttons & sections faded smoothly into voxel terrain ---- */
 Button.cct-dash-action,
 .cct-dash-action,
 Button.cct-dash-action.-style-default,
@@ -548,87 +561,58 @@ Button.cct-dash-action:ansi.-style-default,
 Button.cct-dash-action:ansi.-style-flat,
 Screen Button.cct-dash-action {
     height: 3; min-height: 3; max-height: 3;
-    padding: 0 1;
+    padding: 0;
     min-width: 8; max-width: 26; width: 100%;
     margin: 0;
     color: $text;
     text-style: bold;
     content-align: center middle;
-    background: $surface-alt;
-    border: tall;
-    border-top: tall $surface-highlight;
-    border-left: tall $surface-highlight;
-    border-bottom: tall $surface-dark;
-    border-right: tall $surface-dark;
-    tint: $accent 6%;
-    transition: background 90ms, border 90ms, offset 70ms, tint 90ms;
+    background: transparent;
+    border: none;
 }
 
 Button.cct-dash-action:hover,
 Screen Button.cct-dash-action:hover {
-    background: $accent 28%;
-    color: #ffffff;
+    background: transparent;
+    color: $accent;
     text-style: bold;
-    border: tall;
-    border-top: tall #ffffff;
-    border-left: tall $accent-highlight;
-    border-bottom: tall $accent;
-    border-right: tall $accent;
-    tint: $accent 12%;
+    border: none;
 }
 
 Button.cct-dash-action:focus,
 Screen Button.cct-dash-action:focus {
-    background: $accent 20%;
-    color: #ffffff;
+    background: transparent;
+    color: $accent;
     text-style: bold;
-    background-tint: transparent;
-    border: tall;
-    border-top: tall #ffffff;
-    border-left: tall $accent-highlight;
-    border-bottom: tall $accent;
-    border-right: tall $accent;
-    tint: $accent 8%;
+    border: none;
 }
 
 Button.cct-dash-action.-active,
 Screen Button.cct-dash-action.-active {
-    background: $accent 40%;
-    color: #ffffff;
+    background: transparent;
+    color: $accent-highlight;
     text-style: bold;
-    border: tall;
-    border-top: tall $surface-shadow;
-    border-left: tall $surface-shadow;
-    border-bottom: tall $surface-highlight;
-    border-right: tall $surface-highlight;
-    offset-y: 1;
-    tint: $border 20%;
+    border: none;
 }
 
 Button.cct-dash-action:disabled,
 Screen Button.cct-dash-action:disabled {
     opacity: 0.45;
     text-style: not bold;
-    background: $surface;
+    background: transparent;
     color: $text-muted;
-    border: solid $border;
+    border: none;
 }
 
-/* ---- DASHBOARD CARDS — elevated 3D skeuomorphic surfaces with tactile depth ---- */
+/* ---- DASHBOARD CAVE SECTIONS — borderless recessed stone caves faded across all 4 corners ---- */
 .cct-dash-card-3d,
 .cct-panel-3d-card,
 .cct-dash-col {
-    background: $surface;
+    background: transparent;
     color: $text;
-    padding: 0 1;
-    margin: 0 1;
-    border: tall;
-    border-top: tall $surface-highlight;
-    border-left: tall $surface-highlight;
-    border-bottom: tall $border;
-    border-right: tall $border;
-    tint: $accent 3%;
-    transition: border 100ms, tint 100ms;
+    padding: 0;
+    margin: 0;
+    border: none;
     overflow: hidden hidden;
 }
 
@@ -636,13 +620,8 @@ Screen Button.cct-dash-action:disabled {
 .cct-panel-3d-card:hover,
 .cct-dash-card-3d:focus-within,
 .cct-panel-3d-card:focus-within {
-    background: $surface;
-    border: tall;
-    border-top: tall $accent-highlight;
-    border-left: tall $accent-highlight;
-    border-bottom: tall $accent-shadow;
-    border-right: tall $accent-shadow;
-    tint: $accent 6%;
+    background: transparent;
+    border: none;
 }
 .cct-dash-col Static {
     text-wrap: nowrap;
@@ -859,66 +838,42 @@ Screen .chats-filter-btn.-active {
     offset-x: 0;
     offset: 0 0;
 }
-/* v0.7.9.6: kept identical to the skeu block above so theme-shape
-   variants (rounded/pill/square/ghost/outlined/filled/minimal) and
-   older widget lookups still resolve to the same 3D skeu look. */
+/* v0.7.9.6: borderless dirt-carved dashboard buttons faded across all 4 corners. */
 Button.cct-dash-action, .cct-dash-action,
 Button.cct-dash-action.-style-default,
 Button.cct-dash-action:ansi.-style-default,
 Button.cct-dash-action:ansi.-style-flat,
 Screen Button.cct-dash-action {
     height: 3; min-height: 3; max-height: 3;
-    padding: 0 1;
+    padding: 0;
     min-width: 8; max-width: 26; width: 100%; margin: 0;
-    background: $surface-alt;
+    background: transparent;
     color: $text;
     text-style: bold;
     content-align: center middle;
-    border: tall;
-    border-top: tall $surface-highlight;
-    border-left: tall $surface-highlight;
-    border-bottom: tall $surface-dark;
-    border-right: tall $surface-dark;
-    tint: $accent 6%;
-    transition: background 90ms, border 90ms, offset 70ms, tint 90ms;
+    border: none;
 }
 Button.cct-dash-action:hover, .cct-dash-action:hover,
 Screen Button.cct-dash-action:hover {
-    background: $accent 28%;
-    color: #ffffff;
-    border: tall;
-    border-top: tall #ffffff;
-    border-left: tall $accent-highlight;
-    border-bottom: tall $accent;
-    border-right: tall $accent;
+    background: transparent;
+    color: $accent;
+    border: none;
     text-style: bold;
-    tint: $accent 12%;
 }
 Button.cct-dash-action:focus, .cct-dash-action:focus,
 Screen Button.cct-dash-action:focus {
     background-tint: transparent;
-    background: $accent 20%;
-    color: #ffffff;
-    border: tall;
-    border-top: tall #ffffff;
-    border-left: tall $accent-highlight;
-    border-bottom: tall $accent;
-    border-right: tall $accent;
+    background: transparent;
+    color: $accent;
+    border: none;
     text-style: bold;
-    tint: $accent 8%;
 }
 Button.cct-dash-action.-active, .cct-dash-action.-active,
 Screen Button.cct-dash-action.-active {
-    background: $accent 40%;
-    color: #ffffff;
-    border: tall;
-    border-top: tall $surface-shadow;
-    border-left: tall $surface-shadow;
-    border-bottom: tall $surface-highlight;
-    border-right: tall $surface-highlight;
+    background: transparent;
+    color: $accent-highlight;
+    border: none;
     text-style: bold;
-    offset-y: 1;
-    tint: $border 20%;
 }
 
 /* v0.7.9.6: also upgraded to the strong-tall 3D skeu metrics so any
@@ -1282,34 +1237,34 @@ Button.cct-ctl-send, Button#btn-send {
     padding: 0;
     margin: 0;
     border: none;
-    border-left: tall #ffdfba;
-    border-right: tall #8a5a2a;
+    border-left: tall $accent-highlight;
+    border-right: tall $accent-shadow;
     text-style: bold;
     content-align: center middle;
     align: center middle;
-    background: #e0af68;
-    color: #12131d;
+    background: $accent;
+    color: $app-background;
     transition: background 100ms;
 }
 Button.cct-ctl-send:hover, Button#btn-send:hover {
-    background: #f7d794;
-    color: #000000;
+    background: $accent-highlight;
+    color: $app-background;
     border: none;
     border-left: tall #ffffff;
-    border-right: tall #8a5a2a;
+    border-right: tall $accent-shadow;
 }
 Button.cct-ctl-send:focus, Button#btn-send:focus {
-    background: #fab387;
-    color: #1a1208;
+    background: $accent-highlight;
+    color: $app-background;
     border: none;
-    border-left: tall #ffdfba;
-    border-right: tall #8a5a2a;
+    border-left: tall $accent-highlight;
+    border-right: tall $accent-shadow;
 }
 Button.cct-ctl-send.-active, Button#btn-send.-active {
-    background: #c68a4c;
-    color: #221503;
+    background: $accent-shadow;
+    color: #ffffff;
     border: none;
-    border-left: tall #8a5a2a;
+    border-left: tall $accent-shadow;
     border-right: tall #ffffff;
 }
 
@@ -1463,6 +1418,19 @@ Button#cct-chat-sidebar-toggle:hover, .cct-chat-nav-btn:hover {
     background: $accent;
     border: none;
     offset: 0 0;
+}
+
+/* Shared Select / OptionList hover & highlight synced to active Kitty $accent */
+SelectCurrent:hover,
+SelectCurrent:focus,
+SelectOverlay > .option-list--option-highlighted,
+OptionList > .option-list--option-highlighted,
+OptionList:focus > .option-list--option-highlighted,
+SelectOverlay > .option-list--option-hover,
+OptionList > .option-list--option-hover {
+    background: $accent;
+    color: #ffffff;
+    text-style: bold;
 }
 
 /* v0.7.9.15: DEFAULT 3D chassis for the chat box (StickyComposer).
@@ -1691,6 +1659,17 @@ Button#cct-chat-sidebar-toggle:hover, .cct-chat-nav-btn:hover {
     align-vertical: middle;
     overflow: hidden hidden;
 }
+#cct-hero-row {
+    width: 100%;
+    height: auto;
+    layout: vertical;
+    align: center middle;
+    margin: 0;
+    padding: 0;
+}
+#cct-empty-mascot {
+    display: none;
+}
 #cct-status-left {
     width: 1fr;
     height: 1;
@@ -1866,7 +1845,7 @@ ToolsModal {
     background: transparent;
 }
 #cct-tools-box {
-    width: 46;
+    width: 44;
     min-width: 40;
     max-width: 95%;
     height: auto;
@@ -1874,8 +1853,8 @@ ToolsModal {
     border: tall;
     border-top: tall $surface-highlight;
     border-left: tall $surface-highlight;
-    border-bottom: tall $surface-shadow;
-    border-right: tall $surface-shadow;
+    border-bottom: tall $border;
+    border-right: tall $border;
     margin-right: 2;
     margin-bottom: 2;
     padding: 1 2;
@@ -1945,42 +1924,6 @@ Button.cct-tools-action-btn.-active {
     margin-bottom: 1;
     width: 100%;
 }
-.cct-tools-toggle-row {
-    width: 100%;
-    height: 3;
-    min-height: 3;
-    layout: horizontal;
-    align-vertical: middle;
-    padding: 0 1;
-    margin-bottom: 1;
-    background: $surface-alt;
-    border: tall;
-    border-top: tall $surface-highlight;
-    border-left: tall $surface-highlight;
-    border-bottom: tall $surface-shadow;
-    border-right: tall $surface-shadow;
-}
-.cct-tools-toggle-row:hover {
-    background: $accent 18%;
-    border-top: tall $accent;
-    border-left: tall $accent;
-}
-.cct-tools-toggle-label {
-    width: 1fr;
-    height: 1;
-    color: $text;
-    text-style: bold;
-    content-align: left middle;
-}
-.cct-tools-3d-switch {
-    width: 8;
-    min-width: 8;
-    height: 1;
-    border: none;
-    background: transparent;
-    padding: 0;
-    margin: 0;
-}
 .cct-tools-toggle-btn,
 Button.cct-tools-toggle-btn {
     height: 1;
@@ -2000,7 +1943,7 @@ Button.cct-tools-toggle-btn {
 Button.cct-tools-toggle-btn:hover {
     border: none;
     color: $text;
-    background: $accent 24%;
+    background: $accent 26%;
     background-tint: transparent;
     text-style: bold;
 }
@@ -2014,18 +1957,57 @@ Button.cct-tools-toggle-btn:focus {
 .cct-tools-toggle-btn.-active,
 Button.cct-tools-toggle-btn.-active {
     border: none;
-    background: $accent 32%;
+    background: $accent 34%;
     color: $text;
     offset: 0 0;
 }
+.cct-tools-switch-row {
+    width: 100%;
+    height: 3;
+    min-height: 3;
+    max-height: 3;
+    layout: horizontal;
+    align-vertical: middle;
+    padding: 0 1;
+    margin: 0;
+    border-bottom: solid $border 40%;
+}
+.cct-tools-switch-row:hover {
+    background: $accent 18%;
+}
+.cct-tools-switch-lbl {
+    width: 1fr;
+    height: 1;
+    color: $text;
+    content-align: left middle;
+}
+.cct-tools-3d-switch {
+    width: auto;
+    min-width: 6;
+    height: auto;
+    border: none;
+    background: transparent;
+    padding: 0;
+    margin: 0;
+}
+.cct-tools-3d-switch.-on {
+    border: none;
+    background: transparent;
+}
+.cct-tools-3d-switch:hover,
+.cct-tools-3d-switch:focus {
+    border: none;
+    background: transparent;
+}
 
-/* Explorer and Code Editor Lines Ending Flush in Bottom */
+/* Explorer sidebar: borderless right edge + smooth top/bottom fade only */
 #cct-sidebar {
     height: 100%;
     min-height: 100%;
-    max-width: 45;
+    max-width: 80;
     background: $surface;
-    border-right: solid $border;
+    border: none;
+    border-right: none;
     overflow: hidden hidden;
 }
 #cct-sidebar-body,
@@ -2069,19 +2051,29 @@ ExplorerResizeHandle,
     width: 1;
     height: 100%;
     min-height: 100%;
-    background: #3b4261;
+    background: transparent;
+    border: none;
 }
 RightPaneResizeHandle,
 #cct-rightpane-resizer {
     width: 1;
     height: 100%;
     min-height: 100%;
-    background: #3b4261;
+    background: transparent;
+    border: none;
+}
+SplitPreviewResizer,
+#cct-split-resizer {
+    width: 1;
+    height: 100%;
+    min-height: 100%;
+    background: transparent;
+    border: none;
 }
 #cct-right-pane {
     height: 100%;
     min-height: 100%;
-    border-left: none;
+    border: none;
 }
 #cct-editor {
     height: 100%;
@@ -2090,12 +2082,12 @@ RightPaneResizeHandle,
 }
 #cct-editor-tabs {
     height: 1fr;
-    min-height: 100%;
+    min-height: 0;
 }
 #cct-editor-tabs ContentSwitcher,
 #cct-editor-tabs TabPane {
     height: 1fr;
-    min-height: 100%;
+    min-height: 0;
     padding: 0;
 }
 _EditorArea,
@@ -2108,8 +2100,8 @@ _EditorArea .text-area--gutter,
 #cct-editor TextArea .text-area--gutter {
     height: 100%;
     min-height: 100%;
-    background: #181926;
-    color: #565f89;
+    background: $surface-alt;
+    color: $text-faint;
 }
 /* v0.9.000: the old height-1 flat `cct-icon-btn` / `cct-icon-send` /
    `cct-btn-stop` / `#btn-send` / `#btn-stop` / `#btn-mic` styles and
@@ -2915,14 +2907,13 @@ Button:ansi.-style-flat,
     border: solid $accent;
 }
 .cct-touch-mode #cct-explorer-resizer,
-.cct-touch-mode #cct-rightpane-resizer {
-    background: $border;
-}
+.cct-touch-mode #cct-rightpane-resizer,
 .cct-touch-mode #cct-explorer-resizer:hover,
 .cct-touch-mode #cct-explorer-resizer.dragging,
 .cct-touch-mode #cct-rightpane-resizer:hover,
 .cct-touch-mode #cct-rightpane-resizer.dragging {
-    background: $accent;
+    background: transparent;
+    border: none;
 }
 /* Protect compact 1-row chrome (close buttons, icon tabs, compact panel actions)
    from .cct-touch-mode expanding min-height/min-width/border and clipping glyphs. */
@@ -3139,18 +3130,18 @@ Button.cct-ctl-send, Button.cct-icon-send, Button#btn-send {
     max-width: 5;
     padding: 0;
     margin: 0;
-    background: #e0af68;
-    color: #121212;
+    background: $accent;
+    color: $app-background;
     border: none;
     content-align: center middle;
     text-style: bold;
 }
 Button.cct-ctl-send:hover, Button.cct-icon-send:hover, Button#btn-send:hover {
-    background: #f7d794;
-    color: #0a0a0a;
+    background: $accent-highlight;
+    color: $app-background;
 }
 Button.cct-ctl-send.-active, Button.cct-icon-send.-active, Button#btn-send.-active {
-    background: #b07028;
+    background: $accent-shadow;
     color: #ffffff;
 }
 

@@ -512,6 +512,10 @@ def get_models(provider_id: str, config: dict = None,
     cached = get_cached(provider_id)
     if cached:
         models, fetched_at = cached
+        if not cache_is_fresh(provider_id):
+            live = _try_live_fetch()
+            if live:
+                return _record_live(live)
         models = _filter_free_gateway_models(provider_id, models)
         with _lock:
             _sources[provider_id] = SOURCE_CACHED

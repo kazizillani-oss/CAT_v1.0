@@ -100,7 +100,7 @@ EYE_FRAMES = STATE_EYE_FRAMES["thinking"]      # backward-compatible default
 
 DEFAULT_EYES = "o.o"
 
-FRAME_INTERVAL = 0.25  # seconds per frame (smooth band: 150-300 ms)
+FRAME_INTERVAL = 0.18  # seconds per frame (crisp cute thinking cycle: 150-300 ms)
 
 ANIMATION_ENABLED = os.environ.get("CAT_AGENT_ANIMATION", "1") not in ("0", "false", "no")
 
@@ -113,12 +113,14 @@ def mode_label_for(mode_key):
         "notebook": "CAT Notebook",
         "research": "CAT Research",
         "plan":     "CAT Planner",
-        "build":    "CAT Build",
-        "debugger": "CAT Debug",
-        "agent":    "CAT Agent",
+        "alex":     "CAT Alex",
+        "build":    "CAT Alex",
+        "debugger": "CAT Alex",
+        "nova":     "CAT Nova",
+        "agent":    "CAT Nova",
         "multi_ai": "CAT Multi-AI",
         "vision":   "CAT Vision",
-    }.get(mode_key, "CAT Agent")
+    }.get(mode_key, "CAT Nova")
 
 
 # ------------------------------------------------------- state labels --
@@ -338,17 +340,25 @@ if TEXTUAL_AVAILABLE:
 
         # ------------------------------------------------------- rendering --
         _MASCOT_CYCLES = {
-            "thinking":           ("thinking_1", "left", "up_left", "thinking_2", "thinking_bulb", "up", "up_right", "right", "happy", "center"),
-            "tool_execution":     ("down_left", "down", "down_right"),
-            "tool_running":       ("down_left", "down", "down_right"),
-            "routing":            ("left", "thinking_1", "right", "center"),
-            "vision":             ("up_left", "surprised", "stars", "up_right", "center"),
-            "multi_agent":        ("stars", "thinking_bulb", "sparkle", "happy"),
+            "thinking":           ("thinking_1", "thinking_2", "thinking_bulb", "sparkle", "left", "up_left", "up", "up_right", "right", "happy", "center"),
+            "tool_execution":     ("down_left", "down", "down_right", "thinking_1"),
+            "tool_running":       ("down_left", "down", "down_right", "thinking_1"),
+            "routing":            ("left", "thinking_1", "thinking_2", "right", "center"),
+            "vision":             ("up_left", "surprised", "happy", "up_right", "center"),
+            "multi_agent":        ("happy", "thinking_bulb", "sparkle", "laugh"),
             "waiting_permission": ("sleepy",),
             "success":            ("love",),
             "error":              ("dizzy",),
             "cancelled":          ("dizzy",),
         }
+        _THINK_BUBBLES = (
+            "· ( hmm. )",
+            "• ○ ( thinking.. )",
+            "• ○ ✦ ( idea! )",
+            "· ○ ( analyzing... )",
+            "✦ ( crafting... )",
+            "• ( almost there )",
+        )
 
         def _mascot_entry(self):
             try:
@@ -391,11 +401,12 @@ if TEXTUAL_AVAILABLE:
                 pal, rows = entry
                 text = Text(no_wrap=True, end="")
                 n_rows = len(rows) // 2
+                bubble_line = self._THINK_BUBBLES[self._tick % len(self._THINK_BUBBLES)] if self._state == "thinking" else ""
                 side = [
                     (head_label, f"bold {accent}"),
-                    (label or "", accent),
-                    ("", ""),
-                    ("Double-click to play", dim) if self._state not in HOLD_STATES else ("", ""),
+                    (bubble_line or label or "", accent),
+                    (label or "" if bubble_line else "", dim),
+                    ("Double-click for arcade", dim) if self._state not in HOLD_STATES else ("", ""),
                     ("mini-games!", dim) if self._state not in HOLD_STATES else ("", ""),
                     ("", ""),
                 ]

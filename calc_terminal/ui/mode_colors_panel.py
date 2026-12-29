@@ -151,8 +151,8 @@ if TEXTUAL_AVAILABLE:
                     Button(" 💾 Save ", id=f"mcc-save-{self.mode_key}", variant="primary", classes="cct-btn-sm mcc-3d-btn"),
                     Button(" ↺ Default ", id=f"mcc-reset-{self.mode_key}", classes="cct-btn-sm mcc-3d-btn"),
                     *(
-                        [Button("   🗑  Delete   ", id=f"mcc-delete-{self.mode_key}", classes="cct-btn-sm mcc-3d-btn mcc-delete-btn")]
-                        if self.mode_key not in ("notebook", "research", "plan", "build", "debugger", "agent")
+                        [Button(" 🗑 Delete ", id=f"mcc-delete-{self.mode_key}", classes="cct-btn-sm mcc-3d-btn mcc-delete-btn")]
+                        if self.mode_key not in ("notebook", "research", "plan", "alex", "nova")
                         else []
                     ),
                     classes="mcc-edit-actions",
@@ -443,9 +443,21 @@ if TEXTUAL_AVAILABLE:
         .mcc-input-wide { width: 100%; height: 3; margin-bottom: 1; }
         .mcc-prompt-label { color: #7aa2f7; height: 1; margin-top: 1; text-style: bold; }
         .mcc-prompt-area {
-            width: 100%; height: 4; min-height: 3; max-height: 6;
-            background: #1a1b26; border: solid #565f89;
+            width: 100%; height: 6; min-height: 4; max-height: 10;
+            background: #141622;
+            border-top: tall #3b4261;
+            border-left: tall #3b4261;
+            border-bottom: tall #7aa2f7;
+            border-right: tall #7aa2f7;
+            padding: 0 1;
             margin-bottom: 1;
+        }
+        .mcc-prompt-area:focus {
+            border-top: tall #0f0f14;
+            border-left: tall #0f0f14;
+            border-bottom: tall #facc15;
+            border-right: tall #facc15;
+            background: #10121c;
         }
         .mcc-edit-actions { height: 4; min-height: 4; layout: horizontal; margin-top: 1; align: left middle; }
         .mcc-edit-actions Button { margin-right: 1; height: 3; min-height: 3; padding: 0 1; min-width: 12; }
@@ -700,6 +712,8 @@ if TEXTUAL_AVAILABLE:
 
         def on_mount(self):
             self._check_portrait()
+            # Mascot animations intentionally removed in Kitties Studio (clean static view!)
+            self._mascot_timer = None
             try:
                 self.query_one("#mcc-box").add_class("open")
             except Exception:
@@ -725,6 +739,31 @@ if TEXTUAL_AVAILABLE:
                     self.call_after_refresh(lambda: row.scroll_visible())
                 except Exception:
                     pass
+
+        def on_unmount(self):
+            t = getattr(self, "_mascot_timer", None)
+            if t is not None:
+                try:
+                    t.stop()
+                except Exception:
+                    pass
+                self._mascot_timer = None
+
+        def _animate_kitties(self):
+            try:
+                self._anim_tick = getattr(self, "_anim_tick", 0) + 1
+                seq = ("happy", "center", "thinking_1", "thinking_2", "thinking_bulb")
+                expr = seq[self._anim_tick % len(seq)]
+                cur = ai_modes.current_mode() if ai_modes else "nova"
+                self.query_one("#mcc-hero-mascot", Static).update(_render_kitty_mascot(cur, expr=expr))
+                for idx, row in enumerate(self.query(_ModeRow)):
+                    r_expr = seq[(self._anim_tick + idx) % len(seq)]
+                    try:
+                        row.query_one(f"#mcc-mascot-{row.mode_key}", Static).update(_render_kitty_mascot(row.mode_key, expr=r_expr))
+                    except Exception:
+                        pass
+            except Exception:
+                pass
 
         def _show_status(self, msg="", is_error=False):
             try:
@@ -842,7 +881,7 @@ if TEXTUAL_AVAILABLE:
                         self._refresh_row(target_mode)
                         try:
                             lbl = ai_modes.MODE_META.get(target_mode, {}).get("label", target_mode)
-                            self.query_one("#mcc-hero-mascot", Static).update(_render_kitty_mascot(target_mode, skin_hex=hx, expr="stars"))
+                            self.query_one("#mcc-hero-mascot", Static).update(_render_kitty_mascot(target_mode, skin_hex=hx, expr="happy"))
                             self.query_one("#mcc-hero-name", Static).update(f"[{hx} bold]Active Kitty: {lbl} ({hx})[/]")
                         except Exception:
                             pass
@@ -1247,9 +1286,21 @@ if TEXTUAL_AVAILABLE:
             # 10. Delete Row
             if bid.startswith("mcc-delete-"):
                 mode = bid.replace("mcc-delete-", "")
+                if mode in ("notebook", "research", "plan", "alex", "nova"):
+                    self._show_error(f"Core Kitty '{mode}' cannot be deleted.")
+                    return
                 ok, msg = ai_modes.delete_mode(mode)
                 if ok:
-                    self._show_info(msg)
+                    try:
+                        from ..agents.registry import get_agent_registry
+                        reg = get_agent_registry()
+                        if hasattr(reg, "unregister"):
+                            reg.unregister(mode)
+                        elif hasattr(reg, "remove"):
+                            reg.remove(mode)
+                    except Exception:
+                        pass
+                    self._show_info(f"✓ {msg}")
                     self._refresh_list()
                     try:
                         self.app._system_note(msg)
