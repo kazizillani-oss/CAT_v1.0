@@ -1,7 +1,7 @@
 {
   "name": "@fomojiauth/catcli",
-  "version": "1.0.3-ab",
-  "description": "CAT CLI — Coding Agent Terminal. Autonomous AI Coding Assistant, MCP Server Client, and Terminal TUI.",
+  "version": "1.0.5-ab",
+  "description": "CAT CLI v1.0.5ab — Coding Agent Terminal. Autonomous AI Coding Assistant, MCP Server Client, and Terminal TUI.",
   "keywords": [
     "cat",
     "cat-cli",

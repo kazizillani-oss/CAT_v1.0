@@ -11,7 +11,7 @@ function banner() {
 
   console.log(`
 \x1b[35m┌────────────────────────────────────────────────────────┐\x1b[0m
-\x1b[35m│\x1b[0m   \x1b[1m\x1b[36m🐾 CAT CLI (Coding Agent Terminal) Installed!\x1b[0m         \x1b[35m│\x1b[0m
+\x1b[35m│\x1b[0m   \x1b[1m\x1b[36m🐾 CAT CLI v1.0.5ab (Coding Agent Terminal) Ready!\x1b[0m    \x1b[35m│\x1b[0m
 \x1b[35m│\x1b[0m   Runtime: \x1b[33m${runtime.padEnd(41)}\x1b[0m\x1b[35m│\x1b[0m
 \x1b[35m│\x1b[0m                                                        \x1b[35m│\x1b[0m
 \x1b[35m│\x1b[0m   Usage:                                               \x1b[35m│\x1b[0m

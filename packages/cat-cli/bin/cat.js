@@ -52,7 +52,7 @@ function isCatInstalled(pythonCmd) {
 
 function runPip(pythonCmd, extraArgs) {
   try {
-    execFileSync(pythonCmd, ['-m', 'pip', 'install', '--upgrade', ...extraArgs, 'cct-cli'], {
+    execFileSync(pythonCmd, ['-m', 'pip', 'install', '--upgrade', '--pre', ...extraArgs, 'cct-cli'], {
       stdio: 'inherit',
       shell: false,
     });

@@ -287,12 +287,12 @@ async function runIntelligentInstall({
 	// Level 1: PyPI (`python -m pip install --upgrade cct-cli`)
 	if (diag.python.available && diag.python.pipAvailable) {
 		onProgress('Level 1/3: Installing cct-cli from PyPI...');
-		const pyArgs = [...(diag.python.args || []), '-m', 'pip', 'install', '--upgrade', PYPI_PACKAGE];
+		const pyArgs = [...(diag.python.args || []), '-m', 'pip', 'install', '--upgrade', '--pre', PYPI_PACKAGE];
 		let pipRes = await run(diag.python.command, pyArgs, { timeoutMs: INSTALL_TIMEOUT_MS, platform, env });
 		if (!pipRes.ok && !isCancelled()) {
 			pipRes = await run(
 				diag.python.command,
-				[...(diag.python.args || []), '-m', 'pip', 'install', '--upgrade', '--user', PYPI_PACKAGE],
+				[...(diag.python.args || []), '-m', 'pip', 'install', '--upgrade', '--pre', '--user', PYPI_PACKAGE],
 				{ timeoutMs: INSTALL_TIMEOUT_MS, platform, env }
 			);
 		}

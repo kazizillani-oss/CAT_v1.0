@@ -26,6 +26,8 @@ prune .venv-test
 prune .venv-test314
 prune calc_terminal/fomoji_server/node_modules
 prune calc_terminal/fomoji_server/data
+prune calc_terminal/fomoji_server/test
+prune calc_terminal/browser_gui/dist
 global-exclude __pycache__ *.pyc *.pyo *.pyd
 global-exclude .pytest_cache .tox .nox .coverage htmlcov
 global-exclude _probe_*.py _pilot_*.py _tmp_*.py *.sqlite* *.log .env .env.*

@@ -91,8 +91,8 @@ terminal command are intentionally different:
 <details><summary>Copy as text</summary>
 
 ```text
-PyPI package: cct-cli         →  https://pypi.org/project/cct-cli/  (v1.0.3ab / PEP 440: 1.0.3a1)
-npm package:  @fomojiauth/catcli  (v1.0.3-ab)
+PyPI package: cct-cli         →  https://pypi.org/project/cct-cli/  (v1.0.5ab / PEP 440: 1.0.5a1)
+npm package:  @fomojiauth/catcli  (v1.0.5-ab)
 CLI command:  catx  (recommended on Windows, macOS & Linux — avoids PowerShell `cat -> Get-Content` Path[0] alias)
 Aliases:      cat-cli, cat (backward compat), cct
 ```
@@ -224,7 +224,7 @@ pip install --pre cct-cli --trusted-host pypi.org --trusted-host files.pythonhos
 
 The CAT one-line installers (`install.sh` / `install.ps1`) run this same repair automatically.
 
-### ★ Recommended: Install via `npm` / `bun` / `pnpm` (`@fomojiauth/catcli@1.0.2-a`)
+### ★ Recommended: Install via `npm` / `bun` / `pnpm` (`@fomojiauth/catcli@1.0.5-ab`)
 
 ![Install with npm](assets/readme/badges/install-npm.svg)
 ![Windows](assets/readme/badges/windows.svg)
@@ -255,7 +255,7 @@ catx
 
 </details>
 
-> **SemVer Note:** npm enforces strict SemVer (`X.Y.Z[-prerelease]`), so literal `1.0.a` is rejected by npm; the official prerelease alpha version is **`1.0.2-a`** (see [docs/CHANGELOG.md](docs/CHANGELOG.md) and [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md)).
+> **SemVer Note:** npm enforces strict SemVer (`X.Y.Z[-prerelease]`), so the official npm release version is **`1.0.5-ab`**, PyPI PEP 440 version is **`1.0.5a1`**, and VS Code extension version is **`1.0.5`** (display version: **`v1.0.5ab`**).
 
 ### Option 2: Windows Installer (Native Windows experience)
 
@@ -343,7 +343,7 @@ python -m twine check dist/*
 
 </details>
 
-### Option 4: VS Code Extension (v1.0.2)
+### Option 4: VS Code Extension (v1.0.5)
 
 Install the official **CAT — Coding Agent Terminal** extension for VS Code:
 - Search `CAT CLI` or `CAT — Coding Agent Terminal` in VS Code Extensions (`Ctrl+Shift+X`).
@@ -354,7 +354,7 @@ Install the official **CAT — Coding Agent Terminal** extension for VS Code:
 <details><summary>📋 Copy</summary>
 
 ```bash
-code --install-extension release/vsix/cat-cli-1.0.2.vsix
+code --install-extension release/vsix/cat-cli-1.0.5.vsix
 ```
 
 </details>

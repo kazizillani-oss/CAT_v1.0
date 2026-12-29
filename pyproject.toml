@@ -13,10 +13,10 @@ build-backend = "setuptools.build_meta"
 # Published on PyPI: https://pypi.org/project/cct-cli/
 # Bare `cat` is TAKEN (unrelated project).
 # NEVER publish under `cot-ai-ide` (typo) — branding is CAT.
-# Display version: v1.0.3ab (PEP 440 package version: 1.0.3a1).
+# Display version: v1.0.5ab (PEP 440 package version: 1.0.5a1).
 name = "cct-cli"
-version = "1.0.3a1"
-description = "CAT CLI v1.0.3ab - Coding Agent Terminal / terminal AI coding agent"
+version = "1.0.5a1"
+description = "CAT CLI v1.0.5ab - Coding Agent Terminal / terminal AI coding agent"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -66,6 +66,9 @@ dependencies = [
     # Desktop notifications (platform/desktop.py, function-level import with
     # console fallback). Small, pure-Python, kept required for full UX.
     "plyer>=2.1",
+    # Security: AES-256-GCM + Ed25519 verified frontend bundles and OS keychain auth vault.
+    "cryptography>=42.0",
+    "keyring>=25.0",
     # NOTE: `platformdirs` was previously listed but is NOT imported anywhere
     # in calc_terminal (verified by AST scan) — removed. App-data paths use
     # first_run.data_dir() (CCT_DATA_DIR override + OS conventions) instead.

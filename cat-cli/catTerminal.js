@@ -68,7 +68,7 @@ class CatTerminalManager {
 			reuseTerminal: cfg.get('reuseTerminal', true),
 			autoStart: cfg.get('autoStart', false),
 			openFullscreen: cfg.get('openFullscreen', true),
-			terminalName: 'CAT CLI v1.0.3ab',
+			terminalName: 'CAT CLI v1.0.5ab',
 		};
 	}
 

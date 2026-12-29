@@ -38,7 +38,7 @@
 
 **CAT (Coding Agent Terminal)** brings an autonomous, multi-agent AI pair programmer directly into your editor without Webview bloat, external window switching, or opaque background execution.
 
-* **Dedicated Editor Tab**: CAT opens side-by-side (or full-screen maximized) in a dedicated native terminal editor tab (`CAT CLI v1.0.3ab`), using the collision-free **`catx`** launcher on Windows PowerShell.
+* **Dedicated Editor Tab**: CAT opens side-by-side (or full-screen maximized) in a dedicated native terminal editor tab (`CAT CLI v1.0.5ab`), using the collision-free **`catx`** launcher on Windows PowerShell.
 * **Terminal-First Workflow**: Full terminal transparency. You see every shell command, file change, diagnostic trace, and test run in real time.
 * **Multi-Agent Coordination**: Autonomous task decomposition with specialized agents for Planning, Architecture, Implementation, Research, and Diagnostics.
 * **Model Context Protocol (MCP)**: Native integration with MCP servers, external developer tools, and database APIs.

@@ -72,7 +72,7 @@ function Write-CatHeader {
     Write-Host ''
     Write-Host '  ================================================================' -ForegroundColor Cyan
     Write-Host '     C A T  --  CODING AGENT TERMINAL (Windows Installer)         ' -ForegroundColor White
-    Write-Host '     Autonomous AI Terminal  |  Tokyo Night Edition  |  v1.0.0    ' -ForegroundColor Magenta
+    Write-Host '     Autonomous AI Terminal  |  Tokyo Night Edition  |  v1.0.5ab  ' -ForegroundColor Magenta
     Write-Host '  ================================================================' -ForegroundColor Cyan
     Write-Host ''
 }
@@ -401,6 +401,9 @@ function Install-Cat {
     # cat-sudo.cmd (Administrative Elevation)
     Set-Content -Path (Join-Path $binDir 'cat-sudo.cmd') -Value (Get-ShimCmd 'calc_terminal.commands.sudo_cmd' $py.Executable) -Encoding ASCII
 
+    # cat-browser.cmd (Native CAT Browser launcher)
+    Set-Content -Path (Join-Path $binDir 'cat-browser.cmd') -Value (Get-ShimCmd 'calc_terminal.browser_gui.wry_browser' $py.Executable) -Encoding ASCII
+
     # PowerShell direct function helper
     $linesPs1 = @(
         '$ErrorActionPreference = "Stop"',
@@ -420,6 +423,7 @@ function Install-Cat {
     Write-Host '        - cat-curl.cmd            (Native HTTP/REST client)' -ForegroundColor DarkCyan
     Write-Host '        - cat-brew.cmd            (Universal package bridge)' -ForegroundColor DarkCyan
     Write-Host '        - cat-sudo.cmd            (Universal privilege elevation)' -ForegroundColor DarkCyan
+    Write-Host '        - cat-browser.cmd         (Native CAT Browser launcher)' -ForegroundColor DarkCyan
 
     # Step 6: Update User Environment PATH & PowerShell Profile
     Write-Host '[6/6] Configuring environment and PowerShell profile...' -ForegroundColor Yellow

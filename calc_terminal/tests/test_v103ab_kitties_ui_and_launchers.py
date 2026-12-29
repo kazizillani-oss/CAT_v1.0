@@ -66,11 +66,11 @@ def test_kitty_skin_tone_drives_agent_color_and_mascot_recolor():
 
 
 def test_version_v103ab_and_collision_free_catx_packaging():
-    assert identity.APP_VERSION == "1.0.3ab"
+    assert identity.APP_VERSION == "1.0.5ab"
 
     with open("pyproject.toml", "rb") as f:
         pyp = tomllib.load(f)
-    assert pyp["project"]["version"] == "1.0.3a1"
+    assert pyp["project"]["version"] == "1.0.5a1"
     scripts = pyp["project"]["scripts"]
     assert scripts["catx"] == "calc_terminal.cli:main"
     assert scripts["cat-cli"] == "calc_terminal.cli:main"
@@ -78,14 +78,14 @@ def test_version_v103ab_and_collision_free_catx_packaging():
 
     with open(os.path.join("packages", "cat-cli", "package.json"), "r", encoding="utf-8") as f:
         npm_pkg = json.load(f)
-    assert npm_pkg["version"] == "1.0.3-ab"
+    assert npm_pkg["version"] == "1.0.5-ab"
     assert npm_pkg["bin"]["catx"] == "bin/cat.js"
     assert npm_pkg["bin"]["cat-cli"] == "bin/cat.js"
     assert npm_pkg["bin"]["cat"] == "bin/cat.js"
 
     with open(os.path.join("cat-cli", "package.json"), "r", encoding="utf-8") as f:
         ext_pkg = json.load(f)
-    assert ext_pkg["version"] == "1.0.3"
+    assert ext_pkg["version"] == "1.0.5"
     assert ext_pkg["contributes"]["configuration"]["properties"]["cat.executable"]["default"] == "catx"
 
 
@@ -108,9 +108,9 @@ def test_dashboard_cleaned_bottom_left_version_only_and_theme_hover_preview():
             assert len(app.conversation.query("#cct-empty-suggest")) == 0
             assert len(app.conversation.query("#cct-empty-version")) == 0
 
-            # Bottom-left status corner shows version ONLY ("v1.0.3ab"), NOT "CAT v1.0.3ab"
+            # Bottom-left status corner shows version ONLY ("v1.0.5ab"), NOT "CAT v1.0.5ab"
             left_txt = str(app.query_one("#cct-status-left").render())
-            assert left_txt.startswith("v1.0.3ab"), repr(left_txt)
+            assert left_txt.startswith("v1.0.5ab"), repr(left_txt)
             assert not left_txt.startswith("CAT v"), repr(left_txt)
 
             # ThemesPanel live hover preview updates preview card without full-app CSS refresh
