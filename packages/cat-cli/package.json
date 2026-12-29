@@ -52,6 +52,7 @@
   "bin": {
     "catx": "bin/cat.js",
     "cat-cli": "bin/cat.js",
+    "catcli": "bin/cat.js",
     "cat": "bin/cat.js",
     "cat-browser": "bin/cat-browser.js"
   },

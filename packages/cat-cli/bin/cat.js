@@ -19,14 +19,14 @@ function findPython() {
 
   for (const cmd of candidates) {
     try {
-      const ver = execFileSync(cmd, ['-c', 'import sys; print(sys.version_info.major)'], {
+      const ver = execFileSync(cmd, ['-c', 'import sys; print(int(sys.version_info >= (3, 10)))'], {
         stdio: ['ignore', 'pipe', 'ignore'],
         encoding: 'utf-8',
         shell: false,
         windowsHide: true,
         timeout: 8000,
       }).trim();
-      if (ver === '3') {
+      if (ver === '1') {
         return cmd;
       }
     } catch {
