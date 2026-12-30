@@ -228,12 +228,16 @@ class ChatSession:
 
         # Mode isolation filtering with user intent & prompt preservation
         if mode:
-            target_mode = str(mode).lower()
+            try:
+                from .ai_modes import normalize_mode_key as _norm_mk
+                target_mode = _norm_mk(mode)
+            except Exception:
+                target_mode = str(mode).lower()
             compatible = {target_mode}
-            if target_mode in ("chat", "notebook", "agent"):
-                compatible.update({"chat", "notebook", "agent"})
-            elif target_mode in ("code", "build", "agent"):
-                compatible.update({"code", "build", "agent"})
+            if target_mode in ("chat", "notebook", "agent", "nova"):
+                compatible.update({"chat", "notebook", "agent", "nova"})
+            elif target_mode in ("code", "build", "alex", "agent", "nova"):
+                compatible.update({"code", "build", "alex", "agent", "nova"})
 
             # Filter turns to compatible modes, but ALWAYS retain user instructions
             isolated = []

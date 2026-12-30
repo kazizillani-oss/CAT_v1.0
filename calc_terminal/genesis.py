@@ -190,7 +190,7 @@ class AgentNode:
             model="" if self.model_hint == "default" else self.model_hint,
             system_instructions=self.system_instructions,
             primary_mode="agent" if self.tier in ("coordinator", "manager") else "build",
-            allowed_modes=["agent", "build", "research", "plan", "debugger", "notebook"],
+            allowed_modes=["agent", "nova", "build", "alex", "research", "plan", "debugger", "notebook"],
             tools=list(self.tools),
             permissions=dict(self.permissions),
             memory_scope=self.memory_scope,

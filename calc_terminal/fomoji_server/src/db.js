@@ -166,11 +166,15 @@ if (!userColumns.includes('recovery_code_hash')) {
 if (!userColumns.includes('created_ip')) {
   db.exec(`ALTER TABLE users ADD COLUMN created_ip TEXT`);
 }
+if (!userColumns.includes('created_ip_hash')) {
+  db.exec(`ALTER TABLE users ADD COLUMN created_ip_hash TEXT`);
+}
 
-// Persistent IP ban & abuse tracking (survives server restarts)
+// Persistent IP ban & abuse tracking (IPs stored ONLY as HMAC blind index + AES-256-GCM ciphertext)
 db.exec(`
 CREATE TABLE IF NOT EXISTS ip_bans (
   ip           TEXT PRIMARY KEY,
+  ip_enc       TEXT,
   reason       TEXT,
   banned_until INTEGER NOT NULL,
   updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
@@ -178,12 +182,76 @@ CREATE TABLE IF NOT EXISTS ip_bans (
 CREATE TABLE IF NOT EXISTS ip_events (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   ip         TEXT NOT NULL,
+  ip_enc     TEXT,
   event_type TEXT NOT NULL,
   user_id    TEXT,
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ip_events_lookup ON ip_events(ip, event_type, created_at);
+CREATE INDEX IF NOT EXISTS idx_users_created_ip_hash ON users(created_ip_hash);
 `);
+
+// Schema upgrades for pre-existing DBs + idempotent encryption of any legacy plaintext IPs
+try {
+  const { encryptIp, hashIpForLookup, isEncryptedIp, isHashedIp } = require('./ipCrypto');
+  const banCols = db.prepare(`PRAGMA table_info(ip_bans)`).all().map((c) => c.name);
+  if (!banCols.includes('ip_enc')) {
+    db.exec(`ALTER TABLE ip_bans ADD COLUMN ip_enc TEXT`);
+  }
+  const evCols = db.prepare(`PRAGMA table_info(ip_events)`).all().map((c) => c.name);
+  if (!evCols.includes('ip_enc')) {
+    db.exec(`ALTER TABLE ip_events ADD COLUMN ip_enc TEXT`);
+  }
+
+  db.transaction(() => {
+    const legacyUsers = db.prepare(
+      `SELECT id, created_ip, created_ip_hash FROM users WHERE created_ip IS NOT NULL AND created_ip != ''`
+    ).all();
+    const updUser = db.prepare(`UPDATE users SET created_ip = ?, created_ip_hash = ? WHERE id = ?`);
+    for (const u of legacyUsers) {
+      if (!isEncryptedIp(u.created_ip) || !isHashedIp(u.created_ip_hash)) {
+        const plain = u.created_ip;
+        updUser.run(
+          isEncryptedIp(plain) ? plain : encryptIp(plain),
+          isHashedIp(u.created_ip_hash) ? u.created_ip_hash : hashIpForLookup(plain),
+          u.id
+        );
+      }
+    }
+
+    const legacyBans = db.prepare(`SELECT ip, ip_enc, reason, banned_until, updated_at FROM ip_bans`).all();
+    const delBan = db.prepare(`DELETE FROM ip_bans WHERE ip = ?`);
+    const insBan = db.prepare(`
+      INSERT INTO ip_bans (ip, ip_enc, reason, banned_until, updated_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(ip) DO UPDATE SET
+        ip_enc = COALESCE(excluded.ip_enc, ip_bans.ip_enc),
+        banned_until = MAX(ip_bans.banned_until, excluded.banned_until)
+    `);
+    for (const b of legacyBans) {
+      if (!isHashedIp(b.ip) || !isEncryptedIp(b.ip_enc)) {
+        const h = isHashedIp(b.ip) ? b.ip : hashIpForLookup(b.ip);
+        const enc = isEncryptedIp(b.ip_enc) ? b.ip_enc : encryptIp(b.ip);
+        if (h !== b.ip) delBan.run(b.ip);
+        insBan.run(h, enc, b.reason, b.banned_until, b.updated_at);
+      }
+    }
+
+    const legacyEvents = db.prepare(`SELECT id, ip, ip_enc FROM ip_events`).all();
+    const updEvent = db.prepare(`UPDATE ip_events SET ip = ?, ip_enc = ? WHERE id = ?`);
+    for (const ev of legacyEvents) {
+      if (!isHashedIp(ev.ip) || !isEncryptedIp(ev.ip_enc)) {
+        updEvent.run(
+          isHashedIp(ev.ip) ? ev.ip : hashIpForLookup(ev.ip),
+          isEncryptedIp(ev.ip_enc) ? ev.ip_enc : encryptIp(ev.ip),
+          ev.id
+        );
+      }
+    }
+  })();
+} catch (err) {
+  console.error('[fomoji/db] IP encryption migration warning:', err && err.message ? err.message : err);
+}
 
 // ---------------------------------------------------------------------
 // Migration: OAuth/OIDC identity providers (Google/Apple/Microsoft/
@@ -216,10 +284,51 @@ CREATE TABLE IF NOT EXISTS oauth_states (
   state          TEXT PRIMARY KEY,
   provider       TEXT NOT NULL,
   code_verifier  TEXT NOT NULL,
+  nonce          TEXT,
   mode           TEXT NOT NULL,   -- 'login' (new/existing identity) | 'link' (attach to signed-in user)
   user_id        TEXT,            -- set only when mode = 'link'
   created_at     TEXT NOT NULL DEFAULT (datetime('now')),
   expires_at     TEXT NOT NULL
+);
+
+-- Unified multi-provider identity links (google | github | microsoft | apple | meta).
+-- Keyed strictly by (provider, provider_user_id); email never merges unlinked accounts.
+CREATE TABLE IF NOT EXISTS auth_identities (
+  provider          TEXT NOT NULL,
+  provider_user_id  TEXT NOT NULL,
+  user_id           TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  email             TEXT,
+  email_verified    INTEGER NOT NULL DEFAULT 0,
+  display_name      TEXT,
+  linked_at         TEXT NOT NULL DEFAULT (datetime('now')),
+  last_login_at     TEXT,
+  PRIMARY KEY (provider, provider_user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_auth_identities_user ON auth_identities(user_id);
+
+-- E2EE Vault Metadata (wrapped DEK ONLY — server NEVER sees plaintext DEK or passphrase).
+CREATE TABLE IF NOT EXISTS user_vault_meta (
+  user_id                  TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  kdf                      TEXT NOT NULL,
+  kdf_params               TEXT NOT NULL,
+  salt                     TEXT NOT NULL,
+  wrapped_dek_by_passphrase TEXT NOT NULL,
+  passphrase_iv            TEXT NOT NULL,
+  wrapped_dek_by_recovery  TEXT NOT NULL,
+  recovery_iv              TEXT NOT NULL,
+  crypto_version           INTEGER NOT NULL DEFAULT 1,
+  updated_at               TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- End-to-end encrypted user records (AES-256-GCM ciphertext + IV only; AAD binds userId, recordId, cryptoVersion).
+CREATE TABLE IF NOT EXISTS encrypted_records (
+  user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  record_id       TEXT NOT NULL,
+  crypto_version  INTEGER NOT NULL DEFAULT 1,
+  iv              TEXT NOT NULL,
+  ciphertext      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, record_id)
 );
 
 -- Config Registry (this doc's request): lets provider Client ID/Secret be
@@ -385,6 +494,23 @@ CREATE TABLE IF NOT EXISTS group_members (
 );
 CREATE INDEX IF NOT EXISTS idx_group_members_member ON group_members(member_id);
 `);
+
+// Seed idempotent migrations for oauth_states.nonce & oauth_accounts -> auth_identities
+try {
+  const stCols = db.prepare(`PRAGMA table_info(oauth_states)`).all().map((c) => c.name);
+  if (!stCols.includes('nonce')) {
+    db.exec(`ALTER TABLE oauth_states ADD COLUMN nonce TEXT`);
+  }
+  const legacyLinks = db.prepare(`SELECT provider, provider_user_id, user_id, email, linked_at FROM oauth_accounts`).all();
+  const insIdent = db.prepare(
+    `INSERT OR IGNORE INTO auth_identities (provider, provider_user_id, user_id, email, email_verified, linked_at)
+     VALUES (?, ?, ?, ?, 0, ?)`
+  );
+  for (const row of legacyLinks) {
+    const prov = row.provider === 'facebook' ? 'meta' : row.provider;
+    insIdent.run(prov, row.provider_user_id, row.user_id, row.email || null, row.linked_at);
+  }
+} catch (_) {}
 
 // Seed CAT as the first, first-party connector application. INSERT OR
 // IGNORE keeps this idempotent across restarts without clobbering any

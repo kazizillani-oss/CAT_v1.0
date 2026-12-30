@@ -23,15 +23,15 @@ const db = require('../db');
 const { sha256Hex } = require('../password');
 const { PERMISSIONS, sanitizePermissions } = require('../connectorPermissions');
 const { CONNECTOR_REGISTRATION_SECRET } = require('../config');
-const { requireAuth } = require('./auth');
-const { signupRateLimiter, getClientIp, isIpBanned, banIp, DAY_MS } = require('../security');
+const { requireAuth, purgeExpiredGuests } = require('./auth');
+const { loginRateLimiter, signupRateLimiter, getClientIp, hashIpForLookup, encryptIp, isIpBanned, banIp, DAY_MS } = require('../security');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
 function _syncCatConnectorFile(payload) {
   try {
-    const dir = path.join(os.homedir(), '.fomoji', 'connectors');
+    const dir = process.env.FOMOJI_CONNECTOR_DIR || path.join(os.homedir(), '.fomoji', 'connectors');
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, 'cat.json');
     fs.writeFileSync(file, JSON.stringify(payload, null, 2), 'utf8');
@@ -118,7 +118,7 @@ function resolveConnectorAuth(req) {
 // GET /api/connector/ping — lightweight public liveness probe
 // ---------------------------------------------------------------------
 router.get('/ping', (req, res) => {
-  res.json({ ok: true, service: 'fomoji' });
+  res.json({ ok: true, service: 'fomoji', apiVersion: 2, guestTtlSeconds: 3 * 60 * 60, enclave: true });
 });
 
 // ---------------------------------------------------------------------
@@ -248,12 +248,15 @@ router.post('/connect', requireAuth, (req, res) => {
 });
 
 // ---------------------------------------------------------------------
-// POST /api/connector/guest — Create a 2-hour temporary guest connection.
+// POST /api/connector/guest — Create a 3-hour temporary guest connection.
 // Grants immediate local access without credentials, strictly bounded to
-// 2 hours (7200s), after which it auto-expires and CAT auto-signs out.
+// 3 hours (10800s), after which it auto-expires and CAT CLI terminates.
 // ---------------------------------------------------------------------
 router.post('/guest', signupRateLimiter, (req, res) => {
+  purgeExpiredGuests();
   const ip = getClientIp(req);
+  const ipHash = hashIpForLookup(ip);
+  const ipEnc = encryptIp(ip);
   const ban = isIpBanned(ip);
   if (ban.banned) {
     res.setHeader('Retry-After', String(ban.retryAfterSeconds));
@@ -264,10 +267,10 @@ router.post('/guest', signupRateLimiter, (req, res) => {
     });
   }
 
-  // Enforce max 1 active guest account per IP; creating a second bans the IP for 24h.
+  // Enforce max 1 active guest account per IP (blind-indexed lookup; encrypted at rest).
   const activeGuest = db.prepare(
-    `SELECT id FROM users WHERE created_ip = ? AND identity_type IN ('TEMPORARY', 'GUEST') AND (expires_at IS NULL OR expires_at > ?)`
-  ).get(ip, new Date().toISOString());
+    `SELECT id FROM users WHERE created_ip_hash = ? AND identity_type IN ('TEMPORARY', 'GUEST') AND (expires_at IS NULL OR expires_at > ?)`
+  ).get(ipHash, new Date().toISOString());
   if (activeGuest) {
     banIp(ip, 'multiple_guest_accounts', DAY_MS);
     return res.status(403).json({
@@ -287,13 +290,14 @@ router.post('/guest', signupRateLimiter, (req, res) => {
   const guestFomojiId = 'gst_' + crypto.randomBytes(4).toString('hex');
   const guestUsername = 'guest_' + crypto.randomBytes(4).toString('hex');
   const now = Date.now();
-  const expiresAt = new Date(now + 2 * 60 * 60 * 1000).toISOString(); // 2 hours
+  const expiresInSeconds = 3 * 60 * 60; // 3 hours (10800s)
+  const expiresAt = new Date(now + expiresInSeconds * 1000).toISOString();
 
-  // Seed guest user with IP tracking
+  // Seed guest user with encrypted IP + blind index (zero plaintext IP stored)
   db.prepare(`
-    INSERT INTO users (id, fomoji_id, name, username, email, identity_type, expires_at, created_ip)
-    VALUES (?, ?, 'Guest User', ?, NULL, 'TEMPORARY', ?, ?)
-  `).run(guestId, guestFomojiId, guestUsername, expiresAt, ip);
+    INSERT INTO users (id, fomoji_id, name, username, email, identity_type, expires_at, created_ip, created_ip_hash)
+    VALUES (?, ?, 'Guest User', ?, NULL, 'TEMPORARY', ?, ?, ?)
+  `).run(guestId, guestFomojiId, guestUsername, expiresAt, ipEnc, ipHash);
 
   const token = randomToken('fct_guest');
   const tokenHash = sha256Hex(token);
@@ -311,17 +315,22 @@ router.post('/guest', signupRateLimiter, (req, res) => {
     fomojiId: guestFomojiId,
     name: 'Guest User',
     username: guestUsername,
+    email: '',
     identityType: 'TEMPORARY',
     isGuest: true,
     expiresAt,
-    expiresInSeconds: 7200,
+    expiresInSeconds,
     permissions: perms,
     applicationId: app ? app.application_id : 'cat',
   };
   _syncCatConnectorFile({
+    token,
     connectorToken: token,
     applicationId: identity.applicationId,
     identity,
+    is_guest: true,
+    issued_at: now / 1000,
+    expires_at: (now + expiresInSeconds * 1000) / 1000,
     connectedAt: new Date(now).toISOString(),
     expiresAt,
   });
@@ -330,7 +339,7 @@ router.post('/guest', signupRateLimiter, (req, res) => {
     connectorToken: token,
     token,
     expiresAt,
-    expiresInSeconds: 7200,
+    expiresInSeconds,
     identity,
   });
 });
@@ -355,7 +364,7 @@ router.post('/disconnect', requireAuth, (req, res) => {
 // ---------------------------------------------------------------------
 
 // POST /api/connector/device/start — client (Python) begins pairing.
-router.post('/device/start', signupRateLimiter, (req, res) => {
+router.post('/device/start', loginRateLimiter, (req, res) => {
   const { applicationId, permissions, connectionType, environment } = req.body || {};
   const app = getApp(applicationId);
   if (!app) return res.status(404).json({ error: 'unknown_application' });
@@ -487,13 +496,24 @@ router.post('/device/approve', requireAuth, (req, res) => {
       const connectorDir = process.env.FOMOJI_CONNECTOR_DIR || path.join(os.homedir(), '.fomoji', 'connectors');
       fs.mkdirSync(connectorDir, { recursive: true });
       const catPath = path.join(connectorDir, 'cat.json');
+      const isGuest = user.identity_type === 'TEMPORARY' || user.identity_type === 'GUEST';
+      const nowMs = Date.now();
+      const guestExpIso = isGuest
+        ? (user.expires_at || new Date(nowMs + 3 * 60 * 60 * 1000).toISOString())
+        : null;
+      const guestExpSec = guestExpIso ? Math.floor(new Date(guestExpIso).getTime() / 1000) : null;
       const payload = {
         token: token,
+        is_guest: isGuest,
+        issued_at: nowMs / 1000,
+        ...(isGuest ? { expires_at: guestExpSec, expires_at_iso: guestExpIso } : {}),
         identity: {
           fomojiId: user.fomoji_id,
           name: user.name,
-          email: user.email || '',
+          email: isGuest ? '' : (user.email || ''),
           identityType: user.identity_type || 'PERSON',
+          isGuest: isGuest,
+          ...(isGuest ? { expiresAt: guestExpIso } : {}),
           permissions: granted,
           applicationId: 'cat',
         },
@@ -552,13 +572,17 @@ router.post('/device/poll', (req, res) => {
   }
   issuedTokens.delete(deviceCode);
 
+  const isGuest = user.identity_type === 'TEMPORARY' || user.identity_type === 'GUEST';
+  const guestExpIso = isGuest ? (user.expires_at || new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString()) : null;
   res.json({
     status: 'approved',
     connectorToken: token,
     fomojiId: user.fomoji_id,
     name: user.name,
-    email: user.email || '',
+    email: isGuest ? '' : (user.email || ''),
     identityType: user.identity_type,
+    isGuest,
+    expiresAt: guestExpIso,
     permissions: JSON.parse(conn.permissions_granted || '[]'),
     applicationId: conn.application_id,
   });

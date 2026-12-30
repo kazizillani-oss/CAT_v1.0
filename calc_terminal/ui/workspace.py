@@ -134,15 +134,20 @@ if TEXTUAL_AVAILABLE:
                         yield PreviewPanel()
 
         def on_mount(self):
-            # Workspace section is always open by default on launch in landscape,
-            # but in portrait (<92 cols or portrait ratio), start with explorer collapsed
-            # and main dashboard visible so it never opens to a blank screen or covers the chat.
+            # Default clean launch: Explorer sidebar ALWAYS starts collapsed so
+            # the chat & dashboard open cleanly without sidebar clutter. Users
+            # open Explorer whenever needed via ≡ toggle or Ctrl+B.
             is_port = self.is_portrait()
+            start_collapsed = True
             main = self.query_one("#cct-workspace-main", Vertical)
             main.display = True
-            if is_port:
+            if is_port or start_collapsed:
                 self.explorer.display = False
                 self.explorer.width = 0
+                try:
+                    self.explorer.set_width(0)
+                except Exception:
+                    pass
             else:
                 self.explorer.display = True
                 try:
@@ -152,12 +157,11 @@ if TEXTUAL_AVAILABLE:
             self.preview_panel.display = False
             try:
                 saved = load_layout()
-                if not is_port:
-                    w = saved.get("explorer_width")
-                    if w and int(w) >= 20:
-                        self.explorer.set_width(int(w))
-                    else:
-                        self.explorer.set_width(EXPLORER_DEFAULT_WIDTH)
+                w = saved.get("explorer_width")
+                restore_w = int(w) if (w and int(w) >= 20) else EXPLORER_DEFAULT_WIDTH
+                self.explorer._restore_width = restore_w
+                if not is_port and not start_collapsed:
+                    self.explorer.set_width(restore_w)
                 rw = saved.get("rightpane_width")
                 if rw:
                     self.set_right_width(rw)
@@ -515,7 +519,8 @@ if TEXTUAL_AVAILABLE:
                 else:
                     self.explorer.remove_class("is-portrait")
                     if self.explorer.display and self.explorer.width > 0:
-                        max_w = max(20, int(self.size.width * 0.40)) if self.size.width else 32
+                        from .resizers import EXPLORER_MAX_FRACTION, EXPLORER_MAX_WIDTH
+                        max_w = min(EXPLORER_MAX_WIDTH, max(20, int(self.size.width * EXPLORER_MAX_FRACTION))) if self.size.width else 32
                         if self.explorer.width > max_w:
                             self.explorer.set_width(max_w)
                     main.display = True
@@ -656,8 +661,12 @@ if TEXTUAL_AVAILABLE:
 
         def _notify_dashboard_relayout(self):
             try:
-                if hasattr(self, "conversation") and self.conversation and hasattr(self.conversation, "_dashboard") and self.conversation._dashboard:
-                    self.conversation._dashboard.fit_to_viewport()
+                dash = getattr(getattr(self, "conversation", None), "_dashboard", None)
+                if dash is not None:
+                    if hasattr(dash, "force_reflow"):
+                        dash.force_reflow()
+                    elif hasattr(dash, "fit_to_viewport"):
+                        dash.fit_to_viewport()
             except Exception:
                 pass
 
@@ -766,6 +775,10 @@ if TEXTUAL_AVAILABLE:
                 self.sync_resizer()
                 self._relayout()
                 self._sync_sidebar_toggle()
+                try:
+                    self.call_after_refresh(self._notify_dashboard_relayout)
+                except Exception:
+                    pass
 
         def _sync_sidebar_toggle(self):
             is_port = self.is_portrait()

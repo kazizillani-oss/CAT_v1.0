@@ -169,6 +169,31 @@ from .nav_screens import InfoPanel, ThemesPanel, SettingsPanel, UserPanel
 from .memory_center import MemoryCenterScreen, TEXTUAL_AVAILABLE as _MEM_OK
 from .activity_stream_panel import ActivityStreamPanel, TEXTUAL_AVAILABLE as _ACT_OK
 
+import queue as _queue
+_BG_PERSIST_Q: "_queue.SimpleQueue" = _queue.SimpleQueue()
+_BG_PERSIST_LOCK = threading.Lock()
+_BG_PERSIST_STARTED = False
+
+
+def _enqueue_bg_persist(fn) -> None:
+    """Run slow post-response disk writes (chat JSON, index, todos) on one
+    strict-FIFO daemon thread so the Textual UI thread never stalls on I/O."""
+    global _BG_PERSIST_STARTED
+    _BG_PERSIST_Q.put(fn)
+    if not _BG_PERSIST_STARTED:
+        with _BG_PERSIST_LOCK:
+            if not _BG_PERSIST_STARTED:
+                def _worker():
+                    while True:
+                        job = _BG_PERSIST_Q.get()
+                        try:
+                            job()
+                        except Exception:
+                            pass
+                threading.Thread(target=_worker, name="cat-bg-persist", daemon=True).start()
+                _BG_PERSIST_STARTED = True
+
+
 TEXTUAL_AVAILABLE = True
 try:
     from textual.app import App as TextualApp
@@ -250,7 +275,7 @@ _COMPONENT_CSS = """
     padding: 1 1 0 1;
     overflow-y: auto;
     overflow-x: hidden;
-    scrollbar-size: 1 1;
+    scrollbar-size: 2 1;
     scrollbar-gutter: stable;
     scrollbar-color: #565f89 #14151f;
     scrollbar-color-hover: #7aa2f7 #1a1b26;
@@ -333,7 +358,7 @@ Button.cct-msg-btn, .cct-msg-btn {
     border-right: tall #11121d;
     text-style: bold;
     content-align: center middle;
-    transition: background 100ms, color 100ms;
+    transition: none;
 }
 Button.cct-msg-btn:hover, .cct-msg-btn:hover {
     background: #363c5c;
@@ -391,17 +416,6 @@ Screen.-light #cct-conversation {
     border-bottom: tall $surface-dark;
     border-right: tall $surface-dark;
     tint: $accent 4%;
-    transition: background 150ms, border 150ms;
-}
-.cct-bubble-user:hover {
-    background: $surface-alt;
-    border: tall;
-    border-top: tall #ffffff;
-    border-left: tall $accent-highlight;
-    border-bottom: tall $surface-dark;
-    border-right: tall $surface-dark;
-    tint: $accent 8%;
-    offset-y: 0;
 }
 .cct-bubble-user.-active {
     offset-y: 0;
@@ -422,16 +436,6 @@ Screen.-light #cct-conversation {
     border-right: tall $surface-dark;
     border-bottom: tall $surface-dark;
     padding: 1 2;
-    transition: background 150ms, border 150ms;
-}
-.cct-bubble-assistant:hover {
-    background: $surface-alt;
-    border: tall;
-    border-top: tall #ffffff;
-    border-left: tall $accent-highlight;
-    border-right: tall $surface-dark;
-    border-bottom: tall $surface-dark;
-    offset-y: 0;
 }
 .cct-bubble-assistant.-active {
     offset-y: 0;
@@ -455,16 +459,6 @@ Screen.-light #cct-conversation {
     padding: 0 2;
     margin: 1 0;
     content-align: center middle;
-    transition: background 120ms, border 120ms;
-}
-.cct-bubble-system:hover {
-    background: $surface-highlight;
-    border: tall;
-    border-top: tall #ffffff;
-    border-left: tall $accent-highlight;
-    border-bottom: tall $surface-dark;
-    border-right: tall $surface-dark;
-    offset-y: 0;
 }
 .cct-bubble-system.-active {
     offset-y: 0;
@@ -488,11 +482,6 @@ LiveActivitiesBlock, .live-activities-block {
     margin: 0 0 1 0;
     overflow-x: hidden;
     overflow-y: hidden;
-    transition: background 150ms, border 150ms;
-}
-LiveActivitiesBlock:hover, .live-activities-block:hover {
-    border-top: tall $accent-highlight;
-    border-left: tall $accent-highlight;
 }
 LiveActivitiesBlock.collapsed, .live-activities-block.collapsed {
     height: auto;
@@ -533,7 +522,7 @@ LiveActivitiesBlock.collapsed #live-header, .live-activities-block.collapsed #li
     overflow: hidden;
     overflow-x: hidden;
     overflow-y: hidden;
-    transition: border 120ms, tint 120ms;
+    transition: none;
 }
 #cct-composer:hover {
     tint: transparent;
@@ -716,6 +705,11 @@ LiveActivitiesBlock.collapsed #live-header, .live-activities-block.collapsed #li
     color: #8b92b2;
     text-style: italic;
 }
+#cct-input > .text-area--cursor, ComposerInput > .text-area--cursor {
+    background: $accent;
+    color: #0f111a;
+    text-style: bold;
+}
 
 /* 3D Tactile Attachment Chips & Bar */
 #cct-chips { height: auto; padding: 0 1; margin-bottom: 0; layout: horizontal; }
@@ -729,7 +723,7 @@ LiveActivitiesBlock.collapsed #live-header, .live-activities-block.collapsed #li
     margin-right: 1;
     width: auto;
     border: none;
-    transition: background 120ms, color 120ms;
+    transition: none;
 }
 .cct-chip:hover {
     background: $surface-highlight;
@@ -759,7 +753,7 @@ LiveActivitiesBlock.collapsed #live-header, .live-activities-block.collapsed #li
     width: 3;
     border: none;
     content-align: center middle;
-    transition: color 100ms, background 100ms;
+    transition: none;
 }
 .cct-chip-close:hover {
     color: $error;
@@ -801,7 +795,7 @@ LiveActivitiesBlock.collapsed #live-header, .live-activities-block.collapsed #li
     border: none;
     border-left: tall #89b4fa;
     border-right: tall #45475a;
-    transition: background 60ms, color 60ms, border-left 60ms;
+    transition: none;
 }
 .cct-cmd-row:hover {
     background: #2f3552;
@@ -1072,7 +1066,7 @@ Button.cct-toggle-3d {
     border: none;
     border-left: tall $surface-highlight;
     border-right: tall $surface-dark;
-    transition: background 100ms, color 100ms;
+    transition: none;
 }
 Button.cct-toggle-3d:hover {
     border: none;
@@ -1179,7 +1173,7 @@ Button.cct-perm-btn {
     margin-bottom: 1;
     text-style: bold;
     content-align: center middle;
-    transition: background 100ms, offset 60ms, border 100ms;
+    transition: none;
 }
 
 /* Allow Once: 3D Tactile Emerald */
@@ -1394,7 +1388,7 @@ Button.cct-perm-close-btn:hover {
     border-bottom: tall #585b70;
     border-right: tall #45475a;
     margin-right: 1;
-    transition: color 120ms, border 120ms, background 120ms;
+    transition: none;
 }
 .cct-menu-btn:hover {
     color: #ffffff;
@@ -1429,7 +1423,7 @@ Button.cct-perm-close-btn:hover {
     border-right: tall #45475a;
     text-style: bold;
     color: $text;
-    transition: color 120ms, background 120ms, border 120ms;
+    transition: none;
 }
 .cct-perm-pill:hover {
     background: #383d5c;
@@ -1463,7 +1457,7 @@ Button.cct-perm-close-btn:hover {
     text-style: bold;
     overflow: hidden;
     text-overflow: ellipsis;
-    transition: color 120ms, background 120ms, border 120ms;
+    transition: none;
 }
 .cct-chat-title-pill:hover {
     background: #383d5c;
@@ -1497,7 +1491,7 @@ Button.cct-perm-close-btn:hover {
     text-overflow: ellipsis;
     text-style: bold;
     color: $text;
-    transition: background 120ms, color 120ms, border 120ms;
+    transition: none;
 }
 #cct-header-right:hover {
     background: #383d5c;
@@ -1581,17 +1575,21 @@ Button.cct-perm-close-btn:hover {
 
 /* --------------------------------------------------------------- sidebar -- */
 #cct-sidebar {
-    width: 32; min-width: 0; max-width: 45; height: 100%;
+    width: 32; min-width: 0; max-width: 80; height: 100%;
     background: $surface;
+    border: none;
     border-right: none;
-    transition: width 150ms;
 }
 #cct-sidebar.cct-sidebar-collapsed { border-right: none; }
+.cct-sidebar-fade-edge {
+    width: 100%; height: 1; min-height: 1; max-height: 1;
+    padding: 0; margin: 0; border: none; background: transparent;
+}
 #cct-sidebar-titlebar {
-    height: 3; padding: 0 1; align: center middle; layout: horizontal;
+    height: 1; min-height: 1; max-height: 1;
+    padding: 0 1; align: center middle; layout: horizontal;
     background: $surface-alt;
-    border-top: solid $surface-highlight;
-    border-bottom: solid $surface-dark;
+    border: none;
     overflow: hidden;
 }
 #cct-sidebar-title { height: 1; padding: 0 1; width: 1fr; color: $text; text-style: bold; }
@@ -1638,7 +1636,7 @@ Screen Button#cct-open-folder-btn {
     border-bottom: tall $accent-shadow;
     border-right: tall $accent-shadow;
     content-align: center middle;
-    transition: background 120ms, border 120ms, color 120ms, offset 80ms;
+    transition: none;
 }
 Button#cct-open-folder-btn:hover, Button#cct-open-folder-btn:focus,
 .cct-sidebar-open-btn:hover, .cct-sidebar-open-btn:focus,
@@ -1687,13 +1685,13 @@ Screen Button#cct-open-folder-btn.-active {
 .cct-sidebar-project {
     height: 1; color: $text-muted; width: 1fr; padding: 0 1;
     overflow: hidden; text-overflow: ellipsis;
-    transition: color 150ms;
+    transition: none;
 }
 .cct-sidebar-project:hover { color: $accent; }
 .cct-sidebar-project-row {
     width: 100%; height: 1; layout: horizontal;
     border-left: thick transparent;
-    transition: background 100ms, border-left 100ms;
+    transition: none;
 }
 .cct-sidebar-project-row:hover {
     background: $surface-alt;
@@ -1715,7 +1713,7 @@ Button.cct-wshead-close-btn:ansi.-style-flat,
     border: none; background: transparent; color: $text-muted;
     content-align: center middle; text-align: center;
     offset: 0 0;
-    transition: color 100ms, background 100ms;
+    transition: none;
 }
 Button.cct-sidebar-project-del:hover,
 Button.cct-wshead-close-btn:hover,
@@ -1741,7 +1739,7 @@ Button.cct-wshead-close-btn.-active {
 }
 .cct-sidebar-clear-recent {
     height: 1; color: $text-faint; width: auto; padding: 1 1 0 1;
-    transition: color 150ms;
+    transition: none;
 }
 .cct-sidebar-clear-recent:hover { color: $error; }
 
@@ -1770,7 +1768,7 @@ Button.cct-wshead-close-btn.-active {
     border-top: none;
     border-bottom: none;
     border-right: none;
-    transition: background 120ms;
+    transition: none;
 }
 .cct-workspace-header:hover {
     background: $surface-alt;
@@ -1781,7 +1779,7 @@ Button.cct-wshead-close-btn.-active {
 /* v0.7.7 multi-workspace collapse row (spec section 4). */
 .cct-sidebar-collapsed-row {
     height: 1; color: $text-muted; width: auto; padding: 0 1; margin-top: 1;
-    transition: color 150ms;
+    transition: none;
 }
 .cct-sidebar-collapsed-row:hover { color: $text; }
 #cct-sidebar-body {
@@ -1845,7 +1843,7 @@ Button#cct-chat-sidebar-toggle, Button#cct-chat-sidebar-toggle:ansi.-style-defau
     content-align: center middle;
     tint: transparent;
     offset: 0 0;
-    transition: color 100ms, background 100ms;
+    transition: none;
 }
 Button#cct-chat-sidebar-toggle:hover, .cct-chat-nav-btn:hover {
     color: #ffffff;
@@ -1879,7 +1877,7 @@ Button#cct-chat-sidebar-toggle:hover, .cct-chat-nav-btn:hover {
     tint: transparent;
     background-tint: transparent;
     offset: 0 0;
-    transition: color 100ms, background 100ms;
+    transition: none;
 }
 #cct-chat-nav Button.cct-session-tab,
 #cct-chat-nav Button.cct-session-tab:ansi.-style-default {
@@ -1970,7 +1968,7 @@ Button.cct-chat-nav-action {
     text-style: bold;
     content-align: center middle;
     offset: 0 0;
-    transition: color 100ms, background 100ms;
+    transition: none;
 }
 Button.cct-chat-nav-action:hover {
     color: #ffffff;
@@ -2031,19 +2029,22 @@ Button.cct-switch.-active {
 #cct-editor {
     height: 100%;
     background: $surface;
-    border: tall $border;
+    border: none;
+    padding: 0;
 }
 #cct-editor-tabs { height: 1fr; }
 #cct-editor-tabs Tabs {
     background: $surface-alt;
     border: none;
+    height: 1;
 }
 #cct-editor-tabs Tab {
-    padding: 0 2;
+    padding: 0 1;
+    height: 1;
     background: transparent;
     color: $text-muted;
     border: none;
-    transition: background 120ms, color 120ms;
+    transition: none;
 }
 #cct-editor-tabs Tab:hover {
     background: $surface;
@@ -2051,7 +2052,7 @@ Button.cct-switch.-active {
 }
 #cct-editor-tabs Tab.-active {
     background: $surface;
-    color: $text;
+    color: $accent;
     text-style: bold;
 }
 
@@ -2060,8 +2061,7 @@ Button.cct-switch.-active {
     height: 3;
     background: $surface-alt;
     padding: 0 1;
-    border-top: solid $border;
-    border-bottom: solid $border;
+    border: none;
 }
 .cct-editor-findbar Input { width: 1fr; margin-right: 1; }
 /* Warning banner keeps its meaning through color + weight */
@@ -2070,38 +2070,75 @@ Button.cct-switch.-active {
     text-style: bold;
 }
 
-/* Live Preview pane (v0.7.8 editor upgrade) — hidden until the
-   toolbar's Preview pill toggles it on. */
+/* Live Preview & Inline All-Diff pane inside Code Editor */
 #cct-editor-preview {
     height: 1fr; max-height: 45%; display: none;
-    background: $surface; border-top: solid $border;
+    background: $surface; border: none;
     padding: 1 2; overflow-y: auto;
     color: $text-muted;
 }
+#cct-editor-diff {
+    height: 1fr; max-height: 100%; display: none;
+    background: $app-background;
+    border: none;
+    layout: vertical;
+}
+#cct-editor-diff-bar {
+    height: 1; width: 100%; layout: horizontal;
+    background: $surface-alt;
+    padding: 0 1;
+}
+#cct-editor-diff-title {
+    width: 1fr; height: 1; color: $text; text-style: bold;
+    overflow: hidden; text-wrap: nowrap; text-overflow: ellipsis;
+}
+#cct-editor-diff-scroll {
+    height: 1fr; width: 100%;
+    padding: 0 1;
+    overflow-y: auto;
+    overflow-x: auto;
+}
+#cct-editor-diff-body {
+    width: auto;
+    color: $text;
+}
 
-/* Status toolbar: file · language · UTF-8 · Ln/Col · Spaces · Modified · ✕ */
+/* Compact icon-first editor toolbar (ultra-responsive down to 24 cols!) */
 #cct-editor-toolbar {
     height: 1; width: 100%; layout: horizontal;
     background: $surface-alt;
     border: none;
+    overflow: hidden;
 }
-.cct-tb-file { width: 1fr; height: 1; padding: 0 1; color: $text; text-style: bold; }
+.cct-tb-file {
+    width: 1fr; min-width: 6; height: 1; padding: 0 1;
+    color: $text; text-style: bold;
+    overflow: hidden; text-wrap: nowrap; text-overflow: ellipsis;
+}
 .cct-tb-pill {
-    width: auto; height: 1; padding: 0 1; margin: 0 1;
-    color: $text-muted; background: $surface;
+    width: auto; height: 1; padding: 0 1; margin: 0;
+    color: $text-muted; background: transparent;
     border: none;
+    text-wrap: nowrap;
 }
-.cct-tb-pill:hover { color: $text; background: $surface-highlight; }
+.cct-tb-pill:hover { color: $text; background: $surface-highlight 35%; }
 .cct-tb-pill.-on { color: $accent; text-style: bold; }
-.cct-tb-close {
-    width: 3; height: 1; padding: 0;
-    color: $text-muted; content-align: center middle;
-    background: $surface-alt;
+.cct-tb-icon {
+    width: 3; min-width: 3; max-width: 3;
+    height: 1; padding: 0; margin: 0;
+    content-align: center middle;
+    color: $text-muted; background: transparent;
     border: none;
 }
-.cct-tb-close:hover { color: $error; }
-/* ▷ Live Web Preview pill — visible only while an HTML file is the
-   active tab (the editor shows/hides it in _refresh_toolbar). */
+.cct-tb-icon:hover { color: $accent; background: $surface-highlight 35%; text-style: bold; }
+.cct-tb-icon.-on { color: $accent; text-style: bold; }
+.cct-tb-close {
+    width: 3; min-width: 3; max-width: 3; height: 1; padding: 0; margin: 0;
+    color: $text-muted; content-align: center middle;
+    background: transparent;
+    border: none;
+}
+.cct-tb-close:hover { color: $error; background: $error 22%; }
 .cct-tb-pill.cct-tb-run { color: $success; }
 .cct-tb-pill.cct-tb-run:hover { color: $accent; text-style: bold; }
 .cct-tb-pill.cct-tb-split { color: $text-muted; }
@@ -2222,7 +2259,7 @@ Button.cct-switch.-active {
     width: 100%;
     height: auto;
     min-height: 0;
-    padding: 0 1 1 1;
+    padding: 0 0 1 0;
     overflow: hidden;
     scrollbar-size-vertical: 0;
     scrollbar-gutter: auto;
@@ -2230,10 +2267,13 @@ Button.cct-switch.-active {
 }
 #cct-empty-art {
     width: 100%;
+    max-width: 100%;
+    height: auto;
     text-align: center;
     content-align: center middle;
-    min-height: 1;
+    min-height: 6;
     margin: 0;
+    overflow: hidden;
 }
 .cct-dash-line {
     width: 100%;
@@ -2297,74 +2337,50 @@ Screen Button.cct-dash-action {
     height: 3;
     min-height: 3;
     max-height: 3;
-    padding: 0 1;
+    padding: 0;
     margin: 0;
-    background: $surface-alt;
+    background: transparent;
     color: $text;
     text-style: bold;
     content-align: center middle;
-    border: tall;
-    border-top: tall $surface-highlight;
-    border-left: tall $surface-highlight;
-    border-bottom: tall $surface-dark;
-    border-right: tall $surface-dark;
-    tint: $surface-highlight 6%;
-    transition: background 90ms, border 90ms, offset 70ms, tint 90ms;
+    /* Borderless dirt-carved button faded softly on all 4 corners! */
+    border: none;
 }
 .cct-dash-action:hover, Button.cct-dash-action:hover,
 Screen Button.cct-dash-action:hover {
-    background: $accent 28%;
-    color: #ffffff;
+    background: transparent;
+    color: $accent;
     text-style: bold;
-    border: tall;
-    border-top: tall #ffffff;
-    border-left: tall $accent-highlight;
-    border-bottom: tall $accent;
-    border-right: tall $accent;
-    tint: $accent 12%;
+    border: none;
 }
 .cct-dash-action:focus, Button.cct-dash-action:focus,
 Screen Button.cct-dash-action:focus {
-    background: $accent 20%;
-    color: #ffffff;
+    background: transparent;
+    color: $accent;
     text-style: bold;
-    background-tint: transparent;
-    border: tall;
-    border-top: tall #ffffff;
-    border-left: tall $accent-highlight;
-    border-bottom: tall $accent;
-    border-right: tall $accent;
-    tint: $accent 8%;
+    border: none;
 }
 .cct-dash-action.-active, Button.cct-dash-action.-active,
 Screen Button.cct-dash-action.-active {
-    background: $accent 40%;
-    color: #ffffff;
+    background: transparent;
+    color: $accent-highlight;
     text-style: bold;
-    border: tall;
-    border-top: tall $surface-shadow;
-    border-left: tall $surface-shadow;
-    border-bottom: tall $surface-highlight;
-    border-right: tall $surface-highlight;
-    offset-y: 1;
-    tint: $app-background 20%;
+    border: none;
 }
 #cct-dash-columns {
     height: auto;
     width: 100%;
     max-width: 100%;
-    padding-top: 0;
-    padding-bottom: 1;
-    margin-bottom: 0;
+    padding: 0;
+    margin: 0;
     overflow: hidden;
     align: center middle;
     align-horizontal: center;
-    margin: 0 0 1 0;
 }
 #cct-dash-columns.mode-3col {
     layout: grid;
     grid-size: 3;
-    grid-gutter: 0 1;
+    grid-gutter: 0 2;
     width: 96%;
     max-width: 132;
 }
@@ -2383,8 +2399,8 @@ Screen Button.cct-dash-action.-active {
     layout: vertical;
     width: 94%;
     max-width: 52;
-    margin-bottom: 2;
-    padding-bottom: 1;
+    margin-bottom: 1;
+    padding-bottom: 0;
     align-horizontal: center;
 }
 #cct-dash-columns.mode-1col .cct-dash-col,
@@ -2397,51 +2413,52 @@ Screen Button.cct-dash-action.-active {
 .cct-dash-col {
     width: 100%;
     min-width: 22;
-    height: auto;
-    background: $surface;
-    border: tall;
-    border-top: tall $surface-highlight;
-    border-left: tall $surface-highlight;
-    border-bottom: tall $surface-shadow;
-    border-right: tall $surface-shadow;
-    tint: $surface-highlight 3%;
-    padding: 0 1;
+    height: 100%;
+    background: transparent;
+    /* Borderless subterranean cave carved into voxel dirt & cobblestone with 4-corner fade! */
+    border: none;
+    padding: 0;
     margin: 0;
-    transition: border 100ms, tint 100ms;
+}
+.cct-cave-pad {
+    height: 1;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+    background: transparent;
 }
 .cct-dash-col:hover, .cct-dash-col:focus-within {
-    border: tall;
-    border-top: tall $accent-highlight;
-    border-left: tall $accent-highlight;
-    border-bottom: tall $accent-shadow;
-    border-right: tall $accent-shadow;
-    tint: $accent 6%;
+    border: none;
+    background: transparent;
 }
 .cct-dash-col Static {
     text-wrap: nowrap;
     overflow-x: hidden;
     text-overflow: ellipsis;
+    background: transparent;
 }
 .cct-dash-col-title {
     color: $accent;
     padding-bottom: 0;
     margin-bottom: 0;
-    border-bottom: tall $surface-shadow;
+    border: none;
     text-style: bold;
     content-align: center middle;
     text-wrap: nowrap;
     overflow-x: hidden;
     text-overflow: ellipsis;
+    background: transparent;
 }
 .cct-dash-row {
     color: $text-muted;
     height: 1;
-    padding: 0 1;
-    transition: color 100ms, background 100ms;
+    padding: 0;
+    background: transparent;
+    transition: none;
 }
 .cct-dash-row:hover {
     color: #ffffff;
-    background: $surface-alt;
+    background: transparent;
 }
 .cct-dash-nb-subtitle {
     color: $accent;
@@ -2479,7 +2496,7 @@ Screen Button.cct-dash-action.-active {
     content-align: center middle;
     text-style: bold;
     tint: $surface-highlight 4%;
-    transition: background 80ms, color 80ms, border 80ms, offset 70ms;
+    transition: none;
 }
 .cct-nb-chip:hover, Button.cct-nb-chip:hover,
 .cct-nb-chip:focus, Button.cct-nb-chip:focus,
@@ -2510,8 +2527,8 @@ Screen Button.cct-dash-action.-active {
 #cct-workspace-main { overflow: hidden; }
 #cct-workspace-body { overflow: hidden; layout: horizontal; }
 #cct-chat-col { width: 1fr; min-width: 24; height: 100%; overflow: hidden; }
-#cct-right-pane { width: 44; min-width: 24; height: 100%; overflow: hidden; border-left: solid $border; }
-#cct-conversation { overflow-y: auto; overflow-x: hidden; padding: 0 1; scrollbar-size: 2 1; scrollbar-gutter: stable; scrollbar-color: #565f89 #14151f; scrollbar-color-hover: #7aa2f7 #1a1b26; scrollbar-color-active: #bb9af7 #101018; }
+#cct-right-pane { width: 44; min-width: 24; height: 100%; overflow: hidden; border: none; }
+#cct-conversation { overflow-y: auto; overflow-x: hidden; padding: 0; scrollbar-size: 2 1; scrollbar-gutter: stable; scrollbar-color: #565f89 #14151f; scrollbar-color-hover: #7aa2f7 #1a1b26; scrollbar-color-active: #bb9af7 #101018; }
 #cct-composer { min-height: 5; }
 
 /* -------------------- PORTRAIT RESPONSIVE RULES -------------------- */
@@ -2716,19 +2733,22 @@ Screen Button.cct-dash-action.-active {
     border-left: none !important;
 }
 #cct-tb-close {
+    width: 3;
+    min-width: 3;
+    max-width: 3;
     height: 1;
     min-height: 1;
     max-height: 1;
     border: none;
-    background: $surface-alt;
+    background: transparent;
     color: $text-muted;
-    padding: 0 1;
-    min-width: 7;
+    padding: 0;
+    content-align: center middle;
     text-style: bold;
 }
 #cct-tb-close:hover {
     color: $error;
-    background: $surface-highlight 25%;
+    background: $error 22%;
 }
 .is-portrait #cct-cmdpalette,
 #cct-workspace.is-portrait #cct-cmdpalette {
@@ -2739,16 +2759,17 @@ Screen Button.cct-dash-action.-active {
 
 #cct-dash-columns.mode-portrait-single {
     width: 100%;
-    max-width: 60;
+    max-width: 100%;
     height: auto;
     align: center middle;
     align-horizontal: center;
     layout: vertical;
     margin-top: 1;
+    padding: 0 1;
 }
 #cct-dash-columns.mode-portrait-single #cct-dash-col-notebooks {
     width: 100%;
-    max-width: 58;
+    max-width: 68;
     height: auto;
     margin: 0;
 }
@@ -2776,6 +2797,7 @@ if TEXTUAL_AVAILABLE:
             ("ctrl+shift+p", "toggle_preview", "Toggle Web Preview"),
             ("ctrl+r", "preview_reload", "Reload Preview"),
             ("f11", "browser_fullscreen", "Fullscreen"),
+            ("ctrl+l", "redraw_screen", "Redraw"),
             ("escape", "cancel_streaming", "Stop"),
             ("ctrl+c", "cancel_streaming", "Stop"),
             # v0.7.10 Host: Terminal ↔ Browser (embedded WebView2/Chromium inside CAT window)
@@ -3028,21 +3050,8 @@ if TEXTUAL_AVAILABLE:
                 _th.Thread(target=_ext.startup, daemon=True, name="cat-ext-startup").start()
             except Exception:
                 pass
-            # Unified Retro Blue BIOS Boot Animation & Welcome Screen:
-            # push WelcomeModal as the VERY FIRST frame in on_mount (before
-            # dashboard/header/autoload work) so there is zero blank blue flash
-            # or separate pre-welcome screen on launch.
-            _show_welcome = not (
-                os.environ.get("PYTEST_CURRENT_TEST")
-                or getattr(self, "is_headless", False)
-                or getattr(self, "_suppress_welcome_modal", False)
-            )
-            if _show_welcome:
-                try:
-                    from .welcome_modal import WelcomeModal
-                    self.push_screen(WelcomeModal(), self._on_welcome_finished)
-                except Exception:
-                    pass
+            # Startup goes straight to the live Dashboard (startup Welcome greeting
+            # modal removed per user request; /welcome remains available manually).
             self._show_dashboard_home()
             self._refresh_header_breadcrumb()
             self._refresh_header_right()
@@ -3061,7 +3070,7 @@ if TEXTUAL_AVAILABLE:
             except Exception:
                 pass
             # v0.7.10: drain preview-subsystem events onto the UI thread.
-            _drain_cadence = 0.8 if os.environ.get("CAT_ECO_MODE") == "1" else 0.3
+            _drain_cadence = 0.8
             self.set_interval(_drain_cadence, self._drain_preview_events)
             # v0.7.9.5: install the aicore failover hook so provider
             # switchovers surface in the chat ("⚠ ... Switching to Backup
@@ -3076,6 +3085,31 @@ if TEXTUAL_AVAILABLE:
             # status line when actually idle, so it never competes with
             # generation for CPU.
             self.set_interval(1.6, self._tick_idle_animation)
+            # Apply CAT's custom theme-synced terminal cursor (DECSCUSR + OSC 12)
+            try:
+                from ..fomoji_auth import start_guest_watchdog
+                def _on_guest_expire():
+                    try:
+                        self.call_from_thread(self.exit, message="Guest session expired (3-hour limit reached).")
+                    except Exception:
+                        import os as _os
+                        _os._exit(0)
+                start_guest_watchdog(on_expire=_on_guest_expire)
+            except Exception:
+                pass
+            try:
+                from . import cat_cursor
+                cat_cursor.apply_cat_cursor(app=self)
+            except Exception:
+                pass
+            # Lightweight Windows/ConPTY viewport watchdog: catches force-maximize,
+            # Win+Up, Alt+Enter, or Snap resizes even if ConPTY drops/delays a
+            # WINDOW_BUFFER_SIZE_EVENT (prevents frozen half-width smear).
+            if not (os.environ.get("PYTEST_CURRENT_TEST") or getattr(self, "is_headless", False)):
+                try:
+                    self.set_interval(1.2, self._sync_console_size_tick)
+                except Exception:
+                    pass
             try:
                 from .. import projects as _projects_mod
                 _projects_mod.forget_protected()
@@ -3086,10 +3120,7 @@ if TEXTUAL_AVAILABLE:
                     ws_paths.auto_load_workspace()
             except Exception:
                 pass
-            if _show_welcome:
-                self.call_after_refresh(self._autoload_last_workspace)
-            else:
-                self._autoload_last_workspace()
+            self.call_after_refresh(self._autoload_last_workspace)
             # v0.7.9.5: drain any system notes queued by startup workers
             # (workspace indexing) before the ConversationView was ready.
             self.call_after_refresh(self._drain_pending_system_notes)
@@ -3128,6 +3159,58 @@ if TEXTUAL_AVAILABLE:
             try:
                 if not os.environ.get("PYTEST_CURRENT_TEST"):
                     self.set_timer(1.2, self._warm_modal_modules)
+                    self.set_timer(3.5, self._start_repo_update_watcher)
+            except Exception:
+                pass
+
+        def _start_repo_update_watcher(self):
+            """Periodically poll GitHub repo commits and popup UpdateAvailableModal on new pushes."""
+            if os.environ.get("PYTEST_CURRENT_TEST") or getattr(self, "is_headless", False):
+                return
+            if getattr(self, "_update_watcher_started", False):
+                return
+            self._update_watcher_started = True
+            import threading as _th
+
+            def _poll_once():
+                try:
+                    from .releases_modal import (
+                        fetch_latest_release,
+                        get_dismissed_commit,
+                        get_last_seen_commit,
+                        set_last_seen_commit,
+                    )
+                    rel = fetch_latest_release(timeout=4.0)
+                    cm = rel.get("latest_commit") or {}
+                    sha = str(cm.get("sha") or "")
+                    if sha and not get_last_seen_commit():
+                        # First run: record baseline commit so future pushes trigger the popup.
+                        set_last_seen_commit(sha)
+                        return
+                    if rel.get("update_available"):
+                        if sha and sha == get_dismissed_commit() and not rel.get("version_update"):
+                            return
+                        self.call_from_thread(self._show_update_popup, rel)
+                except Exception:
+                    pass
+
+            def _loop():
+                import time as _t
+                _poll_once()
+                while not getattr(self, "_closed", False):
+                    _t.sleep(300)
+                    if getattr(self, "_closed", False):
+                        break
+                    _poll_once()
+
+            _th.Thread(target=_loop, daemon=True, name="cat-repo-update-watch").start()
+
+        def _show_update_popup(self, status):
+            try:
+                from .releases_modal import UpdateAvailableModal
+                if any(isinstance(s, UpdateAvailableModal) for s in self.screen_stack):
+                    return
+                self.push_screen(UpdateAvailableModal(status))
             except Exception:
                 pass
 
@@ -3201,7 +3284,14 @@ if TEXTUAL_AVAILABLE:
                 # (main chat, sidebar, ThemesPanel, ExtensionsPanel, Backup Providers, etc.).
                 # Note: terminals emit normal SGR mouse drag events without pointer_type="touch".
                 mc_active = getattr(self, "mouse_captured", None)
-                dragging_handle = mc_active is not None and getattr(mc_active, "_dragging", False)
+                mc_name = type(mc_active).__name__.lower() if mc_active is not None else ""
+                dragging_handle = mc_active is not None and (
+                    getattr(mc_active, "_dragging", False)
+                    or getattr(mc_active, "grabbed", None) is not None
+                    or "scrollbar" in mc_name
+                    or "resize" in mc_name
+                    or "draghandle" in mc_name
+                )
                 if isinstance(event, events.MouseMove) and not dragging_handle:
                     if hasattr(self, "_touch_scroll_handler") and self._touch_scroll_handler.is_scrolling:
                         self._touch_scroll_handler.on_mouse_move(event)
@@ -3518,7 +3608,10 @@ if TEXTUAL_AVAILABLE:
                 return
             try:
                 self.status_line.refresh_status()
-                self._refresh_header_right()
+                ws_disp = self._workspace_path_display()
+                if ws_disp != getattr(self, "_last_header_ws_disp", None):
+                    self._last_header_ws_disp = ws_disp
+                    self._refresh_header_right()
             except Exception:
                 pass
 
@@ -3556,6 +3649,16 @@ if TEXTUAL_AVAILABLE:
             if not os.path.isdir(path):
                 self._system_note(f"Not a folder: {path}")
                 return
+            if ws_paths.path_is_cat_source_dir(path):
+                home = os.path.abspath(os.path.expanduser("~"))
+                self._system_note(
+                    f"CAT source directory blocked — switched workspace to ~ ({home})."
+                )
+                path = home
+                try:
+                    os.chdir(home)
+                except OSError:
+                    pass
             if self._workspace_root == path and self._workspace_shell is not None:
                 # v0.7.8 Workspace Menu reopen fix: reopening the folder
                 # that's already open must not tear down and rebuild the
@@ -3586,7 +3689,8 @@ if TEXTUAL_AVAILABLE:
                 # there's no visible flash of the expanded panel.
                 try:
                     from .resizers import EXPLORER_DEFAULT_WIDTH
-                    if self._workspace_shell.is_portrait():
+                    if self._workspace_shell.is_portrait() or not getattr(self._workspace_shell, "_explorer_manually_opened", False):
+                        self._workspace_shell.explorer.display = False
                         self._workspace_shell.explorer.set_width(0)
                     else:
                         if not self._workspace_shell.explorer.display:
@@ -3764,15 +3868,13 @@ if TEXTUAL_AVAILABLE:
                 pass
 
         def _persist_sidebar_state(self, collapsed):
-            """Explorer open/closed state survives restarts (spec v0.7.4:
-            "The state should be remembered until the user changes it")
-            — stored in ~/.cct_config.json alongside the other scalar
-            UI settings."""
+            """Keep Explorer defaulting to collapsed on fresh launch so users
+            always get a clean startup canvas and open Explorer on demand."""
             try:
                 from .. import config as cct_config
                 cfg = cct_config.load_config()
-                if bool(cfg.sidebar_collapsed) != collapsed:
-                    cfg.sidebar_collapsed = collapsed
+                if not bool(cfg.sidebar_collapsed):
+                    cfg.sidebar_collapsed = True
                     cct_config.save_config(cfg)
             except Exception:
                 pass
@@ -3883,20 +3985,21 @@ if TEXTUAL_AVAILABLE:
         def _user_panel_values(self):
             """Live value snapshot for the User panel."""
             user = {}
+            is_guest = False
+            guest_remaining = None
             try:
-                from ..fomoji_auth import get_identity, get_user_email
+                from ..fomoji_auth import get_identity, get_user_email, is_guest_session, get_guest_remaining_seconds
                 ident = get_identity()
-                email = get_user_email()
+                is_guest = is_guest_session()
+                if is_guest:
+                    guest_remaining = get_guest_remaining_seconds()
                 if ident:
                     user = {
-                        "name": ident.get("name", "User"),
-                        "email": ident.get("email") or email,
+                        "name": ident.get("name", "Guest User" if is_guest else "User"),
+                        "email": "" if is_guest else (ident.get("email") or get_user_email()),
                         "fomojiId": ident.get("fomojiId", ""),
-                    }
-                elif email:
-                    user = {
-                        "name": os.environ.get("USERNAME", "User"),
-                        "email": email,
+                        "identityType": ident.get("identityType", "TEMPORARY" if is_guest else "PERSON"),
+                        "is_guest": is_guest,
                     }
             except Exception:
                 pass
@@ -3920,6 +4023,8 @@ if TEXTUAL_AVAILABLE:
                     prov_lbl = model_lbl.split("/", 1)[0].upper()
             return {
                 "user": user,
+                "is_guest": is_guest,
+                "guest_remaining": guest_remaining,
                 "model": model_lbl,
                 "provider": prov_lbl or "not configured",
                 "memory": f"{memory_turns} turns",
@@ -4050,6 +4155,15 @@ if TEXTUAL_AVAILABLE:
                     "Live file automation is active — file changes sync across editor, preview, and explorer.",
                     "AI activity and todo updates appear in Chat and the activity panel (Ctrl+T).",
                 ]))
+            elif result == "personalize":
+                from .personalize_center import PersonalizeCenter
+                self.push_screen(PersonalizeCenter())
+            elif result == "updates":
+                from .releases_modal import GitHubReleasesModal
+                self.push_screen(GitHubReleasesModal())
+            elif result == "whats_new":
+                from .whats_new_modal import WhatsNewModal
+                self.push_screen(WhatsNewModal())
             elif result == "settings":
                 from .nav_screens import SettingsPanel
                 self.push_screen(SettingsPanel(self._settings_values))
@@ -4227,9 +4341,6 @@ if TEXTUAL_AVAILABLE:
                     if not chat_store.paths_equal(chat_ws, self._active_workspace_path()):
                         _log.info("opening chat %s — switching workspace to %s", chat_id, chat_ws)
                         await self._open_folder(chat_ws)
-                restore_mode = chat.get("current_mode") or chat.get("created_mode") or "notebook"
-                if restore_mode and restore_mode in ai_modes.MODE_META:
-                    self._set_ai_mode(restore_mode, persist_chat=False)
                 self._current_chat_id = chat_id
                 self._current_chat_title = chat.get("name") or "New Chat"
                 try:
@@ -4249,16 +4360,19 @@ if TEXTUAL_AVAILABLE:
                 self.conversation.clear()
                 self._history.clear()
                 self._turn_prompts.clear()
+                restore_mode = chat.get("current_mode") or chat.get("created_mode") or "notebook"
+                if restore_mode and restore_mode in ai_modes.MODE_META:
+                    self._set_ai_mode(restore_mode, persist_chat=False)
+                batch = []
                 for turn in turns:
                     role = turn.get("role", "user")
                     content = turn.get("content", "")
                     if role in ("user", "assistant"):
                         self._history.append({"role": role, "content": content})
                     t = self._restore_turn_from_store(turn, default_mode=restore_mode)
-                    self.conversation.add_complete(
-                        t.turn_id, role, content,
-                        mode_snapshot=t.mode_snapshot,
-                    )
+                    batch.append((t.turn_id, role, content, t.mode_snapshot, None))
+                if batch:
+                    self.conversation.add_batch(batch)
                 if not turns:
                     self._show_chat_empty_state()
                 provider = chat.get("provider") or ""
@@ -4495,10 +4609,20 @@ if TEXTUAL_AVAILABLE:
                 self._system_note(f"Could not export: {e}")
 
         def _generate_quick_title(self, text: str) -> str:
-            """Derives a concise, smart title (3-6 words, <= 28 chars) from prompt text."""
+            """Derives a concise, smart title: greeting-only chats become 'Greeting';
+            longer chats receive a clean topic summary (<= 32 chars)."""
             if not text:
                 return "New Chat"
             clean = text.strip()
+            low_norm = re.sub(r"[^a-z0-9\s]+", "", clean.lower()).strip()
+            _greetings = {
+                "hi", "hii", "hiii", "hello", "helo", "hey", "heyy", "yo",
+                "sup", "hola", "namaste", "gm", "gn", "good morning",
+                "good afternoon", "good evening", "good night", "hi there",
+                "hello there", "hey there", "whats up", "how are you",
+            }
+            if low_norm in _greetings or (len(low_norm.split()) <= 2 and any(g == low_norm for g in _greetings)):
+                return "Greeting"
             lines = [l.strip() for l in clean.splitlines() if l.strip()]
             first_line = lines[0] if lines else clean
             first_line = re.sub(r'^[#*\->\s]+', '', first_line).strip()
@@ -4509,8 +4633,8 @@ if TEXTUAL_AVAILABLE:
                     first_line = first_line[len(prefix):].strip()
                     break
             words = first_line.split()
-            title = " ".join(words[:5]) if len(words) > 5 else " ".join(words)
-            title = title[:27].strip()
+            title = " ".join(words[:6]) if len(words) > 6 else " ".join(words)
+            title = title[:32].strip()
             if not title:
                 return "New Chat"
             return title[:1].upper() + title[1:]
@@ -4837,6 +4961,21 @@ if TEXTUAL_AVAILABLE:
             if not key:
                 return
 
+            # Route keys directly to active mini-game arcade so Esc never cancels AI
+            # streaming and arrows/WASD/Space never leak into the hidden composer.
+            try:
+                _mg = self.conversation.get_minigame_panel() if getattr(self, "conversation", None) is not None else None
+                if _mg is not None and not getattr(_mg, "_paused_for_permission", False):
+                    if _mg.handle_direct_key(key):
+                        try:
+                            event.stop()
+                            event.prevent_default()
+                        except Exception:
+                            pass
+                        return
+            except Exception:
+                pass
+
             # IDE Command Palette shortcut & normalized key
             try:
                 from ..editor.shortcuts import normalize_key
@@ -5039,7 +5178,10 @@ if TEXTUAL_AVAILABLE:
                 return
 
             if action == "themes":
-                self.push_screen(ThemesPanel(theme.get_theme()), self._on_theme_chosen)
+                try:
+                    self.push_screen(ThemesPanel(theme.get_theme()), self._on_theme_chosen)
+                except Exception as exc:
+                    self._system_note(f"Unable to open Themes panel: {exc}")
                 return
 
             if action == "browser":
@@ -5134,6 +5276,22 @@ if TEXTUAL_AVAILABLE:
                                  self._on_user_panel_action)
                 return
 
+            if action == "updates":
+                try:
+                    from .releases_modal import GitHubReleasesModal
+                    self.push_screen(GitHubReleasesModal())
+                except Exception as exc:
+                    self._system_note(f"Updates unavailable: {exc}")
+                return
+
+            if action == "whats_new":
+                try:
+                    from .whats_new_modal import WhatsNewModal
+                    self.push_screen(WhatsNewModal())
+                except Exception as exc:
+                    self._system_note(f"What's New unavailable: {exc}")
+                return
+
             if self._open_dev_or_tool_action(action):
                 return
 
@@ -5165,11 +5323,37 @@ if TEXTUAL_AVAILABLE:
                 return
 
             if action == "diff_viewer":
-                self.push_screen(InfoPanel(
-                    "Diff Viewer",
-                    ["This isn't wired up to a real backend yet in this build.",
-                     "It's shown here as a placeholder destination, not "
-                     "fabricated data — see the v0.7.4 changelog."]))
+                try:
+                    from .diff_panel import DiffViewerPanel, collect_workspace_diffs
+                    editor = self._workspace_shell.editor if self._workspace_shell else None
+                    orig_map = dict(getattr(editor, "_original_content", {}) or {}) if editor else {}
+                    cur_map = {}
+                    if editor:
+                        for p in list(getattr(editor, "_open_paths", {}).keys()):
+                            try:
+                                tab_id = editor._open_paths[p]
+                                tabs = editor.query_one("#cct-editor-tabs")
+                                pane = tabs.get_pane(tab_id)
+                                area = next(iter(pane.query("TextArea")), None)
+                                if area is not None:
+                                    cur_map[p] = area.text
+                            except Exception:
+                                pass
+                    ws_root = self._active_workspace_path() or os.getcwd()
+                    items = collect_workspace_diffs(ws_root, orig_map, cur_map)
+                    if items:
+                        panel = DiffViewerPanel(
+                            path=items[0]["path"],
+                            diff_lines=items[0]["diff_lines"],
+                            original=items[0]["original"],
+                            current=items[0]["current"],
+                        )
+                        panel._items = items
+                        self.push_screen(panel)
+                    else:
+                        self.push_screen(DiffViewerPanel())
+                except Exception as e:
+                    self._system_note(f"Diff viewer unavailable: {e}")
                 return
 
         # ----------------------------------------------- workspace menu --
@@ -5198,6 +5382,12 @@ if TEXTUAL_AVAILABLE:
                     pass
             try:
                 self.conversation.repaint_empty_state_theme()
+            except Exception:
+                pass
+            try:
+                scr = getattr(self, "screen", None)
+                if scr is not None and hasattr(scr, "repaint_sky_theme"):
+                    scr.repaint_sky_theme()
             except Exception:
                 pass
             try:
@@ -5232,75 +5422,21 @@ if TEXTUAL_AVAILABLE:
             self._preview_theme = None  # click ends preview mode
             theme.set_theme(chosen)
             self._repaint_theme_layers(full=True)
+            try:
+                from . import cat_cursor
+                cat_cursor.apply_cat_cursor(app=self)
+            except Exception:
+                pass
 
         # ------------------------------------ live theme hover preview --
         def on_theme_preview_requested(self, event):
-            """Mouse moved over a theme row: temporarily apply that
-            theme WITHOUT persisting it. Debounced to eliminate lag."""
-            try:
-                name = theme.resolve_theme_name(event.name)
-                # Cancel pending restore timer if moving to another row
-                if getattr(self, "_theme_restore_timer", None) is not None:
-                    try:
-                        self._theme_restore_timer.stop()
-                    except Exception:
-                        pass
-                    self._theme_restore_timer = None
-
-                if name == self._preview_theme or name == theme.get_theme():
-                    return
-
-                # Cancel previous preview timer
-                if getattr(self, "_theme_preview_timer", None) is not None:
-                    try:
-                        self._theme_preview_timer.stop()
-                    except Exception:
-                        pass
-                    self._theme_preview_timer = None
-
-                def _do_preview():
-                    self._preview_theme = name
-                    theme.set_theme(name, persist=False, paint_bg=False)
-                    self._repaint_theme_layers(full=False)
-
-                # 60ms debounce avoids thrashing during fast mouse sweeps
-                self._theme_preview_timer = self.set_timer(0.06, _do_preview)
-            except Exception:
-                pass
+            """Hovering over a theme row must NOT trigger full-app CSS swaps
+            (eliminates theme-section hover lag). Themes apply strictly on click/Enter."""
+            return
 
         def on_theme_preview_ended(self, event):
-            """Mouse left the theme row: restore the user's saved theme
-            after a brief delay so moving across adjacent rows doesn't thrash."""
-            try:
-                # Cancel pending preview if any
-                if getattr(self, "_theme_preview_timer", None) is not None:
-                    try:
-                        self._theme_preview_timer.stop()
-                    except Exception:
-                        pass
-                    self._theme_preview_timer = None
-
-                if self._preview_theme is None and theme.get_theme() == self._selected_theme:
-                    return
-
-                # Cancel previous restore timer if any
-                if getattr(self, "_theme_restore_timer", None) is not None:
-                    try:
-                        self._theme_restore_timer.stop()
-                    except Exception:
-                        pass
-                    self._theme_restore_timer = None
-
-                def _do_restore():
-                    if self._preview_theme is not None or theme.get_theme() != self._selected_theme:
-                        self._preview_theme = None
-                        theme.set_theme(self._selected_theme, persist=False, paint_bg=False)
-                        self._repaint_theme_layers(full=False)
-
-                # 100ms debounce prevents flickering when moving from row to row
-                self._theme_restore_timer = self.set_timer(0.10, _do_restore)
-            except Exception:
-                pass
+            """No-op now that themes apply strictly on click/Enter (zero hover thrash)."""
+            return
 
         def _on_failover_message(self, message):
             """aicore failover-hook target (worker-thread safe). Notes
@@ -5409,17 +5545,18 @@ if TEXTUAL_AVAILABLE:
                 if editor:
                     try:
                         original = editor.get_original(event.path) or ""
-                        # Get current text from open tab if present
-                        tab_id = editor._open_paths.get(os.path.abspath(event.path)) if hasattr(editor, "_open_paths") else None
+                        ap = os.path.abspath(event.path)
+                        tab_id = editor._open_paths.get(ap) if hasattr(editor, "_open_paths") else None
                         if tab_id:
                             try:
-                                tabs = editor.query_one(editor.query_one.__self__ if False else None)
+                                tabs = editor.query_one("#cct-editor-tabs")
+                                pane = tabs.get_pane(tab_id)
+                                area = next(iter(pane.query("TextArea")), None)
+                                if area is not None:
+                                    current = area.text
                             except Exception:
-                                pass
-                            # Fallback: read file directly
-                            with open(event.path, "r", encoding="utf-8", errors="replace") as f:
-                                current = f.read()
-                        else:
+                                current = ""
+                        if not current and os.path.isfile(event.path):
                             with open(event.path, "r", encoding="utf-8", errors="replace") as f:
                                 current = f.read()
                     except Exception:
@@ -5581,17 +5718,91 @@ if TEXTUAL_AVAILABLE:
             except Exception:
                 pass
 
-        def on_resize(self, event):
-            """Terminal resize: cascade a debounced fit pass to the
-            empty-state centerpiece + dashboard so every responsive
-            variant recomputes from the new pane width.
+        def _real_console_size(self):
+            """Return the live terminal viewport Size(cols, rows) from the OS console
+            handle (srWindow on Windows), avoiding stale dwSize values during maximize."""
+            from textual.geometry import Size
+            if os.environ.get("PYTEST_CURRENT_TEST") or getattr(self, "is_headless", False):
+                return getattr(self, "size", Size(80, 24))
+            if sys.platform == "win32":
+                try:
+                    import ctypes
+                    from ctypes import wintypes
 
-            v0.7.9.6 stability pass: a single timer is reused — every
-            new resize cancels the previous one and only the LAST
-            resize actually triggers the downstream `on_resize` chain
-            (each child has its own per-instance 50ms debounce).
-            Without this, dragging the terminal width produces 30+
-            recompute passes per second and the UI feels laggy."""
+                    class _COORD(ctypes.Structure):
+                        _fields_ = [("X", ctypes.c_short), ("Y", ctypes.c_short)]
+
+                    class _SMALL_RECT(ctypes.Structure):
+                        _fields_ = [
+                            ("Left", ctypes.c_short),
+                            ("Top", ctypes.c_short),
+                            ("Right", ctypes.c_short),
+                            ("Bottom", ctypes.c_short),
+                        ]
+
+                    class _CSBI(ctypes.Structure):
+                        _fields_ = [
+                            ("dwSize", _COORD),
+                            ("dwCursorPosition", _COORD),
+                            ("wAttributes", wintypes.WORD),
+                            ("srWindow", _SMALL_RECT),
+                            ("dwMaximumWindowSize", _COORD),
+                        ]
+
+                    h_out = ctypes.windll.kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+                    csbi = _CSBI()
+                    if h_out and ctypes.windll.kernel32.GetConsoleScreenBufferInfo(h_out, ctypes.byref(csbi)):
+                        cols = int(csbi.srWindow.Right - csbi.srWindow.Left + 1)
+                        rows = int(csbi.srWindow.Bottom - csbi.srWindow.Top + 1)
+                        if cols >= 10 and rows >= 5:
+                            return Size(cols, rows)
+                except Exception:
+                    pass
+            try:
+                import shutil
+                ts = shutil.get_terminal_size((80, 24))
+                if ts.columns >= 10 and ts.lines >= 5:
+                    return Size(int(ts.columns), int(ts.lines))
+            except Exception:
+                pass
+            return getattr(self, "size", Size(80, 24))
+
+        def _sync_console_size_tick(self):
+            """Poll real OS console viewport so force-maximize/restore never stays
+            stuck at the pre-maximize width or height when ConPTY drops an event."""
+            try:
+                if (
+                    os.environ.get("PYTEST_CURRENT_TEST")
+                    or getattr(self, "is_headless", False)
+                    or getattr(self, "_closed", False)
+                    or not getattr(self, "_running", False)
+                ):
+                    return
+                real = self._real_console_size()
+                cur = getattr(self, "size", None)
+                if cur is None or real != cur:
+                    from textual import events as _tv_events
+                    self._size = real
+                    self._resize_event = _tv_events.Resize(real, real)
+                    self._check_resize()
+                    t_settle = getattr(self, "_resize_settle_timer", None)
+                    if t_settle is not None:
+                        try:
+                            t_settle.stop()
+                        except Exception:
+                            pass
+                    self._resize_settle_timer = self.set_timer(0.18, self._force_full_repaint)
+            except Exception:
+                pass
+
+        def action_redraw_screen(self):
+            """Manual full synchronized redraw (Ctrl+L)."""
+            self._force_full_repaint()
+
+        def on_resize(self, event):
+            """Terminal resize: cascade a debounced fit pass + trailing atomic
+            synchronized repaint so maximize/restore/snap transitions never leave
+            smeared, cropped, or duplicated rows inside Windows Terminal / ConPTY."""
             try:
                 _timer = getattr(self, "_resize_cascade_timer", None)
                 if _timer is not None:
@@ -5599,10 +5810,81 @@ if TEXTUAL_AVAILABLE:
                         _timer.stop()
                     except Exception:
                         pass
-                self._resize_cascade_timer = self.set_timer(
-                    0.05, self._cascade_resize)
+                self._resize_cascade_timer = self.set_timer(0.05, self._cascade_resize)
+                _settle = getattr(self, "_resize_settle_timer", None)
+                if _settle is not None:
+                    try:
+                        _settle.stop()
+                    except Exception:
+                        pass
+                # Second repaint after Windows Terminal finishes animated maximize/snap
+                self._resize_settle_timer = self.set_timer(0.22, self._force_full_repaint)
             except Exception:
                 pass
+
+        def _force_full_repaint(self):
+            """Force an atomic, synchronized full compositor redraw at the TRUE
+            OS console viewport size (never emits bare unguarded clears or calls
+            compositor.reflow() without arguments)."""
+            try:
+                scr = getattr(self, "screen", None)
+                if scr is None:
+                    return
+                is_live_tty = not (
+                    os.environ.get("PYTEST_CURRENT_TEST")
+                    or getattr(self, "is_headless", False)
+                )
+                target_size = self._real_console_size() if is_live_tty else getattr(self, "size", scr.outer_size)
+                if is_live_tty and target_size and target_size != getattr(self, "size", None):
+                    self._size = target_size
+                    if hasattr(scr, "_refresh_layout"):
+                        scr._refresh_layout(target_size)
+                elif hasattr(scr, "_refresh_layout") and target_size:
+                    scr._refresh_layout(target_size)
+
+                comp = getattr(scr, "_compositor", None)
+                if comp is not None and target_size:
+                    comp.reflow(scr, target_size)
+
+                drv = getattr(self, "_driver", None)
+                if (
+                    is_live_tty
+                    and drv is not None
+                    and getattr(self, "_running", False)
+                    and not getattr(self, "_closed", False)
+                    and comp is not None
+                    and hasattr(comp, "render_full_update")
+                ):
+                    from textual.control import Control
+                    layout_update = comp.render_full_update()
+                    cursor_pos = scr.outer_size.clamp_offset(self.cursor_position)
+                    raw_frame = (
+                        "\x1b[2J\x1b[H"
+                        + layout_update.render_segments(self.console)
+                        + Control.move_to(*cursor_pos).segment.text
+                    )
+                    self._previous_cursor_position = cursor_pos
+                    self._begin_update()
+                    try:
+                        # Chunk writes at 8192 bytes on Windows (CPython #82052)
+                        chunk_size = 8192
+                        write = drv.write
+                        for off in range(0, len(raw_frame), chunk_size):
+                            write(raw_frame[off:off + chunk_size])
+                    finally:
+                        self._end_update()
+                    if hasattr(drv, "flush"):
+                        drv.flush()
+                    self.post_display_hook()
+                else:
+                    scr.refresh(repaint=True, layout=True)
+                    self.refresh(repaint=True, layout=True)
+            except Exception:
+                try:
+                    if hasattr(self, "screen") and self.screen is not None:
+                        self.screen.refresh(repaint=True, layout=True)
+                except Exception:
+                    pass
 
         def _cascade_resize(self):
             """Cascade resize to all responsive application components in a single
@@ -5610,40 +5892,78 @@ if TEXTUAL_AVAILABLE:
             try:
                 # Clear interrupted drag/scroll state so resizing never freezes chat input
                 self._release_stuck_pointer_state()
+                # Re-verify real OS console viewport if a resize event lagged behind maximize
+                if not (os.environ.get("PYTEST_CURRENT_TEST") or getattr(self, "is_headless", False)):
+                    real = self._real_console_size()
+                    if real and real != getattr(self, "size", None):
+                        self._size = real
+                        if hasattr(self, "screen") and self.screen is not None:
+                            self.screen._refresh_layout(real)
                 # 1. Update dashboard & welcome state
                 conv = getattr(self, "conversation", None)
+                if conv is None:
+                    try:
+                        conv = self.query_one(ConversationView)
+                    except Exception:
+                        conv = None
                 if conv is not None:
                     target = getattr(conv, "_welcome", None) or getattr(conv, "_dashboard", None)
                     if target is not None and getattr(target, "is_attached", False):
                         try:
                             if hasattr(target, "fit_to_viewport"):
                                 target.fit_to_viewport()
-                            else:
-                                target.on_resize(None)
+                            if hasattr(target, "refresh"):
+                                target.refresh(layout=True)
                         except Exception:
                             pass
+                    try:
+                        conv.refresh(layout=True)
+                    except Exception:
+                        pass
                 # 2. Update workspace / sidebar bounds
                 ws = getattr(self, "workspace", None)
-                if ws is not None and hasattr(ws, "on_resize"):
+                if ws is None:
                     try:
-                        ws.on_resize()
+                        ws = self.query_one(WorkspaceShell)
+                    except Exception:
+                        ws = None
+                if ws is not None:
+                    try:
+                        if hasattr(ws, "_do_resize_layout"):
+                            ws._do_resize_layout()
+                        ws.refresh(layout=True)
                     except Exception:
                         pass
                 # 3. Update header controls
-                try:
-                    b_hdr = getattr(self, "brand_header", None)
-                    if b_hdr is not None and hasattr(b_hdr, "on_resize"):
-                        b_hdr.on_resize()
-                except Exception:
-                    pass
-                # 4. Update composer
-                comp = getattr(self, "composer", None)
-                if comp is not None and hasattr(comp, "on_resize"):
+                b_hdr = getattr(self, "brand_header", None)
+                if b_hdr is None:
                     try:
-                        comp.on_resize()
+                        b_hdr = self.query_one(BrandHeader)
+                    except Exception:
+                        b_hdr = None
+                if b_hdr is not None and hasattr(b_hdr, "refresh"):
+                    try:
+                        b_hdr.refresh(layout=True)
                     except Exception:
                         pass
-                # 5. Keep chat composer input alive and focused if no modal is open
+                # 4. Update composer
+                comp_w = getattr(self, "composer", None)
+                if comp_w is None:
+                    try:
+                        comp_w = self.query_one(StickyComposer)
+                    except Exception:
+                        comp_w = None
+                if comp_w is not None and hasattr(comp_w, "refresh"):
+                    try:
+                        comp_w.refresh(layout=True)
+                    except Exception:
+                        pass
+                # 5. Clean synchronized full repaint after layout pass
+                try:
+                    self.call_after_refresh(self._force_full_repaint)
+                except Exception:
+                    self._force_full_repaint()
+                # 6. Keep chat composer input alive and focused if no modal is open
                 self._restore_chat_ready_state(force_focus_if_unfocused=True)
             except Exception:
                 pass
@@ -5778,6 +6098,21 @@ if TEXTUAL_AVAILABLE:
             try:
                 from ..terminal_host import sanitize_terminal
                 sanitize_terminal()
+            except Exception:
+                pass
+
+        def on_mouse_move(self, event):
+            # Track cursor with dashboard Kitty mascot's eyes (zero work unless pose changes!)
+            try:
+                if len(getattr(self, "screen_stack", ())) > 1:
+                    return
+                conv = getattr(self, "conversation", None)
+                dash = getattr(conv, "_dashboard", None) if conv is not None else None
+                if dash is not None and getattr(dash, "is_attached", False) and hasattr(dash, "track_cursor"):
+                    sx = getattr(event, "screen_x", None)
+                    sy = getattr(event, "screen_y", None)
+                    if sx is not None and sy is not None:
+                        dash.track_cursor(sx, sy)
             except Exception:
                 pass
 
@@ -6782,9 +7117,10 @@ if TEXTUAL_AVAILABLE:
                                 pass
                 except Exception:
                     pass
-                # Show ASCII goodbye screen — auto-exits after 3s
+                # Show ASCII goodbye screen — auto-exits after 3s (single instance!)
                 try:
                     from .goodbye_screen import GoodbyeScreen
+                    self._goodbye_shown = True
                     farewell = f"Signed out — {who} disconnected. See you soon! \U0001F43E" if who else "Signed out. See you soon! \U0001F43E"
                     self.push_screen(GoodbyeScreen(farewell=farewell))
                 except Exception:
@@ -6847,6 +7183,10 @@ if TEXTUAL_AVAILABLE:
             changed = mode_key != self._current_ai_mode
             self._current_ai_mode = mode_key
             ai_modes.set_mode(mode_key)
+            try:
+                theme_css.invalidate_css_cache()
+            except Exception:
+                pass
             self._refresh_header_breadcrumb()
             try:
                 self.conversation.update_empty_state_mode(mode_key)
@@ -6855,6 +7195,22 @@ if TEXTUAL_AVAILABLE:
             try:
                 if hasattr(self, "composer") and self.composer:
                     self.composer.set_ai_mode(mode_key)
+            except Exception:
+                pass
+            try:
+                from . import cat_cursor
+                cat_cursor.apply_cat_cursor(app=self)
+            except Exception:
+                pass
+            try:
+                if hasattr(self, "status_line") and self.status_line:
+                    self.status_line.refresh_status()
+            except Exception:
+                pass
+            try:
+                from .cat_agent import CATAgentIndicator
+                for _ind in self.conversation.query(CATAgentIndicator):
+                    _ind.set_mode(mode_key)
             except Exception:
                 pass
             if changed and persist_chat and self._current_chat_id:
@@ -6867,12 +7223,23 @@ if TEXTUAL_AVAILABLE:
                     pass
             if changed:
                 try:
-                    # Skip expensive full-app refresh_css() on every agent/mode click;
-                    # refresh brand header & mode badge smoothly on next frame.
+                    # Sync CSS $accent/$accent-highlight/tabs/tools/Select hover to active Kitty color!
+                    def _sync_mode_ui():
+                        try:
+                            self.refresh_css(animate=False)
+                        except Exception:
+                            try:
+                                self.refresh_css()
+                            except Exception:
+                                pass
+                        try:
+                            self.brand_header.refresh_brand()
+                        except Exception:
+                            pass
                     if hasattr(self, "call_after_refresh"):
-                        self.call_after_refresh(self.brand_header.refresh_brand)
+                        self.call_after_refresh(_sync_mode_ui)
                     else:
-                        self.brand_header.refresh_brand()
+                        _sync_mode_ui()
                 except Exception:
                     pass
                 _log.info("mode switched to %s (chat=%s)", mode_key, self._current_chat_id)
@@ -6980,6 +7347,7 @@ if TEXTUAL_AVAILABLE:
             has_prov = bool(config.get("provider"))
             model_val = (config.get("model") or "No model") if has_prov else "No model"
             fields = [
+                ("", f"v{self._version()}", ""),
                 ("Python", platform.python_version(), ""),
                 ("Model", model_val, "ready" if has_prov else "warn"),
                 ("GPU", "ready" if gpu_ok else "cpu-only", "ready" if gpu_ok else ""),
@@ -7142,7 +7510,7 @@ if TEXTUAL_AVAILABLE:
                     border-right: tall $surface-dark;
                     padding: 1 2;
                     opacity: 0; offset-y: 1;
-                    transition: opacity 150ms, offset 180ms;
+                    transition: none;
                 }
                 #fileopen-box.open { opacity: 1; offset-y: 0; }
                 #fileopen-title { text-style: bold; color: $text; padding-bottom: 1; }
@@ -7155,7 +7523,7 @@ if TEXTUAL_AVAILABLE:
                     border-left: tall $surface-highlight;
                     border-bottom: tall $surface-dark;
                     border-right: tall $surface-dark;
-                    transition: offset 80ms;
+                    transition: none;
                 }
                 #fileopen-btns Button:hover {
                     offset-y: -1;
@@ -7260,7 +7628,7 @@ if TEXTUAL_AVAILABLE:
                     width: 60; height: auto; max-height: 92%;
                     background: $surface; border: round $border; padding: 1 2;
                     opacity: 0; offset-y: 1;
-                    transition: opacity 150ms, offset 180ms;
+                    transition: none;
                 }
                 #txtimport-box.open { opacity: 1; offset-y: 0; }
                 #txtimport-title { text-style: bold; padding-bottom: 1; }
@@ -7423,7 +7791,20 @@ if TEXTUAL_AVAILABLE:
                     self.conversation.hide_welcome()
                 except Exception:
                     pass
-                # Auto-create a chat session if none active
+                # Auto-create chat only AFTER skipping slash commands / shortcuts so empty 0-turn chats are never persisted!
+                clean_text = text.strip()
+                low_text = clean_text.lower()
+                if low_text in ("browser", "browse", "cat browser", "cat browse", "open browser") or low_text.startswith(("/browser", "/browse", "browser ", "browse ", "cat browser ", "cat browse ")):
+                    cmd_to_run = clean_text if clean_text.startswith("/") else ("/" + clean_text)
+                    self._handle_command(cmd_to_run)
+                    return
+                if low_text in ("mascot", "mascots", "cat mascot", "page mascot") or low_text.startswith(("/mascot", "/mascots", "mascot ", "mascots ")):
+                    cmd_to_run = clean_text if clean_text.startswith("/") else ("/" + clean_text)
+                    self._handle_command(cmd_to_run)
+                    return
+                if text.startswith("/"):
+                    self._handle_command(text)
+                    return
                 if not self._current_chat_id:
                     try:
                         from .. import chat_store
@@ -7442,19 +7823,6 @@ if TEXTUAL_AVAILABLE:
                         _log.info("auto-created chat %s workspace=%s", self._current_chat_id, ws)
                     except Exception:
                         pass
-                clean_text = text.strip()
-                low_text = clean_text.lower()
-                if low_text in ("browser", "browse", "cat browser", "cat browse", "open browser") or low_text.startswith(("/browser", "/browse", "browser ", "browse ", "cat browser ", "cat browse ")):
-                    cmd_to_run = clean_text if clean_text.startswith("/") else ("/" + clean_text)
-                    self._handle_command(cmd_to_run)
-                    return
-                if low_text in ("mascot", "mascots", "cat mascot", "page mascot") or low_text.startswith(("/mascot", "/mascots", "mascot ", "mascots ")):
-                    cmd_to_run = clean_text if clean_text.startswith("/") else ("/" + clean_text)
-                    self._handle_command(cmd_to_run)
-                    return
-                if text.startswith("/"):
-                    self._handle_command(text)
-                    return
                 turn = self.session.add_user_turn(text, event.attachments,
                                                    mode=self._current_ai_mode,
                                                    workspace=self._current_workspace)
@@ -7567,11 +7935,29 @@ if TEXTUAL_AVAILABLE:
                 card = PermissionCard(request_id, "execute_python", "Run Python",
                                        "Calculate/simulate the requested result.")
                 self.conversation.mount_item(card)
+                self.conversation.pause_minigame_for_permission(True)
                 return
             if replace_turn_id is not None:
                 self._regenerate_turn(replace_turn_id, text, attachments, parent_turn_id)
             else:
                 self._begin_assistant_turn(text, attachments, parent_turn_id=parent_turn_id)
+
+        def _resume_minigame_if_no_pending_perms(self):
+            if (
+                not self._pending_permissions
+                and not self._pending_tool_permissions
+                and not self._pending_tool_questions
+            ):
+                try:
+                    self.conversation.pause_minigame_for_permission(False)
+                except Exception:
+                    pass
+
+        def _open_minigames_in_chat(self, game_id="mario"):
+            try:
+                self.conversation.open_minigame_panel(game_id=game_id)
+            except Exception as ex:
+                _log.warning("Could not open mini-game panel: %s", ex)
 
         def on_permission_granted(self, event: PermissionGranted):
             try:
@@ -7589,6 +7975,7 @@ if TEXTUAL_AVAILABLE:
                         pass
                 result["decision"] = decision
                 waiter.set()
+                self._resume_minigame_if_no_pending_perms()
                 try:
                     self.post_message(AgentActivity(None, "tool_execution"))
                 except Exception:
@@ -7598,6 +7985,7 @@ if TEXTUAL_AVAILABLE:
             decision = "always_allow" if event.remember else "allow_once"
             perm.manager.decide(event.key, decision, "Run Python",
                                  "Calculate/simulate the requested result.")
+            self._resume_minigame_if_no_pending_perms()
             if pending:
                 text, attachments, parent_turn_id, replace_turn_id = pending
                 if replace_turn_id is not None:
@@ -7621,6 +8009,7 @@ if TEXTUAL_AVAILABLE:
                         pass
                 result["decision"] = decision
                 waiter.set()
+                self._resume_minigame_if_no_pending_perms()
                 try:
                     self.post_message(AgentActivity(None, "thinking"))
                 except Exception:
@@ -7629,6 +8018,7 @@ if TEXTUAL_AVAILABLE:
             self._pending_permissions.pop(event.request_id, None)
             perm.manager.decide(event.key, decision, "Run Python",
                                  "Calculate/simulate the requested result.")
+            self._resume_minigame_if_no_pending_perms()
             verb = "Always denied" if event.remember else "Denied"
             note = self.session.add_system_turn(f"{verb} \u2014 not running that.",
                                                  mode=self._current_ai_mode)
@@ -7645,6 +8035,7 @@ if TEXTUAL_AVAILABLE:
                 waiter, result = tool_pending
                 result["decision"] = "cancel"
                 waiter.set()
+                self._resume_minigame_if_no_pending_perms()
                 try:
                     self.post_message(AgentActivity(None, "thinking"))
                 except Exception:
@@ -7653,6 +8044,7 @@ if TEXTUAL_AVAILABLE:
             self._pending_permissions.pop(event.request_id, None)
             perm.manager.decide(event.key, "cancel", "Run Python",
                                  "Calculate/simulate the requested result.")
+            self._resume_minigame_if_no_pending_perms()
             note = self.session.add_system_turn("Cancelled \u2014 nothing ran.",
                                                  mode=self._current_ai_mode)
             self.conversation.add_complete(note.turn_id, "system", note.text,
@@ -7669,6 +8061,7 @@ if TEXTUAL_AVAILABLE:
                 result["decision"] = event.answer
                 result["answer"] = event.answer
                 waiter.set()
+                self._resume_minigame_if_no_pending_perms()
                 try:
                     self.post_message(AgentActivity(None, "thinking"))
                 except Exception:
@@ -7701,6 +8094,7 @@ if TEXTUAL_AVAILABLE:
                     card = PermissionCard(request_id, key, action_label, reason, path=path)
                     self._pending_tool_permissions[request_id] = (waiter, result)
                     self.conversation.mount_item(card)
+                self.conversation.pause_minigame_for_permission(True)
 
                 try:
                     from .events import AgentActivity as _AA
@@ -8342,32 +8736,61 @@ if TEXTUAL_AVAILABLE:
                         turn.finish(event.full_text, event.duration, event.usage)
                     except Exception:
                         pass
-                # v0.8.a: Auto-save assistant response to chat store
+                # v0.8.a: Auto-save assistant response asynchronously (strict FIFO)
+                # so OneDrive/disk JSON writes never stall the UI thread after AI replies.
                 try:
                     from .. import chat_store
                     if self._current_chat_id and event.full_text:
+                        _cid = self._current_chat_id
+                        _full = event.full_text
+                        _tid = event.turn_id
                         provider, model = self._chat_provider_model()
-                        asst_turn = self.session.get(event.turn_id)
-                        chat_store.add_turn(
-                            self._current_chat_id, "assistant", event.full_text,
-                            mode=(asst_turn.mode if asst_turn else self._current_ai_mode),
-                            mode_snapshot=(asst_turn.mode_snapshot if asst_turn else ai_modes.snapshot()),
-                            provider=provider,
-                            model=model,
-                            turn_id=event.turn_id,
-                            parent_turn_id=(asst_turn.parent_turn_id if asst_turn else None),
-                        )
-                        # Auto-generate descriptive chat title if using a default title
+                        asst_turn = self.session.get(_tid)
+                        _mode = asst_turn.mode if asst_turn else self._current_ai_mode
+                        _snap = dict(asst_turn.mode_snapshot) if (asst_turn and asst_turn.mode_snapshot) else ai_modes.snapshot()
+                        _ptid = asst_turn.parent_turn_id if asst_turn else None
                         cur_title = getattr(self, "_current_chat_title", "") or ""
-                        if not cur_title or cur_title == "New Chat" or cur_title.startswith("Chat "):
-                            user_turns = [t for t in self.session.turns if t.role == "user" and t.text]
-                            if user_turns:
-                                smart_title = self._generate_quick_title(user_turns[0].text)
-                                if smart_title and smart_title != "New Chat":
-                                    chat_store.rename_chat(self._current_chat_id, smart_title)
-                                    self._current_chat_title = smart_title
-                                    if self.brand_header:
-                                        self.brand_header.set_chat_title(smart_title)
+                        user_turns = [t for t in self.session.turns if t.role == "user" and t.text]
+                        should_retitle = (
+                            not cur_title
+                            or cur_title == "New Chat"
+                            or cur_title.startswith("Chat ")
+                            or (cur_title == "Greeting" and len(user_turns) >= 2)
+                        )
+                        _new_title = None
+                        if should_retitle and user_turns:
+                            pick_src = next(
+                                (t.text for t in user_turns if self._generate_quick_title(t.text) != "Greeting"),
+                                user_turns[0].text,
+                            )
+                            smart_title = self._generate_quick_title(pick_src)
+                            if smart_title and smart_title != "New Chat" and smart_title != cur_title:
+                                _new_title = smart_title
+                                self._current_chat_title = smart_title
+                                if self.brand_header:
+                                    self.brand_header.set_chat_title(smart_title)
+                                try:
+                                    from .session_tabs import ChatSessionTabBar
+                                    self.query_one(ChatSessionTabBar).update_session_title(
+                                        _cid, smart_title
+                                    )
+                                except Exception:
+                                    pass
+
+                        def _persist_turn(_c=_cid, _f=_full, _m=_mode, _s=_snap, _p=provider, _mo=model, _ti=_tid, _pt=_ptid, _nt=_new_title):
+                            chat_store.add_turn(
+                                _c, "assistant", _f,
+                                mode=_m,
+                                mode_snapshot=_s,
+                                provider=_p,
+                                model=_mo,
+                                turn_id=_ti,
+                                parent_turn_id=_pt,
+                            )
+                            if _nt:
+                                chat_store.rename_chat(_c, _nt)
+
+                        _enqueue_bg_persist(_persist_turn)
                 except Exception:
                     pass
                 try:
@@ -8439,12 +8862,15 @@ if TEXTUAL_AVAILABLE:
                     pass
 
                 try:
-                    self._detect_and_add_ai_todos(event.full_text)
+                    _txt_for_todos = event.full_text
+                    if _txt_for_todos:
+                        _enqueue_bg_persist(lambda _t=_txt_for_todos: self._detect_and_add_ai_todos(_t))
                 except Exception:
                     pass
 
                 try:
-                    self.conversation.refresh_dashboard_stats()
+                    if getattr(self.conversation, "_dashboard", None) is not None:
+                        self.conversation.refresh_dashboard_stats()
                 except Exception:
                     pass
 
@@ -8506,12 +8932,19 @@ if TEXTUAL_AVAILABLE:
                 model = config.get("model") or None
                 usage = event.usage if isinstance(event.usage, dict) else {}
                 tokens = usage.get("total_tokens") or usage.get("completion_tokens")
+                is_est = bool(usage.get("last_is_estimated", False))
+                diff_stats = None
+                try:
+                    diff_stats = cct_agent.consume_turn_diff_stats()
+                except Exception:
+                    diff_stats = None
                 prompt = self._turn_prompts.pop(event.turn_id, "")
                 commands = thinking.commands_used(prompt, event.full_text)
                 contributions = getattr(event, "contributions", None) or aicore.get_last_contributions(event.turn_id)
                 lines = thinking.completion_summary_lines(
                     provider=provider, model=model, duration=event.duration,
                     tokens=tokens, commands=commands, contributions=contributions,
+                    is_estimated=is_est, diff_stats=diff_stats,
                 )
                 # Real per-request measurements for THIS turn, when recorded.
                 mreq = None
@@ -8531,9 +8964,25 @@ if TEXTUAL_AVAILABLE:
 
         def on_streaming_finished(self, event: StreamingFinished):
             try:
+                from .. import activity as _act_mod
+                _gid = f"gen-{event.turn_id}"
+                _gact = _act_mod.manager.get(_gid) if hasattr(_act_mod.manager, "get") else None
+                if _gact is None or getattr(_gact, "status", "") in (_act_mod.STATUS_RUNNING, _act_mod.STATUS_STARTED):
+                    _act_mod.manager.update(
+                        _gid,
+                        status=_act_mod.STATUS_COMPLETED,
+                        result="Done",
+                    )
+            except Exception:
+                pass
+            try:
                 self.status_line.refresh_status()
             except Exception as exc:
                 _log.warning("Safe status_line refresh error in on_streaming_finished: %s", exc)
+            try:
+                self.conversation.notify_minigame_ai_finished()
+            except Exception:
+                pass
 
         @work(thread=True)
         def _stream_worker(self, prompt, turn_id, before_turn_id=None, attachments=None,
@@ -8736,7 +9185,7 @@ if TEXTUAL_AVAILABLE:
                 history = self.session.as_prompt_history(before_turn_id=before_turn_id, mode=mode)
 
                 # ---------------- MULTI-AI PATH (requirements #20-24) ---
-                if decision.use_multi_agent and mode == "agent":
+                if decision.use_multi_agent and mode in ("agent", "nova"):
                     activity("multi_agent")
                     status_line("> \U0001f9e0 CAT Multi-AI: decomposing task...\n")
                     from ..collaboration import MultiAgentOrchestrator
@@ -8770,14 +9219,18 @@ if TEXTUAL_AVAILABLE:
                         sep = "\n\n" if pieces else ""
                         status_line(sep + final_text.lstrip())
                 # ---------------- AGENT / TOOL PATH ----------------------
-                elif (decision.path == "agent" or mode in ("agent", "build", "research", "debugger", "plan", "notebook") or decision.use_tools) and not (decision.fast and mode in ("notebook", "chat") and not decision.use_tools and not attachments):
-                    # All Kitties (Nova, Aria, Dex, Mira, Sage, Qala) route through CAT's actual tool-executing
+                elif (decision.path == "agent" or mode in ("agent", "nova", "build", "alex", "research", "debugger", "plan", "notebook") or decision.use_tools) and not (decision.fast and mode in ("notebook", "chat") and not decision.use_tools and not attachments):
+                    # All Kitties (Nova, Alex [Build+Debug], Sage, Mira, Qala) route through CAT's actual tool-executing
                     # loop; Live tool progress streams into the chat and Live Activities as it happens.
                     activity("thinking")
                     if attachments:
                         # The tool loop must see attached files/images.
                         cct_agent.set_attachments(attachments)
-                    agent_persona = mode if mode in ("build", "agent", "research", "debugger", "plan", "notebook") else "agent"
+                    agent_persona = (
+                        "build" if mode in ("build", "alex") else
+                        "agent" if mode in ("agent", "nova") else
+                        mode if mode in ("research", "debugger", "plan", "notebook") else "agent"
+                    )
 
                     active_spec = None
                     try:
@@ -8791,13 +9244,34 @@ if TEXTUAL_AVAILABLE:
                         pass
 
                     _last_step_open = False
+                    _live_step_seq = 0
+                    _live_open_by_tool: dict = {}
+
+                    def _act_meta_for_tool(tname: str):
+                        tl = (tname or "").lower()
+                        if tl in ("read_file", "search_files", "grep", "cat_read"):
+                            return ("FILE_READ", "DISCOVERY")
+                        if tl in ("write_file", "edit_file", "create_folder", "delete_file", "rename_file", "patch_file"):
+                            return ("EDIT", "IMPLEMENTATION")
+                        if tl in ("run_terminal", "run_command", "shell", "execute"):
+                            return ("TERMINAL", "IMPLEMENTATION")
+                        if tl in ("run_tests", "run_build", "pytest"):
+                            return ("TEST", "VALIDATION")
+                        if tl in ("web_search", "deep_research", "fetch_web_page", "verify_website", "cat_browser"):
+                            return ("SEARCH", "DISCOVERY")
+                        if tl in ("inspect_project", "list_directory", "search_workspace", "design_tokens", "design_document"):
+                            return ("ANALYSIS", "ANALYSIS")
+                        if tl in ("delegate_task_to_kitty", "spawn_subagent"):
+                            return ("SUBAGENT", "IMPLEMENTATION")
+                        return ("SYSTEM", "IMPLEMENTATION")
 
                     def _on_agent_step(name, args):
-                        nonlocal _last_step_open
+                        nonlocal _last_step_open, _live_step_seq
                         args = args or {}
-                        target = (args.get("path") or args.get("command")
-                                  or args.get("query") or args.get("packages")
-                                  or args.get("expression") or args.get("target_kitty") or "").strip()
+                        target = (args.get("path") or args.get("output_path") or args.get("url")
+                                  or args.get("command") or args.get("query") or args.get("packages")
+                                  or args.get("expression") or args.get("target_kitty")
+                                  or args.get("action") or "").strip()
                         suffix = f"  `{target}`" if target else ""
                         self._activity["last_step"] = f"{name}{target and ' ' + target}"
                         if args.get("path"):
@@ -8805,35 +9279,76 @@ if TEXTUAL_AVAILABLE:
                         prefix = "\n" if (_last_step_open or pieces) else ""
                         status_line(f"{prefix}> 🔧 **{name}**{suffix}")
                         _last_step_open = True
+                        # Real per-step entry in Live Activities timeline!
+                        try:
+                            from .. import activity as _act_mod
+                            _live_step_seq += 1
+                            _aid = f"step-{turn_id}-{_live_step_seq}"
+                            _cat, _phase = _act_meta_for_tool(name)
+                            _short_tgt = (target[:64] + "…") if len(target) > 64 else target
+                            _title = f"{name} · {_short_tgt}" if _short_tgt else str(name)
+                            _act_mod.manager.create(
+                                id=_aid,
+                                type=_act_mod.TYPE_TOOL,
+                                action=str(name),
+                                title=_title,
+                                status=_act_mod.STATUS_RUNNING,
+                                turn_id=turn_id,
+                                category=getattr(_act_mod, f"CAT_{_cat}", _act_mod.CAT_SYSTEM),
+                                phase=getattr(_act_mod, f"PHASE_{_phase}", _act_mod.PHASE_IMPLEMENTATION),
+                                details=target[:240],
+                            )
+                            _live_open_by_tool.setdefault(str(name), []).append(_aid)
+                        except Exception:
+                            pass
                         activity("tool_execution")
                         _tab_status(active=True, step_label=name)
 
                     def _on_agent_tool_result(name, args, obs):
                         nonlocal _last_step_open
                         try:
-                            from ..truth_engine import classify_tool_result, STATUS_FAILED, STATUS_TIMED_OUT, STATUS_CANCELLED, STATUS_PERMISSION_DENIED, STATUS_VERIFICATION_PENDING
+                            from ..truth_engine import classify_tool_result
                             st, reason = classify_tool_result(name, obs)
                         except Exception:
                             st, reason = "succeeded", "ok"
                         if st == "failed":
                             mark = f"✖ failed ({reason})"
                             ok = False
+                            _ast = "failed"
                         elif st == "timed_out":
                             mark = "⏱ timed out"
                             ok = False
+                            _ast = "failed"
                         elif st == "cancelled":
                             mark = "⊘ cancelled"
                             ok = False
+                            _ast = "cancelled"
                         elif st == "permission_denied":
                             mark = "✖ denied"
                             ok = False
+                            _ast = "failed"
                         elif st == "verification_pending":
                             mark = "◐ unverified"
                             ok = True
+                            _ast = "completed"
                         else:
                             mark = "✔ completed"
                             ok = True
+                            _ast = "completed"
                         status_line(f" — {mark}\n\n")
+                        try:
+                            from .. import activity as _act_mod
+                            _bucket = _live_open_by_tool.get(str(name)) or []
+                            _aid = _bucket.pop(0) if _bucket else None
+                            if _aid:
+                                _act_mod.manager.update(
+                                    _aid,
+                                    status=getattr(_act_mod, f"STATUS_{_ast.upper()}", _act_mod.STATUS_COMPLETED),
+                                    result=mark,
+                                    details=(str(obs or "")[:220]),
+                                )
+                        except Exception:
+                            pass
                         _last_step_open = False
                         activity("thinking")
                         if ok:
@@ -8867,7 +9382,7 @@ if TEXTUAL_AVAILABLE:
                         status_line(sep + final_text.lstrip())
                     else:
                         changes = cct_agent.summarize_file_changes(_steps, markdown=True) or ""
-                        if mode == "build":
+                        if mode == "build" or (mode == "alex" and any(c for _, _, _, c in _steps)):
                             final_text = self._hide_build_code(final_text)
                         if changes:
                             final_text = final_text.rstrip() + "\n\n" + changes
@@ -9118,13 +9633,97 @@ if TEXTUAL_AVAILABLE:
             if word in ("/debug", "/debugoverlay", "/hud"):
                 self.toggle_debug_overlay()
                 return
+            if word in ("/check", "/check-update", "/checkupdate"):
+                self._system_note("Checking GitHub repo, PyPI (cct-cli), and npm (@fomojiauth/catcli)…")
+                def _bg_check():
+                    try:
+                        from .releases_modal import fetch_latest_release
+                        rel = fetch_latest_release(timeout=5.0)
+                        cm = rel.get("latest_commit") or {}
+                        sha_s = cm.get("short_sha") or "n/a"
+                        msg_s = cm.get("message") or ""
+                        pypi_v = rel.get("pypi_version") or "n/a"
+                        npm_v = rel.get("npm_version") or "n/a"
+                        if rel.get("update_available"):
+                            summary = (
+                                f"Update available! Repo push: `{sha_s}` ({msg_s}) · "
+                                f"PyPI: `{pypi_v}` · npm: `{npm_v}`. Opening update popup…"
+                            )
+                            self.call_from_thread(self._system_note, summary)
+                            self.call_from_thread(self._show_update_popup, rel)
+                        elif rel.get("online"):
+                            summary = (
+                                f"Up to date — Latest repo push: `{sha_s}` ({msg_s}) · "
+                                f"PyPI: `{pypi_v}` · npm: `{npm_v}`."
+                            )
+                            self.call_from_thread(self._system_note, summary)
+                        else:
+                            self.call_from_thread(self._system_note, "Could not reach GitHub / PyPI / npm (offline).")
+                    except Exception as exc:
+                        self.call_from_thread(self._system_note, f"Update check failed: {exc}")
+                import threading as _th
+                _th.Thread(target=_bg_check, daemon=True, name="cat-manual-check").start()
+                return
             if word in ("/release", "/releases", "/update", "/updates"):
                 try:
                     from .releases_modal import GitHubReleasesModal
-                    # Open immediately — GitHubReleasesModal fetches live metadata in a background thread.
                     self.push_screen(GitHubReleasesModal())
                 except Exception as e:
                     self._system_note(f"GitHub Releases: {e}")
+                return
+            if word in ("/restart", "/relaunch"):
+                try:
+                    from .releases_modal import restart_cat_cli
+                    restart_cat_cli(app=self, restart_browser=True)
+                except Exception as e:
+                    self._system_note(f"Restart failed: {e}")
+                return
+            if word == "/cursor":
+                try:
+                    from . import cat_cursor
+                    from .composer import PromptIndicator
+                    parts = raw.strip().split(None, 1)
+                    if len(parts) < 2 or not parts[1].strip():
+                        cur = cat_cursor.get_cursor_style()
+                        opts = " · ".join(f"`{k}`" for k in cat_cursor.CURSOR_STYLES)
+                        self._system_note(f"Custom CAT cursor: `{cur}`. Switch with `/cursor <style>` — {opts}")
+                    else:
+                        chosen_style = cat_cursor.set_cursor_style(parts[1].strip())
+                        cat_cursor.apply_cat_cursor(style=chosen_style, app=self)
+                        try:
+                            self.query_one(PromptIndicator).refresh_cursor_glyph()
+                        except Exception:
+                            pass
+                        lbl = cat_cursor.CURSOR_STYLES[chosen_style]["label"]
+                        self._system_note(f"✓ CAT cursor set to `{chosen_style}` ({lbl})")
+                except ValueError as ve:
+                    self._system_note(str(ve))
+                except Exception as e:
+                    self._system_note(f"Cursor update failed: {e}")
+                return
+            if word in ("/games", "/arcade", "/minigames"):
+                from .cat_minigames import resolve_game_id
+                self._open_minigames_in_chat(game_id=resolve_game_id(arg))
+                return
+            if word in ("/mousecursor", "/mouse"):
+                try:
+                    from . import cat_mouse_cursor
+                    sub = arg.strip().lower()
+                    if sub in ("on", "enable", "start"):
+                        _ok, _msg = cat_mouse_cursor.enable_mouse_cursor()
+                        self._system_note(_msg)
+                    elif sub in ("off", "disable", "reset", "stop"):
+                        _ok, _msg = cat_mouse_cursor.disable_mouse_cursor()
+                        self._system_note(_msg)
+                    else:
+                        st = cat_mouse_cursor.mouse_cursor_status()
+                        state = "ON (active)" if st["active"] else ("ON (paused — unfocused)" if st["enabled"] else "OFF")
+                        self._system_note(
+                            f"CAT Kawaii mouse cursor: `{state}` · Use `/mousecursor on` (foreground-scoped Win32 `.cur` from `catx-cursors.css`) "
+                            "or `/mousecursor off` to restore default Windows cursors."
+                        )
+                except Exception as e:
+                    self._system_note(f"Mouse cursor error: {e}")
                 return
             if word in ("/whatsnew", "/whats-new", "/what-is-new"):
                 try:
@@ -9804,15 +10403,15 @@ if TEXTUAL_AVAILABLE:
                 self._handle_signout()
                 return
 
-            # AI Modes (spec section 3, 4, 55, 56) + Persona Aliases (Qala, Sage, Mira, Aria, Dex, Nova, Automator)
+            # AI Modes + Kitty Persona Aliases (Qala, Sage, Mira, Alex [Build+Debug], Nova [Head Operator])
             _alias_to_mode = {
-                "/agent": "agent", "/nova": "agent",
-                "/build": "build", "/aria": "build",
+                "/nova": "nova", "/agent": "nova",
+                "/alex": "alex", "/build": "alex", "/aria": "alex",
+                "/debug": "alex", "/debugger": "alex", "/dex": "alex",
                 "/plan": "plan", "/mira": "plan",
                 "/notebook": "notebook", "/ai": "notebook", "/qala": "notebook",
                 "/research": "research", "/sage": "research",
-                "/debug": "debugger", "/debugger": "debugger", "/dex": "debugger",
-                "/automator": "automator",
+                "/automator": "nova",
             }
             if word in _alias_to_mode:
                 self._switch_mode_command(_alias_to_mode[word])
@@ -10623,9 +11222,11 @@ if TEXTUAL_AVAILABLE:
             self._forked_from = self.session
             self.session = fork
             self.conversation.clear()
-            for t in fork.turns:
-                self.conversation.add_complete(t.turn_id, t.role, t.text,
-                                                mode_snapshot=t.mode_snapshot)
+            if fork.turns:
+                self.conversation.add_batch([
+                    (t.turn_id, t.role, t.text, t.mode_snapshot, None)
+                    for t in fork.turns
+                ])
             self._turn_prompts.clear()
             self._system_note(
                 "Forked the conversation from this message \u2014 you're now in the new "

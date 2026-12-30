@@ -671,7 +671,8 @@ class ActivityManager:
 
     def _notify(self, activity: Activity, change: str) -> None:
         # change: "created" | "updated" | "removed"
-        subs = list(self._subscribers)
+        with self._lock:
+            subs = list(self._subscribers)
         for cb in subs:
             try:
                 cb(activity, change)
@@ -743,6 +744,10 @@ class ActivityManager:
             description = details
 
         # ── Deduplication Guard: Check existing operation or running signature ──
+        # Release self._lock BEFORE calling self.update() or self._notify() to prevent
+        # AB-BA deadlocks with UI subscribers (e.g. LiveActivitiesBlock).
+        _dedup_update = None
+        _dedup_notify = None
         with self._lock:
             if operation_id and operation_id in self._operation_map:
                 existing_id = self._operation_map[operation_id]
@@ -762,25 +767,32 @@ class ActivityManager:
                         updates["lines_added"] = lines_added
                     if lines_removed > 0:
                         updates["lines_removed"] = lines_removed
-                    return self.update(existing_id, **updates) or existing
+                    _dedup_update = (existing_id, updates, existing)
 
-            # Signature deduplication for active/running operations in the same turn
-            target_key = target_path or file or command or title
-            dedup_key = f"{turn_id}:{type}:{tool}:{target_key}"
-            if status in (STATUS_RUNNING, STATUS_PENDING, STATUS_STARTED, STATUS_QUEUED) and dedup_key in self._active_dedup_keys:
-                existing_id = self._active_dedup_keys[dedup_key]
-                existing = self._activities.get(existing_id)
-                if existing and existing.status in (STATUS_RUNNING, STATUS_PENDING, STATUS_STARTED, STATUS_QUEUED):
-                    if details and details != existing.details:
-                        existing.details = details
-                        existing.description = details
-                    if title and title != existing.title:
-                        existing.title = title
-                    if progress is not None:
-                        existing.progress = progress
-                    existing.updated_time = now
-                    self._notify(existing, "updated")
-                    return existing
+            if _dedup_update is None:
+                # Signature deduplication for active/running operations in the same turn
+                target_key = target_path or file or command or title
+                dedup_key = f"{turn_id}:{type}:{tool}:{target_key}"
+                if status in (STATUS_RUNNING, STATUS_PENDING, STATUS_STARTED, STATUS_QUEUED) and dedup_key in self._active_dedup_keys:
+                    existing_id = self._active_dedup_keys[dedup_key]
+                    existing = self._activities.get(existing_id)
+                    if existing and existing.status in (STATUS_RUNNING, STATUS_PENDING, STATUS_STARTED, STATUS_QUEUED):
+                        if details and details != existing.details:
+                            existing.details = details
+                            existing.description = details
+                        if title and title != existing.title:
+                            existing.title = title
+                        if progress is not None:
+                            existing.progress = progress
+                        existing.updated_time = now
+                        _dedup_notify = existing
+
+        if _dedup_update is not None:
+            _ex_id, _ex_updates, _ex_obj = _dedup_update
+            return self.update(_ex_id, **_ex_updates) or _ex_obj
+        if _dedup_notify is not None:
+            self._notify(_dedup_notify, "updated")
+            return _dedup_notify
 
         # Generate canonical EVT-<hex> if not specified
         act_id = id or f"EVT-{uuid.uuid4().hex[:8].upper()}"
@@ -1250,8 +1262,9 @@ class ActivityManager:
             self._active_dedup_keys.clear()
 
     def flush_throttled(self) -> None:
-        pending = list(self._pending_throttle.values())
-        self._pending_throttle.clear()
+        with self._lock:
+            pending = list(self._pending_throttle.values())
+            self._pending_throttle.clear()
         for act in pending:
             self._notify(act, "updated")
             self._throttle_last[act.id] = time.time()

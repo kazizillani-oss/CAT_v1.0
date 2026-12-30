@@ -18,6 +18,7 @@ const PORT = parseInt(process.env.PORT, 10) || 3000;
 const RP_ID = process.env.RP_ID || (IS_PRODUCTION ? '' : 'localhost');
 const RP_NAME = process.env.RP_NAME || 'Fomoji';
 const ORIGIN = process.env.ORIGIN || (IS_PRODUCTION ? '' : `http://localhost:${PORT}`);
+const APP_BASE_URL = (process.env.APP_BASE_URL || ORIGIN).replace(/\/+$/, '');
 
 // Production validation: Refuse to start if critical environment variables are missing
 if (IS_PRODUCTION) {
@@ -88,15 +89,39 @@ if (enclaveSecret.length < 32) {
 }
 const ENCLAVE_SECRET = enclaveSecret;
 
+// 256-bit key for AES-256-GCM IP encryption at rest + HMAC-SHA256 blind indexing.
+// Loaded from FOMOJI_IP_KEY env or ~/.fomoji/data/ip.key (0600); never hardcoded.
+let ipEncryptionKey = process.env.FOMOJI_IP_KEY || '';
+if (ipEncryptionKey.length < 32) {
+  try {
+    const dataDir = process.env.FOMOJI_DATA_DIR || path.join(os.homedir(), '.fomoji', 'data');
+    if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+    const ipKeyFile = path.join(dataDir, 'ip.key');
+    if (fs.existsSync(ipKeyFile)) {
+      const saved = fs.readFileSync(ipKeyFile, 'utf8').trim();
+      if (saved.length >= 32) ipEncryptionKey = saved;
+    }
+    if (ipEncryptionKey.length < 32) {
+      ipEncryptionKey = crypto.randomBytes(32).toString('hex');
+      fs.writeFileSync(ipKeyFile, ipEncryptionKey, { encoding: 'utf8', mode: 0o600 });
+    }
+  } catch (_) {
+    ipEncryptionKey = crypto.randomBytes(32).toString('hex');
+  }
+}
+const IP_ENCRYPTION_KEY = ipEncryptionKey;
+
 module.exports = {
   IS_PRODUCTION,
   PORT,
   RP_ID,
   RP_NAME,
   ORIGIN,
+  APP_BASE_URL,
   SESSION_SECRET,
   CARD_SECRET,
   CONNECTOR_REGISTRATION_SECRET,
   ENCLAVE_SECRET,
+  IP_ENCRYPTION_KEY,
 };
 

@@ -1194,16 +1194,38 @@ def check_for_dependencies(extension_id: str) -> List[str]:
     return dependents
 
 
+def _sanitized_skill_env() -> Dict[str, str]:
+    """Return a minimal subprocess environment stripping API keys and secrets."""
+    secret_tokens = ("API_KEY", "SECRET", "TOKEN", "PASSWORD", "CREDENTIAL", "PRIVATE_KEY")
+    secret_prefixes = ("OPENAI_", "ANTHROPIC_", "GEMINI_", "GOOGLE_API", "AZURE_OPENAI", "HF_", "AWS_", "DEEPSEEK_", "GROQ_", "MISTRAL_", "KILO_")
+    out: Dict[str, str] = {}
+    for k, v in os.environ.items():
+        ku = k.upper()
+        if any(tok in ku for tok in secret_tokens) or ku.startswith(secret_prefixes):
+            continue
+        out[k] = v
+    return out
+
+
 def vercel_skills_status(workspace_root: Optional[str] = None) -> Dict[str, Any]:
-    """Inspect live Vercel Skills CLI (`cat-cli`) and Universal `.agents/skills/` integration state."""
+    """Inspect live Vercel Skills CLI (`cat-cli`) and Universal Agent Skills integration state."""
     ws = Path(workspace_root) if workspace_root else Path.cwd()
     home = Path.home()
     skill_dirs = {
         "project_agents": ws / ".agents" / "skills",
+        "global_config_agents": home / ".config" / "agents" / "skills",
         "global_agents": home / ".agents" / "skills",
         "project_cat": ws / ".cat" / "skills",
         "global_cat": home / ".cat" / "skills",
     }
+    xdg_raw = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    if xdg_raw and os.path.isabs(xdg_raw):
+        xdg_dir = Path(xdg_raw) / "agents" / "skills"
+        try:
+            if xdg_dir.resolve() != skill_dirs["global_config_agents"].resolve():
+                skill_dirs["xdg_config_agents"] = xdg_dir
+        except OSError:
+            pass
     counts: Dict[str, int] = {}
     for key, dpath in skill_dirs.items():
         cnt = 0
@@ -1217,11 +1239,14 @@ def vercel_skills_status(workspace_root: Optional[str] = None) -> Dict[str, Any]
         counts[key] = cnt
 
     total_indexed = 0
+    active_count = 0
     conflicts_count = 0
     try:
         from .skills.engine import get_skills_engine
         eng = get_skills_engine()
-        total_indexed = len(eng.list_skills())
+        all_sk = eng.list_skills()
+        total_indexed = len(all_sk)
+        active_count = sum(1 for s in all_sk if s.active)
         conflicts_count = len(eng.get_conflicts())
     except Exception:
         pass
@@ -1237,6 +1262,7 @@ def vercel_skills_status(workspace_root: Optional[str] = None) -> Dict[str, Any]
         "dirs": {k: str(v) for k, v in skill_dirs.items()},
         "counts": counts,
         "total_indexed_skills": total_indexed,
+        "active_skills_count": active_count,
         "conflicts_count": conflicts_count,
     }
 
@@ -1293,6 +1319,7 @@ def install_vercel_skill(
     cwd = str(Path(workspace_root)) if workspace_root else os.getcwd()
     run_kwargs: Dict[str, Any] = {
         "cwd": cwd,
+        "env": _sanitized_skill_env(),
         "capture_output": True,
         "text": True,
         "encoding": "utf-8",

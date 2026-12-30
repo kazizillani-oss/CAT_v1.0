@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://catx.vercel.app/sitemap.xml

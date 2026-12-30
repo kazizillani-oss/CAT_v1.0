@@ -87,7 +87,7 @@ namespace CatInstaller
             Console.ForegroundColor = ConsoleColor.White;
             Console.WriteLine("     C A T  --  CODING AGENT TERMINAL (Native Windows Installer) ");
             Console.ForegroundColor = ConsoleColor.Magenta;
-            Console.WriteLine("     Autonomous AI Terminal  |  Tokyo Night Edition  |  v1.0.0    ");
+            Console.WriteLine("     Autonomous AI Terminal  |  Tokyo Night Edition  |  v1.0.5ab  ");
             Console.ForegroundColor = ConsoleColor.Cyan;
             Console.WriteLine("  ================================================================\n");
             Console.ResetColor();
@@ -438,7 +438,7 @@ namespace CatInstaller
                 }
                 try
                 {
-                    ProcessStartInfo pipPsi = new ProcessStartInfo(pyExe, "-m pip install --upgrade cct-cli")
+                    ProcessStartInfo pipPsi = new ProcessStartInfo(pyExe, "-m pip install --upgrade --pre cct-cli")
                     {
                         RedirectStandardOutput = true,
                         RedirectStandardError = true,
@@ -474,12 +474,16 @@ namespace CatInstaller
                 Console.ResetColor();
             }
 
-            WriteShim(binDir, "cat.cmd", pyExe, "calc_terminal.cli");
             WriteShim(binDir, "catx.cmd", pyExe, "calc_terminal.cli");
+            WriteShim(binDir, "cat-cli.cmd", pyExe, "calc_terminal.cli");
+            WriteShim(binDir, "cat.cmd", pyExe, "calc_terminal.cli");
             WriteShim(binDir, "cct.cmd", pyExe, "calc_terminal.cli");
             WriteShim(binDir, "cat-curl.cmd", pyExe, "calc_terminal.commands.curl_cmd");
             WriteShim(binDir, "cat-brew.cmd", pyExe, "calc_terminal.commands.brew_cmd");
             WriteShim(binDir, "cat-sudo.cmd", pyExe, "calc_terminal.commands.sudo_cmd");
+            WriteShim(binDir, "cat-browser.cmd", pyExe, "calc_terminal.browser_gui.wry_browser");
+            WritePs1Shim(binDir, "catx.ps1", pyExe);
+            WritePs1Shim(binDir, "cat-cli.ps1", pyExe);
             WritePs1Shim(binDir, "cat.ps1", pyExe);
 
             if (!silent)
@@ -487,12 +491,14 @@ namespace CatInstaller
                 Console.ForegroundColor = ConsoleColor.Green;
                 Console.WriteLine("      Created launcher shims in: " + binDir);
                 Console.ForegroundColor = ConsoleColor.DarkCyan;
-                Console.WriteLine("        - cat.cmd / cat.ps1       (CAT CLI main entry)");
-                Console.WriteLine("        - catx.cmd                (PowerShell collision-safe alias)");
+                Console.WriteLine("        - catx.cmd / catx.ps1     (Recommended collision-free launcher)");
+                Console.WriteLine("        - cat-cli.cmd / .ps1      (Collision-free descriptive alias)");
+                Console.WriteLine("        - cat.cmd / cat.ps1       (Backward-compatible alias)");
                 Console.WriteLine("        - cct.cmd                 (Classic alias)");
                 Console.WriteLine("        - cat-curl.cmd            (Native HTTP/REST client)");
                 Console.WriteLine("        - cat-brew.cmd            (Universal package bridge)");
                 Console.WriteLine("        - cat-sudo.cmd            (Universal privilege elevation)");
+                Console.WriteLine("        - cat-browser.cmd         (Native CAT Browser launcher)");
                 Console.ResetColor();
             }
 
@@ -534,21 +540,22 @@ namespace CatInstaller
                 Console.ForegroundColor = ConsoleColor.Yellow;
                 Console.WriteLine("You can now open a new terminal window and use CAT:");
                 Console.ForegroundColor = ConsoleColor.Cyan;
-                Console.WriteLine("  cat --version               # Display version");
-                Console.WriteLine("  cat model list              # Inspect active local models");
+                Console.WriteLine("  catx --version              # Display version (collision-free)");
+                Console.WriteLine("  catx model list             # Inspect active local models");
                 Console.WriteLine("  ollama run qwen2.5-coder:7b # Run recommended local coding model");
                 Console.WriteLine("  ollama run deepseek-r1:7b   # Run recommended local reasoning model");
-                Console.WriteLine("  cat curl --version          # Test HTTP/REST curl client");
-                Console.WriteLine("  cat brew doctor             # Check package manager status");
-                Console.WriteLine("  cat sudo --status           # Check administrative elevation privileges");
-                Console.WriteLine("  cat                         # Launch interactive Tokyo Night terminal\n");
+                Console.WriteLine("  cat-curl --version          # Test HTTP/REST curl client");
+                Console.WriteLine("  cat-brew doctor             # Check package manager status");
+                Console.WriteLine("  cat-sudo --status           # Check administrative elevation privileges");
+                Console.WriteLine("  cat-browser                 # Launch CAT Browser");
+                Console.WriteLine("  catx                        # Launch interactive Tokyo Night terminal\n");
                 Console.ResetColor();
 
                 Console.WriteLine("Press Enter to launch CAT CLI now (or close this window)...");
                 string line = Console.ReadLine();
                 try
                 {
-                    ProcessStartInfo startCat = new ProcessStartInfo(Path.Combine(binDir, "cat.cmd"))
+                    ProcessStartInfo startCat = new ProcessStartInfo(Path.Combine(binDir, "catx.cmd"))
                     {
                         UseShellExecute = true
                     };
@@ -633,12 +640,15 @@ namespace CatInstaller
             Directory.CreateDirectory(destinationDir);
             foreach (string file in Directory.GetFiles(sourceDir))
             {
+                string fileName = Path.GetFileName(file);
                 string ext = Path.GetExtension(file).ToLowerInvariant();
-                if (ext == ".sqlite-shm" || ext == ".sqlite-wal" || ext == ".pyc")
+                if (ext == ".sqlite-shm" || ext == ".sqlite-wal" || ext == ".pyc" ||
+                    fileName.Equals(".env", StringComparison.OrdinalIgnoreCase) ||
+                    (fileName.StartsWith(".env.", StringComparison.OrdinalIgnoreCase) && !fileName.Equals(".env.example", StringComparison.OrdinalIgnoreCase)))
                     continue;
                 try
                 {
-                    string destFile = Path.Combine(destinationDir, Path.GetFileName(file));
+                    string destFile = Path.Combine(destinationDir, fileName);
                     File.Copy(file, destFile, true);
                 }
                 catch { }
@@ -646,7 +656,8 @@ namespace CatInstaller
             foreach (string subDir in Directory.GetDirectories(sourceDir))
             {
                 string dirName = Path.GetFileName(subDir);
-                if (dirName == "__pycache__" || dirName == ".pytest_cache" || dirName == "tests")
+                if (dirName == "__pycache__" || dirName == ".pytest_cache" || dirName == "tests" ||
+                    dirName == "test" || dirName == "node_modules" || dirName == "data" || dirName == "dist")
                     continue;
                 string destSubDir = Path.Combine(destinationDir, dirName);
                 CopyDirectory(subDir, destSubDir);

@@ -21,14 +21,18 @@ from __future__ import annotations
 import json
 import logging
 import os
+import socket
 import sys
 import threading
 import time
+import urllib.parse
 import uuid
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 from .agent_pool import AgentResearchPool, AgentWorkflowMonitor
+from .auth_bridge import AuthBridgeGuard, HOST_AUTH_BRIDGE_JS, HostOAuthController
+from .error_pages import ERROR_PAGE_MAP, build_error_page_url, render_error_page
 from .history_store import BrowserHistoryStore
 from .platform_shell import (
     BasePlatformShell,
@@ -219,6 +223,97 @@ NEWTAB_URL = "cat://localhost/newtab.html"
 SHELL_URL = "cat://localhost/shell.html"
 OPAQUE_BG_RGBA = (11, 14, 20, 255)  # #0b0e14 opaque (A=255, R=11, G=14, B=20)
 MAX_LIVE_CONTENT_VIEWS = 2
+_ERROR_PAGE_NAMES = frozenset(ERROR_PAGE_MAP.keys())
+
+
+def is_error_page_url(url: str) -> bool:
+    """True when *url* points to one of CAT Browser's built-in retro error pages."""
+    if not url:
+        return False
+    low = str(url).strip().lower()
+    if not low.startswith("cat://localhost/"):
+        return False
+    path = urllib.parse.urlsplit(low).path.lstrip("/")
+    return path in _ERROR_PAGE_NAMES
+
+
+def _has_internet_access(timeout: float = 1.0) -> bool:
+    """Lightweight connectivity probe (no HTTP bloat, no DNS dependency)."""
+    for host, port in (("1.1.1.1", 53), ("8.8.8.8", 53)):
+        try:
+            with socket.create_connection((host, port), timeout=timeout):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def classify_navigation_error(url: str, *, connect_timeout: float = 2.6) -> Optional[tuple[str, str]]:
+    """Classify connectivity/DNS/URL failures for *url* as `(kind, code)` or `None` if reachable."""
+    try:
+        parts = urllib.parse.urlsplit(str(url or "").strip())
+    except ValueError:
+        return ("invalid", "INVALID_URL")
+    scheme = (parts.scheme or "").lower()
+    if scheme not in ("http", "https"):
+        return None
+    host = (parts.hostname or "").strip()
+    if not host:
+        return ("invalid", "INVALID_URL")
+    try:
+        port = parts.port or (443 if scheme == "https" else 80)
+    except ValueError:
+        return ("invalid", "INVALID_URL")
+    # Basic host sanity (catches typos like "https://bad host" or trailing/double dots)
+    if any(ch.isspace() for ch in host) or host.startswith(".") or host.endswith(".") or ".." in host:
+        return ("invalid", "INVALID_URL")
+    if host.lower() in ("localhost", "127.0.0.1", "::1"):
+        try:
+            with socket.create_connection((host, port), timeout=1.0):
+                return None
+        except ConnectionRefusedError:
+            return ("network", "ERR_CONNECTION_REFUSED")
+        except OSError:
+            return ("network", "ERR_CONNECTION_TIMED_OUT")
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror:
+        if not _has_internet_access():
+            return ("offline", "ERR_INTERNET_DISCONNECTED")
+        return ("invalid", "ERR_NAME_NOT_RESOLVED")
+    except OSError:
+        if not _has_internet_access():
+            return ("offline", "ERR_INTERNET_DISCONNECTED")
+        return ("network", "ERR_NETWORK_FAILED")
+
+    if not infos:
+        return ("invalid", "ERR_NAME_NOT_RESOLVED")
+
+    last_exc: Optional[BaseException] = None
+    for family, socktype, proto, _canon, sockaddr in infos[:2]:
+        sock = None
+        try:
+            sock = socket.socket(family, socktype, proto)
+            sock.settimeout(connect_timeout)
+            sock.connect(sockaddr)
+            return None
+        except BaseException as exc:
+            last_exc = exc
+        finally:
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+    if isinstance(last_exc, (socket.timeout, TimeoutError)):
+        return ("offline", "ERR_INTERNET_DISCONNECTED") if not _has_internet_access() else ("network", "ERR_CONNECTION_TIMED_OUT")
+    if isinstance(last_exc, ConnectionRefusedError):
+        return ("network", "ERR_CONNECTION_REFUSED")
+    if isinstance(last_exc, ConnectionResetError):
+        return ("network", "ERR_CONNECTION_RESET")
+    if not _has_internet_access():
+        return ("offline", "ERR_INTERNET_DISCONNECTED")
+    return ("network", "ERR_CONNECTION_FAILED")
 
 
 @dataclass
@@ -253,6 +348,12 @@ class CATWryBrowser:
         self._hwnd_kind = get_parent_hwnd_kind()
 
         self.vault = FomojiVaultStore()
+        self.host_auth = HostOAuthController()
+        self.auth_bridge = AuthBridgeGuard(
+            on_start=lambda prov: self.host_auth.start_system_browser_login(prov),
+            on_get_summary=self.host_auth.get_session_summary,
+            on_logout=self.host_auth.logout,
+        )
         self.crash_guard = ProcessFailedGuard(browser_restart_cooldown_s=30.0)
         self.task_monitor = WryTaskMonitor()
         self.history = BrowserHistoryStore(self._data_dir)
@@ -277,6 +378,7 @@ class CATWryBrowser:
         self.suggest_open: bool = False
         self._tm_tick_counter: int = 0
         self.adaptive_dark: bool = False
+        self.theme_mode: str = "dark"
         self.search_engine: str = self._load_saved_search_engine()
         self.tabs: List[TabRecord] = []
         self.active_tab_id: str = ""
@@ -284,6 +386,9 @@ class CATWryBrowser:
         self._live_views: Dict[str, object] = {}
         self._live_order: List[str] = []
         self._pending_reveal: Dict[str, float] = {}
+        self._nav_seq: Dict[str, int] = {}
+        self._tab_error_state: Dict[str, dict] = {}
+        self._pending_err_reapply: Dict[str, float] = {}
         self._last_shell_size: Optional[tuple[int, int]] = None
         self._last_content_bounds: Optional[tuple[int, int, int, int]] = None
         self._last_state_sig: str = ""
@@ -361,7 +466,7 @@ class CATWryBrowser:
             autoplay=True,
             javascript_enabled=True,
             hotkeys_zoom=True,
-            initialization_script=LOCKDOWN_INIT_SCRIPT,
+            initialization_script=LOCKDOWN_INIT_SCRIPT + "\n" + HOST_AUTH_BRIDGE_JS,
             custom_protocols={"cat": self._proto_handler},
             web_context=self._web_context,
             ipc_handler=self._handle_ipc,
@@ -550,11 +655,84 @@ class CATWryBrowser:
                 wv.load_url_with_headers(rec.url, hdrs)
             except Exception:
                 wv.load_url(rec.url)
+        elif not is_error_page_url(rec.url) and rec.url.lower().startswith(("http://", "https://")):
+            self._schedule_error_probe(rec.id, rec.url)
         self._live_views[rec.id] = wv
         self._touch_live_order(rec.id)
         # 250 ms reveal safety fallback prevents staying hidden on unusual responses.
         self._pending_reveal[rec.id] = time.monotonic() + 0.250
         return wv
+
+    def _schedule_error_probe(self, tab_id: str, url: str) -> None:
+        """Probe DNS/connectivity off the main thread and swap in CAT's retro error pages."""
+        if not url or not url.lower().startswith(("http://", "https://")) or is_error_page_url(url):
+            return
+        seq = self._nav_seq.get(tab_id, 0) + 1
+        self._nav_seq[tab_id] = seq
+
+        def _worker() -> None:
+            res = classify_navigation_error(url)
+            if res is None or self._closing:
+                return
+            kind, code = res
+            self.shell.post_to_main(lambda: self._apply_error_page(tab_id, seq, url, kind, code))
+
+        threading.Thread(target=_worker, name=f"cat-netprobe-{tab_id}", daemon=True).start()
+
+    def _inject_error_html(self, tab_id: str, target_url: str, kind: str, code: str) -> None:
+        wv = self._live_views.get(tab_id)
+        if wv is None:
+            return
+        # Note: wryview's load_html() triggers on_navigation with data:text/html;
+        # make sure _tab_error_state is set before invoking load_html() (always true via _apply_error_page).
+        html_doc = render_error_page(
+            kind,
+            url=target_url,
+            code=code,
+            search_engine=getattr(self, "search_engine", DEFAULT_SEARCH_ENGINE),
+            theme=getattr(self, "theme_mode", ""),
+        )
+        try:
+            wv.load_html(html_doc)
+        except Exception:
+            try:
+                err_url = build_error_page_url(
+                    kind,
+                    url=target_url,
+                    code=code,
+                    search_engine=getattr(self, "search_engine", DEFAULT_SEARCH_ENGINE),
+                )
+                wv.load_url(err_url)
+            except Exception:
+                pass
+        self._reveal_if_active(tab_id)
+
+    def _apply_error_page(self, tab_id: str, seq: Optional[int], target_url: str, kind: str, code: str) -> None:
+        if self._closing:
+            return
+        if seq is not None and self._nav_seq.get(tab_id) != seq:
+            return
+        rec = self._get_tab(tab_id)
+        if rec is None:
+            return
+        clean_target = target_url or rec.url
+        self._tab_error_state[tab_id] = {
+            "url": clean_target,
+            "kind": kind,
+            "code": code,
+            "reapplied": 0,
+        }
+        # Keep the address bar showing the clean target URL rather than a long cat:// query string.
+        rec.url = clean_target
+        rec.title = {
+            "offline": "Offline — CAT-BIOS",
+            "network": "Network Error — CAT-BIOS",
+            "invalid": "Invalid URL — CAT-BIOS",
+        }.get(kind, "Error — CAT-BIOS")
+        self._inject_error_html(tab_id, clean_target, kind, code)
+        # Safety reapply catches Edge WebView2's async chrome-error:// overwriting our first load_html.
+        self._pending_err_reapply[tab_id] = time.monotonic() + 0.18
+        self._push_shell_state(force=True)
 
     def _reveal_if_active(self, tab_id: str) -> None:
         self._pending_reveal.pop(tab_id, None)
@@ -607,6 +785,8 @@ class CATWryBrowser:
 
     def _destroy_live_view(self, tab_id: str) -> None:
         self._pending_reveal.pop(tab_id, None)
+        self._pending_err_reapply.pop(tab_id, None)
+        self._tab_error_state.pop(tab_id, None)
         if tab_id in self._live_order:
             self._live_order.remove(tab_id)
         wv = self._live_views.pop(tab_id, None)
@@ -623,6 +803,13 @@ class CATWryBrowser:
     # ── Content callbacks & guarded ProcessFailed ─────────────────────────
 
     def _on_content_nav(self, tab_id: str, url: str) -> bool:
+        low = str(url or "").strip().lower()
+        # Allow wryview's internal load_html() navigation ONLY while this tab is
+        # displaying one of CAT Browser's own trusted retro error pages.
+        if tab_id in getattr(self, "_tab_error_state", {}) and (
+            low == "about:blank" or low.startswith("data:text/html")
+        ):
+            return True
         if not is_url_allowed(url):
             logger.warning("Blocked disallowed navigation in tab %s: %s", tab_id, url)
             return False
@@ -634,7 +821,7 @@ class CATWryBrowser:
 
     def _on_content_load(self, tab_id: str, event, url: str) -> None:
         rec = self._get_tab(tab_id)
-        if rec is not None and url and is_url_allowed(url):
+        if rec is not None and url and is_url_allowed(url) and tab_id not in getattr(self, "_tab_error_state", {}):
             rec.url = url
             rec.nav_started = True
         if event == self._wryview.PageLoadEvent.Started:
@@ -646,6 +833,14 @@ class CATWryBrowser:
         self._reveal_if_active(tab_id)
         rec = self._get_tab(tab_id)
         wv = self._live_views.get(tab_id)
+        err_st = self._tab_error_state.get(tab_id)
+        if err_st is not None and wv is not None:
+            # Guard against Edge WebView2's late chrome-error:// commit overriding load_html.
+            if err_st.get("reapplied", 0) < 2:
+                err_st["reapplied"] = err_st.get("reapplied", 0) + 1
+                self._inject_error_html(tab_id, err_st["url"], err_st["kind"], err_st["code"])
+            self._push_shell_state()
+            return
         if rec is not None and wv is not None and rec.scroll_y > 0:
             try:
                 wv.eval_js(f"window.scrollTo(0, {int(rec.scroll_y)});")
@@ -656,17 +851,35 @@ class CATWryBrowser:
                 wv.eval_js(CUSTOM_SCROLLBAR_INIT_SCRIPT)
             except Exception:
                 pass
-        if wv is not None and self.adaptive_dark:
+        if wv is not None and self.adaptive_dark and not is_error_page_url(rec.url if rec else ""):
             try:
                 wv.eval_js(self._adaptive_dark_js(True))
             except Exception:
                 pass
-        if rec is not None:
-            self.crash_guard.reset_tab(tab_id, rec.url)
+        if rec is not None and wv is not None and not is_error_page_url(rec.url) and rec.url.lower().startswith(("http://", "https://")):
+            tid_esc = json.dumps(tab_id)
+            url_esc = json.dumps(rec.url)
             try:
-                self.history.record_url(rec.url, rec.title)
+                wv.eval_js(
+                    "(function(){try{"
+                    "var href=String(location.href||'');"
+                    "var isErr=href.indexOf('chrome-error://')===0||href.indexOf('edge-error://')===0||!!document.querySelector('#main-frame-error,.neterror');"
+                    "var txt=(document.body&&document.body.innerText||'').slice(0,900).toUpperCase();"
+                    "var code='';"
+                    "['ERR_INTERNET_DISCONNECTED','ERR_NAME_NOT_RESOLVED','ERR_CONNECTION_TIMED_OUT','ERR_CONNECTION_REFUSED','ERR_CONNECTION_RESET','ERR_NETWORK_CHANGED','HTTP ERROR 502','HTTP ERROR 503','HTTP ERROR 504','HTTP ERROR 429'].forEach(function(c){if(!code&&txt.indexOf(c)>=0)code=c;});"
+                    "if(isErr||code){window.ipc&&window.ipc.postMessage(JSON.stringify({cmd:'page_load_error',tab_id:"
+                    + tid_esc + ",url:" + url_esc + ",code:code||'ERR_CONNECTION_FAILED'}));}"
+                    "}catch(_){}})();"
+                )
             except Exception:
                 pass
+        if rec is not None:
+            self.crash_guard.reset_tab(tab_id, rec.url)
+            if not is_error_page_url(rec.url):
+                try:
+                    self.history.record_url(rec.url, rec.title)
+                except Exception:
+                    pass
         self._push_shell_state()
 
     def _on_content_title(self, tab_id: str, title: str) -> None:
@@ -676,10 +889,11 @@ class CATWryBrowser:
             if is_fomoji_url(rec.url) and ("localhost" in clean.lower() or "127.0.0.1" in clean):
                 clean = "FOMOJI"
             rec.title = clean[:60]
-            try:
-                self.history.record_url(rec.url, rec.title)
-            except Exception:
-                pass
+            if not is_error_page_url(rec.url):
+                try:
+                    self.history.record_url(rec.url, rec.title)
+                except Exception:
+                    pass
             self.shell.post_to_main(self._push_shell_state)
 
     def handle_process_failed(self, kind: ProcessFailedKind | str, *, tab_id: str = "") -> None:
@@ -717,15 +931,32 @@ class CATWryBrowser:
     def navigate_active(self, raw_url: str) -> None:
         raw_clean = (raw_url or "").strip()
         url = normalize_user_input_to_url(raw_clean, search_engine=getattr(self, "search_engine", DEFAULT_SEARCH_ENGINE))
+        rec = self.active_tab()
+        if rec is not None:
+            self._tab_error_state.pop(rec.id, None)
+            self._pending_err_reapply.pop(rec.id, None)
         if not url:
-            logger.warning("Rejected blocked URL input: %s", raw_url)
+            logger.warning("Rejected blocked/invalid URL input: %s", raw_url)
+            if rec is None:
+                self.new_tab(NEWTAB_URL, switch=True)
+                rec = self.active_tab()
+            if rec is not None:
+                if rec.id not in self._live_views:
+                    rec.url = build_error_page_url(
+                        "invalid",
+                        url=raw_clean,
+                        code="INVALID_URL",
+                        search_engine=getattr(self, "search_engine", DEFAULT_SEARCH_ENGINE),
+                    )
+                    self._mount_content_view(rec)
+                self._apply_error_page(rec.id, None, raw_clean or "invalid-url", "invalid", "INVALID_URL")
             return
         if raw_clean and is_search_result_url(url):
             try:
                 self.history.record_search(raw_clean)
             except Exception:
                 pass
-        elif url != NEWTAB_URL:
+        elif url != NEWTAB_URL and not is_error_page_url(url):
             try:
                 self.history.record_url(url, "")
             except Exception:
@@ -735,7 +966,12 @@ class CATWryBrowser:
             self.new_tab(url, switch=True)
             return
         rec.url = url
-        rec.title = "New Tab" if url == NEWTAB_URL else ("FOMOJI" if is_fomoji_url(url) else url.split("://", 1)[-1][:48])
+        rec.title = (
+            "New Tab" if url == NEWTAB_URL
+            else ("FOMOJI" if is_fomoji_url(url)
+                  else ("CAT-BIOS Error" if is_error_page_url(url)
+                        else url.split("://", 1)[-1][:48]))
+        )
         rec.scroll_y = 0
         if url == NEWTAB_URL:
             self._destroy_live_view(rec.id)
@@ -756,6 +992,8 @@ class CATWryBrowser:
                     wv.load_url(url)
             else:
                 wv.load_url(url)
+                if not is_error_page_url(url) and url.lower().startswith(("http://", "https://")):
+                    self._schedule_error_probe(rec.id, url)
         self._push_shell_state()
 
     def toggle_tabs_layout(self) -> None:
@@ -786,6 +1024,18 @@ class CATWryBrowser:
             self._shell_ready = True
             self._push_shell_state(force=True)
             self.monitor.maybe_flush(force=True)
+        elif cmd == "auth_bridge":
+            result = self.auth_bridge.dispatch(
+                data,
+                caller_origin=str(data.get("origin") or ""),
+                is_top_frame=data.get("isTopFrame") is True,
+            )
+            payload = json.dumps(result.to_dict(), separators=(",", ":"))
+            if self._shell_view is not None and not self._closing:
+                try:
+                    self._shell_view.eval_js(f"window.__catAuthBridgeResult && window.__catAuthBridgeResult({payload});")
+                except Exception:
+                    pass
         elif cmd == "window_close":
             self.shell.close()
         elif cmd == "window_minimize":
@@ -796,6 +1046,17 @@ class CATWryBrowser:
             self.shell.start_drag()
         elif cmd == "navigate":
             self.navigate_active(str(data.get("url") or ""))
+        elif cmd == "page_load_error":
+            err_tid = str(data.get("tab_id") or self.active_tab_id)
+            err_url = str(data.get("url") or "")
+            err_code = str(data.get("code") or "ERR_CONNECTION_FAILED").upper()
+            if "DISCONNECTED" in err_code:
+                err_kind = "offline"
+            elif "NAME_NOT_RESOLVED" in err_code or "INVALID" in err_code:
+                err_kind = "invalid"
+            else:
+                err_kind = "network"
+            self._apply_error_page(err_tid, None, err_url, err_kind, err_code)
         elif cmd == "history_suggest":
             q = str(data.get("q") or "")
             target_id = str(data.get("target") or "addr")
@@ -940,6 +1201,17 @@ class CATWryBrowser:
                     v.eval_js(js)
                 except Exception:
                     pass
+        elif cmd == "theme_sync":
+            t = str(data.get("theme") or "").strip().lower()
+            if t in ("light", "dark"):
+                self.theme_mode = t
+                for tid in list(getattr(self, "_tab_error_state", {}).keys()):
+                    wv = self._live_views.get(tid)
+                    if wv is not None:
+                        try:
+                            wv.eval_js(f"window.__catSetTheme && window.__catSetTheme({json.dumps(t)});")
+                        except Exception:
+                            pass
         elif cmd == "toggle_tabs_layout":
             self.toggle_tabs_layout()
         elif cmd == "toggle_agent_drawer":
@@ -956,6 +1228,11 @@ class CATWryBrowser:
             if wv is not None:
                 wv.eval_js("history.forward();")
         elif cmd == "reload":
+            rec = self.active_tab()
+            if rec is not None and rec.id in self._tab_error_state:
+                target = str(self._tab_error_state[rec.id].get("url") or rec.url)
+                self.navigate_active(target)
+                return
             wv = self._live_views.get(self.active_tab_id)
             if wv is not None:
                 wv.reload()
@@ -1001,6 +1278,13 @@ class CATWryBrowser:
         for tid, deadline in list(self._pending_reveal.items()):
             if now >= deadline:
                 self._reveal_if_active(tid)
+        for tid, deadline in list(getattr(self, "_pending_err_reapply", {}).items()):
+            if now >= deadline:
+                self._pending_err_reapply.pop(tid, None)
+                err_st = getattr(self, "_tab_error_state", {}).get(tid)
+                if err_st is not None and err_st.get("reapplied", 0) < 2:
+                    err_st["reapplied"] = err_st.get("reapplied", 0) + 1
+                    self._inject_error_html(tid, err_st["url"], err_st["kind"], err_st["code"])
         if self._resize_pending:
             self._resize_pending = False
             self._resize_active_views(force=True)

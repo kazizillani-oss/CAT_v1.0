@@ -146,8 +146,8 @@ def parse_skill_frontmatter(raw_text: str) -> Tuple[Dict[str, Any], str]:
             i += 1
             continue
         key, val = kv
-        # Block scalar (`>`, `>-`, `|`, `|-`)
-        if val in (">", ">-", "|", "|-"):
+        # Block scalar (`>`, `>-`, `>+`, `|`, `|-`, `|+`)
+        if val in (">", ">-", ">+", "|", "|-", "|+"):
             fold = val.startswith(">")
             block_lines: List[str] = []
             i += 1
@@ -270,6 +270,24 @@ def validate_skill_frontmatter(
                 errors.append(f"Resource directory '{sub}' escapes skill root via symlink.")
             except OSError:
                 warnings.append(f"Could not resolve resource directory '{sub}'.")
+
+        # Warn on missing local resource references mentioned in SKILL.md body
+        if body:
+            seen_refs: set[str] = set()
+            for m in re.finditer(r"(?<![A-Za-z0-9_./\-:])((?:references|scripts|assets)/[A-Za-z0-9_.\-/]+)", body):
+                ref_rel = m.group(1).rstrip(".,;:)'\"`]")
+                if not ref_rel or ref_rel in seen_refs or "*" in ref_rel or "<" in ref_rel or ".." in ref_rel:
+                    continue
+                seen_refs.add(ref_rel)
+                if len(seen_refs) > 25:
+                    break
+                try:
+                    cand = (root / ref_rel).resolve()
+                    cand.relative_to(root)
+                    if not cand.exists():
+                        warnings.append(f"Referenced resource '{ref_rel}' is missing.")
+                except (ValueError, OSError):
+                    warnings.append(f"Referenced resource '{ref_rel}' is unsafe or unreadable.")
 
     return len(errors) == 0, errors, warnings
 

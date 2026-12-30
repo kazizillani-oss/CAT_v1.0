@@ -255,20 +255,19 @@ def render_goodbye(farewell=None, note_lines=None, task_complete=False,
     else:
         _emit([theme.dim(l) for l in face])
 
-    # ---- 2. CAT logo — gradient sweep (wrap-proof) ---------------------
+    # ---- 2. CAT logo — gradient sweep (wrap-proof, zero double-print) ---
     logo_lines, logo_h = _pick_logo(width)
     if animate:
         for frame in range(_ANIM_FRAMES):
             _emit(_gradient_frame(logo_lines, colors, frame))
             time.sleep(_ANIM_FRAME_S)
-            if frame < _ANIM_FRAMES - 1:
-                _rewind(logo_h)
+            _rewind(logo_h)
         _emit([theme.gradient(l, colors[0], colors[1], bold=True)
                for l in logo_lines])
     else:
         _emit([theme.text(l) for l in logo_lines])
 
-    # ---- 3. GOOD BYE — reverse-direction gradient ----------------------
+    # ---- 3. GOOD BYE — reverse-direction gradient (zero double-print) --
     goodbyes = _pick_goodbyes(width)
     caption = "G O O D   B Y E"
     pad = max(0, min(9, (width - len(caption)) // 2 - 2))
@@ -279,15 +278,14 @@ def render_goodbye(farewell=None, note_lines=None, task_complete=False,
             for frame in range(4):
                 _emit(_gradient_frame(goodbyes, colors, -frame))
                 time.sleep(_ANIM_FRAME_S)
-                if frame < 3:
-                    _rewind(len(goodbyes))
+                _rewind(len(goodbyes))
             _emit([theme.gradient(l, colors[1], colors[0], bold=True)
                    for l in goodbyes])
         else:
             _emit([theme.dim(l) for l in goodbyes])
     print()
     print(theme.gradient(cap_line, colors[1], colors[0], bold=True)
-          if animate or True else cap_line)
+          if _color_ok(stream) else cap_line)
     print()
 
     # ---- 4. farewell ----------------------------------------------------

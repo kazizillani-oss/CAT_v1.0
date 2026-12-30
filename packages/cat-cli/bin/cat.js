@@ -19,14 +19,14 @@ function findPython() {
 
   for (const cmd of candidates) {
     try {
-      const ver = execFileSync(cmd, ['-c', 'import sys; print(sys.version_info.major)'], {
+      const ver = execFileSync(cmd, ['-c', 'import sys; print(int(sys.version_info >= (3, 10)))'], {
         stdio: ['ignore', 'pipe', 'ignore'],
         encoding: 'utf-8',
         shell: false,
         windowsHide: true,
         timeout: 8000,
       }).trim();
-      if (ver === '3') {
+      if (ver === '1') {
         return cmd;
       }
     } catch {
@@ -52,7 +52,7 @@ function isCatInstalled(pythonCmd) {
 
 function runPip(pythonCmd, extraArgs) {
   try {
-    execFileSync(pythonCmd, ['-m', 'pip', 'install', '--upgrade', ...extraArgs, 'cct-cli'], {
+    execFileSync(pythonCmd, ['-m', 'pip', 'install', '--upgrade', '--pre', ...extraArgs, 'cct-cli'], {
       stdio: 'inherit',
       shell: false,
     });
@@ -100,6 +100,16 @@ function main() {
   if (!pythonCmd) {
     printMissingPythonHelp();
     process.exit(1);
+  }
+
+  // Prefer the synced %LOCALAPPDATA%\Programs\CAT\lib runtime when present on Windows
+  // so npm `cat` always runs the exact same updated code as `cat.cmd` and CATBrowser.exe.
+  if (process.platform === 'win32') {
+    const localApp = process.env.LOCALAPPDATA || path.join(require('os').homedir(), 'AppData', 'Local');
+    const syncedLib = path.join(localApp, 'Programs', 'CAT', 'lib');
+    if (fs.existsSync(path.join(syncedLib, 'calc_terminal', '__init__.py'))) {
+      process.env.PYTHONPATH = syncedLib + (process.env.PYTHONPATH ? path.delimiter + process.env.PYTHONPATH : '');
+    }
   }
 
   if (!isCatInstalled(pythonCmd)) {

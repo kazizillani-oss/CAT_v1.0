@@ -100,7 +100,7 @@ EYE_FRAMES = STATE_EYE_FRAMES["thinking"]      # backward-compatible default
 
 DEFAULT_EYES = "o.o"
 
-FRAME_INTERVAL = 0.25  # seconds per frame (smooth band: 150-300 ms)
+FRAME_INTERVAL = 0.18  # seconds per frame (crisp cute thinking cycle: 150-300 ms)
 
 ANIMATION_ENABLED = os.environ.get("CAT_AGENT_ANIMATION", "1") not in ("0", "false", "no")
 
@@ -113,12 +113,14 @@ def mode_label_for(mode_key):
         "notebook": "CAT Notebook",
         "research": "CAT Research",
         "plan":     "CAT Planner",
-        "build":    "CAT Build",
-        "debugger": "CAT Debug",
-        "agent":    "CAT Agent",
+        "alex":     "CAT Alex",
+        "build":    "CAT Alex",
+        "debugger": "CAT Alex",
+        "nova":     "CAT Nova",
+        "agent":    "CAT Nova",
         "multi_ai": "CAT Multi-AI",
         "vision":   "CAT Vision",
-    }.get(mode_key, "CAT Agent")
+    }.get(mode_key, "CAT Nova")
 
 
 # ------------------------------------------------------- state labels --
@@ -190,6 +192,8 @@ if TEXTUAL_AVAILABLE:
         ConversationView while a turn is genuinely in flight; removed by
         finish/fail/cancel. Chat history never contains animation frames."""
 
+        ALLOW_SELECT = False
+
         DEFAULT_CSS = """
         CATAgentIndicator {
             width: auto;
@@ -207,6 +211,27 @@ if TEXTUAL_AVAILABLE:
             self._mode_key = mode_key
             self._tick = 0
             self._timer = None
+            self._last_click_at = 0.0
+
+        def on_click(self, event) -> None:
+            """Double-click the animated CAT bot while responding to launch
+            embedded retro mini-games directly inside the chat section."""
+            if getattr(event, "button", 1) != 1:
+                return
+            try:
+                event.stop()
+            except Exception:
+                pass
+            import time as _t
+            now = _t.monotonic()
+            chain = int(getattr(event, "chain", 1) or 1)
+            if chain >= 2 or (self._last_click_at > 0.0 and now - self._last_click_at <= 0.65):
+                self._last_click_at = 0.0
+                app = getattr(self, "app", None)
+                if app is not None and hasattr(app, "_open_minigames_in_chat"):
+                    app._open_minigames_in_chat()
+            else:
+                self._last_click_at = now
 
         # ------------------------------------------------------ lifecycle --
         def on_mount(self):
@@ -314,11 +339,52 @@ if TEXTUAL_AVAILABLE:
             return STATE_LABELS.get(self._state, "")
 
         # ------------------------------------------------------- rendering --
+        _MASCOT_CYCLES = {
+            "thinking":           ("thinking_1", "thinking_2", "thinking_bulb", "sparkle", "left", "up_left", "up", "up_right", "right", "happy", "center"),
+            "tool_execution":     ("down_left", "down", "down_right", "thinking_1"),
+            "tool_running":       ("down_left", "down", "down_right", "thinking_1"),
+            "routing":            ("left", "thinking_1", "thinking_2", "right", "center"),
+            "vision":             ("up_left", "surprised", "happy", "up_right", "center"),
+            "multi_agent":        ("happy", "thinking_bulb", "sparkle", "laugh"),
+            "waiting_permission": ("sleepy",),
+            "success":            ("love",),
+            "error":              ("dizzy",),
+            "cancelled":          ("dizzy",),
+        }
+        _THINK_BUBBLES = (
+            "· ( hmm. )",
+            "• ○ ( thinking.. )",
+            "• ○ ✦ ( idea! )",
+            "· ○ ( analyzing... )",
+            "✦ ( crafting... )",
+            "• ( almost there )",
+        )
+
+        def _mascot_entry(self):
+            try:
+                from .cat_sprites_sheet import CAT_POSE_HERO, CAT_SHEET_HERO, variant_sprite
+                seq = self._MASCOT_CYCLES.get(self._state, ("center",))
+                name = seq[self._tick % len(seq)]
+                entry = CAT_POSE_HERO.get(name) or CAT_SHEET_HERO.get(name) or CAT_POSE_HERO.get("center")
+                if entry is None:
+                    return None
+                mk = self._mode_key
+                if not mk:
+                    try:
+                        from .. import ai_modes
+                        mk = ai_modes.current_mode()
+                    except Exception:
+                        mk = "agent"
+                if self._state in ("vision", "multi_agent"):
+                    mk = self._state
+                return variant_sprite(entry, mk)
+            except Exception:
+                return None
+
         def _render_frame(self):
-            """Builds the frame as rich.text.Text SPANS — the body lines
-            are literal characters taken verbatim from the template, so
-            no markup/ANSI parser can ever alter them."""
-            eyes = validate_frame(self.eyes)
+            """Render the user's real peach-apricot chibi mascot turning its head
+            and reacting to state in crisp true-color half-blocks (transparent bg,
+            zero box!). Falls back to immutable ASCII template if sprite sheet unavailable."""
             label = self._caption()
             head_label = self.label
             color_role = STATE_COLORS.get(self._state, "text")
@@ -330,21 +396,65 @@ if TEXTUAL_AVAILABLE:
             except Exception:
                 body = dim = accent = "#cccccc"
 
+            entry = self._mascot_entry()
+            if entry is not None:
+                pal, rows = entry
+                text = Text(no_wrap=True, end="")
+                n_rows = len(rows) // 2
+                bubble_line = self._THINK_BUBBLES[self._tick % len(self._THINK_BUBBLES)] if self._state == "thinking" else ""
+                side = [
+                    (head_label, f"bold {accent}"),
+                    (bubble_line or label or "", accent),
+                    (label or "" if bubble_line else "", dim),
+                    ("Double-click for arcade", dim) if self._state not in HOLD_STATES else ("", ""),
+                    ("mini-games!", dim) if self._state not in HOLD_STATES else ("", ""),
+                    ("", ""),
+                ]
+                for ry in range(n_rows):
+                    top_s = rows[ry * 2]
+                    bot_s = rows[ry * 2 + 1]
+                    for x in range(len(top_s)):
+                        ct = pal.get(top_s[x])
+                        cb = pal.get(bot_s[x])
+                        if ct and cb:
+                            if ct == cb:
+                                text.append("█", style=ct)
+                            else:
+                                text.append("▀", style=f"{ct} on {cb}")
+                        elif ct:
+                            text.append("▀", style=ct)
+                        elif cb:
+                            text.append("▄", style=cb)
+                        else:
+                            text.append(" ")
+                    s_txt, s_sty = side[ry] if ry < len(side) else ("", "")
+                    if s_txt:
+                        text.append("  " + s_txt, style=s_sty)
+                    if ry < n_rows - 1:
+                        text.append("\n")
+                try:
+                    self.update(text)
+                except Exception:
+                    pass
+                return
+
+            eyes = validate_frame(self.eyes)
             frame = render_cat_agent(eyes, head_label)
             text = Text(no_wrap=True, end="")
             first, eye_line, rest = (frame.split("\n", 2) + ["", ""])[:3]
-            text.append(first + "\n", style=dim)         # the CAT <Mode> title
+            text.append(first + "\n", style=dim)
             left, mid, right = eye_line[:4], eye_line[4:7], eye_line[7:]
             text.append(left, style=body)
-            text.append(mid, style=accent)      # the eyes themselves
+            text.append(mid, style=accent)
             text.append(right + "\n", style=body)
             text.append(rest, style=body)
             if label:
                 text.append("\n" + label, style=accent)
+            if self._state not in HOLD_STATES:
+                text.append("  Double-click CAT to play mini-games!", style=dim)
             try:
-                self.update(text)  # replace-all semantics: no accumulation
+                self.update(text)
             except Exception:
-                # Widget mid-teardown — the next tick simply won't paint.
                 pass
 
         @staticmethod

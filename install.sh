@@ -25,7 +25,7 @@ echo -e "${MAGENTA}                  ${CYAN} \\____/_/   \\_\\_|  ${NC}"
 echo ""
 echo -e "${CYAN}  ================================================================${NC}"
 echo -e "${WHITE}     C A T  --  CODING AGENT TERMINAL (POSIX Installer)           ${NC}"
-echo -e "${MAGENTA}     Autonomous AI Terminal  |  Tokyo Night Edition  |  v1.0.0    ${NC}"
+echo -e "${MAGENTA}     Autonomous AI Terminal  |  Tokyo Night Edition  |  v1.0.5ab  ${NC}"
 echo -e "${CYAN}  ================================================================${NC}"
 echo ""
 
@@ -246,7 +246,7 @@ if [ "$IS_ROOT" -eq 1 ]; then
         "$PYTHON_BIN" -m pip install $PIP_FLAGS --pre $PIP_TRUSTED cct-cli || "$PYTHON_BIN" -m pip install $PIP_FLAGS $PIP_TRUSTED git+https://github.com/kazizillani-oss/CAT_v1.0.git
     fi
     
-    for alias_cmd in catx cct cat-curl cat-brew cat-sudo; do
+    for alias_cmd in catx cat-cli cct cat-curl cat-brew cat-sudo cat-browser; do
         if command -v "$alias_cmd" >/dev/null 2>&1; then
             SRC=$(command -v "$alias_cmd")
             if [ -d "/usr/local/bin" ] && [ "$SRC" != "/usr/local/bin/$alias_cmd" ]; then
@@ -279,10 +279,11 @@ echo -e "${GREEN}   [SUCCESS] CAT CLI Installed Successfully!                   
 echo -e "${GREEN}================================================================${NC}"
 echo ""
 echo -e "Try running:"
-echo -e "  ${CYAN}cat --version${NC}        # Check version (or ${CYAN}catx --version${NC} on GNU Linux)"
-echo -e "  ${CYAN}cat model list${NC}       # View local models"
-echo -e "  ${CYAN}cat curl --version${NC}   # Built-in HTTP/REST curl client"
-echo -e "  ${CYAN}cat brew doctor${NC}      # Cross-platform Homebrew & package manager"
-echo -e "  ${CYAN}cat sudo --status${NC}    # Universal administrative privilege manager"
-echo -e "  ${CYAN}cat${NC}                  # Launch interactive Tokyo Night terminal"
+echo -e "  ${CYAN}catx --version${NC}       # Check version (collision-free)"
+echo -e "  ${CYAN}catx model list${NC}      # View local models"
+echo -e "  ${CYAN}cat-curl --version${NC}   # Built-in HTTP/REST curl client"
+echo -e "  ${CYAN}cat-brew doctor${NC}      # Cross-platform Homebrew & package manager"
+echo -e "  ${CYAN}cat-sudo --status${NC}    # Universal administrative privilege manager"
+echo -e "  ${CYAN}cat-browser${NC}          # Launch CAT Browser"
+echo -e "  ${CYAN}catx${NC}                 # Launch interactive Tokyo Night terminal"
 echo ""

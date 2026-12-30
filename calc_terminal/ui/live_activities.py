@@ -626,7 +626,7 @@ if TEXTUAL_AVAILABLE:
             color: $text;
             background: transparent;
             border: none;
-            transition: background 100ms;
+            transition: none;
         }
         .live-activity-row:hover {
             background: $surface-active;
@@ -805,7 +805,8 @@ if TEXTUAL_AVAILABLE:
 
         def _tick_animations(self):
             """Tick rotating spinners and live duration on running items, plus RAM resource monitor."""
-            if not self.is_attached or not self.display:
+            if not self.is_attached or not self.display or self._completed:
+                self._stop_anim_timer()
                 return
             try:
                 has_running = False
@@ -837,24 +838,53 @@ if TEXTUAL_AVAILABLE:
             if activity.turn_id != self.turn_id:
                 return
 
-            if activity.status in (act_mod.STATUS_RUNNING, act_mod.STATUS_STARTED):
-                self._start_anim_timer_if_needed()
+            # Coalesce rapid bursts from worker threads into a single non-blocking UI flush
+            pending = getattr(self, "_pending_act_updates", None)
+            if pending is None:
+                pending = {}
+                self._pending_act_updates = pending
+            pending[activity.id] = activity
 
-            def _do_update():
+            if getattr(self, "_act_flush_queued", False):
+                return
+            self._act_flush_queued = True
+
+            def _do_flush():
+                self._act_flush_queued = False
+                if not self.is_attached:
+                    return
+                batch = list(pending.values())
+                pending.clear()
+                if not batch:
+                    return
                 try:
-                    self._ensure_row(activity, notify=True)
+                    any_running = False
+                    for act in batch:
+                        self._ensure_row(act, notify=True)
+                        if act.status in (act_mod.STATUS_RUNNING, act_mod.STATUS_STARTED):
+                            any_running = True
+                    if any_running and not self._completed:
+                        self._start_anim_timer_if_needed()
                     self._refresh_header()
                     self._auto_scroll_if_needed()
                 except Exception:
                     pass
 
+            # Never call set_interval() or block via call_from_thread() from a worker thread
+            # (prevents event-loop corruption and AB-BA deadlocks with ActivityManager._lock).
             try:
-                self.app.call_from_thread(_do_update)
+                import threading as _th
+                app = self.app
+                if _th.get_ident() == getattr(app, "_thread_id", None):
+                    _do_flush()
+                    return
+                loop = getattr(app, "_loop", None)
+                if loop is not None and not loop.is_closed():
+                    loop.call_soon_threadsafe(self.call_next, _do_flush)
+                    return
+                app.call_from_thread(_do_flush)
             except Exception:
-                try:
-                    _do_update()
-                except Exception:
-                    pass
+                self._act_flush_queued = False
 
         def _ensure_row(self, activity: act_mod.Activity, notify: bool = True):
             # Must be a REAL activity with title
@@ -947,6 +977,7 @@ if TEXTUAL_AVAILABLE:
             except Exception:
                 pass
 
+            self._stop_anim_timer()
             if count == 0 and not has_running:
                 self.display = False
             else:

@@ -72,7 +72,7 @@ function Write-CatHeader {
     Write-Host ''
     Write-Host '  ================================================================' -ForegroundColor Cyan
     Write-Host '     C A T  --  CODING AGENT TERMINAL (Windows Installer)         ' -ForegroundColor White
-    Write-Host '     Autonomous AI Terminal  |  Tokyo Night Edition  |  v1.0.0    ' -ForegroundColor Magenta
+    Write-Host '     Autonomous AI Terminal  |  Tokyo Night Edition  |  v1.0.5ab  ' -ForegroundColor Magenta
     Write-Host '  ================================================================' -ForegroundColor Cyan
     Write-Host ''
 }
@@ -434,11 +434,14 @@ function Install-Cat {
     # Step 5: Generate Launcher Shims in $binDir
     Write-Host '[5/6] Creating command launchers and shims...' -ForegroundColor Yellow
 
-    # cat.cmd
-    Set-Content -Path (Join-Path $binDir 'cat.cmd') -Value (Get-ShimCmd 'calc_terminal.cli' $py.Executable) -Encoding ASCII
-
-    # catx.cmd (bypass shell alias collisions)
+    # catx.cmd (primary collision-free Windows launcher; avoids PowerShell `cat -> Get-Content`)
     Set-Content -Path (Join-Path $binDir 'catx.cmd') -Value (Get-ShimCmd 'calc_terminal.cli' $py.Executable) -Encoding ASCII
+
+    # cat-cli.cmd (collision-free descriptive launcher)
+    Set-Content -Path (Join-Path $binDir 'cat-cli.cmd') -Value (Get-ShimCmd 'calc_terminal.cli' $py.Executable) -Encoding ASCII
+
+    # cat.cmd (backward-compatible alias)
+    Set-Content -Path (Join-Path $binDir 'cat.cmd') -Value (Get-ShimCmd 'calc_terminal.cli' $py.Executable) -Encoding ASCII
 
     # cct.cmd (legacy alias)
     Set-Content -Path (Join-Path $binDir 'cct.cmd') -Value (Get-ShimCmd 'calc_terminal.cli' $py.Executable) -Encoding ASCII
@@ -452,7 +455,10 @@ function Install-Cat {
     # cat-sudo.cmd (Administrative Elevation)
     Set-Content -Path (Join-Path $binDir 'cat-sudo.cmd') -Value (Get-ShimCmd 'calc_terminal.commands.sudo_cmd' $py.Executable) -Encoding ASCII
 
-    # PowerShell direct function helper
+    # cat-browser.cmd (Native CAT Browser launcher)
+    Set-Content -Path (Join-Path $binDir 'cat-browser.cmd') -Value (Get-ShimCmd 'calc_terminal.browser_gui.wry_browser' $py.Executable) -Encoding ASCII
+
+    # PowerShell direct launcher helpers (catx.ps1, cat-cli.ps1, cat.ps1)
     $linesPs1 = @(
         '$ErrorActionPreference = "Stop"',
         '$installDir = Split-Path -Parent $PSScriptRoot',
@@ -462,15 +468,19 @@ function Install-Cat {
         ('& "' + $py.Executable + '" -m calc_terminal.cli @args')
     )
     $catPs1 = $linesPs1 -join "`r`n"
+    Set-Content -Path (Join-Path $binDir 'catx.ps1') -Value $catPs1 -Encoding ASCII
+    Set-Content -Path (Join-Path $binDir 'cat-cli.ps1') -Value $catPs1 -Encoding ASCII
     Set-Content -Path (Join-Path $binDir 'cat.ps1') -Value $catPs1 -Encoding ASCII
 
     Write-Host ('      Created command shims in ' + $binDir + ':') -ForegroundColor Green
-    Write-Host '        - cat.cmd / cat.ps1       (CAT CLI launch)' -ForegroundColor DarkCyan
-    Write-Host '        - catx.cmd                (PowerShell collision-safe alias)' -ForegroundColor DarkCyan
+    Write-Host '        - catx.cmd / catx.ps1     (Recommended collision-free launcher)' -ForegroundColor DarkCyan
+    Write-Host '        - cat-cli.cmd / .ps1      (Collision-free descriptive alias)' -ForegroundColor DarkCyan
+    Write-Host '        - cat.cmd / cat.ps1       (Backward-compatible alias)' -ForegroundColor DarkCyan
     Write-Host '        - cct.cmd                 (Classic alias)' -ForegroundColor DarkCyan
     Write-Host '        - cat-curl.cmd            (Native HTTP/REST client)' -ForegroundColor DarkCyan
     Write-Host '        - cat-brew.cmd            (Universal package bridge)' -ForegroundColor DarkCyan
     Write-Host '        - cat-sudo.cmd            (Universal privilege elevation)' -ForegroundColor DarkCyan
+    Write-Host '        - cat-browser.cmd         (Native CAT Browser launcher)' -ForegroundColor DarkCyan
 
     # Step 6: Update User Environment PATH & PowerShell Profile
     Write-Host '[6/6] Configuring environment and PowerShell profile...' -ForegroundColor Yellow
@@ -536,15 +546,16 @@ function Install-Cat {
     Write-Host '     [SUCCESS] CAT CLI Installed Successfully!                    ' -ForegroundColor Green
     Write-Host '  ================================================================' -ForegroundColor Green
     Write-Host ''
-    Write-Host '  Try running in any terminal:' -ForegroundColor Yellow
-    Write-Host '    cat --version             # Check installed CAT version' -ForegroundColor Cyan
-    Write-Host '    cat model list            # Inspect available local models' -ForegroundColor Cyan
+    Write-Host '  Try running in any terminal (catx recommended on Windows PowerShell):' -ForegroundColor Yellow
+    Write-Host '    catx --version            # Check installed CAT version (collision-free)' -ForegroundColor Cyan
+    Write-Host '    cat-cli --version         # Same command via descriptive alias' -ForegroundColor Cyan
+    Write-Host '    catx model list           # Inspect available local models' -ForegroundColor Cyan
     Write-Host '    ollama run qwen2.5-coder:7b # Run recommended local coding model' -ForegroundColor Cyan
     Write-Host '    ollama run deepseek-r1:7b   # Run recommended local reasoning model' -ForegroundColor Cyan
-    Write-Host '    cat curl --version        # Test built-in curl HTTP client' -ForegroundColor Cyan
-    Write-Host '    cat brew doctor           # Check package system health' -ForegroundColor Cyan
-    Write-Host '    cat sudo --status         # Check administrative elevation privileges' -ForegroundColor Cyan
-    Write-Host '    cat                       # Launch interactive Tokyo Night terminal' -ForegroundColor Cyan
+    Write-Host '    catx curl --version       # Test built-in curl HTTP client' -ForegroundColor Cyan
+    Write-Host '    catx brew doctor          # Check package system health' -ForegroundColor Cyan
+    Write-Host '    catx sudo --status        # Check administrative elevation privileges' -ForegroundColor Cyan
+    Write-Host '    catx                      # Launch interactive Tokyo Night terminal' -ForegroundColor Cyan
     Write-Host ''
 }
 

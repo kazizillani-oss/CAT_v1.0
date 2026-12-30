@@ -38,7 +38,7 @@
 
 **CAT (Coding Agent Terminal)** brings an autonomous, multi-agent AI pair programmer directly into your editor without Webview bloat, external window switching, or opaque background execution.
 
-* **Dedicated Editor Tab in Editor Group 2**: CAT opens side-by-side with your code files in a dedicated native terminal editor tab (`CAT CLI v1.0.0`), filling the available editor space rather than cramming into a small bottom panel.
+* **Dedicated Editor Tab**: CAT opens side-by-side (or full-screen maximized) in a dedicated native terminal editor tab (`CAT CLI v1.0.5ab`), using the collision-free **`catx`** launcher on Windows PowerShell.
 * **Terminal-First Workflow**: Full terminal transparency. You see every shell command, file change, diagnostic trace, and test run in real time.
 * **Multi-Agent Coordination**: Autonomous task decomposition with specialized agents for Planning, Architecture, Implementation, Research, and Diagnostics.
 * **Model Context Protocol (MCP)**: Native integration with MCP servers, external developer tools, and database APIs.
@@ -118,25 +118,33 @@ cursor --install-extension cat-cli-0.8.10.vsix
 
 ---
 
-### 2. Install CAT CLI (GitHub Source Installation)
+### 2. Install CAT CLI (Automatic Recovery & Manual Channels)
 
-The extension acts as a native launcher bridge for the real Python-based CAT CLI runtime. Install CAT CLI locally via GitHub:
+The extension acts as a native launcher bridge for the real Python-based CAT CLI runtime. When CAT CLI is missing, the extension offers **Auto Recovery** in order:
 
-```bash
-# 1. Clone CAT
+1. **Level 1 — PyPI**: `python -m pip install --upgrade cct-cli` (retries `--user`), then verifies `catx --version`.
+2. **Level 2 — npm fallback**: `npm install -g @fomojiauth/catcli`, then verifies `catx --version`.
+3. **Level 3 — GitHub stable release fallback**: clones `CAT_v1.0` into VS Code global storage cache (never your project folder) and only runs `catSetup.exe` after verifying a published SHA-256 checksum or valid Authenticode signature.
+
+Manual install (recommended collision-free command on Windows PowerShell is **`catx`**):
+
+```powershell
+# PyPI (recommended):
+python -m pip install --upgrade cct-cli
+catx --version
+
+# npm alternative:
+npm install -g @fomojiauth/catcli
+catx --version
+
+# GitHub editable source:
 git clone https://github.com/kazizillani-oss/CAT_v1.0.git
-
-# 2. Enter the CAT directory
 cd CAT_v1.0
-
-# 3. Install CAT locally in editable mode
 python -m pip install -e .
-
-# 4. Verify installation
-cat --version
+catx --version
 ```
 
-> **Windows PowerShell Notice**: PowerShell includes a built-in alias `cat -> Get-Content`. If typing `cat` in PowerShell prompts for `Path[0]:`, launch CAT with `cat.exe` or `python -m calc_terminal`. The extension automatically handles this resolution.
+> **Windows PowerShell `Path[0]:` Fix**: PowerShell 5.1 & 7 include a built-in alias `cat -> Get-Content`. Typing bare `cat` can prompt for `Path[0]:` instead of launching CAT CLI. Always use **`catx`** (or **`cat-cli`**) on Windows PowerShell; the VS Code extension defaults to `catx` and auto-detects `catx` → `cat-cli` → compatible `cat` → `python -m calc_terminal`.
 
 ---
 
@@ -189,7 +197,7 @@ Configure CAT to match your workflow via **Settings** (<kbd>Ctrl+,</kbd> search 
 
 | Setting | Default | Description |
 | :--- | :--- | :--- |
-| `cat.executable` | `"cat"` | CAT launcher command or executable path. Supports `{workspace}` template variable. |
+| `cat.executable` | `"catx"` | CAT launcher command or executable path (collision-free default; avoids PowerShell `cat -> Get-Content`). Supports `{workspace}`. |
 | `cat.launchArguments` | `[]` | Additional command-line flags or arguments passed to CAT at launch. |
 | `cat.pythonPath` | `""` | Explicit Python interpreter path. Leave empty to enable auto-detection. |
 | `cat.autoDetectPython` | `true` | Automatically discover `.venv`, conda, Poetry, and system Python environments. |

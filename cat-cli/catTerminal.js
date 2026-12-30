@@ -13,14 +13,22 @@
  *   - Notifications are rate-limited (no spam).
  */
 
+const path = require('path');
 const vscode = require('vscode');
 const {
 	CAT_MISSING_MESSAGE,
+	DEFAULT_EXECUTABLE,
 	findVerifiedPython,
 	pythonCandidates,
 	quoteToken,
 	resolveCatLauncher,
+	verifyExecutable,
 } = require('./catLauncher');
+const {
+	collectDiagnostics,
+	formatDiagnosticsReport,
+	runIntelligentInstall,
+} = require('./catInstaller');
 
 const DOC_URL = 'https://github.com/kazizillani-oss/CAT_v1.0';
 const SAME_ERROR_COOLDOWN_MS = 60000;
@@ -53,14 +61,14 @@ class CatTerminalManager {
 	getConfig() {
 		const cfg = vscode.workspace.getConfiguration('cat');
 		return {
-			executable: cfg.get('executable', 'cat'),
+			executable: cfg.get('executable', DEFAULT_EXECUTABLE),
 			launchArguments: cfg.get('launchArguments', []),
 			pythonPath: cfg.get('pythonPath', ''),
 			autoDetectPython: cfg.get('autoDetectPython', true),
 			reuseTerminal: cfg.get('reuseTerminal', true),
 			autoStart: cfg.get('autoStart', false),
 			openFullscreen: cfg.get('openFullscreen', true),
-			terminalName: 'CAT CLI v1.0.2',
+			terminalName: 'CAT CLI v1.0.5ab',
 		};
 	}
 
@@ -158,11 +166,7 @@ class CatTerminalManager {
 		// Add user-specified launch arguments
 		const extraArgs = Array.isArray(config.launchArguments) ? config.launchArguments : [];
 		if (launcher && launcher.tokens) {
-			let command = launcher.tokens[0];
-			if (process.platform === 'win32' && command.toLowerCase() === 'cat') {
-				command = 'cat.exe';
-			}
-			return { command, args: [...launcher.tokens.slice(1), ...extraArgs, ...args] };
+			return { command: launcher.tokens[0], args: [...launcher.tokens.slice(1), ...extraArgs, ...args] };
 		}
 		// python -m calc_terminal is the real documented fallback
 		// (calc_terminal/__main__.py exists and delegates to cli:main).
@@ -259,9 +263,6 @@ class CatTerminalManager {
 			await this._maximizeTerminalEditor();
 		}
 		let command = launch.command;
-		if (process.platform === 'win32' && command.toLowerCase() === 'cat') {
-			command = 'cat.exe';
-		}
 		terminal.sendText([command, ...launch.args].map((t) => quoteToken(t)).join(' '), true);
 
 		const key = this.terminalKey(config.terminalName, cwd);
@@ -304,43 +305,68 @@ class CatTerminalManager {
 	async handleMissingPython() {
 		const action = await vscode.window.showErrorMessage(
 			CAT_MISSING_MESSAGE,
-			'Install CAT',
+			'Install CAT (Auto Recovery)',
+			'View Diagnostics',
 			'Open Documentation',
 			'Cancel'
 		);
-		if (action === 'Install CAT') {
-			// User asked for it. Open a terminal at the workspace and type
-			// the GitHub source install flow VISIBLY in order:
-			// 1. Clone CAT
-			// 2. Enter CAT directory
-			// 3. Install CAT locally
-			// 4. Run CAT
-			const cwd = this.resolveCwd();
-			const terminal = vscode.window.createTerminal({
-				name: 'Install CAT — Coding Agent Terminal',
-				cwd: cwd || undefined,
-				location: {
-					viewColumn: vscode.ViewColumn.Two,
-					preserveFocus: false,
+		if (action === 'Cancel' || !action) {
+			return;
+		}
+		if (action === 'Open Documentation') {
+			vscode.env.openExternal(vscode.Uri.parse(DOC_URL));
+			return;
+		}
+		const workspaceRoot = this.resolveCwd() || '';
+		if (action === 'View Diagnostics') {
+			const diag = await collectDiagnostics({ workspaceRoot });
+			this.output.clear();
+			this.output.appendLine(formatDiagnosticsReport({ status: 'failed', attempts: [] }, diag));
+			this.output.show(true);
+			return;
+		}
+
+		// User explicitly requested auto-recovery: PyPI -> npm -> GitHub + verified catSetup.exe
+		const storageDir = this.context && this.context.globalStorageUri ? this.context.globalStorageUri.fsPath : '';
+		await vscode.window.withProgress({
+			location: vscode.ProgressLocation.Notification,
+			title: 'CAT CLI Installation Manager',
+			cancellable: true,
+		}, async (progress, token) => {
+			const result = await runIntelligentInstall({
+				storageDir,
+				workspaceRoot,
+				isCancelled: () => token.isCancellationRequested,
+				onProgress: (msg) => {
+					this.log(msg);
+					progress.report({ message: msg });
 				},
 			});
-			terminal.show(false);
-			const isWin = process.platform === 'win32';
-			const runCmd = isWin ? 'cat.exe' : 'cat';
-			this.log('User initiated CAT installation from official GitHub repository:');
-			this.log('  1. git clone https://github.com/kazizillani-oss/CAT_v1.0.git');
-			this.log('  2. cd CAT_v1.0');
-			this.log('  3. python -m pip install -e .');
-			this.log(`  4. ${runCmd}`);
-			terminal.sendText('git clone https://github.com/kazizillani-oss/CAT_v1.0.git');
-			terminal.sendText('cd CAT_v1.0');
-			terminal.sendText('python -m pip install -e .');
-			terminal.sendText(runCmd);
-			this.output.appendLine('user chose Install CAT: typed GitHub clone and install flow into visible terminal');
-		} else if (action === 'Open Documentation') {
-			vscode.env.openExternal(vscode.Uri.parse(DOC_URL));
-		}
-		// 'Cancel' / dismiss → do nothing.
+			this.output.appendLine('');
+			this.output.appendLine(result.report);
+			this.output.show(true);
+
+			if (result.status === 'success' || result.status === 'already_installed') {
+				if (result.executable && path.isAbsolute(result.executable)) {
+					try {
+						const cfg = vscode.workspace.getConfiguration('cat');
+						await cfg.update('executable', result.executable, vscode.ConfigurationTarget.Global);
+						this.log(`Registered verified executable: ${result.executable}`);
+					} catch {
+						// Ignore if running in read-only settings environment
+					}
+				}
+				vscode.window.showInformationMessage(
+					`CAT CLI ready via ${result.source}! Launch command: ${result.executable || 'catx'}`
+				);
+			} else if (result.status === 'cancelled') {
+				vscode.window.showInformationMessage('CAT CLI installation cancelled.');
+			} else {
+				vscode.window.showErrorMessage(
+					'CAT CLI installation could not be completed (tried PyPI, npm, GitHub). Check Output: CAT — Coding Agent Terminal.'
+				);
+			}
+		});
 	}
 
 	/**
@@ -397,14 +423,26 @@ class CatTerminalManager {
 			platform: process.platform,
 		});
 
-		const describe = launcher.tokens
-			? launcher.tokens.join(' ')
-			: `${python.candidate.command} ${python.candidate.args.join(' ')} -m calc_terminal`;
+		const checkCmd = launcher.tokens ? launcher.tokens[0] : python.candidate.command;
+		const checkArgs = launcher.tokens ? launcher.tokens.slice(1) : [...python.candidate.args, '-m', 'calc_terminal'];
+		const verified = await verifyExecutable(checkCmd, checkArgs);
+		const describe = [checkCmd, ...checkArgs].join(' ');
+
+		if (!verified.verified) {
+			const diag = await collectDiagnostics({ workspaceRoot });
+			this.output.appendLine(formatDiagnosticsReport({
+				status: 'failed',
+				attempts: [{ source: 'Verify', ok: false, message: `Executable failed --version check: ${describe}`, error: verified.probe.stderr || verified.probe.error }],
+			}, diag));
+			this.output.show(true);
+			await this.handleMissingPython();
+			return;
+		}
 
 		vscode.window.showInformationMessage(
-			`CAT — Coding Agent Terminal is installed (${python.candidate.kind}). Command: ${describe}`
+			`CAT — Coding Agent Terminal verified (${verified.versionOutput || python.candidate.kind}). Command: ${describe}`
 		);
-		this.log(`CAT — Coding Agent Terminal check passed: ${describe}`);
+		this.log(`CAT — Coding Agent Terminal check passed: ${describe} (${verified.versionOutput})`);
 	}
 
 	dispose() {

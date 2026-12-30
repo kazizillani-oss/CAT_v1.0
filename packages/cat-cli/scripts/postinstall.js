@@ -11,12 +11,13 @@ function banner() {
 
   console.log(`
 \x1b[35m┌────────────────────────────────────────────────────────┐\x1b[0m
-\x1b[35m│\x1b[0m   \x1b[1m\x1b[36m🐾 CAT CLI (Coding Agent Terminal) Installed!\x1b[0m         \x1b[35m│\x1b[0m
+\x1b[35m│\x1b[0m   \x1b[1m\x1b[36m🐾 CAT CLI v1.0.5ab (Coding Agent Terminal) Ready!\x1b[0m    \x1b[35m│\x1b[0m
 \x1b[35m│\x1b[0m   Runtime: \x1b[33m${runtime.padEnd(41)}\x1b[0m\x1b[35m│\x1b[0m
 \x1b[35m│\x1b[0m                                                        \x1b[35m│\x1b[0m
 \x1b[35m│\x1b[0m   Usage:                                               \x1b[35m│\x1b[0m
 \x1b[35m│\x1b[0m     \x1b[32mcat\x1b[0m           Launch autonomous CAT TUI interface   \x1b[35m│\x1b[0m
 \x1b[35m│\x1b[0m     \x1b[32mcatx\x1b[0m          Safe alias (guaranteed no PS conflict)\x1b[35m│\x1b[0m
+\x1b[35m│\x1b[0m     \x1b[32mcat-browser\x1b[0m   Launch native CAT Browser app         \x1b[35m│\x1b[0m
 \x1b[35m│\x1b[0m     \x1b[32mcat --help\x1b[0m    Inspect command-line options & flags  \x1b[35m│\x1b[0m
 \x1b[35m│\x1b[0m     \x1b[32mcat /mode\x1b[0m     Select active AI Kitties & agents     \x1b[35m│\x1b[0m
 \x1b[35m└────────────────────────────────────────────────────────┘\x1b[0m

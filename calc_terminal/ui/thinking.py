@@ -187,7 +187,8 @@ def commands_used(*texts):
 # ------------------------------------------------------- completion block
 def completion_summary_lines(*, provider=None, model=None, duration=None,
                               tokens=None, commands=None, extras=None,
-                              contributions=None):
+                              contributions=None, is_estimated=False,
+                              diff_stats=None):
     """Rich-markup lines for the 'Message Completion' block the spec
     describes (✓ Response Complete / Provider / Model / Time / Tokens /
     Commands Used / feature flags / Contribution percentages). Returns a list
@@ -268,9 +269,19 @@ def completion_summary_lines(*, provider=None, model=None, duration=None,
     if duration is not None:
         meta.append(f"Time: {format_timer(duration)}")
     if tokens:
-        meta.append(f"Tokens: {tokens}")
+        tok_label = f"~{tokens} (est)" if is_estimated else f"{tokens}"
+        meta.append(f"Tokens: {tok_label}")
     if meta:
         lines.append("[dim]" + "  \u00b7  ".join(meta) + "[/dim]")
+
+    if isinstance(diff_stats, dict) and int(diff_stats.get("files") or 0) > 0:
+        _nf = int(diff_stats.get("files") or 0)
+        _na = int(diff_stats.get("added") or 0)
+        _nr = int(diff_stats.get("removed") or 0)
+        _fword = "file" if _nf == 1 else "files"
+        lines.append(
+            f"[#4ade80 b]+{_na}[/]  [#f87171 b]-{_nr}[/]  [dim]\u00b7  {_nf} {_fword} changed[/dim]"
+        )
 
     if commands:
         lines.append("[dim]Commands used: " + ", ".join(commands) + "[/dim]")

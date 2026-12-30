@@ -23,6 +23,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Callable, List, Tuple
 
+from .error_pages import ERROR_PAGE_MAP
 from .security_guard import is_url_allowed
 
 PKG_DIR = Path(__file__).resolve().parent.parent
@@ -1359,6 +1360,7 @@ SHELL_HTML = r"""<!doctype html>
     });
     document.getElementById("adaptive-chk").checked = prefs.adaptiveDark;
     document.getElementById("adaptive-btn").classList.toggle("active", prefs.adaptiveDark);
+    send({cmd: "theme_sync", theme: resolved});
   }
   if (mediaDark && mediaDark.addEventListener) {
     mediaDark.addEventListener("change", function () {
@@ -2097,30 +2099,69 @@ SHELL_HTML = r"""<!doctype html>
 """
 
 
-def make_cat_protocol_handler() -> Callable[[str, str, List[Tuple[str, str]], bytes, Callable[[int, List[Tuple[str, str]], bytes], None]], None]:
-    """Return wryview `custom_protocols['cat']` handler serving local UI assets with zero TCP ports."""
+def make_cat_protocol_handler(
+    *,
+    bundle_loader=None,
+) -> Callable[[str, str, List[Tuple[str, str]], bytes, Callable[[int, List[Tuple[str, str]], bytes], None]], None]:
+    """Return wryview `custom_protocols['cat']` handler serving local UI assets with zero TCP ports.
+
+    When an encrypted signed bundle exists under `browser_gui/dist/` (or
+    `CAT_REQUIRE_SIGNED_BUNDLE=1`), verifies the Ed25519 manifest signature
+    against the pinned public key before serving any asset and decrypts strictly
+    in RAM with a strict CSP header (no `unsafe-eval`).
+    """
+    import os
+    from .bundle_loader import STRICT_BUNDLE_CSP, VerifiedBundleLoader
+
     wallpaper_path = PKG_DIR / "cat_browser_wallpaper.png"
     logo_path = PKG_DIR / "cat_browser.png"
     icon_path = PKG_DIR / "cat_browser.ico"
     static_root = (PKG_DIR / "web" / "static").resolve()
+    dist_dir = Path(__file__).resolve().parent / "dist"
+
+    loader = bundle_loader
+    if loader is None and ((dist_dir / "manifest.json").is_file() or os.environ.get("CAT_REQUIRE_SIGNED_BUNDLE") == "1"):
+        # Fail-closed: raises BundleIntegrityError on any missing/tampered file or signature
+        loader = VerifiedBundleLoader(dist_dir)
+
+    def _with_csp(headers_list: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
+        return list(headers_list) + [
+            ("Content-Security-Policy", STRICT_BUNDLE_CSP),
+            ("X-Content-Type-Options", "nosniff"),
+            ("X-Frame-Options", "DENY"),
+        ]
 
     def _handle(method: str, uri: str, headers, body, respond) -> None:
         if not is_url_allowed(uri):
-            respond(403, [("Content-Type", "text/plain; charset=utf-8")], b"Blocked by CAT security policy")
+            respond(403, _with_csp([("Content-Type", "text/plain; charset=utf-8")]), b"Blocked by CAT security policy")
             return
         parsed = urllib.parse.urlsplit(uri)
         path = urllib.parse.unquote(parsed.path or "/").lstrip("/")
         if not path or path in ("shell.html", "newtab.html", "index.html"):
-            respond(200, [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store")], SHELL_HTML.encode("utf-8"))
+            key = "newtab.html" if path == "newtab.html" else "shell.html"
+            if loader is not None and loader.has_asset(key):
+                raw, ctype = loader.get_asset(key)
+                respond(200, _with_csp([("Content-Type", f"{ctype}; charset=utf-8"), ("Cache-Control", "no-store")]), raw)
+                return
+            respond(200, _with_csp([("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store")]), SHELL_HTML.encode("utf-8"))
+            return
+        if loader is not None and loader.has_asset(path):
+            raw, ctype = loader.get_asset(path)
+            if ctype.startswith("text/") or ctype == "application/javascript":
+                ctype = f"{ctype}; charset=utf-8"
+            respond(200, _with_csp([("Content-Type", ctype), ("Cache-Control", "no-store")]), raw)
+            return
+        if path in ERROR_PAGE_MAP:
+            respond(200, _with_csp([("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store")]), ERROR_PAGE_MAP[path].encode("utf-8"))
             return
         if path == "wallpaper.png" and wallpaper_path.is_file():
-            respond(200, [("Content-Type", "image/png"), ("Cache-Control", "public, max-age=86400")], wallpaper_path.read_bytes())
+            respond(200, _with_csp([("Content-Type", "image/png"), ("Cache-Control", "public, max-age=86400")]), wallpaper_path.read_bytes())
             return
         if path == "logo.png" and logo_path.is_file():
-            respond(200, [("Content-Type", "image/png"), ("Cache-Control", "public, max-age=86400")], logo_path.read_bytes())
+            respond(200, _with_csp([("Content-Type", "image/png"), ("Cache-Control", "public, max-age=86400")]), logo_path.read_bytes())
             return
         if path == "favicon.ico" and icon_path.is_file():
-            respond(200, [("Content-Type", "image/x-icon"), ("Cache-Control", "public, max-age=86400")], icon_path.read_bytes())
+            respond(200, _with_csp([("Content-Type", "image/x-icon"), ("Cache-Control", "public, max-age=86400")]), icon_path.read_bytes())
             return
 
         if static_root.is_dir():
@@ -2128,13 +2169,13 @@ def make_cat_protocol_handler() -> Callable[[str, str, List[Tuple[str, str]], by
             try:
                 cand.relative_to(static_root)
             except ValueError:
-                respond(403, [("Content-Type", "text/plain")], b"Forbidden")
+                respond(403, _with_csp([("Content-Type", "text/plain")]), b"Forbidden")
                 return
             if cand.is_file():
                 ctype, _ = mimetypes.guess_type(str(cand))
-                respond(200, [("Content-Type", ctype or "application/octet-stream")], cand.read_bytes())
+                respond(200, _with_csp([("Content-Type", ctype or "application/octet-stream")]), cand.read_bytes())
                 return
 
-        respond(404, [("Content-Type", "text/plain; charset=utf-8")], b"Not Found")
+        respond(404, _with_csp([("Content-Type", "text/plain; charset=utf-8")]), b"Not Found")
 
     return _handle

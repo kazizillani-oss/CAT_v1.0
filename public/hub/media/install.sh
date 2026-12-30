@@ -25,7 +25,7 @@ echo -e "${MAGENTA}                  ${CYAN} \\____/_/   \\_\\_|  ${NC}"
 echo ""
 echo -e "${CYAN}  ================================================================${NC}"
 echo -e "${WHITE}     C A T  --  CODING AGENT TERMINAL (POSIX Installer)           ${NC}"
-echo -e "${MAGENTA}     Autonomous AI Terminal  |  Tokyo Night Edition  |  v1.0.0    ${NC}"
+echo -e "${MAGENTA}     Autonomous AI Terminal  |  Tokyo Night Edition  |  v1.0.5ab  ${NC}"
 echo -e "${CYAN}  ================================================================${NC}"
 echo ""
 

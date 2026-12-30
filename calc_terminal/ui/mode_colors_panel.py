@@ -38,9 +38,37 @@ if TEXTUAL_AVAILABLE:
     _KEY_RE = re.compile(r"^[a-z0-9_]{2,20}$")
 
     _PRESETS = [
-        "#7aa2f7", "#bb9af7", "#e0af68", "#9ece6a",
-        "#ff69b4", "#dc143c", "#f59e0b", "#10b981",
+        "#f5a962", "#facc15", "#fde68a", "#f472b6",
+        "#38bdf8", "#34d399", "#a78bfa", "#818cf8",
+        "#f87171", "#2dd4bf", "#c08457", "#e2e8f0",
     ]
+    try:
+        from .cat_sprites_sheet import (
+            CAT_POSE_HERO,
+            CAT_SHEET_HERO,
+            KITTY_SKIN_TONES,
+            sprite_to_rich_text,
+            variant_sprite,
+        )
+    except Exception:
+        CAT_POSE_HERO = {}
+        CAT_SHEET_HERO = {}
+        KITTY_SKIN_TONES = {}
+        sprite_to_rich_text = None
+        variant_sprite = None
+
+    def _render_kitty_mascot(mode_key: str, skin_hex: str | None = None, expr: str = "happy"):
+        if variant_sprite is None or sprite_to_rich_text is None:
+            return "🐱"
+        try:
+            entry = CAT_SHEET_HERO.get(expr) or CAT_POSE_HERO.get("center")
+            if entry is None:
+                return "🐱"
+            eff = skin_hex or (ai_modes.get_kitty_skin_tone(mode_key) if ai_modes and hasattr(ai_modes, "get_kitty_skin_tone") else None)
+            sp = variant_sprite(entry, mode_key, skin_hex=eff)
+            return sprite_to_rich_text(sp)
+        except Exception:
+            return "🐱"
 
     def _valid_hex(s):
         return bool(_HEX_RE.match((s or "").strip()))
@@ -82,19 +110,22 @@ if TEXTUAL_AVAILABLE:
             is_current = (self.mode_key == ai_modes.current_mode())
             cur_mark = "● ACTIVE" if is_current else "○"
 
+            with Vertical(classes="mcc-mascot-col"):
+                yield Static(_render_kitty_mascot(self.mode_key, expr="center"), classes="mcc-mascot", id=f"mcc-mascot-{self.mode_key}")
+
             with Vertical(classes="mcc-info"):
                 with Horizontal(classes="mcc-header"):
                     yield Static(f"[{accent} bold]{cur_mark}[/]  {icon} [b]{label}[/b]", classes="mcc-label", markup=True)
                     yield Static(f"[{accent}]/{self.mode_key}[/]", classes="mcc-key", markup=True)
                 yield Static(purpose or "General coding & reasoning Kitty persona", classes="mcc-purpose")
-                yield Static(f"[{accent}]█[/] {accent}  grad [{g_start}]█[/][{g_end}]█[/] {g_start}→{g_end}", classes="mcc-preview", markup=True)
+                yield Static(f"[{accent}]█[/] Skin/Agent: {accent}  grad [{g_start}]█[/][{g_end}]█[/] {g_start}→{g_end}", classes="mcc-preview", markup=True)
 
-                # Lazy-mounted on first '✎ Edit Mode' click so opening Kitties stays instant (0 eager TextAreas).
+                # Lazy-mounted on first '✎ Edit Kitty' click so opening Kitties stays instant (0 eager TextAreas).
                 yield Vertical(classes="mcc-editbox", id=f"mcc-edit-{self.mode_key}")
 
             with Vertical(classes="mcc-actions"):
                 yield Button("⚡ Activate", id=f"mcc-activate-{self.mode_key}", variant="default", classes="cct-btn-sm mcc-3d-btn")
-                yield Button("✎ Edit Mode", id=f"mcc-toggle-edit-{self.mode_key}", classes="cct-btn-sm mcc-3d-btn")
+                yield Button("✎ Edit Kitty", id=f"mcc-toggle-edit-{self.mode_key}", classes="cct-btn-sm mcc-3d-btn")
 
         def _ensure_edit_mounted(self, eb):
             if self._edit_mounted:
@@ -120,8 +151,8 @@ if TEXTUAL_AVAILABLE:
                     Button(" 💾 Save ", id=f"mcc-save-{self.mode_key}", variant="primary", classes="cct-btn-sm mcc-3d-btn"),
                     Button(" ↺ Default ", id=f"mcc-reset-{self.mode_key}", classes="cct-btn-sm mcc-3d-btn"),
                     *(
-                        [Button("   🗑  Delete   ", id=f"mcc-delete-{self.mode_key}", classes="cct-btn-sm mcc-3d-btn mcc-delete-btn")]
-                        if self.mode_key not in ("notebook", "research", "plan", "build", "debugger", "agent")
+                        [Button(" 🗑 Delete ", id=f"mcc-delete-{self.mode_key}", classes="cct-btn-sm mcc-3d-btn mcc-delete-btn")]
+                        if self.mode_key not in ("notebook", "research", "plan", "alex", "nova")
                         else []
                     ),
                     classes="mcc-edit-actions",
@@ -160,7 +191,11 @@ if TEXTUAL_AVAILABLE:
                 self.query_one(".mcc-label", Static).update(f"[{accent} bold]{cur_mark}[/]  {icon} [b]{label}[/b]")
                 self.query_one(".mcc-key", Static).update(f"[{accent}]/{self.mode_key}[/]")
                 self.query_one(".mcc-purpose", Static).update(purpose or "General coding & reasoning Kitty persona")
-                self.query_one(".mcc-preview", Static).update(f"[{accent}]█[/] {accent}  grad [{g_start}]█[/][{g_end}]█[/] {g_start}→{g_end}")
+                self.query_one(".mcc-preview", Static).update(f"[{accent}]█[/] Skin/Agent: {accent}  grad [{g_start}]█[/][{g_end}]█[/] {g_start}→{g_end}")
+                try:
+                    self.query_one(f"#mcc-mascot-{self.mode_key}", Static).update(_render_kitty_mascot(self.mode_key, expr="center"))
+                except Exception:
+                    pass
 
                 try:
                     self.query_one(f"#mcc-input-{self.mode_key}", Input).value = accent
@@ -367,6 +402,26 @@ if TEXTUAL_AVAILABLE:
         .mcc-row:hover {
             border-left: tall #7aa2f7; background: #24283b;
         }
+        .mcc-mascot-col {
+            width: 14; min-width: 14; max-width: 14;
+            height: 6; content-align: center middle;
+            margin-right: 1; padding: 0;
+        }
+        .mcc-mascot {
+            width: 12; height: 6;
+            content-align: center middle;
+        }
+        #mcc-hero-strip {
+            width: 100%; height: 7; min-height: 7; max-height: 7;
+            layout: horizontal; align-vertical: middle;
+            padding: 0 2; background: #131520;
+            border-bottom: solid #24283b;
+        }
+        #mcc-hero-mascot { width: 14; height: 6; margin-right: 2; }
+        #mcc-hero-meta { width: 1fr; height: auto; }
+        #mcc-hero-name { text-style: bold; color: #f5a962; height: 1; }
+        #mcc-hero-sub { color: #9aa5ce; height: 2; }
+        #mcc-info { width: 1fr; }
         .mcc-info { width: 1fr; height: auto; min-width: 24; }
         .mcc-header { height: 1; layout: horizontal; }
         .mcc-label { width: auto; height: 1; text-style: bold; margin-right: 1; color: #c0caf5; }
@@ -388,9 +443,21 @@ if TEXTUAL_AVAILABLE:
         .mcc-input-wide { width: 100%; height: 3; margin-bottom: 1; }
         .mcc-prompt-label { color: #7aa2f7; height: 1; margin-top: 1; text-style: bold; }
         .mcc-prompt-area {
-            width: 100%; height: 4; min-height: 3; max-height: 6;
-            background: #1a1b26; border: solid #565f89;
+            width: 100%; height: 6; min-height: 4; max-height: 10;
+            background: #141622;
+            border-top: tall #3b4261;
+            border-left: tall #3b4261;
+            border-bottom: tall #7aa2f7;
+            border-right: tall #7aa2f7;
+            padding: 0 1;
             margin-bottom: 1;
+        }
+        .mcc-prompt-area:focus {
+            border-top: tall #0f0f14;
+            border-left: tall #0f0f14;
+            border-bottom: tall #facc15;
+            border-right: tall #facc15;
+            background: #10121c;
         }
         .mcc-edit-actions { height: 4; min-height: 4; layout: horizontal; margin-top: 1; align: left middle; }
         .mcc-edit-actions Button { margin-right: 1; height: 3; min-height: 3; padding: 0 1; min-width: 12; }
@@ -548,44 +615,53 @@ if TEXTUAL_AVAILABLE:
                 pass
 
         def compose(self):
+            cur_mk = ai_modes.current_mode() if ai_modes else "agent"
+            cur_meta = (ai_modes.MODE_META.get(cur_mk, {}) if ai_modes else {})
+            cur_accent = ai_modes.accent_hex(cur_mk) if ai_modes else "#f5a962"
             with Vertical(id="mcc-box"):
                 with Horizontal(id="mcc-titlebar"):
-                    yield Static("🐱  Kitties & AI Modes Studio", id="mcc-title")
+                    yield Static("🐱  Kitties Studio", id="mcc-title")
                     yield Button("✕ Close", id="mcc-close")
-                yield Static("Active Personas & Autonomous AI Agents. Manage, customize, and edit AI modes with ease.", id="mcc-subtitle")
+                yield Static("Customize each Kitty mascot & skin tone — your Kitty's skin tone drives the agent color everywhere.", id="mcc-subtitle")
 
-                # Streamlined Agent Workshop action bar
+                with Horizontal(id="mcc-hero-strip"):
+                    yield Static(_render_kitty_mascot(cur_mk, expr="happy"), id="mcc-hero-mascot")
+                    with Vertical(id="mcc-hero-meta"):
+                        yield Static(f"[{cur_accent} bold]Active Kitty: {cur_meta.get('label', cur_mk)} ({cur_accent})[/]", id="mcc-hero-name", markup=True)
+                        yield Static("Pick a skin tone swatch below to recolor the Kitty mascot & sync its agent color, cursor, badge, and mini-game hero.", id="mcc-hero-sub")
+
+                # Streamlined Kitties Workshop action bar
                 with Horizontal(id="mcc-spawners"):
-                    yield Static("Agent Workshop:", id="mcc-spawners-label")
-                    yield Button("＋ Create Agent", id="mcc-action-new", classes="mcc-spawner-btn")
+                    yield Static("Kitty Workshop:", id="mcc-spawners-label")
+                    yield Button("＋ Create Kitty", id="mcc-action-new", classes="mcc-spawner-btn")
                     yield Button("⚡ Fast Clone", id="mcc-action-clone", classes="mcc-spawner-btn")
                     yield Button("🔄 Delegation", id="mcc-action-share", classes="mcc-spawner-btn")
 
                 with Horizontal(id="mcc-presets"):
-                    yield Static("Palette:", id="mcc-presets-label")
+                    yield Static("Skin Tone:", id="mcc-presets-label")
                     for idx, hx in enumerate(_PRESETS):
                         btn = Button(" ", id=f"mcc-preset-{idx}", classes="mcc-preset")
-                        btn.tooltip = f"Apply {hx} to selected Kitty"
+                        btn.tooltip = f"Set Kitty skin tone & agent color to {hx}"
                         btn._preset_hex = hx
                         yield btn
 
                 with VerticalScroll(id="mcc-scroll-body"):
                     yield Static("", id="mcc-error")
 
-                    # Create form (lazy-mounted on '＋ Create Agent' / preset click for instant open)
+                    # Create form (lazy-mounted on '＋ Create Kitty' / preset click for instant open)
                     yield Vertical(id="mcc-create")
 
-                    yield Static("── Active AI Modes & Autonomous AI Agents ────────────────────────", id="mcc-list-header")
+                    yield Static("── Active Kitties & Personas ──────────────────────────────────────", id="mcc-list-header")
 
                     with Vertical(id="mcc-list"):
                         for key in list(ai_modes.MODE_ORDER):
                             yield _ModeRow(key)
-                        yield Button("🤖 ＋ Create New AI Agent Bot", id="mcc-list-create-cta", classes="mcc-list-cta-btn")
+                        yield Button("🐱 ＋ Create New Kitty", id="mcc-list-create-cta", classes="mcc-list-cta-btn")
 
                 with Horizontal(id="mcc-actions"):
                     with Horizontal(id="mcc-actions-left"):
                         yield Button("↺ Restore Defaults", id="mcc-reset-all", classes="mcc-3d-btn")
-                    yield Static("Tip: Click '✎ Edit Mode' on any Kitty to configure colors & prompts", id="mcc-hint")
+                    yield Static("Tip: Click a Skin Tone swatch or '✎ Edit Kitty' to customize fur & agent color", id="mcc-hint")
                     with Horizontal(id="mcc-actions-right"):
                         yield Button("Done ↵", id="mcc-close2", variant="primary", classes="mcc-3d-btn")
 
@@ -636,6 +712,8 @@ if TEXTUAL_AVAILABLE:
 
         def on_mount(self):
             self._check_portrait()
+            # Mascot animations intentionally removed in Kitties Studio (clean static view!)
+            self._mascot_timer = None
             try:
                 self.query_one("#mcc-box").add_class("open")
             except Exception:
@@ -661,6 +739,31 @@ if TEXTUAL_AVAILABLE:
                     self.call_after_refresh(lambda: row.scroll_visible())
                 except Exception:
                     pass
+
+        def on_unmount(self):
+            t = getattr(self, "_mascot_timer", None)
+            if t is not None:
+                try:
+                    t.stop()
+                except Exception:
+                    pass
+                self._mascot_timer = None
+
+        def _animate_kitties(self):
+            try:
+                self._anim_tick = getattr(self, "_anim_tick", 0) + 1
+                seq = ("happy", "center", "thinking_1", "thinking_2", "thinking_bulb")
+                expr = seq[self._anim_tick % len(seq)]
+                cur = ai_modes.current_mode() if ai_modes else "nova"
+                self.query_one("#mcc-hero-mascot", Static).update(_render_kitty_mascot(cur, expr=expr))
+                for idx, row in enumerate(self.query(_ModeRow)):
+                    r_expr = seq[(self._anim_tick + idx) % len(seq)]
+                    try:
+                        row.query_one(f"#mcc-mascot-{row.mode_key}", Static).update(_render_kitty_mascot(row.mode_key, expr=r_expr))
+                    except Exception:
+                        pass
+            except Exception:
+                pass
 
         def _show_status(self, msg="", is_error=False):
             try:
@@ -771,11 +874,20 @@ if TEXTUAL_AVAILABLE:
                         focused.value = hx
                         focused.focus()
                     if target_mode and _valid_hex(hx):
-                        ai_modes.update_mode(target_mode, accent_hex=hx)
+                        if hasattr(ai_modes, "set_kitty_skin_tone"):
+                            ai_modes.set_kitty_skin_tone(target_mode, hx)
+                        else:
+                            ai_modes.update_mode(target_mode, accent_hex=hx)
                         self._refresh_row(target_mode)
-                        self._show_info(f"Color {hx} applied to '{target_mode}'")
+                        try:
+                            lbl = ai_modes.MODE_META.get(target_mode, {}).get("label", target_mode)
+                            self.query_one("#mcc-hero-mascot", Static).update(_render_kitty_mascot(target_mode, skin_hex=hx, expr="happy"))
+                            self.query_one("#mcc-hero-name", Static).update(f"[{hx} bold]Active Kitty: {lbl} ({hx})[/]")
+                        except Exception:
+                            pass
+                        self._show_info(f"Kitty skin tone & agent color set to {hx} for '{target_mode}'")
                     else:
-                        self._show_info(f"Color {hx} selected")
+                        self._show_info(f"Skin tone {hx} selected")
                 except Exception:
                     pass
                 return
@@ -1064,6 +1176,13 @@ if TEXTUAL_AVAILABLE:
                 ai_modes.set_mode(mode)
                 self._repaint_app()
                 self._refresh_list()
+                try:
+                    lbl = ai_modes.MODE_META.get(mode, {}).get("label", mode)
+                    hx = ai_modes.accent_hex(mode)
+                    self.query_one("#mcc-hero-mascot", Static).update(_render_kitty_mascot(mode, expr="happy"))
+                    self.query_one("#mcc-hero-name", Static).update(f"[{hx} bold]Active Kitty: {lbl} ({hx})[/]")
+                except Exception:
+                    pass
                 self._show_info(f"⚡ Active Kitty switched to '{mode}'!")
                 try:
                     self.app._system_note(f"Active Kitty switched to {mode}")
@@ -1135,8 +1254,18 @@ if TEXTUAL_AVAILABLE:
                         system_prompt=prompt if prompt else None,
                     )
                     if ok:
+                        if color and _valid_hex(color) and hasattr(ai_modes, "set_kitty_skin_tone"):
+                            ai_modes.set_kitty_skin_tone(mode, color)
                         self._show_info(f"✓ Kitty '{mode}' saved successfully!")
                         self._refresh_row(mode)
+                        try:
+                            if mode == ai_modes.current_mode():
+                                lbl_s = ai_modes.MODE_META.get(mode, {}).get("label", mode)
+                                hx_s = ai_modes.accent_hex(mode)
+                                self.query_one("#mcc-hero-mascot", Static).update(_render_kitty_mascot(mode, expr="happy"))
+                                self.query_one("#mcc-hero-name", Static).update(f"[{hx_s} bold]Active Kitty: {lbl_s} ({hx_s})[/]")
+                        except Exception:
+                            pass
                         try:
                             row = self.query_one(f"#mcc-row-{mode}", _ModeRow)
                             eb = row.query_one(f"#mcc-edit-{mode}", Vertical)
@@ -1157,9 +1286,21 @@ if TEXTUAL_AVAILABLE:
             # 10. Delete Row
             if bid.startswith("mcc-delete-"):
                 mode = bid.replace("mcc-delete-", "")
+                if mode in ("notebook", "research", "plan", "alex", "nova"):
+                    self._show_error(f"Core Kitty '{mode}' cannot be deleted.")
+                    return
                 ok, msg = ai_modes.delete_mode(mode)
                 if ok:
-                    self._show_info(msg)
+                    try:
+                        from ..agents.registry import get_agent_registry
+                        reg = get_agent_registry()
+                        if hasattr(reg, "unregister"):
+                            reg.unregister(mode)
+                        elif hasattr(reg, "remove"):
+                            reg.remove(mode)
+                    except Exception:
+                        pass
+                    self._show_info(f"✓ {msg}")
                     self._refresh_list()
                     try:
                         self.app._system_note(msg)

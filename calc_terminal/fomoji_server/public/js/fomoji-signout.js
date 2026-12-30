@@ -51,7 +51,7 @@
       (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
-  function defaultNavigate() { window.location.href = 'welcome.html'; }
+  function defaultNavigate() { window.location.href = 'welcome.html?signedOut=1'; }
 
   // The ONLY function that ever ends a session. Nothing in the game logic
   // below calls FomojiAPI directly — it only ever calls this.

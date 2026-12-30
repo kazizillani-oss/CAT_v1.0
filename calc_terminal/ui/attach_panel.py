@@ -109,7 +109,7 @@ if TEXTUAL_AVAILABLE:
             border-right: tall $surface-dark;
             padding: 0;
             opacity: 0; offset-y: 1;
-            transition: opacity 150ms, offset 180ms;
+            transition: none;
         }
         #ap-box.ap-chooser { width: 44; }
         #ap-box.open { opacity: 1; offset-y: 0; }
@@ -129,7 +129,7 @@ if TEXTUAL_AVAILABLE:
             background: $surface-alt;
             color: $text;
             text-style: bold;
-            transition: background 100ms, offset 80ms;
+            transition: none;
         }
         #ap-chooser Button:hover {
             border-top: tall #ffffff;
@@ -158,7 +158,7 @@ if TEXTUAL_AVAILABLE:
             background: $surface-alt;
             color: $text;
             text-style: bold;
-            transition: background 100ms, offset 80ms;
+            transition: none;
         }
         #ap-actions Button.cct-btn-primary {
             background: $accent 30%;

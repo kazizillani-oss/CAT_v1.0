@@ -60,25 +60,28 @@ class TestV10WorkspaceAndLaunch(unittest.TestCase):
     # ------------------------------------------------------------------
     # 1 & 2. Source repo & launcher dir discrimination
     # ------------------------------------------------------------------
-    def test_source_repository_and_subdirs_are_accepted_as_workspaces(self):
+    def test_source_repository_and_subdirs_redirect_to_home(self):
+        home = os.path.normcase(os.path.abspath(os.path.expanduser("~")))
         for target in (
             str(REPO_ROOT),
             str(REPO_ROOT / "CAT_v0.7.4"),
             str(REPO_ROOT / "calc_terminal"),
         ):
+            self.assertTrue(ws_paths.path_is_cat_source_dir(target), f"Expected CAT source dir: {target}")
             self.assertEqual(
                 os.path.normcase(ws_paths.detect_workspace(target)),
-                os.path.normcase(os.path.abspath(target)),
-                f"Expected exact directory preserved for {target}",
+                home,
+                f"Expected redirect to ~ for {target}",
             )
 
         fake_cat_v1 = os.path.join(self._tmp, "CAT_v1.0")
         os.makedirs(os.path.join(fake_cat_v1, "calc_terminal"), exist_ok=True)
         with open(os.path.join(fake_cat_v1, "calc_terminal", "cat.py"), "w", encoding="utf-8") as f:
             f.write("# mock\n")
+        self.assertTrue(ws_paths.path_is_cat_source_dir(fake_cat_v1))
         self.assertEqual(
             os.path.normcase(ws_paths.detect_workspace(fake_cat_v1)),
-            os.path.normcase(os.path.abspath(fake_cat_v1)),
+            home,
         )
         # User repo containing cat.py must NOT be rejected by _is_launcher_dir
         with open(os.path.join(fake_cat_v1, "cat.py"), "w", encoding="utf-8") as f:
@@ -86,8 +89,11 @@ class TestV10WorkspaceAndLaunch(unittest.TestCase):
         self.assertFalse(ws_paths._is_launcher_dir(fake_cat_v1))
         self.assertEqual(
             os.path.normcase(ws_paths.detect_workspace(fake_cat_v1)),
-            os.path.normcase(os.path.abspath(fake_cat_v1)),
+            home,
         )
+        # set_active_project must redirect CAT source dirs to ~
+        ws_paths.set_active_project(fake_cat_v1)
+        self.assertEqual(os.path.normcase(ws_paths.active_project()), home)
 
     def test_installed_app_tree_and_scripts_dir_are_rejected(self):
         scripts_dir = os.path.join(self._tmp, "Python312", "Scripts")
@@ -211,7 +217,8 @@ class TestV10WorkspaceAndLaunch(unittest.TestCase):
             "print('CLI_ARG_ACTIVE=' + str(workspace.active_project()))"
         )
 
-        # Launch inside cloned CAT_v1.0 directory via cmd.exe
+        # Launch inside cloned CAT_v1.0 directory via cmd.exe — MUST redirect to ~
+        home_abs = os.path.abspath(os.path.expanduser("~"))
         if os.name == "nt":
             cmd_res = subprocess.run(
                 f'cmd.exe /c ""{sys.executable}" "{probe_script}""',
@@ -222,7 +229,7 @@ class TestV10WorkspaceAndLaunch(unittest.TestCase):
                 timeout=30,
             )
             self.assertEqual(cmd_res.returncode, 0, cmd_res.stderr)
-            self.assertIn(f"DET={os.path.abspath(clone_dir)}", cmd_res.stdout)
+            self.assertIn(f"DET={home_abs}", cmd_res.stdout)
 
             cmd_cli_res = subprocess.run(
                 f'cmd.exe /c ""{sys.executable}" "{cli_cwd_script}""',
@@ -233,7 +240,7 @@ class TestV10WorkspaceAndLaunch(unittest.TestCase):
                 timeout=30,
             )
             self.assertEqual(cmd_cli_res.returncode, 0, cmd_cli_res.stderr)
-            self.assertIn(f"CLI_ACTIVE={os.path.abspath(clone_dir)}", cmd_cli_res.stdout)
+            self.assertIn(f"CLI_ACTIVE={home_abs}", cmd_cli_res.stdout)
 
             # Launch inside unrelated project dir with spaces & braces via PowerShell (-NoProfile)
             ps_cmd = f'& "{sys.executable}" "{probe_script}"'
@@ -305,6 +312,7 @@ class TestV10WorkspaceAndLaunch(unittest.TestCase):
             f.write("B_VAR = 2\n")
 
         os.chdir(str(REPO_ROOT))
+        home_abs = os.path.abspath(os.path.expanduser("~"))
         ws_paths.set_active_project(str(REPO_ROOT))
         repl = App()
         app = CCTApp(repl, repl.history, {"solved": 0, "provider": "none", "model": "none"})
@@ -322,8 +330,8 @@ class TestV10WorkspaceAndLaunch(unittest.TestCase):
                         await pilot.pause(0.15)
                     self.assertFalse(app.composer.disabled)
                     self.assertEqual(
-                        os.path.normcase(app._workspace_root),
-                        os.path.normcase(str(REPO_ROOT)),
+                        os.path.normcase(ws_paths.active_project()),
+                        os.path.normcase(home_abs),
                     )
                     self.assertNotEqual(app.brand_header._workspace_path, "No workspace open")
 
@@ -413,7 +421,7 @@ class TestV10WorkspaceAndLaunch(unittest.TestCase):
         origin_url = res.stdout.strip().removesuffix(".git")
         self.assertEqual(origin_url, "https://github.com/kazizillani-oss/CAT_v1.0")
         self.assertEqual(cli.CAT_GITHUB_REPO, "kazizillani-oss/CAT_v1.0")
-        for rel in ("install.ps1", "install.sh", "README.md", "PYPI_PUBLISHING.md",
+        for rel in ("install.ps1", "install.sh", "README.md", os.path.join("docs", "PYPI_PUBLISHING.md"),
                     os.path.join("installer", "windows", "setup.cs")):
             content = (REPO_ROOT / rel).read_text(encoding="utf-8", errors="ignore")
             self.assertNotIn("kazizillani-oss/CAT_v0.7.9", content, f"Stale repo URL in {rel}")

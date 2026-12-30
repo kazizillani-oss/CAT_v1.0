@@ -151,10 +151,27 @@ if TEXTUAL_AVAILABLE:
         is_streaming = reactive(False)
 
         def __init__(self, id="cct-prompt-glyph"):
-            super().__init__("\u276f", id=id)
+            glyph = "\u276f"
+            try:
+                from . import cat_cursor
+                glyph = cat_cursor.prompt_glyph(streaming=False)
+            except Exception:
+                pass
+            super().__init__(glyph, id=id)
+
+        def refresh_cursor_glyph(self):
+            try:
+                from . import cat_cursor
+                self.update(cat_cursor.prompt_glyph(streaming=bool(self.is_streaming)))
+            except Exception:
+                pass
 
         def watch_is_streaming(self, value):
-            self.update("\u2026" if value else "\u276f")
+            try:
+                from . import cat_cursor
+                self.update(cat_cursor.prompt_glyph(streaming=bool(value)))
+            except Exception:
+                self.update("\u2026" if value else "\u276f")
 
         def on_click(self, event) -> None:
             try:
@@ -1067,15 +1084,26 @@ if TEXTUAL_AVAILABLE:
             self.query_one(ComposerFooter).set_model_label(label)
 
         def set_ai_mode(self, mode_key):
-            """Syncs the footer's mode badge after a `/mode`, `/agent`,
-            `/build`, `/plan`, or `/notebook` command switches mode —
-            keeps the clickable badge and the typed command in lock
-            step without either one owning the other's state twice."""
+            """Syncs the footer's mode badge, live model-name color, and cursor
+            after switching agents/modes — zero stale previous-agent colors."""
             self._current_mode_key = mode_key
+            try:
+                from . import theme_css as _tc
+                _tc.invalidate_css_cache()
+            except Exception:
+                pass
             try:
                 footer = self.query_one(ComposerFooter)
                 footer.notebook_mode = mode_key
                 footer.query_one("#badge-notebook").update(footer._mode_badge_markup(mode_key))
+                # Immediately recolor MODEL: provider · model badge with the NEW agent's accent!
+                footer._render_model_badge()
+                try:
+                    footer.query_one("#cct-center-status").update(
+                        footer._status_text(getattr(getattr(footer, "size", None), "width", 80))
+                    )
+                except Exception:
+                    pass
             except Exception:
                 pass
             try:
@@ -1083,8 +1111,41 @@ if TEXTUAL_AVAILABLE:
                 badge_top.update(mode_key.upper())
             except Exception:
                 pass
+            try:
+                from .. import ai_modes as _am
+                new_acc = _am.accent_hex(mode_key)
+                if new_acc:
+                    try:
+                        self.styles.border = ("tall", new_acc)
+                    except Exception:
+                        pass
+                    try:
+                        top_mdl = self.query_one("#badge-model-top", _Badge)
+                        top_mdl.styles.color = new_acc
+                    except Exception:
+                        pass
+                    try:
+                        self.prompt_indicator.styles.color = new_acc
+                    except Exception:
+                        pass
+                    try:
+                        from . import theme_css as _tc
+                        hi_col, lo_col = _tc.bevel_colors(new_acc)
+                        send_btn = self.query_one("#btn-send", Button)
+                        send_btn.styles.background = new_acc
+                        send_btn.styles.border_left = ("tall", hi_col)
+                        send_btn.styles.border_right = ("tall", lo_col)
+                        # Dark crisp icon on bright Kitty accents; light icon on deep accents
+                        r_c, g_c, b_c = int(new_acc[1:3], 16), int(new_acc[3:5], 16), int(new_acc[5:7], 16)
+                        lum = 0.299 * r_c + 0.587 * g_c + 0.114 * b_c
+                        send_btn.styles.color = "#0b0f19" if lum > 140 else "#f8fafc"
+                    except Exception:
+                        pass
+            except Exception:
+                pass
             all_mode_classes = ["cct-mode-notebook", "cct-mode-research", "cct-mode-plan",
-                                "cct-mode-build", "cct-mode-debugger", "cct-mode-agent"]
+                                "cct-mode-build", "cct-mode-debugger", "cct-mode-agent",
+                                "cct-mode-alex", "cct-mode-nova"]
             for c in all_mode_classes:
                 if c in self.classes:
                     self.remove_class(c)

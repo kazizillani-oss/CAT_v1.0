@@ -8,7 +8,7 @@
 
      - Guest browsing: never becomes a server account. It's a client-side
        "look around without signing up" mode, and it never claims to be
-       secure identity — it just lasts up to 2 hours in this tab.
+       secure identity — it just lasts up to 3 hours in this tab.
      - Connected-app state (e.g. "CAT connected"): spec section 31
        (CAT/authorization integration) hasn't been built server-side yet,
        so this is still recorded locally, scoped to the real Fomoji ID
@@ -79,7 +79,7 @@ const FomojiValidate = {
 class FomojiAuthError extends Error {}
 
 const FomojiAPI = (() => {
-  const GUEST_TTL_MS = 2 * 60 * 60 * 1000; // 2h — shorter than a real session, never "remembered"
+  const GUEST_TTL_MS = 3 * 60 * 60 * 1000; // 3h — shorter than a real session, never "remembered"
 
   function humanizeError(code) {
     switch (code) {
@@ -94,6 +94,10 @@ const FomojiAPI = (() => {
       case 'locked': return 'Too many attempts. Try again in a bit.';
       case 'not_authenticated': return 'You need to be signed in to do that.';
       case 'last_method': return 'This is your only sign-in method — add another before removing it.';
+      case 'ip_banned': return 'This IP is temporarily blocked for 24 hours.';
+      case 'rate_limit_exceeded': return '24-hour limit reached. Please try again later.';
+      case 'too_many_requests': return 'Too many requests. Please wait a moment and try again.';
+      case 'forbidden': return 'Access restricted to CAT Browser.';
       default: return 'Something went wrong. Try again.';
     }
   }
@@ -130,6 +134,10 @@ const FomojiAPI = (() => {
     },
     async logout() {
       FomojiStore.clearGuestSession();
+      try {
+        localStorage.removeItem('fomoji_connections_v3');
+        sessionStorage.removeItem('fomoji_last_id');
+      } catch {}
       try { await request('POST', '/api/logout'); } catch { /* best effort */ }
     },
 
@@ -175,11 +183,11 @@ const FomojiAPI = (() => {
     async removeCredential(id) { return request('DELETE', `/api/credentials/${encodeURIComponent(id)}`); },
     async listActivity() { return (await request('GET', '/api/activity')).events; },
 
-    // ---- guest browsing: creates a real 2-hour server guest identity connected to CAT CLI ----
+    // ---- guest browsing: creates a real 3-hour server guest identity connected to CAT CLI ----
     async continueAsGuest() {
       const data = await request('POST', '/api/connector/guest', { applicationId: 'cat' });
       const ident = data.identity || {};
-      const expMs = data.expiresAt ? new Date(data.expiresAt).getTime() : (Date.now() + 2 * 60 * 60 * 1000);
+      const expMs = data.expiresAt ? new Date(data.expiresAt).getTime() : (Date.now() + 3 * 60 * 60 * 1000);
       const session = {
         username: ident.username || 'guest',
         issuedAt: Date.now(),
@@ -264,17 +272,17 @@ function getSafeRedirect(fallback = 'home.html') {
    asks the server for a real one. Redirects to login if neither exists.
    Callers: `const account = await requireSession(); if (!account) return;` */
 async function requireSession() {
+  // Always check real server session FIRST so signing in or creating a real Fomoji
+  // account immediately supersedes any stale sessionStorage guest account.
+  let account = null;
+  try { account = await FomojiAPI.fetchSession(); } catch { /* treat as signed out */ }
+  if (account) return account;
+
   const guest = FomojiAPI.getGuestAccount();
   if (guest) return guest;
 
-  let account = null;
-  try { account = await FomojiAPI.fetchSession(); } catch { /* treat as signed out */ }
-
-  if (!account) {
-    // Preserve full path + query string so ?code=XXXX-XXXX survives the redirect
-    const fullPage = encodeURIComponent(window.location.pathname.split('/').pop() + window.location.search);
-    window.location.replace(`index.html?redirect_uri=${fullPage}`);
-    return null;
-  }
-  return account;
+  // Preserve full path + query string so ?code=XXXX-XXXX survives the redirect
+  const fullPage = encodeURIComponent(window.location.pathname.split('/').pop() + window.location.search);
+  window.location.replace(`index.html?redirect_uri=${fullPage}`);
+  return null;
 }

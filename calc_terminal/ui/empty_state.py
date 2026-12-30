@@ -264,7 +264,7 @@ if TEXTUAL_AVAILABLE:
             offset-y: 0;
         }
         CATChatEmptyState {
-            transition: opacity 600ms, offset 500ms;
+            transition: none;
         }
         CATChatEmptyState #cct-empty-art {
             width: auto;

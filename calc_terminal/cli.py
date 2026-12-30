@@ -1752,37 +1752,44 @@ def main(argv=None):
             print(f"cat: error: not a directory: {expanded}", file=sys.stderr)
             return 2
         try:
-            os.chdir(expanded)
+            from . import workspace as _ws_paths
+            from . import projects as _projects_mod
+            home = os.path.abspath(os.path.expanduser("~"))
+            if _ws_paths.path_is_cat_source_dir(expanded):
+                os.chdir(home)
+                _ws_paths.set_active_project(home)
+                print(f"CAT source directory detected — switched workspace to ~ ({home})")
+            else:
+                os.chdir(expanded)
+                if (os.path.isdir(expanded)
+                        and not _ws_paths.path_is_protected(expanded)
+                        and not _ws_paths.path_is_app_tree(expanded)
+                        and not _ws_paths._is_launcher_dir(expanded)):
+                    _ws_paths.set_active_project(expanded)
+                    _projects_mod.record_opened(expanded)
         except OSError as e:
             print(f"cat: error: cannot open workspace {expanded}: {e}", file=sys.stderr)
             return 2
-        # v0.7.9.15 (recent-workspace correctness): an EXPLICIT
-        # `cat <folder>` — which is how the VS Code extension hands the
-        # opened folder to the CLI — is the only launch-time path with
-        # real "Open Folder" intent, so record it for the workspace
-        # section and the next launch's last-workspace autoload.
-        # Everything else about detection stays a passive read (never
-        # recorded), and protected system roots / the CAT installation
-        # tree are never recorded, so junk like the old
-        # …\lib\calc_terminal recent entry cannot return.
-        try:
-            from . import workspace as _ws_paths
-            from . import projects as _projects_mod
-            if (os.path.isdir(expanded)
-                    and not _ws_paths.path_is_protected(expanded)
-                    and not _ws_paths.path_is_app_tree(expanded)
-                    and not _ws_paths._is_launcher_dir(expanded)):
-                _ws_paths.set_active_project(expanded)
-                _projects_mod.record_opened(expanded)
         except Exception:
-            pass
+            try:
+                os.chdir(expanded)
+            except OSError as e:
+                print(f"cat: error: cannot open workspace {expanded}: {e}", file=sys.stderr)
+                return 2
     else:
-        # When launched without an explicit folder argument, the present
-        # directory where the terminal is opened (os.getcwd()) is the active workspace.
+        # When launched without an explicit folder argument, use cwd — except
+        # CAT's own source/repo directory (CAT_v0.7.9, CAT_v1.0, install tree),
+        # which redirects cleanly to the user's home directory (~).
         try:
             from . import workspace as _ws_paths
             cwd = os.path.abspath(os.getcwd())
-            if (os.path.isdir(cwd)
+            home = os.path.abspath(os.path.expanduser("~"))
+            if _ws_paths.path_is_cat_source_dir(cwd):
+                if os.path.isdir(home):
+                    os.chdir(home)
+                _ws_paths.set_active_project(home)
+                print(f"CAT source directory detected — switched workspace to ~ ({home})")
+            elif (os.path.isdir(cwd)
                     and not _ws_paths.path_is_protected(cwd)
                     and not _ws_paths.path_is_app_tree(cwd)
                     and not _ws_paths._is_launcher_dir(cwd)):
@@ -1848,7 +1855,7 @@ def _launch_cat_terminal():
         except Exception:
             pass
 
-        # Enforce 2-hour guest watchdog if running in guest mode
+        # Enforce 3-hour guest watchdog if running in guest mode
         try:
             from .fomoji_auth import start_guest_watchdog
             start_guest_watchdog()
@@ -2086,6 +2093,42 @@ def _launch_cat_terminal():
         }
         while True:
             ok, msg = launch_chat_app(repl, repl.history, stats)
+            restart_req = None
+            try:
+                from .ui.releases_modal import consume_restart_request
+                restart_req = consume_restart_request()
+            except Exception:
+                restart_req = None
+            if restart_req is not None:
+                # Textual has now completely torn down and released CONIN$/CONOUT$.
+                sanitize_terminal()
+                if restart_req.get("restart_browser", True):
+                    try:
+                        from .ui.releases_modal import _restart_cat_browser_if_running
+                        _restart_cat_browser_if_running()
+                    except Exception:
+                        pass
+                target_cwd = restart_req.get("cwd") or os.path.abspath(os.path.expanduser("~"))
+                try:
+                    from . import workspace as _ws
+                    if _ws.path_is_cat_source_dir(target_cwd) or not os.path.isdir(target_cwd):
+                        target_cwd = os.path.abspath(os.path.expanduser("~"))
+                except Exception:
+                    target_cwd = os.path.abspath(os.path.expanduser("~"))
+                import subprocess as _sp
+                cmd = [sys.executable, "-m", "calc_terminal.cli"]
+                env = os.environ.copy()
+                if sys.platform == "win32":
+                    lib_dir = os.path.join(
+                        os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local"),
+                        "Programs",
+                        "CAT",
+                        "lib",
+                    )
+                    if os.path.isdir(os.path.join(lib_dir, "calc_terminal")):
+                        env["PYTHONPATH"] = lib_dir + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+                    return _sp.call(cmd, cwd=target_cwd, env=env)
+                os.execve(sys.executable, cmd, env)
             if ok:
                 break
             if bios_backdrop_active:
@@ -2181,14 +2224,11 @@ def bootstrap():
             is_gst = ident.get("isGuest") or itype == "TEMPORARY"
             print(theme.green(f"\n  ✓ Authenticated as {name} ({fid}) [{itype}]", bold=True))
             if is_gst:
-                from .fomoji_auth import get_guest_remaining_seconds
+                from .fomoji_auth import get_guest_remaining_seconds, format_guest_timer
                 rem_sec = get_guest_remaining_seconds()
                 if rem_sec is not None:
-                    mins = int(rem_sec // 60)
-                    hrs = mins // 60
-                    rem_m = mins % 60
-                    time_str = f"{hrs}h {rem_m}m" if hrs > 0 else f"{mins}m"
-                    print(theme.orange(f"    ⏱ Guest Session: {time_str} remaining (auto-signs out after 2 hours)", bold=True))
+                    time_str = format_guest_timer(rem_sec)
+                    print(theme.orange(f"    ⏱ Guest Timer: {time_str} remaining (auto-terminates after 3 hours)", bold=True))
             print(theme.dim("    Launching CAT CLI..."))
             print()
         except Exception:
@@ -2251,14 +2291,31 @@ def bootstrap():
                 result = _device_poll(device_code)
                 st = result.get("status")
                 if st == "approved":
+                    itype = str(result.get("identityType") or "PERSON").upper()
+                    is_gst = bool(result.get("isGuest") or itype in ("TEMPORARY", "GUEST"))
+                    now_ts = _time.time()
                     identity = {
                         "fomojiId": result.get("fomojiId"),
                         "name": result.get("name"),
-                        "identityType": result.get("identityType", "PERSON"),
+                        "email": "" if is_gst else (result.get("email") or ""),
+                        "identityType": itype,
+                        "isGuest": is_gst,
                         "permissions": result.get("permissions", perms),
                         "applicationId": result.get("applicationId", "cat"),
                     }
-                    _save_local({"token": result["connectorToken"], "identity": identity})
+                    saved = {"token": result["connectorToken"], "identity": identity}
+                    if is_gst:
+                        from .fomoji_auth import GUEST_SESSION_TTL_SECONDS, _parse_iso_epoch
+                        exp_iso = result.get("expiresAt")
+                        exp_ep = _parse_iso_epoch(exp_iso)
+                        identity["expiresAt"] = exp_iso
+                        saved.update({
+                            "is_guest": True,
+                            "issued_at": now_ts,
+                            "expires_at": min(exp_ep, now_ts + GUEST_SESSION_TTL_SECONDS) if exp_ep else (now_ts + GUEST_SESSION_TTL_SECONDS),
+                            "expires_at_iso": exp_iso,
+                        })
+                    _save_local(saved)
                     auth_result["identity"] = identity
                     auth_result["done"] = True
                     _close_requested.set()
@@ -2274,46 +2331,76 @@ def bootstrap():
         auth_result["error"] = "Timed out waiting for approval."
         auth_result["done"] = True
 
-    # Ask user if they want to open the CAT browser
-    open_browser = True
-    if sys.stdin.isatty() and sys.stdout.isatty():
-        try:
-            answer = input("\n  Open CAT browser now? (y/n): ").strip().lower()
-        except (EOFError, KeyboardInterrupt):
-            answer = "n"
-        if answer != "y":
-            open_browser = False
-            fomoji_base = get_fomoji_url()
-            sign_in_url = f"{fomoji_base}/index.html?redirect_uri=/connector.html&code={user_code}"
-            sign_up_url = f"{fomoji_base}/signup.html?redirect_uri=/connector.html&code={user_code}"
-            print("\n  Skipping CAT browser launch.")
-            print("  Fomoji is accessible exclusively via CAT Browser.")
-            print("  To open in CAT browser later, run: cat browse")
-            print(f"  Sign In: {sign_in_url}")
-            print(f"  Sign Up: {sign_up_url}")
-            print(f"  Your code: {user_code}\n")
+    # Interactive CAT browser selector (Sign In / Sign Up / Skip)
+    fomoji_base = get_fomoji_url()
+    sign_in_url = f"{fomoji_base}/index.html?redirect_uri=/connector.html&code={user_code}"
+    sign_up_url = f"{fomoji_base}/signup.html?redirect_uri=/connector.html&code={user_code}"
 
-    if open_browser:
+    browser_action = "signin"
+    try:
+        from .ui.fomoji_auth_ui import select_browser_action, format_waiting_status, clear_waiting_line, _supports_ansi
+        browser_action = select_browser_action()
+    except Exception:
+        format_waiting_status = None
+        clear_waiting_line = None
+        _supports_ansi = lambda: False
+        if sys.stdin.isatty() and sys.stdout.isatty():
+            try:
+                answer = input("\n  Open CAT browser now? (y/n): ").strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                answer = "n"
+            browser_action = "signin" if answer == "y" else "skip"
+
+    if browser_action == "skip":
+        print("\n  Skipping CAT browser launch.")
+        print("  Fomoji is accessible exclusively via CAT Browser.")
+        print("  To open in CAT browser later, run: cat browse")
+        print(f"  Sign In: {sign_in_url}")
+        print(f"  Sign Up: {sign_up_url}")
+        print(f"  Your code: {user_code}\n")
+    else:
+        target_url = sign_up_url if browser_action == "signup" else sign_in_url
+        label = "Sign Up" if browser_action == "signup" else "Sign In"
         try:
             from .host.launcher import launch_cat_host
-            print("\n  Opening CAT browser...")
-            launch_cat_host(start_browser_url=verification_url, start_mode="browser", block=False)
+            print(f"\n  Opening CAT Browser ({label})...")
+            launch_cat_host(start_browser_url=target_url, start_mode="browser", block=False, track_for_auth=True)
         except Exception as e:
             print(f"\n  [CAT Browser] Launch note: {e}")
 
-    # Poll in background thread while CLI terminal waits cleanly
+    # Poll in background thread while CLI terminal displays live spinner
     poll_thread = threading.Thread(target=_poll_for_approval, daemon=True)
     poll_thread.start()
 
+    _spin_start = _time.monotonic()
+    _spin_tick = 0
+    _use_spin = bool(format_waiting_status and _supports_ansi())
     try:
         while not auth_result["done"]:
-            _time.sleep(0.5)
+            if _use_spin:
+                sys.stdout.write("\r\x1b[2K" + format_waiting_status(_time.monotonic() - _spin_start, _spin_tick, ansi=True))
+                sys.stdout.flush()
+                _spin_tick += 1
+                _time.sleep(0.15)
+            else:
+                _time.sleep(0.5)
     except KeyboardInterrupt:
+        if _use_spin and clear_waiting_line:
+            clear_waiting_line()
         print("\n  Login cancelled.\n")
         return 1
+    if _use_spin and clear_waiting_line:
+        clear_waiting_line()
 
-    # After authentication, verify session and launch CAT terminal
+    # After authentication, close the verification CAT Browser and launch CAT terminal
     if auth_result["identity"]:
+        if browser_action != "skip":
+            try:
+                from .host.launcher import close_auth_browser
+                _time.sleep(0.35)
+                close_auth_browser()
+            except Exception:
+                pass
         name = auth_result["identity"].get("name", "?")
         try:
             from . import theme

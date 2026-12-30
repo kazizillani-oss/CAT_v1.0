@@ -161,7 +161,15 @@ def _get_provider_info(provider_id):
 # the provider's own response body when it reports one (OpenAI/Anthropic/
 # Gemini/native-Ollama all do); anything that doesn't is estimated at ~4
 # chars/token, the same rule-of-thumb every provider's own docs use.
-SESSION_USAGE = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "requests": 0}
+SESSION_USAGE = {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "total_tokens": 0,
+    "requests": 0,
+    "real_requests": 0,
+    "estimated_requests": 0,
+    "last_is_estimated": False,
+}
 
 # Known context-window sizes are data-driven now: curated model metadata
 # lives in models/model_metadata.json (context_length), with the provider's
@@ -216,7 +224,7 @@ def _load_metadata_items():
         return iter(())
 
 
-def record_usage(prompt_tokens, completion_tokens, cached_tokens=0, model=None, provider=None):
+def record_usage(prompt_tokens, completion_tokens, cached_tokens=0, model=None, provider=None, is_estimated=False):
     p_tok = int(prompt_tokens or 0)
     c_tok = int(completion_tokens or 0)
     cached = int(cached_tokens or 0)
@@ -224,6 +232,11 @@ def record_usage(prompt_tokens, completion_tokens, cached_tokens=0, model=None, 
     SESSION_USAGE["completion_tokens"] += c_tok
     SESSION_USAGE["total_tokens"] += p_tok + c_tok
     SESSION_USAGE["requests"] += 1
+    if is_estimated:
+        SESSION_USAGE["estimated_requests"] = SESSION_USAGE.get("estimated_requests", 0) + 1
+    else:
+        SESSION_USAGE["real_requests"] = SESSION_USAGE.get("real_requests", 0) + 1
+    SESSION_USAGE["last_is_estimated"] = bool(is_estimated)
     try:
         from .ai_cost_manager import get_ai_cost_manager
         cfg = load_config() or {}
@@ -253,6 +266,9 @@ def get_session_usage():
         "completion_tokens": SESSION_USAGE["completion_tokens"],
         "total_tokens": used,
         "requests": SESSION_USAGE["requests"],
+        "real_requests": SESSION_USAGE.get("real_requests", 0),
+        "estimated_requests": SESSION_USAGE.get("estimated_requests", 0),
+        "last_is_estimated": bool(SESSION_USAGE.get("last_is_estimated", False)),
         "model": model or "(not configured)",
         "context_window": window,
         "remaining_estimate": max(0, window - used),
@@ -260,7 +276,15 @@ def get_session_usage():
 
 
 def reset_session_usage():
-    SESSION_USAGE.update({"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "requests": 0})
+    SESSION_USAGE.update({
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "requests": 0,
+        "real_requests": 0,
+        "estimated_requests": 0,
+        "last_is_estimated": False,
+    })
 
 
 def _track_usage_from_data(api_style, data, prompt_text, completion_text):
@@ -861,6 +885,7 @@ _ERROR_SIGNATURES = (
     "Error connecting to ",
     "No model response received.",
     "Invalid API key",
+    "Anonymous free access ",
     "Rate limited.",
     "Quota exceeded.",
     "Model '",
@@ -873,14 +898,41 @@ _ERROR_SIGNATURES = (
     "Ollama Error:",
     "Error: Ollama",
     "Could not reach Ollama",
+    "Could not reach your local ",
     "The Ollama request timed out",
     "Ollama streaming failure:",
     "Ollama took too long",
+    "Endpoint on ",
+    "OpenCode Zen rate-limited anonymous REST access",
     "HTTP 4",
     "HTTP 5",
 )
 # not a fixed prefix (provider name is interpolated) — matched separately
 _ERROR_SUFFIX = "is not supported yet. Run /ai to reconfigure."
+_ERROR_SUBSTRINGS = (
+    " rate limit hit. Wait a moment and retry,",
+    " quota exceeded. Run `/model` to switch",
+    " server error. This is usually temporary",
+    " rejected the OpenAI chat-completions POST request (HTTP 405",
+)
+
+
+def _strip_think_for_error_check(text):
+    import re as _re
+    return _re.sub(r"<think\b[^>]*>.*?</think>", "", text, flags=_re.DOTALL | _re.IGNORECASE).strip()
+
+
+def _is_mid_stream_error(piece):
+    if not piece or not isinstance(piece, str):
+        return False
+    t = piece.strip()
+    if not t or len(t) > 360:
+        return False
+    if t.startswith(_ERROR_SIGNATURES) or t.endswith(_ERROR_SUFFIX):
+        return True
+    if "\n" not in t and any(sub in t for sub in _ERROR_SUBSTRINGS):
+        return True
+    return False
 
 
 def is_error_response(text):
@@ -891,10 +943,17 @@ def is_error_response(text):
     t = text.strip()
     if not t:
         return False
-    # If the text has thoughts or markdown structure, it's model output, not an error signature!
-    if t.startswith("<think>") or "</think>" in t or t.startswith("```") or "\n```" in t:
+    # Check stripped content so a leaked <think> wrapper never masks a provider error!
+    if "<think" in t.lower():
+        t_clean = _strip_think_for_error_check(t)
+        if not t_clean:
+            return False
+        t = t_clean
+    if t.startswith("```") or "\n```" in t:
         return False
     if t.startswith(_ERROR_SIGNATURES) or t.endswith(_ERROR_SUFFIX):
+        return True
+    if len(t) <= 360 and "\n" not in t and any(sub in t for sub in _ERROR_SUBSTRINGS):
         return True
     if len(t) <= 300 and "\n- " not in t and "\n* " not in t:
         low = t.lower()
@@ -1026,7 +1085,11 @@ def _should_failover(text):
     t = text.strip()
     if not t:
         return True
-    if t.startswith("<think>") or "</think>" in t or t.startswith("```") or "\n```" in t:
+    if "<think" in t.lower():
+        t_clean = _strip_think_for_error_check(t)
+        if t_clean:
+            t = t_clean
+    if t.startswith("```") or "\n```" in t:
         return False
     if is_error_response(t):
         return True
@@ -1047,7 +1110,11 @@ def _retryable_failure(text):
     if not text:
         return False
     t = text.strip()
-    if t.startswith("<think>") or "</think>" in t or t.startswith("```") or "\n```" in t:
+    if "<think" in t.lower():
+        t_clean = _strip_think_for_error_check(t)
+        if t_clean:
+            t = t_clean
+    if t.startswith("```") or "\n```" in t:
         return False
     if not is_error_response(t):
         return False
@@ -1060,7 +1127,9 @@ def _retryable_failure(text):
                        "server disconnected", "503", "502", "500")
     non_retryable_hints = ("quota", "rate limit", "rate_limit", "401", "403",
                            "api key", "unauthorized", "not found", "404",
-                           "not supported", "end of life", "deprecated")
+                           "not supported", "end of life", "deprecated",
+                           "anonymous free access", "you need to sign in",
+                           "429", "400")
     if any(h in low for h in non_retryable_hints):
         return False
     return any(h in low for h in transient_hints)
@@ -1527,6 +1596,8 @@ _TERMINAL_STREAM_PREFIXES = (
     "The AI request timed out before the provider finished responding.",
     "Ollama took too long to respond \u2014",
     "Could not reach your local Ollama server.",
+    "Could not reach your local ",
+    "Anonymous free access ",
     "Error connecting to ",
 )
 
@@ -1824,9 +1895,9 @@ def stream_ai(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                         break
                 else:
                     # Once streaming has begun, individual fragments (including whitespace/newlines)
-                    # are NOT provider failures. Only known error signatures break the stream.
-                    t = piece.strip() if isinstance(piece, str) else ""
-                    if t and (t.startswith(_ERROR_SIGNATURES) or t.endswith(_ERROR_SUFFIX)):
+                    # are NOT provider failures — EXCEPT real mid-stream provider error strings
+                    # (HTTP 500/502/503, rate limits, quota), which must NEVER be spliced into code!
+                    if _is_mid_stream_error(piece):
                         error_piece = piece
                         break
                 # Real content: stream it out immediately
@@ -1991,12 +2062,13 @@ def _normalize_provider_model(provider: str, model: str, base_url: str = "") -> 
 
     is_nvidia = (
         prov_lower in ("nvidia", "nim")
-        or "nvidia" in prov_lower
         or "integrate.api.nvidia.com" in url_lower
-        or "nvidia/" in m_low
-        or m_low.startswith("nvidia-")
-        or m_low.startswith("nvidia ")
-        or "nemotron" in m_clean
+        or (
+            prov_lower not in ("kilo-free", "kilo", "ovhcloud-free", "ovhcloud", "openrouter", "pollinations")
+            and not m_low.endswith(":free")
+            and not m_low.endswith("-free")
+            and ("nvidia" in prov_lower or m_low.startswith("nvidia-") or m_low.startswith("nvidia "))
+        )
     )
 
     if is_nvidia:
@@ -2109,6 +2181,22 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
         elif now - _last_token_at[0] > _idle_s:
             raise _TotalTimeout()
 
+    def _utf8_iter_lines(resp):
+        """Decode SSE/stream bytes strictly as UTF-8 so servers omitting
+        charset=utf-8 on text/event-stream (e.g. kilo-free) never trigger
+        ISO-8859-1 mojibake like 'ðŸ‘‹' or 'â€”'."""
+        try:
+            resp.encoding = "utf-8"
+        except Exception:
+            pass
+        for raw in resp.iter_lines(decode_unicode=False):
+            if raw is None:
+                continue
+            if isinstance(raw, (bytes, bytearray)):
+                yield raw.decode("utf-8", errors="replace")
+            else:
+                yield str(raw)
+
     def _lines_with_deadline(iterator):
         """Wraps resp.iter_lines() so hung/empty streams time out at `deadline`
         while actively streaming replies keep going (bounded by `_idle_s`
@@ -2120,6 +2208,14 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
     _tracked = []  # registered responses, unregistered in finally
 
     def _track(resp):
+        # Prevent requests' RFC-2616 ISO-8859-1 fallback on text/event-stream & JSON
+        try:
+            ct = str(getattr(resp, "headers", {}).get("content-type", "")).lower()
+            enc = str(getattr(resp, "encoding", "") or "").lower()
+            if "charset=" not in ct and (not enc or enc in ("iso-8859-1", "latin-1", "latin1")):
+                resp.encoding = "utf-8"
+        except Exception:
+            pass
         _register_response(resp)
         _tracked.append(resp)
         return resp
@@ -2154,9 +2250,11 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                     last_up[0] = time.time()
                 else:
                     now = time.time()
-                    if now - last_up[0] >= 0.1 or len(txt) > 25:
+                    if now - last_up[0] >= 0.35 or len(txt) > 120:
                         last_up[0] = now
                         f_thought = "".join(t_buf).strip()
+                        if len(f_thought) > 1200:
+                            f_thought = "…" + f_thought[-1200:]
                         lines = [l.strip() for l in f_thought.splitlines() if l.strip()]
                         snip = lines[-1] if lines else ""
                         if len(snip) > 60:
@@ -2178,6 +2276,8 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                     from . import activity as act_mod
                     f_thought = "".join(t_buf).strip()
                     w_count = len(f_thought.split())
+                    if len(f_thought) > 4000:
+                        f_thought = f_thought[:2000] + "\n…\n" + f_thought[-1900:]
                     act_mod.manager.update(
                         t_act.id,
                         status=act_mod.STATUS_COMPLETED,
@@ -2230,6 +2330,157 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
             )
             return
 
+        if (provider or "").lower() == "opencode":
+            from .providers.free_and_local_hub import find_opencode_bin, normalize_opencode_model
+            oc_bin = find_opencode_bin()
+            if oc_bin:
+                import subprocess as _sp
+                import tempfile as _tf
+                oc_model = normalize_opencode_model(model)
+                _sys_txt = str(system_prompt or "").strip()
+                _is_agent_turn = (
+                    '"action": "tool"' in _sys_txt
+                    or '"action":"tool"' in _sys_txt
+                    or "available tools" in _sys_txt.lower()
+                )
+                doc_parts = []
+                if _sys_txt:
+                    doc_parts.append(f"=== CAT CLI SYSTEM INSTRUCTIONS ===\n{_sys_txt}\n=== END SYSTEM INSTRUCTIONS ===")
+                if history:
+                    hist_lines = []
+                    for role, text in history[-8:]:
+                        r_lbl = "User" if str(role).lower() == "user" else "Assistant"
+                        t_s = str(text or "").strip()
+                        if t_s:
+                            hist_lines.append(f"{r_lbl}: {t_s[:2400]}")
+                    if hist_lines:
+                        doc_parts.append("=== CONVERSATION HISTORY ===\n" + "\n\n".join(hist_lines) + "\n=== END HISTORY ===")
+                doc_parts.append(f"=== USER REQUEST ===\n{str(prompt or '').strip()}\n=== END REQUEST ===")
+                full_doc = "\n\n".join(doc_parts)
+
+                if _is_agent_turn:
+                    doc_parts.append(
+                        "Respond with ONLY the single required JSON action object "
+                        "({\"action\": \"tool\", ...} or {\"action\": \"final\", ...}). "
+                        "Do not emit a generic greeting."
+                    )
+                full_doc = "\n\n".join(doc_parts)
+
+                proc = None
+                full = []
+                in_reasoning = False
+                in_tokens = out_tokens = 0
+                oc_cwd = None
+                try:
+                    from . import workspace as _ws
+                    cand_cwd = _ws.root_dir()
+                    if cand_cwd and os.path.isdir(cand_cwd):
+                        oc_cwd = cand_cwd
+                except Exception:
+                    oc_cwd = None
+                try:
+                    # Pass prompt directly over UTF-8 stdin instead of `-f cat_oc_*.txt`
+                    # so safety-tuned models never mistake CAT's instructions for an
+                    # untrusted attached file, and Windows .CMD 8191-char limits never hit.
+                    cmd = [oc_bin, "run", "--archived", "--format", "json", "-m", oc_model]
+                    proc = _sp.Popen(
+                        cmd,
+                        stdin=_sp.PIPE,
+                        stdout=_sp.PIPE,
+                        stderr=_sp.PIPE,
+                        cwd=oc_cwd,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                    )
+
+                    def _feed_stdin(pipe, data):
+                        try:
+                            pipe.write(data)
+                            pipe.flush()
+                        except Exception:
+                            pass
+                        finally:
+                            try:
+                                pipe.close()
+                            except Exception:
+                                pass
+
+                    _feeder = threading.Thread(target=_feed_stdin, args=(proc.stdin, full_doc), daemon=True)
+                    _feeder.start()
+                    for raw_line in proc.stdout or ():
+                        _check_deadline()
+                        if _just_cancelled():
+                            proc.terminate()
+                            return
+                        line = raw_line.strip()
+                        if not line:
+                            continue
+                        try:
+                            ev = json.loads(line)
+                        except ValueError:
+                            continue
+                        ev_type = ev.get("type")
+                        part = ev.get("part") if isinstance(ev.get("part"), dict) else {}
+                        if ev_type == "reasoning":
+                            rt = str(part.get("text") or ev.get("text") or "")
+                            if rt:
+                                if not in_reasoning:
+                                    in_reasoning = True
+                                    full.append("<think>\n")
+                                    yield "<think>\n"
+                                full.append(rt)
+                                _FirstToken.hit()
+                                yield rt
+                        elif ev_type == "text":
+                            tx = str(part.get("text") or ev.get("text") or "")
+                            if tx:
+                                if in_reasoning:
+                                    in_reasoning = False
+                                    full.append("\n</think>\n\n")
+                                    yield "\n</think>\n\n"
+                                full.append(tx)
+                                _FirstToken.hit()
+                                yield tx
+                        elif ev_type == "error":
+                            err_obj = ev.get("error") or part.get("error") or "OpenCode error"
+                            raise RuntimeError(str(err_obj)[:240])
+                        elif ev_type == "step_finish":
+                            toks = part.get("tokens") if isinstance(part.get("tokens"), dict) else {}
+                            in_tokens += int(toks.get("input") or 0)
+                            out_tokens += int(toks.get("output") or 0)
+                    rc = proc.wait(timeout=5)
+                    if in_reasoning:
+                        in_reasoning = False
+                        full.append("\n</think>\n\n")
+                        yield "\n</think>\n\n"
+                    if rc != 0 and not full:
+                        stderr_txt = (proc.stderr.read() if proc.stderr else "").strip()[:200]
+                        raise RuntimeError(f"OpenCode CLI exited {rc}: {stderr_txt or oc_model}")
+                    if full:
+                        completion_text = "".join(full)
+                        record_usage(
+                            in_tokens or estimate_tokens(usage_prompt_text),
+                            out_tokens or estimate_tokens(completion_text),
+                            model=oc_model,
+                            provider="opencode",
+                        )
+                        return
+                except _TotalTimeout:
+                    if proc is not None:
+                        try:
+                            proc.terminate()
+                        except Exception:
+                            pass
+                    raise
+                except Exception as exc:
+                    if proc is not None:
+                        try:
+                            proc.terminate()
+                        except Exception:
+                            pass
+                    raise RuntimeError(f"OpenCode CLI error ({oc_model}): {exc}")
+
         if (provider or "").lower() == "freebuff" and "freebuff.com" in str(base_url).lower():
             import shutil as _sh
             fb_bin = _sh.which("freebuff")
@@ -2255,29 +2506,116 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
             if api_key:
                 headers["Authorization"] = f"Bearer {api_key}"
             headers.update(extra_headers)
+            _msgs = _openai_messages(system_prompt, history, prompt,
+                                     attachments=attachments, vision=vision, model=model)
+            # OVHcloud anonymous tier enforces a hard 1,000-character total prompt limit.
+            # Never strip CAT's agent tool-calling protocol — fail over immediately so Kilo/OpenCode
+            # handles autonomous coding-agent turns cleanly.
+            if (provider or "").lower() == "ovhcloud-free" and not (api_key or "").strip():
+                _sys_s = str(system_prompt or "")
+                _sys_low = _sys_s.lower()
+                _is_agent_sys = (
+                    '"action": "tool"' in _sys_s
+                    or '"action":"tool"' in _sys_s
+                    or "available tools" in _sys_low
+                )
+                _raw_prompt = str(prompt or "").strip()
+                _compact_sys = "You are CAT, a concise coding assistant."
+                _budget = 900 - len(_compact_sys)
+                if _is_agent_sys or len(_raw_prompt) > _budget:
+                    yield (
+                        "Anonymous free access to 'ovhcloud-free' allows max 1000 characters per prompt "
+                        "(too small for agent tool workflows); switching to another free provider."
+                    )
+                    return
+                _msgs = [
+                    {"role": "system", "content": _compact_sys},
+                    {"role": "user", "content": _raw_prompt},
+                ]
             payload = {
                 "model": model,
-                "messages": _openai_messages(system_prompt, history, prompt,
-                                             attachments=attachments, vision=vision, model=model),
+                "messages": _msgs,
                 "stream": True,
+                "stream_options": {"include_usage": True},
             }
             mod_lower = (model or "").lower()
             is_o_reasoning = ("o1" in mod_lower or "o3" in mod_lower) and "openrouter" not in str(base_url).lower()
             is_nvidia = (provider == "nvidia") or ("integrate.api.nvidia.com" in str(base_url).lower())
+            is_nemotron_any = "nemotron" in mod_lower
             if is_o_reasoning:
                 payload["max_completion_tokens"] = 4096
             elif temperature is not None:
                 payload["temperature"] = temperature
-            if is_nvidia:
-                is_nemotron_ultra = "ultra" in mod_lower and ("nemotron" in mod_lower or is_nvidia)
+            if is_nvidia or is_nemotron_any:
+                is_nemotron_ultra = ("ultra" in mod_lower or "super" in mod_lower) and is_nemotron_any
                 payload.setdefault("max_tokens", 16384 if is_nemotron_ultra else 4096)
                 if is_nemotron_ultra:
                     payload.setdefault("reasoning_effort", "medium")
+                if is_nvidia and is_nemotron_ultra:
                     payload.setdefault("reasoning_budget", 8192)
             resp = _track(requests.post(url, headers=headers, json=payload,
                                          timeout=t_connect_idle, stream=True))
+            # Some third-party OpenAI-compatible gateways reject stream_options or reasoning_*
+            # with HTTP 400/422; strip only the rejected optional field(s) and retry once.
+            if getattr(resp, "status_code", 0) in (400, 422):
+                try:
+                    _err_preview = str(getattr(resp, "text", "") or "").lower()
+                except Exception:
+                    _err_preview = ""
+                _retried_field = False
+                if "stream_options" in _err_preview or "include_usage" in _err_preview:
+                    payload.pop("stream_options", None)
+                    _retried_field = True
+                if "reasoning_effort" in _err_preview:
+                    payload.pop("reasoning_effort", None)
+                    _retried_field = True
+                if "reasoning_budget" in _err_preview:
+                    payload.pop("reasoning_budget", None)
+                    _retried_field = True
+                if _retried_field:
+                    resp = _track(requests.post(url, headers=headers, json=payload,
+                                                 timeout=t_connect_idle, stream=True))
             _raise_for_status(resp)
             pending_payload = None
+            _ctype = str((getattr(resp, "headers", None) or {}).get("Content-Type", "")).lower()
+            if "application/json" in _ctype and "text/event-stream" not in _ctype and getattr(resp, "status_code", 0) == 200:
+                try:
+                    _json_body = resp.json()
+                except Exception:
+                    _json_body = None
+                if isinstance(_json_body, dict):
+                    if _json_body.get("error"):
+                        _eobj = _json_body["error"]
+                        _emsg = _eobj.get("message", str(_eobj)) if isinstance(_eobj, dict) else str(_eobj)
+                        _ecode = _eobj.get("code", "") if isinstance(_eobj, dict) else ""
+                        raise RuntimeError(f"HTTP {_ecode}: {_emsg}" if _ecode else f"Provider error: {_emsg}")
+                    _choices = _json_body.get("choices") or []
+                    if _choices and isinstance(_choices[0], dict):
+                        _msg = _choices[0].get("message") or {}
+                        _rc = (
+                            _msg.get("reasoning_content")
+                            or _msg.get("reasoning")
+                            or _msg.get("thought")
+                            or _msg.get("thinking")
+                        )
+                        if _rc:
+                            yield "<think>\n"
+                            _FirstToken.hit()
+                            yield _rc
+                            yield "\n</think>\n\n"
+                        _content = _msg.get("content") or ""
+                        if _content:
+                            _FirstToken.hit()
+                            yield _content
+                        _usage = _json_body.get("usage") if isinstance(_json_body.get("usage"), dict) else None
+                        if _usage:
+                            record_usage(_usage.get("prompt_tokens", estimate_tokens(usage_prompt_text)),
+                                         _usage.get("completion_tokens", estimate_tokens(_content)),
+                                         model=model, provider=provider)
+                        else:
+                            record_usage(estimate_tokens(usage_prompt_text), estimate_tokens(_content),
+                                         model=model, provider=provider)
+                        return
             if is_nvidia and getattr(resp, "status_code", 0) == 202:
                 try:
                     pending_payload = resp.json()
@@ -2342,7 +2680,7 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
             if pending_payload is not None:
                 line_source = ["data: " + json.dumps(pending_payload), "data: [DONE]"]
             else:
-                line_source = _lines_with_deadline(resp.iter_lines(decode_unicode=True))
+                line_source = _lines_with_deadline(_utf8_iter_lines(resp))
             for line in line_source:
                 if not line or not line.startswith("data:"):
                     continue
@@ -2353,6 +2691,11 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                     obj = json.loads(data_str)
                 except ValueError:
                     continue
+                if isinstance(obj, dict) and obj.get("error"):
+                    _eobj = obj["error"]
+                    _emsg = _eobj.get("message", str(_eobj)) if isinstance(_eobj, dict) else str(_eobj)
+                    _ecode = _eobj.get("code", "") if isinstance(_eobj, dict) else ""
+                    raise RuntimeError(f"HTTP {_ecode}: {_emsg}" if _ecode else f"Provider error: {_emsg}")
                 choices = obj.get("choices") or []
                 if choices:
                     delta = choices[0].get("delta") or {}
@@ -2419,10 +2762,11 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
             if usage:
                 record_usage(usage.get("prompt_tokens", estimate_tokens(usage_prompt_text)),
                              usage.get("completion_tokens", estimate_tokens(completion_text)),
-                             model=model, provider=provider, cached_tokens=_cached_tok)
+                             model=model, provider=provider, cached_tokens=_cached_tok,
+                             is_estimated=False)
             else:
                 record_usage(estimate_tokens(usage_prompt_text), estimate_tokens(completion_text),
-                             model=model, provider=provider)
+                             model=model, provider=provider, is_estimated=True)
             return
 
         elif api_style == "anthropic":
@@ -2451,7 +2795,7 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
             in_reasoning = False
             on_think_chunk, on_think_end = _create_think_tracker(model, provider)
 
-            for line in _lines_with_deadline(resp.iter_lines(decode_unicode=True)):
+            for line in _lines_with_deadline(_utf8_iter_lines(resp)):
                 if not line or not line.startswith("data:"):
                     continue
                 try:
@@ -2534,7 +2878,7 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
             in_reasoning = False
             on_think_chunk, on_think_end = _create_think_tracker(model, provider)
 
-            for line in _lines_with_deadline(resp.iter_lines(decode_unicode=True)):
+            for line in _lines_with_deadline(_utf8_iter_lines(resp)):
                 if not line or not line.startswith("data:"):
                     continue
                 try:
@@ -2691,9 +3035,12 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
         log_request_event(request_id, "error", provider=provider, model=model,
                           size_class=size_class, elapsed_ms=elapsed_ms(),
                           detail=f"connection error: {ce_str[:120]}")
-        if "ollama" in (provider or "").lower() or "localhost" in (base_url or ""):
+        if "ollama" in (provider or "").lower() or ":11434" in (base_url or ""):
             yield ("Could not reach your local Ollama server. "
-                   "Make sure Ollama is running (`ollama serve`), or run `/ai` to switch to a cloud provider.")
+                   "Make sure Ollama is running (`ollama serve`), or run `/model` → `NO-KEY` to switch to **Kilo Gateway (Free No-Key)**.")
+        elif "localhost" in (base_url or "").lower() or "127.0.0.1" in (base_url or ""):
+            yield (f"Could not reach your local {provider or 'AI'} server at `{base_url}`. "
+                   "Start that local server first, or run `/model` → `NO-KEY` to switch to **Kilo Gateway (Free No-Key)** or **Pollinations AI (Free No-Key)**.")
         else:
             yield (f"Could not reach {provider or 'the AI server'}. "
                    "Check your internet connection and API URL, or run `/model` to switch providers.")
@@ -2720,9 +3067,19 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
         if "410" in err_msg or "end of life" in err_msg.lower():
             yield (f"Model '{model}' has been retired by {provider}. "
                    "Run `/model` to choose a current model.")
-        elif "401" in err_msg or "unauthorized" in err_msg.lower():
-            yield (f"Invalid API key for {provider}. "
-                   "Run `/ai` to reconfigure with a valid key.")
+        elif "401" in err_msg or "403" in err_msg or "unauthorized" in err_msg.lower():
+            _pi_auth = _get_provider_info(provider)
+            _is_no_key = (
+                str(provider or "").lower() in ("kilo-free", "ovhcloud-free", "pollinations", "opencode")
+                or config.get("needs_key") is False
+                or (_pi_auth is not None and not _pi_auth.get("needs_key", True))
+            )
+            if _is_no_key:
+                yield (f"Anonymous free access to '{model}' on {provider} was rejected "
+                       f"({err_msg[:140]}). Run `/model` to pick another free model.")
+            else:
+                yield (f"Invalid API key for {provider}. "
+                       "Run `/ai` to reconfigure with a valid key.")
         elif "429" in err_msg or "rate limit" in err_msg.lower():
             yield (f"{provider} rate limit hit. Wait a moment and retry, "
                    "or run `/model` to switch providers.")

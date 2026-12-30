@@ -25,26 +25,21 @@ except Exception:
 
 
 def _format_diff_lines(diff_lines):
-    """Format diff lines with color coding."""
-    try:
-        from rich.markup import escape as _esc
-    except Exception:
-        _esc = lambda s: s.replace("[", "\\[")
-
-    formatted = []
+    """Format diff lines safely as Rich Text (zero MarkupError on code containing '[' or '[/]')."""
+    from rich.text import Text
+    t = Text(no_wrap=True)
     for line in diff_lines:
-        safe = _esc(line)
         if line.startswith('+++') or line.startswith('---'):
-            formatted.append(f"[b]{safe}[/b]")
+            t.append(line + "\n", style="bold")
         elif line.startswith('@@'):
-            formatted.append(f"[b cyan]{safe}[/b cyan]")
+            t.append(line + "\n", style="bold cyan")
         elif line.startswith('+'):
-            formatted.append(f"[green]{safe}[/green]")
+            t.append(line + "\n", style="#4ade80")
         elif line.startswith('-'):
-            formatted.append(f"[red]{safe}[/red]")
+            t.append(line + "\n", style="#f87171")
         else:
-            formatted.append(safe)
-    return "\n".join(formatted)
+            t.append(line + "\n")
+    return t
 
 
 def format_side_by_side(original: str, current: str, width: int = 44) -> str:
@@ -63,6 +58,102 @@ def format_side_by_side(original: str, current: str, width: int = 44) -> str:
         else:
             out.append(f"{l_pad} | {r_pad}")
     return "\n".join(out)
+
+
+def collect_workspace_diffs(root_dir: str = "", open_originals: dict | None = None,
+                            open_currents: dict | None = None) -> list[dict]:
+    """Collect real unified diffs for ALL changed files across the workspace:
+    git modified/staged/untracked files + any unsaved/open editor buffer diffs."""
+    import subprocess
+    root = os.path.abspath(root_dir or os.getcwd())
+    items: list[dict] = []
+    seen_paths: set[str] = set()
+
+    if isinstance(open_originals, dict) and isinstance(open_currents, dict):
+        for p, orig in open_originals.items():
+            if p not in open_currents:
+                continue
+            cur = open_currents[p]
+            if orig != cur:
+                ap = os.path.abspath(p)
+                seen_paths.add(os.path.normcase(ap))
+                dl = list(difflib.unified_diff(
+                    (orig or "").splitlines(),
+                    (cur or "").splitlines(),
+                    fromfile=f"a/{os.path.basename(ap)}",
+                    tofile=f"b/{os.path.basename(ap)}",
+                    lineterm="",
+                    n=2,
+                ))
+                items.append({
+                    "path": ap,
+                    "label": os.path.basename(ap),
+                    "checkpoint_id": "",
+                    "diff_lines": dl,
+                    "original": orig or "",
+                    "current": cur or "",
+                    "source": "buffer",
+                })
+
+    try:
+        st = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=root, capture_output=True, text=True, timeout=3.0,
+        )
+        if st.returncode == 0 and st.stdout.strip():
+            for raw_ln in st.stdout.splitlines():
+                if len(raw_ln) < 4:
+                    continue
+                code = raw_ln[:2]
+                rel = raw_ln[3:].strip().strip('"')
+                if " -> " in rel:
+                    rel = rel.split(" -> ", 1)[1].strip()
+                ap = os.path.abspath(os.path.join(root, rel))
+                if os.path.normcase(ap) in seen_paths:
+                    continue
+                seen_paths.add(os.path.normcase(ap))
+                if code == "??" and os.path.isfile(ap):
+                    try:
+                        with open(ap, "r", encoding="utf-8", errors="replace") as f:
+                            body = f.read()
+                        lines = body.splitlines()[:250]
+                        dl = ["--- /dev/null", f"+++ b/{rel}", f"@@ -0,0 +1,{len(lines)} @@"]
+                        dl.extend(f"+{ln}" for ln in lines)
+                        items.append({
+                            "path": ap, "label": rel, "checkpoint_id": "",
+                            "diff_lines": dl, "original": "", "current": body,
+                            "source": "git-new",
+                        })
+                    except Exception:
+                        pass
+                else:
+                    try:
+                        gd = subprocess.run(
+                            ["git", "diff", "HEAD", "--", rel],
+                            cwd=root, capture_output=True, text=True, timeout=3.0,
+                        )
+                        orig_p = subprocess.run(
+                            ["git", "show", f"HEAD:{rel}"],
+                            cwd=root, capture_output=True, text=True, timeout=3.0,
+                        )
+                        cur_txt = ""
+                        if os.path.isfile(ap):
+                            with open(ap, "r", encoding="utf-8", errors="replace") as f:
+                                cur_txt = f.read()
+                        dl = gd.stdout.splitlines() if gd.stdout else []
+                        if dl:
+                            items.append({
+                                "path": ap, "label": rel, "checkpoint_id": "",
+                                "diff_lines": dl,
+                                "original": orig_p.stdout if orig_p.returncode == 0 else "",
+                                "current": cur_txt,
+                                "source": "git",
+                            })
+                    except Exception:
+                        pass
+    except Exception:
+        pass
+    return items
 
 
 if TEXTUAL_AVAILABLE:
@@ -128,6 +219,13 @@ if TEXTUAL_AVAILABLE:
                     self._apply_item(0)
             except Exception:
                 pass
+            if not self._items:
+                try:
+                    self._items = collect_workspace_diffs()
+                    if self._items:
+                        self._apply_item(0)
+                except Exception:
+                    pass
 
         def _apply_item(self, idx: int):
             if not self._items:

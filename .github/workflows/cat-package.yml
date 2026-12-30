@@ -20,6 +20,15 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python-version: ["3.10", "3.11", "3.12", "3.13"]
+        # Avoid GitHub-hosted macOS arm64 queue cancellations while keeping
+        # macOS coverage on every push/PR alongside full Linux/Windows matrices.
+        exclude:
+          - os: macos-latest
+            python-version: "3.10"
+          - os: macos-latest
+            python-version: "3.11"
+          - os: macos-latest
+            python-version: "3.13"
 
     steps:
       - uses: actions/checkout@v4
@@ -60,7 +69,10 @@ jobs:
           checks = {
             "calc_terminal/cli.py": any(n.endswith("calc_terminal/cli.py") for n in names),
             "calc_terminal/__main__.py": any(n.endswith("calc_terminal/__main__.py") for n in names),
+            "calc_terminal/browser_gui/wry_browser.py": any(n.endswith("calc_terminal/browser_gui/wry_browser.py") for n in names),
+            "calc_terminal/browser_gui/native/CATBrowserLauncher.cs": any(n.endswith("calc_terminal/browser_gui/native/CATBrowserLauncher.cs") for n in names),
             "cat.ico": any("cat.ico" in n for n in names),
+            "cat_browser.ico": any("cat_browser.ico" in n for n in names),
             "models/model_metadata.json": any("model_metadata.json" in n for n in names),
             "providers/providers.json": any("providers/providers.json" in n for n in names),
             "web/static/index.html": any("web/static/index.html" in n for n in names),
@@ -74,6 +86,7 @@ jobs:
           ep_text = zipfile.ZipFile(w).read(ep).decode()
           print(ep_text)
           assert "cat = calc_terminal.cli:main" in ep_text
+          assert "cat-browser = calc_terminal.browser_gui.wry_browser:main" in ep_text
 
       - name: Install wheel in clean environment and smoke-test CLI
         shell: bash

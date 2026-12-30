@@ -32,10 +32,13 @@ class CapabilityMatcher:
 
     def is_free_provider(self, provider: str, model: str = "") -> bool:
         p_low = str(provider or "").strip().lower()
+        m_low = str(model or "").strip().lower()
         if self.is_local_provider(p_low):
             return True
-        # Free cloud providers/tiers
-        if p_low in ("groq", "cerebras", "gemini"):
+        # Verified free no-key cloud providers and free-tier cloud routes
+        if p_low in ("kilo-free", "ovhcloud-free", "pollinations", "opencode", "groq", "cerebras", "gemini"):
+            return True
+        if m_low.endswith(":free") or m_low.endswith("-free"):
             return True
         return False
 
@@ -68,8 +71,11 @@ class CapabilityMatcher:
         if cost_policy == CostPolicy.FREE_ONLY and not self.is_free_provider(provider, model):
             return None
 
-        # 3. Credential Check (Ollama needs no key; cloud needs API key)
-        needs_key = config.get("needs_key", not is_local)
+        # 3. Credential Check (Ollama & verified no-key cloud providers need no key)
+        if provider in ("kilo-free", "ovhcloud-free", "pollinations", "opencode"):
+            needs_key = False
+        else:
+            needs_key = config.get("needs_key", not is_local)
         if is_local:
             needs_key = False
         api_key = str(config.get("api_key") or "").strip()

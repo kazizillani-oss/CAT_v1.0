@@ -16,7 +16,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Yi series \u2014 01.AI's flagship model family",
+      "description": "Yi series — 01.AI's flagship model family",
       "last_updated": "2026-07-31T05:17:14+00:00",
       "fallback_models": [
         "yi-large",
@@ -68,7 +68,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "AI21 Jamba \u2014 Hybrid SSM-Transformer",
+      "description": "AI21 Jamba — Hybrid SSM-Transformer",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "jamba-1.5-large",
@@ -187,7 +187,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Luminous series \u2014 European LLM",
+      "description": "Luminous series — European LLM",
       "last_updated": "2026-07-31T05:17:14+00:00",
       "fallback_models": [
         "luminous-base",
@@ -239,7 +239,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Qwen 2.5 & 3 series \u2014 Alibaba's flagship LLMs",
+      "description": "Qwen 2.5 & 3 series — Alibaba's flagship LLMs",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "qwen-max",
@@ -352,9 +352,11 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Anthropic Claude Opus 5.5, Sonnet 5.5, Fable 5.3, Mythos 5.3 & Claude 4/3.5 family",
-      "last_updated": "2026-12-20",
+      "description": "Anthropic Claude Opus 5.6, Sonnet 5.6, Opus 5.5, Sonnet 5.5, Fable 5.3, Mythos 5.3 & Claude 4/3.5 family",
+      "last_updated": "2026-12-29",
       "fallback_models": [
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
         "claude-opus-5-5",
         "claude-sonnet-5-5",
         "claude-fable-5-3",
@@ -376,7 +378,7 @@
         "claude-4-fable",
         "claude-4-fable-5.1"
       ],
-      "default_model": "claude-sonnet-5-5"
+      "default_model": "claude-sonnet-5-6"
     },
     {
       "id": "anyscale",
@@ -588,7 +590,7 @@
       "free_models_available": false,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Azure OpenAI \u2014 Enterprise OpenAI models",
+      "description": "Azure OpenAI — Enterprise OpenAI models",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "gpt-4o",
@@ -614,7 +616,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Baichuan 4 \u2014 Baichuan's flagship LLM",
+      "description": "Baichuan 4 — Baichuan's flagship LLM",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "baichuan4",
@@ -639,7 +641,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "ERNIE series \u2014 Baidu's flagship LLM",
+      "description": "ERNIE series — Baidu's flagship LLM",
       "last_updated": "2026-07-31T05:17:14+00:00",
       "fallback_models": [
         "ernie-3.5",
@@ -810,7 +812,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "FLUX series \u2014 image generation",
+      "description": "FLUX series — image generation",
       "last_updated": "2026-07-31T05:17:14+00:00",
       "fallback_models": [
         "flux-dev",
@@ -859,7 +861,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Doubao Pro \u2014 ByteDance's LLM platform",
+      "description": "Doubao Pro — ByteDance's LLM platform",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "doubao-pro-256k",
@@ -936,7 +938,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Cerebras CS-3 \u2014 Wafer-scale AI inference",
+      "description": "Cerebras CS-3 — Wafer-scale AI inference",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "llama3.1-8b",
@@ -1283,7 +1285,7 @@
       "free_models_available": false,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Databricks DBRX \u2014 Enterprise AI platform",
+      "description": "Databricks DBRX — Enterprise AI platform",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "databricks-dbrx-instruct",
@@ -1354,7 +1356,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "DeepInfra \u2014 Serverless AI inference",
+      "description": "DeepInfra — Serverless AI inference",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "meta-llama/Meta-Llama-3.1-405B-Instruct",
@@ -1430,7 +1432,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "DeepSeek-V3 & DeepSeek-R1 \u2014 strong reasoning",
+      "description": "DeepSeek-V3 & DeepSeek-R1 — strong reasoning",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "deepseek-4.1-pro",
@@ -1676,7 +1678,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Fireworks AI \u2014 Fast inference platform",
+      "description": "Fireworks AI — Fast inference platform",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "accounts/fireworks/models/llama-v3p3-70b-instruct",
@@ -1751,7 +1753,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "FriendliAI \u2014 Fast inference platform",
+      "description": "FriendliAI — Fast inference platform",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "meta-llama-3.1-8b-instruct",
@@ -1799,7 +1801,7 @@
       "free_models_available": false,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "GitHub Copilot developer models \u2014 GPT-4o, Claude 3.5, Gemini 1.5",
+      "description": "GitHub Copilot developer models — GPT-4o, Claude 3.5, Gemini 1.5",
       "last_updated": "2026-09-01T00:00:00+00:00",
       "fallback_models": [
         "gpt-4o",
@@ -1849,8 +1851,9 @@
       "paid_models_available": true,
       "needs_key": true,
       "description": "Google Gemini 4 (Argon, Carbon, Neon, Hydrogen, Helium) & Gemini 2.x/1.5 family",
-      "last_updated": "2026-12-20",
+      "last_updated": "2026-12-27",
       "fallback_models": [
+        "gemini-2.5-flash-lite",
         "gemini-4-argon",
         "gemini-4-carbon",
         "gemini-4-neon",
@@ -1871,7 +1874,8 @@
         "gemma-2-27b-it",
         "gemma-2-9b-it"
       ],
-      "default_model": "gemini-4-argon"
+      "default_model": "gemini-4-argon",
+      "tier_notes": "Free Google AI Studio API key (no credit card); generous context on Flash models"
     },
     {
       "id": "palm",
@@ -1889,7 +1893,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "PaLM 2 \u2014 Google's previous-gen LLM",
+      "description": "PaLM 2 — Google's previous-gen LLM",
       "last_updated": "2026-07-31T05:17:14+00:00",
       "fallback_models": [
         "chat-bison-001",
@@ -1913,7 +1917,7 @@
       "free_models_available": false,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Google Vertex AI \u2014 Enterprise Gemini",
+      "description": "Google Vertex AI — Enterprise Gemini",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "gemini-2.5-pro",
@@ -1942,7 +1946,7 @@
       "free_models_available": true,
       "paid_models_available": false,
       "needs_key": false,
-      "description": "GPT4All \u2014 Local AI assistant",
+      "description": "GPT4All — Local AI assistant",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "gpt4all-falcon",
@@ -1990,9 +1994,12 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "LPU inference \u2014 exceptionally fast",
-      "last_updated": "2026-07-31T05:17:14+00:00",
+      "description": "LPU inference — exceptionally fast",
+      "last_updated": "2026-12-27",
       "fallback_models": [
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "qwen/qwen3-32b",
         "deepseek-r1-distill-llama-70b",
         "gemma2-9b-it",
         "llama-3.1-70b-versatile",
@@ -2003,7 +2010,8 @@
         "llama3.1-70b-versatile",
         "mixtral-8x7b-32768"
       ],
-      "default_model": "llama-3.3-70b-versatile"
+      "default_model": "llama-3.3-70b-versatile",
+      "tier_notes": "Free API key (no credit card): ultra-fast LPU inference (~10-30 RPM, ~1,000 RPD)"
     },
     {
       "id": "groq-r1",
@@ -2222,7 +2230,7 @@
       "free_models_available": false,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "IBM watsonx \u2014 Enterprise AI platform",
+      "description": "IBM watsonx — Enterprise AI platform",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "ibm/granite-3-8b-instruct",
@@ -2294,7 +2302,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Spark 4.0 \u2014 iFlytek's multimodal LLM",
+      "description": "Spark 4.0 — iFlytek's multimodal LLM",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "spark4.0-ultra",
@@ -2345,7 +2353,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Pi \u2014 personal AI",
+      "description": "Pi — personal AI",
       "last_updated": "2026-07-31T05:17:14+00:00",
       "fallback_models": [
         "inflection-2.5"
@@ -2514,7 +2522,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "HyperCLOVA X \u2014 Kakao's Korean-optimized LLM",
+      "description": "HyperCLOVA X — Kakao's Korean-optimized LLM",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "hyperclova-x-seed-llama-3.1-70b",
@@ -2571,7 +2579,7 @@
       "status": "offline",
       "verification_status": "unverified",
       "verified_no_key": false,
-      "tier_notes": "HTTP 405 \u2014 not a public OpenAI chat-completions endpoint"
+      "tier_notes": "HTTP 405 — not a public OpenAI chat-completions endpoint"
     },
     {
       "id": "koboldcpp",
@@ -2589,7 +2597,7 @@
       "free_models_available": true,
       "paid_models_available": false,
       "needs_key": false,
-      "description": "KoboldCpp \u2014 Local LLM runner",
+      "description": "KoboldCpp — Local LLM runner",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "default",
@@ -2649,7 +2657,7 @@
       "status": "offline",
       "verification_status": "unverified",
       "verified_no_key": false,
-      "tier_notes": "HTTP 405 \u2014 not a public OpenAI chat-completions endpoint"
+      "tier_notes": "HTTP 405 — not a public OpenAI chat-completions endpoint"
     },
     {
       "id": "lambda",
@@ -2667,7 +2675,7 @@
       "free_models_available": false,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Lambda Labs \u2014 GPU cloud for AI",
+      "description": "Lambda Labs — GPU cloud for AI",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "llama-3.1-405b-instruct-fp8",
@@ -2816,7 +2824,7 @@
       "free_models_available": true,
       "paid_models_available": false,
       "needs_key": false,
-      "description": "LM Studio \u2014 Local model runner",
+      "description": "LM Studio — Local model runner",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "local-model"
@@ -3058,7 +3066,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "MiniMax \u2014 Chinese LLM with long context",
+      "description": "MiniMax — Chinese LLM with long context",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "abab6.5-chat",
@@ -3108,7 +3116,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Mistral Large & Codestral \u2014 European leader",
+      "description": "Mistral Large & Codestral — European leader",
       "last_updated": "2026-07-31T05:17:14+00:00",
       "fallback_models": [
         "codestral-2405",
@@ -3216,7 +3224,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Moonshot AI / Kimi \u2014 Long context, reasoning, and multimodal research models",
+      "description": "Moonshot AI / Kimi — Long context, reasoning, and multimodal research models",
       "last_updated": "2026-09-30T12:00:00+00:00",
       "fallback_models": [
         "kimi-latest",
@@ -3271,7 +3279,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "HyperCLOVA X \u2014 Naver's enterprise LLM",
+      "description": "HyperCLOVA X — Naver's enterprise LLM",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "HCX-005",
@@ -3440,7 +3448,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Novita AI \u2014 Cost-effective inference",
+      "description": "Novita AI — Cost-effective inference",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "meta-llama/llama-3.1-70b-instruct",
@@ -3519,7 +3527,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Oracle Cloud \u2014 managed AI service",
+      "description": "Oracle Cloud — managed AI service",
       "last_updated": "2026-07-31T05:17:14+00:00",
       "fallback_models": [
         "cohere.command-r-plus",
@@ -3600,7 +3608,7 @@
       ],
       "default_model": "llama3.3",
       "verified_no_key": false,
-      "tier_notes": "Local runtime \u2014 requires Ollama running on localhost:11434"
+      "tier_notes": "Local runtime — requires Ollama running on localhost:11434"
     },
     {
       "id": "ollama_cloud",
@@ -3654,7 +3662,7 @@
       "default_model": "deepseek-r1:8b",
       "last_updated": "2026-11-13T05:49:33.490417+00:00",
       "verified_no_key": false,
-      "tier_notes": "Local runtime \u2014 requires Ollama running on localhost:11434"
+      "tier_notes": "Local runtime — requires Ollama running on localhost:11434"
     },
     {
       "id": "openai",
@@ -3747,8 +3755,14 @@
       "paid_models_available": true,
       "needs_key": true,
       "description": "Multi-provider router up to 200+ models",
-      "last_updated": "2026-07-31T05:17:14+00:00",
+      "last_updated": "2026-12-27",
       "fallback_models": [
+        "z-ai/glm-5.3:free",
+        "google/gemma-4-31b-it:free",
+        "google/gemma-4-26b-a4b-it:free",
+        "nvidia/nemotron-3.5-lightning:free",
+        "nvidia/nemotron-3.5-super-vl:free",
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
         "anthropic/claude-3.5-sonnet",
         "anthropic/claude-sonnet-4",
         "deepseek/deepseek-chat",
@@ -3759,7 +3773,8 @@
         "openai/gpt-4o",
         "openai/gpt-4o-mini"
       ],
-      "default_model": "google/gemini-2.0-flash"
+      "default_model": "google/gemini-2.0-flash",
+      "tier_notes": "Free API key (no credit card): 20 RPM / 50 RPD on :free models (1,000 RPD with $10 credit)"
     },
     {
       "id": "openrouter-r1",
@@ -3803,7 +3818,7 @@
       "free_models_available": false,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Oracle OCI \u2014 Enterprise AI inference",
+      "description": "Oracle OCI — Enterprise AI inference",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "meta-llama-3.1-70b-instruct",
@@ -3815,7 +3830,7 @@
       "id": "ovhcloud",
       "name": "OVHcloud AI Endpoints",
       "country": "France",
-      "api_endpoint": "https://endpoints.ai.cloud.ovh.net/v1",
+      "api_endpoint": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
       "api_style": "openai",
       "supports_model_listing": true,
       "supports_streaming": true,
@@ -3828,13 +3843,21 @@
       "paid_models_available": true,
       "needs_key": true,
       "description": "European sovereign cloud AI endpoints with complete data privacy and GDPR compliance",
-      "last_updated": "2026-09-01T00:00:00+00:00",
+      "last_updated": "2026-12-27",
       "fallback_models": [
+        "Qwen3.8-27B",
+        "DeepSeek-V4.1-Flash-1017",
+        "Meta-Llama-3_3-70B-Instruct",
+        "gpt-oss-120b",
+        "gemma-4-26b-a4b",
+        "Mistral-Small-3.2-24B-Instruct-2506",
+        "qwen3-vl-30b-a3b",
         "Meta-Llama-3-1-70B-Instruct",
         "Mistral-7B-Instruct-v0.3",
         "bge-large-en-v1.5"
       ],
-      "default_model": "Meta-Llama-3-1-70B-Instruct"
+      "default_model": "Qwen3.8-27B",
+      "tier_notes": "Free tier available with key (higher RPM than anonymous ovhcloud-free)"
     },
     {
       "id": "perplexity",
@@ -3852,7 +3875,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Sonar \u2014 AI search & chat",
+      "description": "Sonar — AI search & chat",
       "last_updated": "2026-07-31T05:17:14+00:00",
       "fallback_models": [
         "llama-3.1-sonar-huge-128k",
@@ -3891,7 +3914,7 @@
       "status": "offline",
       "verification_status": "unverified",
       "verified_no_key": false,
-      "tier_notes": "HTTP 405 \u2014 not a public OpenAI chat-completions endpoint"
+      "tier_notes": "HTTP 405 — not a public OpenAI chat-completions endpoint"
     },
     {
       "id": "phind",
@@ -4078,7 +4101,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Reka Core \u2014 multimodal AI",
+      "description": "Reka Core — multimodal AI",
       "last_updated": "2026-07-31T05:17:14+00:00",
       "fallback_models": [
         "reka-core",
@@ -4102,7 +4125,7 @@
       "free_models_available": false,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Replicate \u2014 Run open-source models",
+      "description": "Replicate — Run open-source models",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "meta/meta-llama-3.1-405b-instruct",
@@ -4222,7 +4245,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "SN40L Reconfigurable Dataflow \u2014 fast inference",
+      "description": "SN40L Reconfigurable Dataflow — fast inference",
       "last_updated": "2026-07-31T05:17:14+00:00",
       "fallback_models": [
         "llama3.1-70b",
@@ -4447,7 +4470,7 @@
       "free_models_available": false,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Snowflake Cortex \u2014 Enterprise data AI",
+      "description": "Snowflake Cortex — Enterprise data AI",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "snowflake-arctic",
@@ -4497,7 +4520,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "iFlytek Spark \u2014 Chinese LLM",
+      "description": "iFlytek Spark — Chinese LLM",
       "last_updated": "2026-07-31T05:17:14+00:00",
       "fallback_models": [
         "spark-3.5",
@@ -4521,7 +4544,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Stable Diffusion \u2014 image generation",
+      "description": "Stable Diffusion — image generation",
       "last_updated": "2026-07-31T05:17:14+00:00",
       "fallback_models": [
         "stable-diffusion-3.5",
@@ -4569,7 +4592,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Step 2 \u2014 StepFun's long-context LLM",
+      "description": "Step 2 — StepFun's long-context LLM",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "step-2-16k",
@@ -4739,7 +4762,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Hunyuan \u2014 Tencent's LLM",
+      "description": "Hunyuan — Tencent's LLM",
       "last_updated": "2026-07-31T05:17:14+00:00",
       "fallback_models": [
         "hunyuan-pro",
@@ -4763,7 +4786,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Hunyuan \u2014 Tencent's flagship LLM",
+      "description": "Hunyuan — Tencent's flagship LLM",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "hunyuan-pro",
@@ -4788,7 +4811,7 @@
       "free_models_available": true,
       "paid_models_available": false,
       "needs_key": false,
-      "description": "text-generation-webui \u2014 Gradio UI for LLMs",
+      "description": "text-generation-webui — Gradio UI for LLMs",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "default"
@@ -4886,7 +4909,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Solar 10.7B \u2014 Upstage's efficient LLM",
+      "description": "Solar 10.7B — Upstage's efficient LLM",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "solar-10.7b-instruct",
@@ -5057,7 +5080,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Palmyra \u2014 enterprise LLM",
+      "description": "Palmyra — enterprise LLM",
       "last_updated": "2026-07-31T05:17:14+00:00",
       "fallback_models": [
         "palmyra-large",
@@ -5081,7 +5104,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "Grok-3 & GLM \u2014 xAI's flagship models",
+      "description": "Grok-3 & GLM — xAI's flagship models",
       "last_updated": "2026-09-03T00:00:00+00:00",
       "fallback_models": [
         "grok-2-1212",
@@ -5164,7 +5187,7 @@
       "free_models_available": true,
       "paid_models_available": true,
       "needs_key": true,
-      "description": "GLM-4 \u2014 Zhipu's multilingual LLM",
+      "description": "GLM-4 — Zhipu's multilingual LLM",
       "last_updated": "2026-07-31T05:17:14+00:00",
       "fallback_models": [
         "glm-4-air",
@@ -5239,7 +5262,7 @@
       "paid_models_available": true,
       "open_weight": false,
       "needs_key": true,
-      "description": "TypeSafe AI Jev System One decision API (POST /v1/systemone; US: https://api.us.typesafe.ai) \u2014 specialized decision model, not generative chat.",
+      "description": "TypeSafe AI Jev System One decision API (POST /v1/systemone; US: https://api.us.typesafe.ai) — specialized decision model, not generative chat.",
       "tier_notes": "Requires TYPESAFE_API_KEY; System One decision endpoint",
       "last_updated": "2026-12-20",
       "fallback_models": [
@@ -5297,7 +5320,7 @@
       "open_weight": false,
       "needs_key": false,
       "description": "Freebuff is an interactive CLI coding harness (no public /v1 REST API). Run `freebuff` directly in terminal or point base URL to a local OpenAI-compatible proxy (e.g. Freebuff2API).",
-      "tier_notes": "Interactive CLI harness \u2014 not a public OpenAI REST endpoint",
+      "tier_notes": "Interactive CLI harness — not a public OpenAI REST endpoint",
       "last_updated": "2026-12-26",
       "fallback_models": [
         "deepseek-v4.1-flash"
@@ -5322,8 +5345,8 @@
       "open_weight": false,
       "needs_key": false,
       "description": "Verified anonymous OpenAI-compatible endpoint requiring zero API key (default model: openai-fast).",
-      "tier_notes": "Free anonymous access; subject to upstream rate limits",
-      "last_updated": "2026-12-26",
+      "tier_notes": "Free anonymous access (1 concurrent request per network); CAT fails over to Kilo Gateway if busy",
+      "last_updated": "2026-12-27",
       "fallback_models": [
         "openai-fast"
       ],
@@ -5333,8 +5356,90 @@
       "verified_no_key": true
     },
     {
+      "id": "kilo-free",
+      "name": "Kilo Gateway (Free No-Key)",
+      "country": "International",
+      "api_endpoint": "https://api.kilo.ai/api/gateway",
+      "api_style": "openai",
+      "api_type": "rest",
+      "supports_streaming": true,
+      "supports_reasoning": true,
+      "supports_vision": true,
+      "supports_embeddings": false,
+      "supports_audio": false,
+      "openai_compatible": true,
+      "free_models_available": true,
+      "paid_models_available": false,
+      "open_weight": true,
+      "needs_key": false,
+      "description": "Free anonymous OpenAI-compatible AI gateway with 8 live-verified zero-key models (Kilo Auto, Solar Mini, Nemotron 3/3.5 Free, Beam, Glyph, OpenRouter Free).",
+      "tier_notes": "Free anonymous tier — zero API key required; auto-failover across free models enabled",
+      "last_updated": "2026-12-27",
+      "fallback_models": [
+        "kilo-auto/free",
+        "upstage/solar-mini-4-5-free",
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "reflection/beam-contributor",
+        "nvidia/nemotron-3.5-lightning:free",
+        "stealth/glyph-cluster",
+        "nvidia/nemotron-3.5-super-vl:free",
+        "openrouter/free"
+      ],
+      "default_model": "kilo-auto/free",
+      "status": "online",
+      "verification_status": "verified",
+      "verified_no_key": true
+    },
+    {
+      "id": "ovhcloud-free",
+      "name": "OVHcloud AI Endpoints (Free No-Key)",
+      "country": "France",
+      "company": "OVHcloud",
+      "api_endpoint": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+      "api_style": "openai",
+      "api_type": "rest",
+      "supports_model_listing": true,
+      "supports_streaming": true,
+      "supports_reasoning": true,
+      "supports_vision": true,
+      "supports_embeddings": false,
+      "supports_audio": false,
+      "openai_compatible": true,
+      "free_models_available": true,
+      "paid_models_available": false,
+      "open_weight": true,
+      "needs_key": false,
+      "description": "Trusted European GDPR cloud with 18 live-verified zero-key models (Qwen 3.8/3.6/3.5, DeepSeek V4.1 Flash, Llama 3.3 70B, GPT-OSS 120B, Gemma 4, Mistral Small 3.2, Nemotron 3).",
+      "tier_notes": "Anonymous GDPR EU cloud: 2 RPM/IP/model & MAX 1,000-CHAR total prompt cap (longer prompts auto-failover to Kilo/OpenCode); free key raises both caps",
+      "last_updated": "2026-12-27",
+      "fallback_models": [
+        "Qwen3.8-27B",
+        "gemma-4-26b-a4b",
+        "Meta-Llama-3_3-70B-Instruct",
+        "DeepSeek-V4.1-Flash-1017",
+        "gpt-oss-120b",
+        "gpt-oss-20b",
+        "Mistral-Small-3.2-24B-Instruct-2506",
+        "nemotron3-omni-30b",
+        "nemotron3-nano-30b",
+        "qwen3.6-35b-a3b",
+        "Qwen3.6-27B",
+        "Qwen3.5-397B-A17B",
+        "Qwen3.5-9B",
+        "qwen3-vl-30b-a3b",
+        "Qwen2.5-VL-72B-Instruct",
+        "laguna-xs-2.1",
+        "Olala-v1.0-mini-7A1B",
+        "Olala-v1.0-summarise"
+      ],
+      "default_model": "Qwen3.8-27B",
+      "status": "online",
+      "verification_status": "verified",
+      "verified_no_key": true
+    },
+    {
       "id": "opencode",
-      "name": "OpenCode Harness",
+      "name": "OpenCode Harness (Local CLI · 14 Active Models)",
       "country": "International",
       "api_endpoint": "https://opencode.ai/zen/v1",
       "api_style": "openai",
@@ -5349,17 +5454,133 @@
       "paid_models_available": true,
       "open_weight": true,
       "needs_key": false,
-      "description": "OpenCode multi-provider CLI harness supporting 200+ BYOK providers, Ollama, and Zen models.",
-      "tier_notes": "Multi-provider BYOK harness with free Zen models where available",
-      "last_updated": "2026-12-20",
+      "description": "Runs your locally installed OpenCode CLI (`opencode run`) directly inside CAT CLI with live active model discovery including DeepSeek V4.1 Flash Free.",
+      "tier_notes": "Free local CLI harness — zero API key; auto-reads live active models via `opencode models`",
+      "last_updated": "2026-12-27",
       "fallback_models": [
-        "opencode-auto",
-        "big-pickle",
-        "deepseek-v4.1-flash"
+        "opencode/deepseek-v4.1-flash-free",
+        "opencode/big-pickle",
+        "opencode/nemotron-3.5-lightning-free",
+        "opencode/nemotron-3.5-super-vl-free",
+        "opencode/mimo-v2.6-flash-free",
+        "opencode/flint-v1.1-free",
+        "opencode/hy4-flash-free",
+        "opencode/iceman-free",
+        "opencode/muse-ember-1.1-free",
+        "omniroute/oc/deepseek-v4-flash-free",
+        "omniroute/oc/big-pickle",
+        "omniroute/oc/hy3-free",
+        "omniroute/oc/mimo-v2.5-free",
+        "omniroute/oc/nemotron-3-ultra-free"
       ],
-      "default_model": "opencode-auto"
+      "default_model": "opencode/deepseek-v4.1-flash-free",
+      "status": "online",
+      "verification_status": "verified",
+      "verified_no_key": true
+    },
+    {
+      "id": "docker-model-runner",
+      "name": "Docker Model Runner (Local)",
+      "country": "International",
+      "api_endpoint": "http://localhost:12434/engines/llama.cpp/v1",
+      "api_style": "openai",
+      "supports_model_listing": true,
+      "supports_streaming": true,
+      "supports_vision": true,
+      "supports_embeddings": false,
+      "supports_audio": false,
+      "supports_reasoning": true,
+      "openai_compatible": true,
+      "free_models_available": true,
+      "paid_models_available": false,
+      "open_weight": true,
+      "needs_key": false,
+      "description": "Local OpenAI-compatible inference engine built into Docker Desktop (port 12434).",
+      "tier_notes": "Local daemon — start Docker Model Runner first; auto-detected when running",
+      "last_updated": "2026-12-27",
+      "fallback_models": [
+        "ai/llama3.2",
+        "ai/qwen3",
+        "ai/gemma3"
+      ],
+      "default_model": "ai/llama3.2"
+    },
+    {
+      "id": "mlx-lm",
+      "name": "MLX-LM Server (Local Apple Silicon)",
+      "country": "International",
+      "api_endpoint": "http://localhost:8080/v1",
+      "api_style": "openai",
+      "supports_model_listing": true,
+      "supports_streaming": true,
+      "supports_vision": false,
+      "supports_embeddings": false,
+      "supports_audio": false,
+      "supports_reasoning": true,
+      "openai_compatible": true,
+      "free_models_available": true,
+      "paid_models_available": false,
+      "open_weight": true,
+      "needs_key": false,
+      "description": "Apple Silicon local OpenAI-compatible server powered by MLX (`mlx_lm.server`, port 8080).",
+      "tier_notes": "Local daemon — macOS Apple Silicon; auto-detected when running",
+      "last_updated": "2026-12-27",
+      "fallback_models": [
+        "mlx-community/Llama-3.2-3B-Instruct-4bit"
+      ],
+      "default_model": "mlx-community/Llama-3.2-3B-Instruct-4bit"
+    },
+    {
+      "id": "lemonade-local",
+      "name": "Lemonade Server (Local NPU/GPU)",
+      "country": "International",
+      "api_endpoint": "http://localhost:8000/api/v1",
+      "api_style": "openai",
+      "supports_model_listing": true,
+      "supports_streaming": true,
+      "supports_vision": true,
+      "supports_embeddings": false,
+      "supports_audio": false,
+      "supports_reasoning": true,
+      "openai_compatible": true,
+      "free_models_available": true,
+      "paid_models_available": false,
+      "open_weight": true,
+      "needs_key": false,
+      "description": "AMD Lemonade local OpenAI-compatible NPU/GPU/CPU server (port 8000, /api/v1).",
+      "tier_notes": "Local daemon — auto-detected when running on localhost:8000/api/v1",
+      "last_updated": "2026-12-27",
+      "fallback_models": [
+        "Qwen3-8B-GGUF"
+      ],
+      "default_model": "Qwen3-8B-GGUF"
+    },
+    {
+      "id": "ramalama",
+      "name": "Ramalama (Local Container AI)",
+      "country": "International",
+      "api_endpoint": "http://localhost:8080/v1",
+      "api_style": "openai",
+      "supports_model_listing": true,
+      "supports_streaming": true,
+      "supports_vision": false,
+      "supports_embeddings": false,
+      "supports_audio": false,
+      "supports_reasoning": true,
+      "openai_compatible": true,
+      "free_models_available": true,
+      "paid_models_available": false,
+      "open_weight": true,
+      "needs_key": false,
+      "description": "Container-isolated local model server (`ramalama serve`, port 8080).",
+      "tier_notes": "Local daemon — auto-detected when running on localhost:8080",
+      "last_updated": "2026-12-27",
+      "fallback_models": [
+        "llama3.2"
+      ],
+      "default_model": "llama3.2"
     }
   ],
-  "total_providers": 211,
-  "last_updated": "2026-12-26"
+  "total_providers": 217,
+  "last_updated": "2026-12-27"
 }

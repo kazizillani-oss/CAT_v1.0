@@ -1084,6 +1084,83 @@ if TEXTUAL_AVAILABLE:
                 except Exception:
                     pass
 
+    class _DiffPane(Vertical):
+        """Sleek borderless inline Diff View inside EditorPane (supports active File & All workspace changes)."""
+
+        def __init__(self):
+            super().__init__(id="cct-editor-diff")
+            self._scope = "all"  # "all" | "file"
+
+        def compose(self):
+            with Horizontal(id="cct-editor-diff-bar"):
+                yield Static("± Diff View", id="cct-editor-diff-title")
+                yield Static("⇄", id="cct-diff-pane-scope", classes="cct-tb-icon")
+                yield Static("↻", id="cct-diff-pane-refresh", classes="cct-tb-icon")
+                yield Static("✕", id="cct-diff-pane-close", classes="cct-tb-close")
+            with VerticalScroll(id="cct-editor-diff-scroll"):
+                yield Static("", id="cct-editor-diff-body")
+
+        def on_mount(self):
+            try:
+                self.query_one("#cct-diff-pane-scope", Static).tooltip = "Toggle File / All Changes"
+                self.query_one("#cct-diff-pane-refresh", Static).tooltip = "Refresh Diffs"
+                self.query_one("#cct-diff-pane-close", Static).tooltip = "Close Diff View"
+            except Exception:
+                pass
+
+        def render_diffs(self, items, scope: str = "all"):
+            self._scope = scope
+            from rich.text import Text
+            try:
+                from . import theme_css as _tc
+                acc_h = _tc.current_hex("accent") or "#7aa2f7"
+            except Exception:
+                acc_h = "#7aa2f7"
+            total_add = 0
+            total_del = 0
+            body = Text(no_wrap=True)
+            for it in items:
+                lbl = it.get("label") or os.path.basename(it.get("path") or "")
+                dl = it.get("diff_lines") or []
+                f_add = sum(1 for ln in dl if ln.startswith("+") and not ln.startswith("+++"))
+                f_del = sum(1 for ln in dl if ln.startswith("-") and not ln.startswith("---"))
+                total_add += f_add
+                total_del += f_del
+                src_tag = it.get("source", "")
+                body.append(f"── {lbl}  ", style=f"bold {acc_h}")
+                body.append(f"+{f_add} ", style="bold #4ade80")
+                body.append(f"-{f_del} ", style="bold #f87171")
+                if src_tag:
+                    body.append(src_tag, style="dim")
+                body.append("\n")
+                for ln in dl[:180]:
+                    if ln.startswith("+++") or ln.startswith("---"):
+                        body.append(ln + "\n", style="dim")
+                    elif ln.startswith("@@"):
+                        body.append(ln + "\n", style="bold cyan")
+                    elif ln.startswith("+"):
+                        body.append(ln + "\n", style="#4ade80")
+                    elif ln.startswith("-"):
+                        body.append(ln + "\n", style="#f87171")
+                    else:
+                        body.append(ln + "\n")
+                body.append("\n")
+            if not items:
+                body.append("No changes detected across workspace.", style="dim")
+            scope_lbl = "All Changes" if scope == "all" else "Active File"
+            fword = "file" if len(items) == 1 else "files"
+            title = Text.assemble(
+                (f"± {scope_lbl} · {len(items)} {fword} · ", "bold"),
+                (f"+{total_add}", "bold #4ade80"),
+                (" ", ""),
+                (f"-{total_del}", "bold #f87171"),
+            )
+            try:
+                self.query_one("#cct-editor-diff-title", Static).update(title)
+                self.query_one("#cct-editor-diff-body", Static).update(body)
+            except Exception:
+                pass
+
     class EditorPane(Vertical):
         """Tabbed multi-file editor. One TabPane per open file, each
         holding one `TextArea.code_editor()` keyed by absolute path so
@@ -1123,6 +1200,8 @@ if TEXTUAL_AVAILABLE:
             self._highlighting_warned = False
             self._wrap_on = True
             self._preview_on = False
+            self._diff_on = False
+            self._diff_scope = "all"
             # Gesture double-click tracking
             self._last_click_time = 0
             self._last_click_target = None
@@ -1148,28 +1227,44 @@ if TEXTUAL_AVAILABLE:
 
         def compose(self):
             with Horizontal(id="cct-editor-toolbar"):
-                yield Static(_safe_glyph("← Back to CAT", "<- Back"), id="cct-tb-back", classes="cct-tb-back")
+                yield Static(_safe_glyph("←", "<-"), id="cct-tb-back", classes="cct-tb-icon cct-tb-back")
                 yield Static("", id="cct-tb-file", classes="cct-tb-file")
                 yield Static("", id="cct-tb-language", classes="cct-tb-pill")
                 yield Static("UTF-8", id="cct-tb-encoding", classes="cct-tb-pill")
                 yield Static("", id="cct-tb-pos", classes="cct-tb-pill")
                 yield Static("", id="cct-tb-spaces", classes="cct-tb-pill")
-                yield Static("", id="cct-tb-modified", classes="cct-tb-pill")
-                # Web preview controls — ▷ and ⿻ only for web-previewable files
-                yield Static("\u25b7", id="cct-tb-run",
-                             classes="cct-tb-pill cct-tb-run")
-                yield Static("\u2ffb", id="cct-tb-split",
-                             classes="cct-tb-pill cct-tb-split")
-                yield Static("Wrap", id="cct-tb-wrap", classes="cct-tb-pill")
-                yield Static("Preview", id="cct-tb-preview", classes="cct-tb-pill")
-                yield Static("Close", id="cct-tb-close", classes="cct-tb-close")
+                yield Static("", id="cct-tb-modified", classes="cct-tb-icon")
+                # Compact icon-first action controls (with clear tooltips!)
+                yield Static("±", id="cct-tb-diff", classes="cct-tb-icon")
+                yield Static("↩", id="cct-tb-wrap", classes="cct-tb-icon")
+                yield Static("◉", id="cct-tb-preview", classes="cct-tb-icon")
+                yield Static("▶", id="cct-tb-run", classes="cct-tb-icon cct-tb-run")
+                yield Static("⤢", id="cct-tb-split", classes="cct-tb-icon cct-tb-split")
+                yield Static(_safe_glyph("💾", "S"), id="cct-tb-save", classes="cct-tb-icon")
+                yield Static("✕", id="cct-tb-close", classes="cct-tb-close")
             with TabbedContent(id="cct-editor-tabs"):
                 yield TabPane("Editor", Static(
                     "Open a file from the Explorer to start editing.",
                     classes="cct-editor-placeholder"), id="tab-welcome")
             yield _PreviewPane()
+            yield _DiffPane()
 
         def on_mount(self):
+            for _sel, _tip in (
+                ("#cct-tb-back", "Back to Chat"),
+                ("#cct-tb-diff", "Toggle Live Diff View (File / All)"),
+                ("#cct-tb-wrap", "Toggle Soft Wrap"),
+                ("#cct-tb-preview", "Toggle Markdown Preview"),
+                ("#cct-tb-run", "Run / Live Preview in CAT Browser"),
+                ("#cct-tb-split", "Maximize / Restore Editor"),
+                ("#cct-tb-save", "Save File (Ctrl+S)"),
+                ("#cct-tb-close", "Close Active Tab (Ctrl+W)"),
+                ("#cct-tb-modified", "Unsaved Changes"),
+            ):
+                try:
+                    self.query_one(_sel, Static).tooltip = _tip
+                except Exception:
+                    pass
             self._refresh_toolbar()
 
         def retheme(self):
@@ -1513,9 +1608,9 @@ if TEXTUAL_AVAILABLE:
                 icon = get_file_icon(area.path)
                 self._update_tb_item("#cct-tb-file", f"{icon} {os.path.basename(area.path)}", tooltip=area.path)
                 self._update_tb_item("#cct-tb-language", self._language_label(area.language))
-                self._update_tb_item("#cct-tb-pos", f"Ln {row + 1}, Col {col + 1}")
-                self._update_tb_item("#cct-tb-spaces", f"Spaces: {getattr(area, 'indent_width', 4)}")
-                self._update_tb_item("#cct-tb-modified", "\u25cf Modified" if dirty else "")
+                self._update_tb_item("#cct-tb-pos", f"{row + 1}:{col + 1}")
+                self._update_tb_item("#cct-tb-spaces", f"T:{getattr(area, 'indent_width', 4)}")
+                self._update_tb_item("#cct-tb-modified", "●" if dirty else "")
 
                 # Ensure code pills visible again (only on path / tab switch)
                 cur_path = getattr(area, "path", None)
@@ -1553,14 +1648,15 @@ if TEXTUAL_AVAILABLE:
                             back_pill.display = False
                             split_pill.display = True
                             close_pill.display = True
-                            close_pill.update("Close")
+                            close_pill.update("✕")
                             close_pill.tooltip = "Close Editor & Return to CAT"
                             try:
                                 shell = self.app.query_one("#cct-workspace")
                                 is_fs = getattr(shell, "fullscreen", False)
-                                split_pill.tooltip = "Restore Split View (⿻)" if is_fs else "Maximize Editor (⿻)"
+                                split_pill.update("⤡" if is_fs else "⤢")
+                                split_pill.tooltip = "Restore Split View" if is_fs else "Maximize Editor"
                             except Exception:
-                                split_pill.tooltip = "Maximize / Restore Editor (⿻)"
+                                split_pill.tooltip = "Maximize / Restore Editor"
                         is_web = is_web_previewable(area.path)
                         run_pill.display = bool(is_web)
                         try:
@@ -1574,37 +1670,34 @@ if TEXTUAL_AVAILABLE:
                 self._update_view_pills(area)
                 if getattr(self, "_preview_on", False):
                     self._refresh_preview(area)
+                if getattr(self, "_diff_on", False):
+                    self._refresh_inline_diff()
             except Exception:
                 pass
 
         def _apply_toolbar_compaction(self):
-            """v0.7.10: the right pane is now user-resizable down to ~24
-            columns — the status row MUST compress instead of pushing the
-            ▷ / ⿻ / ✕ controls past the visible edge (they'd become
-            unclickable). Informational pills collapse first; file name ·
-            ▷ · ⿻ · ✕ always survive. Re-applied on every toolbar refresh AND
-            on pane resize."""
+            """Ultra-responsive icon-first toolbar compaction down to 24 cols."""
             try:
                 bar_w = self.size.width or 100
-                compact = bar_w < 72    # drop language/encoding/pos/spaces
-                tiny = bar_w < 54       # additionally drop Wrap/Preview/Mod
-                # ▷ and ⿻ are never hidden by compaction — they are primary tab controls
-                for sel, hidden in (("#cct-tb-language", compact),
-                                    ("#cct-tb-encoding", compact),
-                                    ("#cct-tb-pos", compact),
+                compact = bar_w < 84    # hide encoding & tab size
+                narrow = bar_w < 64     # hide language & cursor pos
+                tiny = bar_w < 44       # keep file + diff + save + close only
+                for sel, hidden in (("#cct-tb-encoding", compact),
                                     ("#cct-tb-spaces", compact),
-                                    ("#cct-tb-modified", tiny),
+                                    ("#cct-tb-language", narrow),
+                                    ("#cct-tb-pos", narrow),
                                     ("#cct-tb-wrap", tiny),
                                     ("#cct-tb-preview", tiny)):
                     try:
                         self.query_one(sel, Static).display = not hidden
                     except Exception:
                         pass
-                # Ensure close and web controls stay visible
-                try:
-                    self.query_one("#cct-tb-close", Static).display = True
-                except Exception:
-                    pass
+                # Primary icon controls stay reachable at every width!
+                for sel in ("#cct-tb-diff", "#cct-tb-save", "#cct-tb-close"):
+                    try:
+                        self.query_one(sel, Static).display = True
+                    except Exception:
+                        pass
             except Exception:
                 pass
 
@@ -1630,7 +1723,8 @@ if TEXTUAL_AVAILABLE:
                 self._last_tb_values["_wrap_state"] = new_wrap
                 self._wrap_on = new_wrap
                 try:
-                    wrap_pill.update(f"Wrap: {'On' if self._wrap_on else 'Off'}")
+                    wrap_pill.update("↩")
+                    wrap_pill.tooltip = f"Soft Wrap: {'On' if self._wrap_on else 'Off'}"
                     wrap_pill.set_class(self._wrap_on, "-on")
                 except Exception:
                     pass
@@ -1639,6 +1733,12 @@ if TEXTUAL_AVAILABLE:
                 try:
                     preview_pill = self.query_one("#cct-tb-preview", Static)
                     preview_pill.set_class(self._preview_on, "-on")
+                except Exception:
+                    pass
+            if self._last_tb_values.get("_diff_state") != self._diff_on:
+                self._last_tb_values["_diff_state"] = self._diff_on
+                try:
+                    self.query_one("#cct-tb-diff", Static).set_class(self._diff_on, "-on")
                 except Exception:
                     pass
 
@@ -1668,6 +1768,63 @@ if TEXTUAL_AVAILABLE:
                 pane.set_source(area.text)
             except Exception:
                 pane.set_source("", "Preview unavailable.")
+
+        def _toggle_diff_pane(self, force_open: bool | None = None, scope: str | None = None):
+            if scope:
+                self._diff_scope = scope
+            self._diff_on = (not self._diff_on) if force_open is None else bool(force_open)
+            try:
+                pane = self.query_one(_DiffPane)
+                pane.display = self._diff_on
+                pane.styles.height = "1fr"
+                pane.styles.max_height = "100%"
+            except Exception:
+                pass
+            try:
+                tabs = self.query_one("#cct-editor-tabs")
+                tabs.display = not self._diff_on
+            except Exception:
+                pass
+            try:
+                self.query_one("#cct-tb-diff", Static).set_class(self._diff_on, "-on")
+            except Exception:
+                pass
+            if self._diff_on:
+                self._refresh_inline_diff()
+
+        def _refresh_inline_diff(self):
+            try:
+                pane = self.query_one(_DiffPane)
+                if not self._diff_on:
+                    pane.display = False
+                    return
+                pane.display = True
+                from .diff_panel import collect_workspace_diffs
+                open_cur = {}
+                try:
+                    tabs = self.query_one(TabbedContent)
+                    for p, tid in list(self._open_paths.items()):
+                        tp = tabs.get_pane(tid)
+                        ta = next(iter(tp.query(TextArea)), None)
+                        if ta is not None:
+                            open_cur[p] = ta.text
+                except Exception:
+                    pass
+                ws_root = os.getcwd()
+                try:
+                    sh = self.app.query_one("#cct-workspace")
+                    ws_root = getattr(sh, "workspace_root", None) or ws_root
+                except Exception:
+                    pass
+                items = collect_workspace_diffs(ws_root, self._original_content, open_cur)
+                if self._diff_scope == "file":
+                    area = self.active_text_area()
+                    active_p = os.path.abspath(getattr(area, "path", "")) if (area and getattr(area, "path", None)) else ""
+                    if active_p:
+                        items = [it for it in items if os.path.normcase(it.get("path", "")) == os.path.normcase(active_p)]
+                pane.render_diffs(items, scope=self._diff_scope)
+            except Exception:
+                pass
 
         def _toggle_wrap(self, area):
             try:
@@ -1773,6 +1930,27 @@ if TEXTUAL_AVAILABLE:
                 return
             if widget_id == "cct-tb-preview":
                 self._toggle_preview(self.active_text_area())
+                return
+            if widget_id == "cct-tb-diff":
+                event.stop()
+                self._toggle_diff_pane()
+                return
+            if widget_id == "cct-tb-save":
+                event.stop()
+                self.save_active()
+                return
+            if widget_id == "cct-diff-pane-scope":
+                event.stop()
+                self._diff_scope = "file" if self._diff_scope == "all" else "all"
+                self._refresh_inline_diff()
+                return
+            if widget_id == "cct-diff-pane-refresh":
+                event.stop()
+                self._refresh_inline_diff()
+                return
+            if widget_id == "cct-diff-pane-close":
+                event.stop()
+                self._toggle_diff_pane(force_open=False)
                 return
             if widget_id == "cct-tb-run":
                 self.action_show_preview()

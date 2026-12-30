@@ -33,8 +33,33 @@ TEXTUAL_AVAILABLE = True
 try:
     from textual.widgets import Static
     from textual.containers import Vertical
+    from textual.strip import Strip as _Strip
+    from rich.segment import Segment as _Segment
+    from rich.style import Style as _Style
+    from . import theme_css as _theme_css
 except Exception:
     TEXTUAL_AVAILABLE = False
+    _Strip = None
+    _Segment = None
+    _Style = None
+    _theme_css = None
+
+_VBAR_CACHE = {}
+_HBAR_CACHE = {}
+
+
+def _rz_hex_rgb(h):
+    s = (h or "#1c1f2b").strip().lstrip("#")
+    if len(s) == 3:
+        s = "".join(c * 2 for c in s)
+    if len(s) != 6:
+        return (28, 31, 43)
+    return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+
+
+def _rz_mix(a, b, t):
+    it = 1.0 - t
+    return f"#{int(a[0]*it + b[0]*t):02x}{int(a[1]*it + b[1]*t):02x}{int(a[2]*it + b[2]*t):02x}"
 
 LAYOUT_PATH = os.path.join(os.path.expanduser("~"), ".cct_ui_layout.json")
 
@@ -180,26 +205,56 @@ if TEXTUAL_AVAILABLE:
         def on_unmount(self):
             self.release_drag()
 
+    def _faded_vbar_strip(widget, y: int, accent_glow: bool = False):
+        """Render a sleek 1-col vertical divider faded smoothly at top & bottom corners into app-bg (cached)."""
+        h = max(1, int(getattr(widget.size, "height", 1) or 1))
+        bg_raw = _theme_css.current_hex("app-background") or "#1c1f2b"
+        fg_raw = (_theme_css.current_hex("accent") if accent_glow else (_theme_css.current_hex("border") or "#414868")) or "#414868"
+        ck = (h, y, bg_raw, fg_raw, accent_glow)
+        cached = _VBAR_CACHE.get(ck)
+        if cached is not None:
+            return cached
+        if len(_VBAR_CACHE) > 2048:
+            _VBAR_CACHE.clear()
+        bg = _rz_hex_rgb(bg_raw)
+        fg_target = _rz_hex_rgb(fg_raw)
+        span = float(max(2, min(6, h // 5)))
+        d = min(y, h - 1 - y)
+        t = max(0.0, min(1.0, (d + 0.5) / span))
+        fade = t * t * (3.0 - 2.0 * t)
+        peak = 0.92 if accent_glow else 0.58
+        col = _rz_mix(bg, fg_target, fade * peak)
+        ch = "│" if fade > 0.14 else " "
+        bg_hex = f"#{bg[0]:02x}{bg[1]:02x}{bg[2]:02x}"
+        out = _Strip([_Segment(ch, _Style(color=col, bgcolor=bg_hex))], 1)
+        _VBAR_CACHE[ck] = out
+        return out
+
     class ExplorerResizeHandle(_DragHandle):
-        """1-column divider between Explorer and the main area."""
+        """1-column faded divider between Explorer and the main area (60 FPS, zero-lag)."""
 
         DEFAULT_CSS = """
         ExplorerResizeHandle {
             width: 1;
             height: 100%;
-            background: $border;
-            transition: background 100ms;
+            background: transparent;
+            border: none;
         }
         ExplorerResizeHandle:hover,
         ExplorerResizeHandle.dragging {
-            background: $accent;
+            background: transparent;
         }
         """
+
+        def render_line(self, y: int):
+            glow = bool(self._dragging or self.has_pseudo_class("hover"))
+            return _faded_vbar_strip(self, y, accent_glow=glow)
 
         def __init__(self, shell, **kwargs):
             super().__init__(id="cct-explorer-resizer", **kwargs)
             self._shell = shell
             self._last_click = 0.0
+            self._last_apply_ts = 0.0
 
         def reset_to_default(self):
             """Reset explorer to default width."""
@@ -207,8 +262,6 @@ if TEXTUAL_AVAILABLE:
                 self._shell.explorer.set_width(EXPLORER_DEFAULT_WIDTH)
                 self._shell.sync_resizer()
                 self._persist()
-                if not self._shell._fullscreen:
-                    self._shell._relayout()
             except Exception:
                 pass
 
@@ -229,11 +282,10 @@ if TEXTUAL_AVAILABLE:
 
         def _apply(self, event):
             now = time.monotonic()
-            last = getattr(self, "_last_apply_ts", 0.0)
-            if (now - last) < 0.045:
+            if (now - self._last_apply_ts) < 0.016:
                 self._pending_event = event
                 if getattr(self, "_throttle_timer", None) is None:
-                    self._throttle_timer = self.set_timer(0.05, self._flush_pending)
+                    self._throttle_timer = self.set_timer(0.018, self._flush_pending)
                 return
             self._last_apply_ts = now
             self._pending_event = None
@@ -243,13 +295,9 @@ if TEXTUAL_AVAILABLE:
             new_w = self._clamp(target)
             if new_w == explorer.width:
                 return
+            # Mutate ONLY explorer width during live drag — skip full _relayout() / dashboard
+            # sky+terrain rebuild until mouse-up so dragging stays silky 60 FPS!
             explorer.set_width(new_w)
-            self._shell.sync_resizer()
-            try:
-                if not self._shell._fullscreen:
-                    self._shell._relayout()
-            except Exception:
-                pass
 
         def _flush_pending(self):
             self._throttle_timer = None
@@ -261,6 +309,11 @@ if TEXTUAL_AVAILABLE:
 
         def _persist(self):
             save_layout(explorer_width=self._shell.explorer.width)
+            try:
+                if not self._shell._fullscreen:
+                    self._shell._relayout()
+            except Exception:
+                pass
 
     class ComposerResizeHandle(_DragHandle):
         """Subtle full-width grip between chat history and composer."""
@@ -272,7 +325,7 @@ if TEXTUAL_AVAILABLE:
             color: $text-faint;
             content-align: center middle;
             background: transparent;
-            transition: color 100ms;
+            transition: none;
         }
         ComposerResizeHandle:hover,
         ComposerResizeHandle.dragging {
@@ -286,6 +339,35 @@ if TEXTUAL_AVAILABLE:
         def __init__(self, shell, **kwargs):
             super().__init__(self.GRIP, id="cct-composer-resizer", **kwargs)
             self._shell = shell
+
+        def render_line(self, y: int):
+            w = max(1, int(getattr(self.size, "width", 1) or 1))
+            glow = bool(self._dragging or self.has_pseudo_class("hover"))
+            bg_raw = _theme_css.current_hex("app-background") or "#1c1f2b"
+            fg_raw = (_theme_css.current_hex("accent") if glow else (_theme_css.current_hex("border") or "#414868")) or "#414868"
+            ck = (w, bg_raw, fg_raw, glow)
+            cached = _HBAR_CACHE.get(ck)
+            if cached is not None:
+                return cached
+            if len(_HBAR_CACHE) > 256:
+                _HBAR_CACHE.clear()
+            bg = _rz_hex_rgb(bg_raw)
+            fg_t = _rz_hex_rgb(fg_raw)
+            bg_hex = f"#{bg[0]:02x}{bg[1]:02x}{bg[2]:02x}"
+            span = float(max(3, min(14, w // 4)))
+            mid = w // 2
+            peak = 0.90 if glow else 0.45
+            segs = []
+            for x in range(w):
+                d = min(x, w - 1 - x)
+                t = max(0.0, min(1.0, (d + 0.5) / span))
+                fade = t * t * (3.0 - 2.0 * t)
+                col = _rz_mix(bg, fg_t, fade * peak)
+                ch = "·" if (x % 4 == 0 and mid - 6 <= x <= mid + 6) else ("─" if fade > 0.14 else " ")
+                segs.append(_Segment(ch, _Style(color=col, bgcolor=bg_hex)))
+            out = _Strip(segs, w)
+            _HBAR_CACHE[ck] = out
+            return out
 
         def reset_to_default(self):
             """Reset composer to normal default compact height."""
@@ -355,10 +437,10 @@ if TEXTUAL_AVAILABLE:
         def _apply(self, event):
             now = time.monotonic()
             last = getattr(self, "_last_apply_ts", 0.0)
-            if (now - last) < 0.045:
+            if (now - last) < 0.016:
                 self._pending_event = event
                 if getattr(self, "_throttle_timer", None) is None:
-                    self._throttle_timer = self.set_timer(0.05, self._flush_pending)
+                    self._throttle_timer = self.set_timer(0.018, self._flush_pending)
                 return
             self._last_apply_ts = now
             self._pending_event = None
@@ -367,37 +449,19 @@ if TEXTUAL_AVAILABLE:
                 composer = self._shell.query_one(StickyComposer)
             except Exception:
                 return
-            # Derive the new height from the MAIN COLUMN's static
-            # geometry (never from the composer's live region — reading
-            # a widget you are simultaneously resizing feeds the next
-            # layout pass back into the math and oscillates).
             try:
                 main = self._shell.query_one("#cct-workspace-main", Vertical)
                 main_bottom = main.region.y + main.region.height
             except Exception:
                 return
             lo, hi = self._bounds()
-            # Rows reserved below the drag point: the grip row itself +
-            # the composer's bottom margin. Height grows as the handle
-            # is dragged up, shrinks as it is dragged down.
             target = int(main_bottom - COMPOSER_MARGIN_ROWS - event.screen_y)
             new_h = None if target <= lo else max(lo, min(hi, target))
             if getattr(composer, "_explicit_height", None) == new_h:
                 return
+            # Mutate ONLY composer height during live drag (60 FPS, zero relayout/dashboard thrash).
+            # Full _do_resize_layout() + dashboard re-fit run once on mouse-up in _persist().
             composer.set_explicit_height(new_h)
-            try:
-                self._shell._do_resize_layout()
-            except Exception:
-                pass
-            try:
-                conv = self._shell.query_one("#cct-conversation")
-                if conv and getattr(conv, "_dashboard", None):
-                    if hasattr(self, "call_after_refresh"):
-                        self.call_after_refresh(conv._dashboard.fit_to_viewport)
-                    else:
-                        conv._dashboard.fit_to_viewport()
-            except Exception:
-                pass
 
         def _flush_pending(self):
             self._throttle_timer = None
@@ -415,29 +479,44 @@ if TEXTUAL_AVAILABLE:
                 return
             h = getattr(composer, "_explicit_height", None)
             save_layout(composer_height=h)
+            try:
+                self._shell._do_resize_layout()
+            except Exception:
+                pass
+            try:
+                conv = self._shell.query_one("#cct-conversation")
+                if conv and getattr(conv, "_dashboard", None):
+                    if hasattr(self, "call_after_refresh"):
+                        self.call_after_refresh(conv._dashboard.fit_to_viewport)
+                    else:
+                        conv._dashboard.fit_to_viewport()
+            except Exception:
+                pass
 
     class RightPaneResizeHandle(_DragHandle):
-        """v0.7.10: 1-column divider between the CHAT column and the
-        CODE / PREVIEW pane. Drag left => right pane wider, right =>
-        narrower. Mirrors ExplorerResizeHandle's contract and persists
-        to the same layout file (rightpane_width)."""
+        """v0.7.10: 1-column faded divider between CHAT and CODE / PREVIEW pane (60 FPS)."""
 
         DEFAULT_CSS = """
         RightPaneResizeHandle {
             width: 1;
             height: 100%;
-            background: $border;
-            transition: background 100ms;
+            background: transparent;
+            border: none;
         }
         RightPaneResizeHandle:hover,
         RightPaneResizeHandle.dragging {
-            background: $accent;
+            background: transparent;
         }
         """
+
+        def render_line(self, y: int):
+            glow = bool(self._dragging or self.has_pseudo_class("hover"))
+            return _faded_vbar_strip(self, y, accent_glow=glow)
 
         def __init__(self, shell, **kwargs):
             super().__init__(id="cct-rightpane-resizer", **kwargs)
             self._shell = shell
+            self._last_apply_ts = 0.0
 
         def _clamp(self, width):
             total = max(20, self._shell.size.width) if self._shell.is_attached \
@@ -448,24 +527,21 @@ if TEXTUAL_AVAILABLE:
 
         def _apply(self, event):
             now = time.monotonic()
-            last = getattr(self, "_last_apply_ts", 0.0)
-            if (now - last) < 0.045:
+            if (now - self._last_apply_ts) < 0.016:
                 self._pending_event = event
                 if getattr(self, "_throttle_timer", None) is None:
-                    self._throttle_timer = self.set_timer(0.05, self._flush_pending)
+                    self._throttle_timer = self.set_timer(0.018, self._flush_pending)
                 return
             self._last_apply_ts = now
             self._pending_event = None
             pane = self._shell.right_pane
             if pane is None:
                 return
-            # Width grows as the handle moves LEFT of its own right edge.
             right_edge = pane.region.x + pane.region.width
             target = self._clamp(right_edge - event.screen_x)
             if target == getattr(self._shell, "_rightpane_width", None):
                 return
             self._shell.set_right_width(target)
-            self._shell.sync_right_resizer()
 
         def _flush_pending(self):
             self._throttle_timer = None
@@ -476,61 +552,82 @@ if TEXTUAL_AVAILABLE:
                 self._apply(ev)
 
         def _persist(self):
-            # The shell remembers the last clamped width — never depend
-            # on a layout pass having landed for the live region read.
             save_layout(rightpane_width=getattr(self._shell,
                                                 "_rightpane_width", None))
+            try:
+                if not self._shell._fullscreen:
+                    self._shell._relayout()
+            except Exception:
+                pass
 
     class SplitPreviewResizer(_DragHandle):
-        """v0.7.9 split view divider between editor and preview inside right pane.
-        Drag left => preview wider, right => editor wider. Only visible in SPLIT mode."""
+        """v0.7.9 faded split view divider between editor and preview inside right pane (60 FPS)."""
 
         DEFAULT_CSS = """
         SplitPreviewResizer {
             width: 1;
             height: 100%;
-            background: $border;
-            transition: background 100ms;
+            background: transparent;
+            border: none;
         }
         SplitPreviewResizer:hover,
         SplitPreviewResizer.dragging {
-            background: $accent;
+            background: transparent;
         }
         """
+
+        def render_line(self, y: int):
+            glow = bool(self._dragging or self.has_pseudo_class("hover"))
+            return _faded_vbar_strip(self, y, accent_glow=glow)
 
         def __init__(self, shell, **kwargs):
             super().__init__(id="cct-split-resizer", **kwargs)
             self._shell = shell
+            self._last_apply_ts = 0.0
+            self._last_ed_w = None
 
         def _apply(self, event):
-            # Adjust split ratio based on handle position inside right pane
+            now = time.monotonic()
+            if (now - self._last_apply_ts) < 0.016:
+                self._pending_event = event
+                if getattr(self, "_throttle_timer", None) is None:
+                    self._throttle_timer = self.set_timer(0.018, self._flush_pending)
+                return
+            self._last_apply_ts = now
+            self._pending_event = None
             right = self._shell.right_pane
             if right is None:
                 return
-            # Right pane's left edge
-            left_edge = right.region.x if right.region.x >=0 else 0
+            left_edge = right.region.x if right.region.x >= 0 else 0
             total_w = max(20, right.region.width)
-            # Position of handle relative to right pane left
             pos = event.screen_x - left_edge
-            # Clamp so both editor and preview keep min width
             min_w = 12
             pos = max(min_w, min(total_w - min_w, pos))
             ratio = pos / max(1, total_w)
-            # Apply as widths to editor and preview
+            ed_w = max(min_w, int(total_w * ratio))
+            if ed_w == self._last_ed_w:
+                return
+            self._last_ed_w = ed_w
             try:
                 editor = self._shell.editor
                 preview = self._shell.preview_panel
                 if editor and preview:
-                    # Use integer widths based on total
-                    ed_w = max(min_w, int(total_w * ratio))
-                    pv_w = max(min_w, total_w - ed_w - 1)  # -1 for handle
+                    pv_w = max(min_w, total_w - ed_w - 1)
                     editor.styles.width = ed_w
                     preview.styles.width = pv_w
             except Exception:
                 pass
 
+        def _flush_pending(self):
+            self._throttle_timer = None
+            ev = getattr(self, "_pending_event", None)
+            if ev is not None:
+                self._pending_event = None
+                self._last_apply_ts = 0.0
+                self._apply(ev)
+
         def _persist(self):
-            pass
+            self._last_ed_w = None
 
 else:
 

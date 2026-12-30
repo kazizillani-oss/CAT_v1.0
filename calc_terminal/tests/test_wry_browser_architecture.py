@@ -523,3 +523,230 @@ def test_search_engine_switcher_and_cross_platform_installers(tmp_path, monkeypa
     assert (tmp_path / ".local" / "bin" / "cat-browser").is_file()
 
 
+def test_retro_error_pages_protocol_routing_and_window_work_area(monkeypatch):
+    import socket
+    import xml.etree.ElementTree as ET
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    from calc_terminal.browser_gui import error_pages as ep
+    from calc_terminal.browser_gui import wry_browser as wb
+
+    # 1. All 3 custom protocol error pages serve 200 HTML with distinct retro BIOS/mini-game markers
+    handler = make_cat_protocol_handler()
+    for path, required in (
+        ("offline.html", ("MONO-58", "NO SIGNAL // OFFLINE", "CAT CRT RUNNER", "#000000", "makeFakeRamDump")),
+        ("error_network.html", ("VGA-COLOR", "TRAFFIC JAM // PACKET FAULT", "PACKET DODGER", "#22d3ee", "makeFakeRamDump")),
+        ("error_invalid.html", ("ARCADE-DNS", "URL NOT FOUND // 404 BIOS", "PIXEL CAT CATCH", "#a855f7", "makeFakeRamDump")),
+    ):
+        responses = []
+        handler("GET", f"cat://localhost/{path}", [], b"", lambda s, h, b: responses.append((s, h, b)))
+        status, hdrs, body = responses[-1]
+        assert status == 200
+        assert dict(hdrs).get("Content-Type", "").startswith("text/html")
+        text = body.decode("utf-8")
+        for tok in required:
+            assert tok in text, f"Missing token {tok!r} in {path}"
+
+    # 2. classify_navigation_error distinguishes offline vs DNS invalid vs network timeout/refused
+    monkeypatch.setattr(wb, "_has_internet_access", lambda timeout=1.0: False)
+    with monkeypatch.context() as m:
+        m.setattr(socket, "getaddrinfo", lambda *a, **kw: (_ for _ in ()).throw(socket.gaierror(11001, "fail")))
+        assert wb.classify_navigation_error("https://gls.moodle.in/") == ("offline", "ERR_INTERNET_DISCONNECTED")
+
+    monkeypatch.setattr(wb, "_has_internet_access", lambda timeout=1.0: True)
+    with monkeypatch.context() as m:
+        m.setattr(socket, "getaddrinfo", lambda *a, **kw: (_ for _ in ()).throw(socket.gaierror(11001, "fail")))
+        assert wb.classify_navigation_error("https://gls.moodle.in/") == ("invalid", "ERR_NAME_NOT_RESOLVED")
+
+    assert wb.classify_navigation_error("https://bad host/") == ("invalid", "INVALID_URL")
+    assert wb.is_error_page_url(ep.build_error_page_url("invalid", "https://gls.moodle.in/", "ERR_NAME_NOT_RESOLVED")) is True
+    assert wb.is_error_page_url("https://catx.vercel.app/") is False
+
+    # 3. navigate_active routes blocked/malformed URLs to colorful invalid error page via native load_html
+    b = wb.CATWryBrowser.__new__(wb.CATWryBrowser)
+    b._shell_view = MagicMock()
+    b._closing = False
+    b._shell_ready = True
+    b._last_state_sig = ""
+    b.layout = "left"
+    b.agent_open = False
+    b.tm_open = False
+    b.search_engine = "duckduckgo"
+    b.tabs = [wb.TabRecord(id="t1", title="New Tab", url=wb.NEWTAB_URL)]
+    b.active_tab_id = "t1"
+    fake_wv = MagicMock()
+    b._live_views = {"t1": fake_wv}
+    b._pending_reveal = {}
+    b._tab_error_state = {}
+    b._pending_err_reapply = {}
+    b._nav_seq = {}
+    b.history = MagicMock()
+    b._content_bounds = lambda: (48.0, 44.0, 1000.0, 700.0)
+    b._mount_content_view = MagicMock()
+    b.navigate_active("view-source:https://example.com")
+    assert b._tab_error_state["t1"]["kind"] == "invalid"
+    assert b.tabs[0].url == "view-source:https://example.com"
+    assert fake_wv.load_html.call_count == 1
+    injected_html = fake_wv.load_html.call_args[0][0]
+    assert "URL NOT FOUND // 404 BIOS" in injected_html
+    assert "window.__CAT_ERR_CTX" in injected_html
+    assert b.history.record_url.call_count == 0
+    # load_html triggers on_navigation with data:text/html and about:blank — must be allowed ONLY for active error tab
+    assert b._on_content_nav("t1", "data:text/html;charset=utf-8;base64,PGh0bWw+") is True
+    assert b._on_content_nav("t1", "about:blank") is True
+    assert b._on_content_nav("other_tab", "data:text/html;charset=utf-8;base64,PGh0bWw+") is False
+    assert is_url_allowed("data:text/html,evil") is False
+
+    # 4. Native Win32 work-area maximize bounds hooks present in platform_shell.py
+    ps_src = Path("calc_terminal/browser_gui/platform_shell.py").read_text(encoding="utf-8")
+    for tok in ("_MONITORINFO", "GetMonitorInfoW", "MonitorFromWindow", "ptMaxPosition", "ptMaxSize", "_CS_DBLCLKS"):
+        assert tok in ps_src, f"Missing native window behavior token: {tok}"
+
+    # 5. SEO sitemap.xml, robots.txt, and JSON-LD cross-links valid
+    sm_path = Path("calc_terminal/web/static/sitemap.xml")
+    root = ET.fromstring(sm_path.read_text(encoding="utf-8"))
+    locs = [el.text for el in root.iter() if el.tag.endswith("loc") and el.text]
+    assert "https://catx.vercel.app/" in locs
+    assert "Sitemap: https://catx.vercel.app/sitemap.xml" in Path("calc_terminal/web/static/robots.txt").read_text(encoding="utf-8")
+    idx = Path("calc_terminal/web/static/index.html").read_text(encoding="utf-8")
+    for seo_url in (
+        "https://pypi.org/project/cct-cli/",
+        "https://www.npmjs.com/package/@fomojiauth/catcli",
+        "https://marketplace.visualstudio.com/items?itemName=KaziZillani.cat-cli",
+        "https://github.com/kazizillani-oss/CAT_v1.0",
+    ):
+        assert seo_url in idx, f"Missing SEO link in index.html: {seo_url}"
+
+    # 6. Cross-platform packaging scripts exist
+    assert Path("scripts/build_macos_dmg.sh").is_file()
+    assert Path("scripts/build_linux_app.sh").is_file()
+
+
+def test_themes_click_to_apply_hf_hub_free_provider_and_updates():
+    import asyncio
+    from calc_terminal.app import App
+    from calc_terminal.ui.app import CCTApp
+    from calc_terminal.ui.nav_screens import ThemesPanel, _ThemeRow
+    from calc_terminal.ui.releases_modal import GitHubReleasesModal, is_newer_version, restart_cat_cli
+    from calc_terminal.ui.whats_new_modal import WhatsNewModal
+    from calc_terminal.model import HuggingFaceHubScreen, ProviderScreen
+    from calc_terminal import theme
+
+    # 1. Free no-key Kilo Gateway registered with all 8 live-verified working models
+    pj = json.loads(Path("calc_terminal/providers/providers.json").read_text(encoding="utf-8"))
+    kilo = next((p for p in pj["providers"] if p.get("id") == "kilo-free"), None)
+    assert kilo is not None
+    assert kilo["needs_key"] is False
+    assert kilo["verified_no_key"] is True
+    assert "kilo-auto/free" in kilo["fallback_models"]
+    assert len(kilo["fallback_models"]) == 8
+
+    # 2. Semver & safe restart check
+    assert is_newer_version("1.0.1", "1.0.0") is True
+    assert is_newer_version("v2.0.0", "1.0.0") is True
+    assert is_newer_version("1.0.0", "1.0.0") is False
+    assert restart_cat_cli() is True
+
+    # 3. Pilot checks: Themes click-to-apply (no bottom action buttons), HF Hub footer, Update & What's New modals
+    async def _run():
+        repl = App()
+        app = CCTApp(repl, repl.history, {"solved": 0, "provider": "none", "model": "none"})
+        app._suppress_welcome_modal = True
+        chosen = []
+        async with app.run_test(size=(110, 36), headless=True) as pilot:
+            # ThemesPanel: no bottom action buttons; clicking row applies & dismisses
+            app.push_screen(ThemesPanel(theme.get_theme()), chosen.append)
+            await pilot.pause(0.15)
+            assert not app.screen.query("#themes-actions")
+            assert not app.screen.query("#themes-apply")
+            assert not app.screen.query("#themes-cancel")
+            first_row = app.screen.query(_ThemeRow).first()
+            assert first_row is not None
+            first_row.on_click(None)
+            await pilot.pause(0.15)
+            assert chosen and chosen[0] == first_row.theme_name
+
+            # ProviderScreen bottom bar includes HF Hub; HuggingFaceHubScreen has pinned #hf-actions
+            app.push_screen(ProviderScreen(embedded=True))
+            await pilot.pause(0.15)
+            assert app.screen.query("#btn-hf-hub")
+            app.pop_screen()
+
+            app.push_screen(HuggingFaceHubScreen(embedded=True))
+            await pilot.pause(0.15)
+            assert app.screen.query("#hf-actions")
+            assert app.screen.query("#btn-hf-close")
+            await pilot.click("#btn-hf-close")
+            await pilot.pause(0.1)
+
+            # WhatsNewModal & GitHubReleasesModal
+            app.push_screen(WhatsNewModal())
+            await pilot.pause(0.1)
+            assert app.screen.query("#cct-wn-updates-btn")
+            await pilot.click("#cct-wn-ok-btn")
+            await pilot.pause(0.1)
+
+            app.push_screen(GitHubReleasesModal({"online": False, "tag_name": "v1.0.0", "name": "Test", "body": "ok"}))
+            await pilot.pause(0.1)
+            assert app.screen.query("#cct-rel-update-btn")
+            assert app.screen.query("#cct-rel-restart-btn")
+            await pilot.click("#cct-rel-close-btn")
+            await pilot.pause(0.1)
+
+            from calc_terminal.ui.releases_modal import UpdateAvailableModal
+            app.push_screen(UpdateAvailableModal({
+                "pypi_version": "1.0.2",
+                "npm_version": "1.0.2-a",
+                "latest_commit": {"sha": "abc123", "short_sha": "abc123", "message": "Test push", "author": "dev", "date": "2026-12-27"},
+            }))
+            await pilot.pause(0.1)
+            assert app.screen.query("#cct-upd-install-btn")
+            assert app.screen.query("#cct-upd-restart-btn")
+            assert app.screen.query("#cct-upd-later-btn")
+            await pilot.click("#cct-upd-later-btn")
+            await pilot.pause(0.1)
+
+    asyncio.run(_run())
+    assert "Programs" in Path("packages/cat-cli/bin/cat.js").read_text(encoding="utf-8")
+
+
+def test_theme_friendly_minigames_and_clean_restart_handoff(monkeypatch):
+    from unittest.mock import MagicMock
+    from calc_terminal.browser_gui import error_pages as ep
+    from calc_terminal.browser_gui import wry_browser as wb
+    from calc_terminal.ui import releases_modal as rm
+
+    # 1. All 3 error pages adapt cleanly to Light and Dark themes
+    for kind in ("offline", "network", "invalid"):
+        light_html = ep.render_error_page(kind, "https://example.com/", "TEST", theme="light")
+        dark_html = ep.render_error_page(kind, "https://example.com/", "TEST", theme="dark")
+        assert 'data-theme="light"' in light_html
+        assert 'data-theme="dark"' in dark_html
+        assert 'html[data-theme="light"]' in light_html
+        assert 'window.__catSetTheme' in light_html
+        assert 'window.__catRefreshTheme' in light_html
+
+    # 2. theme_sync IPC updates browser theme_mode and re-themes live error-page WebViews
+    b = wb.CATWryBrowser.__new__(wb.CATWryBrowser)
+    b._closing = False
+    b.theme_mode = "dark"
+    fake_wv = MagicMock()
+    b._live_views = {"err1": fake_wv}
+    b._tab_error_state = {"err1": {"url": "https://gls.moodle.in/", "kind": "invalid", "code": "ERR_NAME_NOT_RESOLVED", "reapplied": 0}}
+    b._dispatch_ipc("theme_sync", {"theme": "light"})
+    assert b.theme_mode == "light"
+    assert any('__catSetTheme("light")' in str(c[0][0]) for c in fake_wv.eval_js.call_args_list)
+
+    # 3. restart_cat_cli(app=...) queues a clean handoff + calls app.exit() instead of spawning a competing TUI
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    fake_app = MagicMock()
+    assert rm.restart_cat_cli(app=fake_app, restart_browser=True) is True
+    assert fake_app.exit.call_count == 1
+    req = rm.consume_restart_request()
+    assert req is not None and req["restart_browser"] is True
+    assert rm.consume_restart_request() is None
+
+
+
+
+

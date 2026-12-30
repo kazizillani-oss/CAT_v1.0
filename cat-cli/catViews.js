@@ -59,11 +59,7 @@ class CatCliRunner {
 			platform: process.platform,
 		});
 		if (launcher && launcher.tokens && launcher.tokens.length) {
-			let cmd = launcher.tokens[0];
-			if (process.platform === 'win32' && cmd.toLowerCase() === 'cat') {
-				cmd = 'cat.exe';
-			}
-			this._cachedExec = { cmd, baseArgs: launcher.tokens.slice(1) };
+			this._cachedExec = { cmd: launcher.tokens[0], baseArgs: launcher.tokens.slice(1) };
 		} else {
 			this._cachedExec = {
 				cmd: python.candidate.command,
@@ -80,15 +76,29 @@ class CatCliRunner {
 		}
 		const cwd = this.manager.resolveCwd() || process.cwd();
 		const fullArgs = [...spec.baseArgs, ...cliArgs, '--json'];
+		let execCmd = spec.cmd;
+		let execArgs = fullArgs;
+		let verbatim = false;
+		if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(String(execCmd))) {
+			const allTokens = [execCmd, ...execArgs];
+			if (allTokens.some((t) => /[&|<>^%\r\n`"]/.test(String(t)))) {
+				return { ok: false, error: 'Rejected unsafe shell characters in batch command.' };
+			}
+			const quoted = allTokens.map((t) => (/\s/.test(t) ? `"${t}"` : t)).join(' ');
+			execCmd = process.env.ComSpec || 'cmd.exe';
+			execArgs = ['/d', '/s', '/c', `"${quoted}"`];
+			verbatim = true;
+		}
 		return new Promise((resolve) => {
 			execFile(
-				spec.cmd,
-				fullArgs,
+				execCmd,
+				execArgs,
 				{
 					cwd,
 					timeout: CLI_TIMEOUT_MS,
 					windowsHide: true,
 					shell: false,
+					windowsVerbatimArguments: verbatim,
 					maxBuffer: 2 * 1024 * 1024,
 				},
 				(err, stdout, stderr) => {

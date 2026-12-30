@@ -92,7 +92,7 @@ if TEXTUAL_AVAILABLE:
             background: $surface; border: tall $border-active $border;
             padding: 0 0 1 0;
             opacity: 0; offset-y: 1;
-            transition: opacity 120ms, offset 150ms;
+            transition: none;
             layout: vertical;
         }
         #hc-box.open { opacity: 1; offset-y: 0; }

@@ -81,14 +81,17 @@ class CCTConfig:
     # --- appearance ---
     default_theme: str = "dark"
     accent_colors: dict = field(default_factory=lambda: {
-        "notebook": "#7aa2f7",   # blue (ai_modes MODE_META notebook)
-        "agent":    "#bb9af7",   # purple (agent)
-        "build":    "#e0af68",   # orange (build)
-        "plan":     "#9ece6a",   # green (plan)
-        "research": "#ff69b4",   # hot pink (research)
-        "debugger": "#dc143c",   # crimson (debugger)
+        "notebook": "#7aa2f7",   # blue (Qala · Notebook & Science)
+        "nova":     "#bb9af7",   # violet (Nova · Operator / Head of all Kitties)
+        "agent":    "#bb9af7",   # legacy alias -> nova
+        "alex":     "#ffb000",   # yellow-saffron gradient (Alex · Build & Debug)
+        "build":    "#ffb000",   # legacy alias -> alex
+        "debugger": "#ff8c00",   # legacy alias -> alex
+        "plan":     "#9ece6a",   # green (Mira · Planning)
+        "research": "#ff69b4",   # hot pink (Sage · Research)
     })
     accent_gradients: dict = field(default_factory=dict)  # optional explicit gradients {mode: [start_hex, end_hex]}
+    kitty_skin_tones: dict = field(default_factory=dict)  # {kitty_key: '#rrggbb'} — drives mascot fur & agent color!
     # --- full mode customization (v0.7.9.8) ---
     # When non-empty, these completely replace ai_modes.MODE_META / MODE_ORDER
     # (snapshot of current modes). Empty = use built-in defaults + accent_colors overrides.
@@ -102,7 +105,7 @@ class CCTConfig:
     animation_speed: float = 1.0                    # multiplier; 0.5 = slower, 2.0 = faster
     terminal_appearance: str = "auto"                # "auto" | "ansi256" | "truecolor"
     startup_page: str = "welcome"                    # "welcome" | "last_session" | "notebook"
-    sidebar_collapsed: bool = False                  # Explorer sidebar open/closed (persisted toggle state)
+    sidebar_collapsed: bool = True                   # Explorer sidebar starts closed for a clean feel
 
     # --- performance & eco mode (v0.7.9.11) ---
     eco_mode: bool = False                           # reduced rendering, power-saving timer cadences

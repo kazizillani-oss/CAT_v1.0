@@ -5,11 +5,13 @@ recursive-include calc_terminal/providers *.json
 recursive-include calc_terminal/skills *
 recursive-include calc_terminal/sdk *
 recursive-include calc_terminal/browser_gui/icons *
+recursive-include calc_terminal/browser_gui/native *.cs
 recursive-include calc_terminal/web/static *
 recursive-include calc_terminal/fomoji_server *
 include calc_terminal/cat.ico
 include calc_terminal/cat_browser.ico
 include calc_terminal/cat_browser.png
+include calc_terminal/cat_browser_wallpaper.png
 include calc_terminal/cat.png
 include calc_terminal/web/static/icons/cat.ico
 include README.md LICENSE
@@ -24,6 +26,8 @@ prune .venv-test
 prune .venv-test314
 prune calc_terminal/fomoji_server/node_modules
 prune calc_terminal/fomoji_server/data
+prune calc_terminal/fomoji_server/test
+prune calc_terminal/browser_gui/dist
 global-exclude __pycache__ *.pyc *.pyo *.pyd
 global-exclude .pytest_cache .tox .nox .coverage htmlcov
 global-exclude _probe_*.py _pilot_*.py _tmp_*.py *.sqlite* *.log .env .env.*

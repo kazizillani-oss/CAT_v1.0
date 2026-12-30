@@ -166,7 +166,8 @@ _RE_TINY_MATH = re.compile(
     r"\b(?:what(?:'s| is)\s+)?\d+[\s]*[+\-*/x×÷^%][\s]*\d+", re.I)
 
 _RE_CODING = re.compile(
-    r"\b(code|coding|program|script|function|class |refactor|implement|"
+    r"\b(code|coding|program|script|function|class |refactor|implement|redesign|restyle|overhaul|responsive|"
+    r"demo\s+file|landing\s+page|"
     r"build (me |us )?(a|an|the)? ?(website|web ?app|app|site|page|dashboard|game|api|server|cli|bot)|"
     r"create (a|an|the)? ?(website|web ?app|app|site|page|component|file|module|package)|"
     r"react|vue|angular|django|flask|fastapi|node|express|html|css|javascript|typescript|python|"
@@ -202,8 +203,9 @@ _RE_MULTI_AGENT = re.compile(
     re.I)
 
 _RE_AGENTIC = re.compile(
-    r"\b(create|write|make|generate|build|install|delete|move|rename|organize|run|execute)"
-    r"\b[^?.!]{0,60}\b(file|folder|directory|script|package|command|test)s?\b", re.I)
+    r"\b(create|write|make|generate|build|install|delete|move|rename|organize|run|execute|"
+    r"redesign|restyle|edit|modify|update|refactor|improve|fix|polish|upgrade)"
+    r"\b[^?.!]{0,60}\b(file|folder|directory|script|package|command|test|site|website|web ?app|page|app|demo|html|css|component)s?\b", re.I)
 _RE_FILE_OP = re.compile(
     r"\b(read|open|list|summarize) (this |the |that )?(file|folder|directory|workspace)\b", re.I)
 _RE_TERMINAL_AUTOMATION = re.compile(
@@ -268,9 +270,9 @@ def classify(prompt: str, attachments: Optional[List] = None,
         types.add("agentic_execution")
     if _RE_MULTI_AGENT.search(low):
         types.add("multi_agent")
-    if mode in ("agent", "build", "research"):
+    if mode in ("agent", "nova", "build", "alex", "debugger", "research"):
         types.add("agentic_execution")
-    if mode == "debugger":
+    if mode in ("debugger", "alex"):
         types.add("debugging")
     if mode == "research":
         types.add("research")
@@ -305,7 +307,7 @@ def complexity_class(types: Set[str], prompt: str,
     p = (prompt or "").strip()
     # Explicit agent/build intent or agentic work always wins.
     if "multi_agent" in types or "agentic_execution" in types \
-            or "planning" in types or mode in ("agent", "build"):
+            or "planning" in types or mode in ("agent", "nova", "build", "alex"):
         return CLASS_AGENT
     if "research" in types:
         return CLASS_RESEARCH
@@ -575,7 +577,7 @@ def route(prompt: str, attachments: Optional[List] = None,
     # ---- vision path -----------------------------------------------------
     if has_image:
         dec.path = PATH_VISION
-        dec.use_tools = bool({"agentic_execution"} & types) and mode in ("agent", "build")
+        dec.use_tools = bool({"agentic_execution"} & types) and mode in ("agent", "nova", "build", "alex")
         dec.reason = "image attached → vision-capable model required"
         dec.size_class = "large"
         vision_cfg, vcaps = find_vision_capable()
@@ -607,7 +609,7 @@ def route(prompt: str, attachments: Optional[List] = None,
 
     # ---- multi-AI only when it actually helps (requirement #33) ----------
     wants_multi = "multi_agent" in types or (
-        mode == "agent" and complexity >= 0.75 and
+        mode in ("agent", "nova") and complexity >= 0.75 and
         ({"coding", "agentic_execution", "long_context"} & types))
     if wants_multi and complexity >= 0.6:
         dec.path = PATH_MULTI_AI
@@ -618,7 +620,7 @@ def route(prompt: str, attachments: Optional[List] = None,
         return dec
 
     # ---- agent/tool path --------------------------------------------------
-    if mode in ("agent", "build", "research"):
+    if mode in ("agent", "nova", "build", "alex", "debugger", "research"):
         dec.path = PATH_AGENT
         dec.use_tools = True
         dec.size_class = "large"

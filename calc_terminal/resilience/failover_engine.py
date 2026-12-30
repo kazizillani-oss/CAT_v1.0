@@ -116,7 +116,7 @@ class FailoverEngine:
         if len(stripped) <= 240 and "\n" not in stripped and "```" not in stripped:
             ftype = self.classify_failure(stripped)
             if ftype in (
-                FailureType.AUTH_ERROR,
+                FailureType.AUTH_FAILURE,
                 FailureType.RATE_LIMIT,
                 FailureType.MODEL_UNAVAILABLE,
                 FailureType.TIMEOUT,
@@ -207,13 +207,18 @@ class FailoverEngine:
                     pass
             _add_target(prim, entry=None, is_backup=False, tier=1)
 
-            # Tier 1 Fallback Models on the SAME provider (capped to at most 2 to avoid cascading hangs)
-            fb_models = self.get_provider_fallback_models(prim_prov)
-            for fb_model in fb_models[:2]:
-                if fb_model.lower() != str(prim.get("model", "")).lower():
-                    tier1_cfg = dict(prim)
-                    tier1_cfg["model"] = fb_model
-                    _add_target(tier1_cfg, entry=None, is_backup=False, tier=1)
+            # Tier 1 Fallback Models on the SAME provider (capped to at most 2 to avoid cascading hangs).
+            # Skip Pollinations's own aliases because the anonymous Classic API queues 1 request at a time
+            # per network, so retrying another alias immediately triggers HTTP 429.
+            if prim_prov != "pollinations":
+                fb_models = self.get_provider_fallback_models(prim_prov)
+                for fb_model in fb_models[:3]:
+                    if fb_model.lower() != str(prim.get("model", "")).lower():
+                        tier1_cfg = dict(prim)
+                        tier1_cfg["model"] = fb_model
+                        _add_target(tier1_cfg, entry=None, is_backup=False, tier=1)
+                        if sum(1 for t in targets if t.tier == 1) >= 3:
+                            break
 
         # 2. Tier 2: Dynamic Backup Pool
         try:
@@ -222,6 +227,42 @@ class FailoverEngine:
                 _add_target(bcfg, entry=entry, is_backup=True, tier=2)
         except Exception as e:
             _LOG.debug("Error loading backup configs: %s", e)
+
+        # 3. Tier 3: Automatic verified free-cloud cross-fallback when using a free no-key cloud provider.
+        # Keeps explicitly configured Tier-2 backups higher priority, respects NEVER_CLOUD and STRICT security.
+        if (
+            prim_prov in ("kilo-free", "ovhcloud-free", "pollinations", "opencode")
+            and privacy_policy != "never_cloud"
+            and security_level != SecurityLevel.STRICT
+        ):
+            pool_cross: List[Tuple[str, str, str]] = [
+                ("kilo-free", "kilo-auto/free", "https://api.kilo.ai/api/gateway"),
+            ]
+            try:
+                from ..providers.free_and_local_hub import find_opencode_bin
+                if find_opencode_bin():
+                    pool_cross.append(("opencode", "opencode/deepseek-v4.1-flash-free", "https://opencode.ai/zen/v1"))
+            except Exception:
+                pass
+            pool_cross.extend([
+                ("pollinations", "openai-fast", "https://text.pollinations.ai/openai"),
+                ("ovhcloud-free", "Qwen3.8-27B", "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1"),
+            ])
+            auto_cross = [item for item in pool_cross if item[0] != prim_prov]
+            for cp, cm, curl in auto_cross:
+                _add_target(
+                    {
+                        "provider": cp,
+                        "model": cm,
+                        "base_url": curl,
+                        "api_style": "openai",
+                        "api_key": "",
+                        "needs_key": False,
+                    },
+                    entry=None,
+                    is_backup=True,
+                    tier=3,
+                )
 
         # If strict security, only allow explicitly configured backup providers
         if security_level == SecurityLevel.STRICT:

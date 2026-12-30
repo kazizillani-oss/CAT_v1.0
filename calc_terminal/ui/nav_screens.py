@@ -211,14 +211,17 @@ if TEXTUAL_AVAILABLE:
             self._render_mark()
 
         def on_enter(self, event):
+            # Lightweight scoped live preview on the ThemesPanel card ONLY
+            # (zero full-app CSS thrash, instant feel on hover!).
             self._hovered = True
             self._render_mark()
-            self.post_message(ThemePreviewRequested(self.theme_name))
+            scr = getattr(self, "screen", None)
+            if scr is not None and hasattr(scr, "preview_theme"):
+                scr.preview_theme(self.theme_name)
 
         def on_leave(self, event):
             self._hovered = False
             self._render_mark()
-            self.post_message(ThemePreviewEnded())
 
         def on_click(self, event):
             import time as _t
@@ -228,9 +231,9 @@ if TEXTUAL_AVAILABLE:
 
     class ThemesPanel(_CenteredPanel):
         """NavPanel item "Themes" — the FULL theme catalog from the one
-        authoritative registry (theme.available_themes()). Touch-friendly:
-        finger drag-to-scroll, ▲/▼ scroll buttons, header ✕ close button,
-        Apply/Cancel actions, and fixed emoji spacing."""
+        authoritative registry (theme.available_themes()). Single-click or
+        tap on any theme applies it immediately and closes the panel (no
+        redundant bottom Apply/Cancel/Up/Down button bar)."""
 
         CSS = _CenteredPanel.CSS + """
         ThemesPanel { align: center middle; background: $app-background 60%; width: 100%; height: 100%; }
@@ -259,13 +262,15 @@ if TEXTUAL_AVAILABLE:
             padding-right: 1;
         }
         .cct-themerow { height: 2; padding: 0 1; content-align: left middle; }
-        .cct-themerow:hover { background: $surface-hover; color: $accent; }
-        #themes-actions {
-            height: 3; min-height: 3; width: 100%; layout: horizontal;
-            border-top: solid $border; margin-top: 1; padding-top: 0;
+        .cct-themerow:hover { background: $accent 24%; color: $text; text-style: bold; border-left: thick $accent; }
+        #themes-preview-card {
+            width: 100%; height: auto; min-height: 5;
+            margin-bottom: 1; padding: 0 1;
+            border: solid $accent; background: $surface;
         }
-        #themes-actions Button { width: 1fr; min-width: 6; height: 3; margin: 0 1 0 0; padding: 0; }
-        #themes-actions #themes-cancel { margin-right: 0; }
+        #themes-preview-title { width: 100%; height: 1; text-style: bold; color: $accent; }
+        #themes-preview-swatches { width: 100%; height: 1; }
+        #themes-preview-sample { width: 100%; height: 2; }
         ThemesPanel.is-portrait #cct-navpanel-box,
         .is-portrait #cct-navpanel-box {
             width: 96%; max-width: 52; max-height: 92%; padding: 1 1;
@@ -275,6 +280,7 @@ if TEXTUAL_AVAILABLE:
         def __init__(self, current_theme):
             self._current = current_theme
             self._selected_theme = current_theme
+            self._previewed_theme = current_theme
             super().__init__()
             self.title = "Themes"
 
@@ -282,42 +288,88 @@ if TEXTUAL_AVAILABLE:
             from .. import theme
             with Vertical(classes="cct-navpanel-box", id="cct-navpanel-box"):
                 with Horizontal(id="themes-header"):
-                    yield Static("🎨  Themes", id="themes-header-title")
+                    yield Static("Themes", id="themes-header-title")
                     yield Button("✕", id="themes-close", classes="cct-popup-close")
-                yield Static("Tap/Click to apply · Drag or ▲/▼ to scroll", classes="cct-navpanel-hint")
+                yield Static("Hover to feel each theme live · Click or Enter to apply · Esc to close", classes="cct-navpanel-hint")
+                with Vertical(id="themes-preview-card"):
+                    yield Static("", id="themes-preview-title")
+                    yield Static("", id="themes-preview-swatches")
+                    yield Static("", id="themes-preview-sample")
                 with ScrollableContainer(id="themes-list-scroll", classes="cct-navpanel-body"):
                     for name in theme.available_themes():
                         yield _ThemeRow(name, theme.theme_label(name), self._current)
-                with Horizontal(id="themes-actions"):
-                    yield Button("▲ Up", id="themes-up", classes="cct-btn cct-btn-sm")
-                    yield Button("▼ Down", id="themes-down", classes="cct-btn cct-btn-sm")
-                    yield Button("✓ Apply", id="themes-apply", variant="primary", classes="cct-btn cct-btn-sm")
-                    yield Button("✕ Cancel", id="themes-cancel", classes="cct-btn cct-btn-sm")
+
+        def on_mount(self):
+            self.preview_theme(self._current)
+
+        def preview_theme(self, theme_name):
+            """Zero-lag scoped live preview: recolor the preview card, swatches,
+            sample chat/code lines, and modal chrome without full-app CSS swaps."""
+            try:
+                from .. import theme
+                from rich.text import Text
+                t = theme._THEMES.get(theme_name)
+                if t is None:
+                    return
+                self._previewed_theme = theme_name
+                bg = t.hex("background")
+                sf = t.hex("surface")
+                bd = t.hex("border_active") if hasattr(t, "border_active") else t.hex("border")
+                tx = t.hex("text")
+                mu = t.hex("text_muted")
+                ac = t.hex("accent")
+                ac2 = t.hex("accent_secondary")
+                ok = t.hex("success")
+                wn = t.hex("warning")
+                er = t.hex("error")
+                mode_tag = "DARK" if t.dark else "LIGHT"
+                lbl = theme.theme_label(theme_name)
+
+                card = self.query_one("#themes-preview-card", Vertical)
+                card.styles.background = bg
+                card.styles.border = ("solid", bd)
+                hdr = self.query_one("#themes-header-title", Static)
+                hdr.styles.color = ac
+                hdr.update(f"Themes  ·  Preview: {lbl}")
+                box = self.query_one("#cct-navpanel-box", Vertical)
+                box.styles.border = ("tall", ac)
+
+                t_title = Text(no_wrap=True)
+                t_title.append(f" {lbl} ", style=f"bold {bg} on {ac}")
+                t_title.append(f"  {mode_tag}  ", style=f"bold {ac2} on {bg}")
+                t_title.append("● live hover preview", style=f"{ok} on {bg}")
+                self.query_one("#themes-preview-title", Static).update(t_title)
+
+                sw = Text(no_wrap=True)
+                for sw_lbl, sw_hex in (("BG", bg), ("SF", sf), ("AC", ac), ("A2", ac2), ("OK", ok), ("WN", wn), ("ER", er)):
+                    sw.append("██", style=sw_hex)
+                    sw.append(f"{sw_lbl} ", style=f"{mu} on {bg}")
+                self.query_one("#themes-preview-swatches", Static).update(sw)
+
+                smp = Text(no_wrap=True)
+                smp.append("> ", style=f"bold {ac} on {sf}")
+                smp.append("catx ", style=f"bold {tx} on {sf}")
+                smp.append("--theme ", style=f"{ac2} on {sf}")
+                smp.append(f"{theme_name}\n", style=f"{ok} on {sf}")
+                smp.append("def ", style=f"bold {ac2} on {bg}")
+                smp.append("kitty", style=f"bold {ac} on {bg}")
+                smp.append("(): ", style=f"{tx} on {bg}")
+                smp.append("return ", style=f"{wn} on {bg}")
+                smp.append("'purr ✨'", style=f"{ok} on {bg}")
+                self.query_one("#themes-preview-sample", Static).update(smp)
+            except Exception:
+                pass
 
         def sync_marks(self, current_name):
             self._selected_theme = current_name
             for row in self.query(_ThemeRow):
                 row.sync_current(current_name)
+            self.preview_theme(current_name)
 
         def on_button_pressed(self, event):
-            bid = event.button.id
-            if bid in ("themes-close", "themes-cancel"):
+            if event.button.id == "themes-close":
                 self.post_message(ThemePreviewEnded())
                 self.dismiss(None)
-            elif bid == "themes-apply":
-                self.dismiss(self._selected_theme or self._current)
-            elif bid == "themes-up":
-                try:
-                    sc = self.query_one("#themes-list-scroll", ScrollableContainer)
-                    sc.scroll_page_up(animate=False)
-                except Exception:
-                    pass
-            elif bid == "themes-down":
-                try:
-                    sc = self.query_one("#themes-list-scroll", ScrollableContainer)
-                    sc.scroll_page_down(animate=False)
-                except Exception:
-                    pass
 
         def on_key(self, event):
             if event.key == "escape":
@@ -338,8 +390,8 @@ if TEXTUAL_AVAILABLE:
                     r._hovered = (i == next_idx)
                     r._render_mark()
                 self._selected_theme = rows[next_idx].theme_name
+                self.preview_theme(self._selected_theme)
                 rows[next_idx].scroll_visible(animate=False)
-                self.post_message(ThemePreviewRequested(rows[next_idx].theme_name))
             elif event.key in ("up", "k"):
                 event.prevent_default()
                 prev_idx = max(0, current_idx - 1)
@@ -347,8 +399,8 @@ if TEXTUAL_AVAILABLE:
                     r._hovered = (i == prev_idx)
                     r._render_mark()
                 self._selected_theme = rows[prev_idx].theme_name
+                self.preview_theme(self._selected_theme)
                 rows[prev_idx].scroll_visible(animate=False)
-                self.post_message(ThemePreviewRequested(rows[prev_idx].theme_name))
             elif event.key in ("enter", "space"):
                 event.prevent_default()
                 if 0 <= current_idx < len(rows):
@@ -396,14 +448,12 @@ if TEXTUAL_AVAILABLE:
                 return
             self._hovered = True
             self.render_state(self._last_values or {})
-            self.post_message(ThemePreviewRequested(str(self.value)))
 
         def on_leave(self, event):
             if self.category != "theme" or self.kind != "choice":
                 return
             self._hovered = False
             self.render_state(self._last_values or {})
-            self.post_message(ThemePreviewEnded())
 
         def render_state(self, values):
             from . import theme_css
@@ -639,10 +689,20 @@ if TEXTUAL_AVAILABLE:
             background: $surface-alt;
             color: #ffffff;
         }
+        #user-sky-banner {
+            width: 100%;
+            height: 8;
+            min-height: 8;
+            margin: 0 0 1 0;
+            padding: 0;
+            overflow: hidden;
+        }
         """
 
         def __init__(self, get_values):
             self._get_values = get_values
+            self._sky_tick = 0
+            self._sky_timer = None
             super().__init__()
             self.title = "\u263a  Users"
 
@@ -652,6 +712,7 @@ if TEXTUAL_AVAILABLE:
                     yield Static("\u263a  Users", classes="cct-navpanel-title")
                     yield Button("\u2715", id="user-close-btn", tooltip="Close (Esc)")
                 with ScrollableContainer(classes="cct-navpanel-body"):
+                    yield Static("", id="user-sky-banner")
                     yield Static("Account / Profile", classes="user-section")
                     yield Static("", id="user-name", classes="user-detail")
                     yield Static("", id="user-email", classes="user-detail")
@@ -704,6 +765,9 @@ if TEXTUAL_AVAILABLE:
                     with Horizontal(classes="user-quick"):
                         yield Button("  ? Help Center  ", id="user-help", classes="cct-btn cct-btn-sm")
                         yield Button("  Personalize  ", id="user-personalize", classes="cct-btn cct-btn-sm")
+                    with Horizontal(classes="user-quick"):
+                        yield Button("  ↻ Updates  ", id="user-updates", classes="cct-btn cct-btn-sm")
+                        yield Button("  ★ What's New  ", id="user-whatsnew", classes="cct-btn cct-btn-sm")
                 with Horizontal(classes="user-actions"):
                     yield Button("  Settings  ", id="user-settings", classes="cct-btn")
                     yield Button("  Sign Out  ", id="user-signout", variant="error", classes="cct-btn")
@@ -718,13 +782,98 @@ if TEXTUAL_AVAILABLE:
             except Exception:
                 pass
 
+        def _render_user_sky(self):
+            try:
+                from .dashboard import render_theme_sky_banner
+                body = self.query_one(".cct-navpanel-body")
+                cr = getattr(body, "content_region", None) or getattr(body, "size", None)
+                bw = int(getattr(cr, "width", 0) or 0)
+                if bw <= 0:
+                    box = self.query_one("#cct-navpanel-box")
+                    bw = int(getattr(box.size, "width", 60) or 60) - 4
+                bw = max(28, bw)
+                pose = "happy" if (self._sky_tick % 6 in (0, 1)) else "center"
+                return render_theme_sky_banner(
+                    bw,
+                    rows=8,
+                    tick=self._sky_tick,
+                    mascot_pose=pose,
+                    show_mascot=(bw >= 32),
+                    show_grass=True,
+                )
+            except Exception:
+                return ""
+
+        def repaint_sky_theme(self):
+            try:
+                self.query_one("#user-sky-banner", Static).update(self._render_user_sky())
+            except Exception:
+                pass
+
+        def _tick_sky(self):
+            self._sky_tick += 1
+            self.repaint_sky_theme()
+
         def on_mount(self):
             self._sync_portrait_class()
             super().on_mount()
             self.call_after_refresh(self._refresh)
+            self.call_after_refresh(self.repaint_sky_theme)
+            # Static sky banner on mount (repaints on resize/theme switch) — zero idle ConPTY lag!
+            self._sky_timer = None
+
+        def on_unmount(self):
+            t = getattr(self, "_sky_timer", None)
+            if t is not None:
+                try:
+                    t.stop()
+                except Exception:
+                    pass
+                self._sky_timer = None
+            gt = getattr(self, "_guest_timer", None)
+            if gt is not None:
+                try:
+                    gt.stop()
+                except Exception:
+                    pass
+                self._guest_timer = None
+
+        def _update_guest_timer_line(self):
+            try:
+                from ..fomoji_auth import get_guest_remaining_seconds, format_guest_timer
+                rem = get_guest_remaining_seconds()
+            except Exception:
+                rem = None
+            if rem is None:
+                return False
+            hhmmss = format_guest_timer(rem)
+            col = "#f87171" if rem <= 600 else "#f5b87a"
+            try:
+                self.query_one("#user-email", Static).update(
+                    f"  Timer:  [b {col}]{hhmmss}[/]  [dim](auto-exit)[/dim]"
+                )
+            except Exception:
+                pass
+            if rem <= 0:
+                try:
+                    from ..fomoji_auth import _clear_local, stop_fomoji_server
+                    _clear_local()
+                    stop_fomoji_server()
+                except Exception:
+                    pass
+                try:
+                    self.app.exit(message="Guest session expired (3-hour limit reached).")
+                except Exception:
+                    import os as _os
+                    _os._exit(0)
+            return True
+
+        def _tick_guest_timer(self):
+            self._update_guest_timer_line()
 
         def on_resize(self, event=None):
             self._sync_portrait_class()
+            self.repaint_sky_theme()
 
         def _refresh(self):
             try:
@@ -738,14 +887,7 @@ if TEXTUAL_AVAILABLE:
             sessions = v.get("chat_sessions", "0 saved")
             authenticated = v.get("authenticated", False)
             name = user.get("name", "Anonymous")
-            email = (user.get("email") or "").strip()
-            if not email:
-                try:
-                    from ..fomoji_auth import get_user_email
-                    email = get_user_email()
-                except Exception:
-                    email = ""
-            email_display = f"[b]{email}[/b]" if email else ("[dim]Not configured[/dim]" if authenticated else "[dim]Not signed in[/dim]")
+            is_guest = bool(v.get("is_guest") or user.get("is_guest") or user.get("isGuest") or str(user.get("identityType") or "").upper() in ("TEMPORARY", "GUEST"))
 
             def _set(widget_id, text):
                 try:
@@ -754,8 +896,27 @@ if TEXTUAL_AVAILABLE:
                     pass
 
             _set("#user-name", f"  Name:  [b]{name}[/b]")
-            _set("#user-email", f"  Email:  {email_display}")
-            status_text = "[b]✓ Signed In[/b]" if authenticated else "[dim]Signed Out[/dim]"
+            if is_guest:
+                if not self._update_guest_timer_line():
+                    _set("#user-email", "  Timer:  [b #f5b87a]03:00:00[/]  [dim](auto-exit)[/dim]")
+                if getattr(self, "_guest_timer", None) is None:
+                    try:
+                        self._guest_timer = self.set_interval(1.0, self._tick_guest_timer)
+                    except Exception:
+                        self._guest_timer = None
+                status_text = "[b #f5b87a]⏱ Guest (3h)[/]"
+            else:
+                gt = getattr(self, "_guest_timer", None)
+                if gt is not None:
+                    try:
+                        gt.stop()
+                    except Exception:
+                        pass
+                    self._guest_timer = None
+                email = (user.get("email") or "").strip() if authenticated else ""
+                email_display = f"[b]{email}[/b]" if email else ("[dim]Not configured[/dim]" if authenticated else "[dim]Not signed in[/dim]")
+                _set("#user-email", f"  Email:  {email_display}")
+                status_text = "[b]✓ Signed In[/b]" if authenticated else "[dim]Signed Out[/dim]"
             _set("#user-status", f"  Status:  {status_text}")
             _set("#user-model", f"  Active:  [b]{model}[/b]")
             _set("#user-provider", f"  Provider:  {provider}")
@@ -766,12 +927,13 @@ if TEXTUAL_AVAILABLE:
                 hexc = _am.accent_hex(cur)
                 meta = _am.meta(cur) if hasattr(_am, "meta") else {}
                 k_label = meta.get("label") or cur.title()
+                k_icon = meta.get("icon") or "🐱"
                 parts = []
-                for k in _am.MODE_ORDER[:4]:
+                for k in _am.MODE_ORDER[:5]:
                     hk = _am.accent_hex(k)
                     parts.append(f"[{hk}]●[/]")
                 dots = " ".join(parts)
-                _set("#user-modecolors-preview", f"  Active Kitty: [{hexc} b]{k_label}[/]   {dots}")
+                _set("#user-modecolors-preview", f"  Active Kitty: {k_icon} [{hexc} b]{k_label}[/]   {dots}")
             except Exception:
                 _set("#user-modecolors-preview", "  Customize each AI mode's color")
             _set("#user-memory", f"  Conversation memory:  {memory}")
@@ -846,6 +1008,10 @@ if TEXTUAL_AVAILABLE:
                 return
             elif event.button.id == "user-personalize":
                 self.dismiss("personalize")
+            elif event.button.id == "user-updates":
+                self.dismiss("updates")
+            elif event.button.id == "user-whatsnew":
+                self.dismiss("whats_new")
             elif event.button.id == "user-shortcuts":
                 self.dismiss("shortcuts")
             elif event.button.id == "user-help":

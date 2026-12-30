@@ -17,61 +17,71 @@ from .. import ai_modes
 from . import theme_css
 
 
-class _AgentMenuRow(Static):
-    """One row in the agent mode switcher popup: icon + label + purpose."""
+class _AgentMenuRow(Horizontal):
+    """Redesigned Kitty switcher row: animated true-color Kitty mascot + identity + active pill."""
 
     def __init__(self, mode_key, meta, is_active, index):
         active_cls = " cct-agentmenu-row-active" if is_active else ""
-        super().__init__("", classes=f"cct-agentmenu-row cct-agentmenu-row-{mode_key}{active_cls}")
+        super().__init__(classes=f"cct-agentmenu-row cct-agentmenu-row-{mode_key}{active_cls}")
         self.mode_key = mode_key
         self.meta = meta
         self.is_active = is_active
         self.index = index
+        self._frame_tick = index
+
+    def compose(self):
+        yield Static("", classes="cct-agentmenu-mascot", id=f"am-mascot-{self.mode_key}")
+        yield Static("", classes="cct-agentmenu-info", id=f"am-info-{self.mode_key}")
 
     def on_mount(self):
         self.redraw()
 
-    def redraw(self):
+    def _mascot_text(self):
+        try:
+            from .cat_sprites_sheet import CAT_POSE_MINI, CAT_SHEET_MINI, sprite_to_rich_text, variant_sprite
+            name = "happy" if self.is_active else "center"
+            entry = CAT_SHEET_MINI.get(name) or CAT_POSE_MINI.get(name) or CAT_POSE_MINI.get("center")
+            if entry is not None:
+                return sprite_to_rich_text(variant_sprite(entry, self.mode_key))
+        except Exception:
+            pass
+        return self.meta.get("icon", "🐱")
+
+    def advance_frame(self):
+        # Mascot animations intentionally disabled in chat box Kitties switcher.
+        return
+
+    def _update_info_text(self):
         accent = ai_modes.accent_hex(self.mode_key) if hasattr(ai_modes, "accent_hex") else "#7aa2f7"
         faint = theme_css.current_hex("text-faint") if theme_css else "#565f89"
         icon = self.meta.get("icon", "🐱")
         label = self.meta.get("label", self.mode_key.title())
         role = self.meta.get("role", self.meta.get("full_label", label))
-        purpose = self.meta.get("purpose", "")[:70]
+        purpose = self.meta.get("purpose", "")[:68]
         try:
             sw = getattr(self.app.size, "width", 80)
         except Exception:
             sw = 80
-
         if sw < 72:
-            if self.is_active:
-                btn_pill = f" [#12131d on {accent} b] ACTIVE \u2713 [/]"
-            else:
-                btn_pill = f" [{accent} on #1c2035 b] Switch \u21b5 [/]"
-            purpose = purpose[:38]
-            self.update(
-                f"[{accent} b]{icon} {label}[/]{btn_pill}\n"
-                f"  [{faint}]{purpose}[/]"
-            )
+            btn_pill = f" [#12131d on {accent} b] ✓ [/]" if self.is_active else f" [{accent} on #1c2035 b] ↵ [/]"
+            purpose = purpose[:34]
+            body = f"[{accent} b]{icon} {label}[/]{btn_pill}\n[{faint}]{purpose}[/]"
         else:
-            if self.is_active:
-                btn_pill = f" [#12131d on {accent} b] ACTIVE \u2713 [/]"
-            else:
-                btn_pill = f" [{accent} on #1c2035 b] 1-Click Switch \u21b5 [/]"
-            self.update(
-                f"[{accent} b]{icon} {label}[/] [{faint}]· {role}[/]{btn_pill}\n"
-                f"  [{faint}]{purpose}[/]"
-            )
+            btn_pill = f" [#12131d on {accent} b] ACTIVE ✓ [/]" if self.is_active else f" [{accent} on #1c2035 b] Switch ↵ [/]"
+            body = f"[{accent} b]{icon} {label}[/] [{faint}]· {role}[/]{btn_pill}\n[{faint}]{purpose}[/]"
+        self.query_one(f"#am-info-{self.mode_key}", Static).update(body)
 
-        if self.mode_key not in ("notebook", "research", "plan", "build", "debugger", "agent"):
-            try:
-                self.styles.border_top = ("none", "transparent")
-                self.styles.border_bottom = ("none", "transparent")
-                self.styles.border_right = ("none", "transparent")
-                self.styles.border_left = ("thick", accent)
-                self.styles.background = "#201a2e"
-            except Exception:
-                pass
+    def redraw(self):
+        accent = ai_modes.accent_hex(self.mode_key) if hasattr(ai_modes, "accent_hex") else "#7aa2f7"
+        try:
+            self.query_one(f"#am-mascot-{self.mode_key}", Static).update(self._mascot_text())
+            self._update_info_text()
+        except Exception:
+            pass
+        try:
+            self.styles.border_left = ("thick", accent)
+        except Exception:
+            pass
 
     def on_mouse_down(self, event):
         self.add_class("-active")
@@ -200,14 +210,29 @@ class AgentModeMenu(Screen):
         scrollbar-color-hover: #facc15 #1a2038;
     }
     .cct-agentmenu-row {
-        height: auto;
-        min-height: 2;
+        height: 4;
+        min-height: 4;
         padding: 0 1;
         margin: 1 0 0 0;
+        layout: horizontal;
+        align-vertical: middle;
         background: #1a1f33;
         border: none;
         border-left: thick #7aa2f7;
         overflow: hidden;
+    }
+    .cct-agentmenu-mascot {
+        width: 9;
+        min-width: 9;
+        max-width: 9;
+        height: 4;
+        margin-right: 1;
+        content-align: center middle;
+    }
+    .cct-agentmenu-info {
+        width: 1fr;
+        height: auto;
+        content-align: left middle;
     }
     .cct-agentmenu-row:hover, .cct-agentmenu-row-focused {
         background: #27304f;
@@ -226,11 +251,10 @@ class AgentModeMenu(Screen):
     .cct-agentmenu-row-research:hover, .cct-agentmenu-row-research.cct-agentmenu-row-focused { background: #3b1e38; }
     .cct-agentmenu-row-plan { border-left: thick #a6e3a1; background: #14261c; }
     .cct-agentmenu-row-plan:hover, .cct-agentmenu-row-plan.cct-agentmenu-row-focused { background: #1e3a2b; }
-    .cct-agentmenu-row-build { border-left: thick #fab387; background: #281c12; }
-    .cct-agentmenu-row-build:hover, .cct-agentmenu-row-build.cct-agentmenu-row-focused { background: #3d2a1b; }
-    .cct-agentmenu-row-debugger { border-left: thick #f87171; background: #29131a; }
-    .cct-agentmenu-row-debugger:hover, .cct-agentmenu-row-debugger.cct-agentmenu-row-focused { background: #3e1d27; }
-    .cct-agentmenu-row-agent { border-left: thick #cba6f7; background: #211433; }
+    .cct-agentmenu-row-alex, .cct-agentmenu-row-build, .cct-agentmenu-row-debugger { border-left: thick #ffb000; background: #2b210e; }
+    .cct-agentmenu-row-alex:hover, .cct-agentmenu-row-alex.cct-agentmenu-row-focused { background: #423214; }
+    .cct-agentmenu-row-nova, .cct-agentmenu-row-agent { border-left: thick #cba6f7; background: #211433; }
+    .cct-agentmenu-row-nova:hover, .cct-agentmenu-row-nova.cct-agentmenu-row-focused,
     .cct-agentmenu-row-agent:hover, .cct-agentmenu-row-agent.cct-agentmenu-row-focused { background: #331f4f; }
 
     #cct-agentmenu-footer {
@@ -286,7 +310,21 @@ class AgentModeMenu(Screen):
     def on_mount(self):
         self._sync_selected_class()
         self._reposition()
+        self._anim_timer = None
         self.call_after_refresh(self._reposition)
+
+    def on_unmount(self):
+        t = getattr(self, "_anim_timer", None)
+        if t is not None:
+            try:
+                t.stop()
+            except Exception:
+                pass
+            self._anim_timer = None
+
+    def _tick_mascots(self):
+        for row in self.query(_AgentMenuRow):
+            row.advance_frame()
 
     def on_resize(self, event=None):
         self._reposition()

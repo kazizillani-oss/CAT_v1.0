@@ -50,62 +50,60 @@ from typing import Dict, List, Optional, Any
 from . import identity
 
 
-MODE_ORDER = ["notebook", "research", "plan", "build", "debugger", "agent"]
+MODE_ORDER = ["notebook", "research", "plan", "alex", "nova"]
 
-# key -> (label, icon, accent RGB, one-line purpose). Accent colors are
-# the spec's literal choices (Notebook blue / Planner green / Research
-# purple / Build orange / Debugger red / Agent violet), picked from the
-# same Tokyo-Night-adjacent family theme.py/theme_css.py already use
-# elsewhere so a mode switch looks like a deliberate accent change, not
-# an off-palette clash.
-# v0.7.8 (FEATURE 3 — Mode Gradients): every mode also carries a two-
-# stop `gradient` (start, end) — never a flat color. The gradient is
-# exposed through theme_css.css_variables() as $accent-gradient-start /
-# $accent-gradient-end and used by the composer badge, welcome screen
-# and header mark, with the primary accent kept as the solid fallback
-# for borders/bubbles.
+LEGACY_MODE_ALIASES = {
+    "build": "alex",
+    "aria": "alex",
+    "debugger": "alex",
+    "dex": "alex",
+    "agent": "nova",
+}
+
+
+def normalize_mode_key(key):
+    """Map retired/merged legacy mode names (build/aria/debugger/dex -> alex,
+    agent -> nova) onto the canonical Kitty key."""
+    k = str(key or "").strip().lower()
+    return LEGACY_MODE_ALIASES.get(k, k)
+
+
 MODE_META = {
     "notebook": dict(
-        label="Qala", full_label="Qala · Notebook & Science", role="Notebook & Scientific Agent",
+        label="Qala", full_label="Qala · Notebook & Science", role="Notebook & Scientific Kitty",
         icon="🧬", accent=(122, 162, 247),  # blue
         purpose="Qala · Notebook & Science — equations, scientific notebooks, SymPy symbolic math, numerical computations, and LaTeX.",
         gradient=((93, 132, 240), (145, 190, 255)),  # blue gradient
         agent_id="qala",
     ),
     "research": dict(
-        label="Sage", full_label="Sage · Research Agent", role="Research Agent",
+        label="Sage", full_label="Sage · Research Kitty", role="Research Kitty",
         icon="🔍", accent=(255, 105, 180),  # hot pink
-        purpose="Sage · Research Agent — deep investigation, live web search, API verification, and cited documentation synthesis.",
+        purpose="Sage · Research Kitty — deep investigation, live web search, API verification, and cited documentation synthesis.",
         gradient=((255, 192, 203), (255, 105, 180)),  # pink to hot pink
         agent_id="sage",
     ),
     "plan": dict(
-        label="Mira", full_label="Mira · Planning Agent", role="Planning Agent",
+        label="Mira", full_label="Mira · Planning Kitty", role="Planning Kitty",
         icon="🧭", accent=(158, 206, 106),  # green
-        purpose="Mira · Planning Agent — inspect and review projects without altering files, architectural roadmaps & audit notes.",
+        purpose="Mira · Planning Kitty — inspect and review projects without altering files, architectural roadmaps & audit notes.",
         gradient=((120, 180, 80), (185, 230, 140)),  # green gradient
         agent_id="mira",
     ),
-    "build": dict(
-        label="Aria", full_label="Aria · Build Agent", role="Build Agent",
-        icon="🔨", accent=(224, 175, 104),  # orange
-        purpose="Aria · Build Agent — production code implementation, feature development, surgical refactoring & test suites.",
-        gradient=((230, 150, 70), (250, 200, 130)),  # orange gradient
-        agent_id="aria",
+    "alex": dict(
+        label="Alex", full_label="Alex · Build & Debug Kitty", role="Build & Debug Kitty",
+        icon="🛠️", accent=(255, 176, 0),  # yellow-saffron
+        purpose="Alex · Build & Debug Kitty (merged Build + Debug) — full-stack implementation, root-cause diagnosis, refactoring, stack traces & test suites.",
+        gradient=((250, 204, 21), (255, 140, 0)),  # yellow -> saffron gradient
+        agent_id="alex",
     ),
-    "debugger": dict(
-        label="Dex", full_label="Dex · Debugger Agent", role="Debugger Agent",
-        icon="🐛", accent=(220, 20, 60),  # red
-        purpose="Dex · Debugger Agent — root-cause diagnosis, stack trace dissection, surgical fixes, and test validation.",
-        gradient=((220, 20, 60), (255, 150, 150)),  # red to light red
-        agent_id="dex",
-    ),
-    "agent": dict(
-        label="Nova", full_label="Nova · Autonomous Agent", role="Autonomous Agent",
-        icon="⚡", accent=(187, 154, 247),  # purple
-        purpose="Nova · Autonomous Agent — multi-step planning, tool selection, specialist delegation, and verified completion.",
+    "nova": dict(
+        label="Nova", full_label="Nova · Head Operator Kitty", role="Operator · Head of All Kitties",
+        icon="⚡", accent=(187, 154, 247),  # violet
+        purpose="Nova · Head Operator of all Kitties — creates and coordinates multiple agents & unlimited subagents, delegates across Qala/Sage/Mira/Alex, and verifies completion.",
         gradient=((150, 120, 240), (210, 180, 255)),  # violet gradient
         agent_id="nova",
+        can_spawn_unlimited=True,
     ),
 }
 
@@ -289,6 +287,7 @@ def set_mode_color(mode_key, hex_color):
     regenerates its gradient, persists to config, and returns normalized
     hex or None if invalid/mode unknown. Triggers no UI repaint itself —
     callers should call theme_css refresh after."""
+    mode_key = normalize_mode_key(mode_key)
     if mode_key not in MODE_META:
         return None
     rgb = _hex_to_rgb(hex_color)
@@ -299,7 +298,57 @@ def set_mode_color(mode_key, hex_color):
     _persist_custom_colors()
     if _is_snapshot_active():
         _persist_user_modes_snapshot()
+    try:
+        from .ui.cat_sprites_sheet import invalidate_sprite_cache
+        invalidate_sprite_cache()
+    except Exception:
+        pass
     return _rgb_to_hex(rgb)
+
+
+def get_kitty_skin_tone(mode_key):
+    """Return the persisted kitty skin tone hex for `mode_key`, falling back
+    to the kitty's current accent color."""
+    mode_key = normalize_mode_key(mode_key)
+    try:
+        from . import config as _cfg
+        cfg = _cfg.load_config()
+        tones = getattr(cfg, "kitty_skin_tones", None) or {}
+        if isinstance(tones, dict) and mode_key in tones:
+            rgb = _hex_to_rgb(tones[mode_key])
+            if rgb is not None:
+                return _rgb_to_hex(rgb)
+    except Exception:
+        pass
+    if mode_key in MODE_META:
+        return _rgb_to_hex(MODE_META[mode_key]["accent"])
+    return "#f5a962"
+
+
+def set_kitty_skin_tone(mode_key, hex_color):
+    """Set a kitty's skin tone and derive its agent accent color directly from
+    that skin tone so mascot fur, borders, cursor, and badges stay unified."""
+    mode_key = normalize_mode_key(mode_key)
+    if mode_key not in MODE_META:
+        return None
+    norm = set_mode_color(mode_key, hex_color)
+    if not norm:
+        return None
+    try:
+        from . import config as _cfg
+        cfg = _cfg.load_config()
+        tones = dict(getattr(cfg, "kitty_skin_tones", None) or {})
+        tones[mode_key] = norm
+        cfg.kitty_skin_tones = tones
+        _cfg.save_config(cfg)
+    except Exception:
+        pass
+    try:
+        from .ui.cat_sprites_sheet import invalidate_sprite_cache
+        invalidate_sprite_cache()
+    except Exception:
+        pass
+    return norm
 
 def set_mode_gradient(mode_key, start_hex, end_hex):
     """Explicitly set both gradient stops for a mode. Returns True on
@@ -379,9 +428,9 @@ def _apply_user_modes_snapshot():
         if not isinstance(snap, dict) or not snap:
             return False
 
-        # Prune legacy hardcoded preset modes so default modes remain the clean 6 core modes
+        # Prune retired preset and merged legacy keys (aria/build/dex/debugger -> alex, agent -> nova)
         pruned_retired = False
-        for retired_key in ("grok", "dots", "automator", "multi"):
+        for retired_key in ("grok", "dots", "automator", "multi", "build", "debugger", "agent", "aria", "dex"):
             if retired_key in snap:
                 snap.pop(retired_key, None)
                 pruned_retired = True
@@ -446,8 +495,8 @@ def _apply_user_modes_snapshot():
             for k in new_meta:
                 if k not in filtered:
                     filtered.append(k)
-            # Guarantee canonical core modes are in MODE_ORDER
-            for def_k in ("notebook", "research", "plan", "build", "debugger", "agent"):
+            # Guarantee canonical core kitties are in MODE_ORDER
+            for def_k in ("notebook", "research", "plan", "alex", "nova"):
                 if def_k not in filtered:
                     filtered.append(def_k)
                     needs_resave = True
@@ -586,7 +635,7 @@ def reset_all_modes():
     MODE_META.clear()
     for k, v in _DEFAULT_MODE_META.items():
         MODE_META[k] = _copy.deepcopy(v)
-    MODE_ORDER[:] = ["notebook", "research", "plan", "build", "debugger", "agent"]
+    MODE_ORDER[:] = ["notebook", "research", "plan", "alex", "nova"]
     try:
         from . import config as _cfg
         cfg = _cfg.load_config()
@@ -615,7 +664,8 @@ def _restore_saved_mode():
         from . import config as _cfg
         saved = _cfg.load_config().get("default_ai_mode")
         if saved in ("grok", "dots", "automator", "multi"):
-            saved = "agent" if "agent" in MODE_META else "notebook"
+            saved = "nova"
+        saved = normalize_mode_key(saved)
         if saved in MODE_META:
             _current = saved
     except Exception:
@@ -688,29 +738,28 @@ def get_active_agent():
 
 
 def set_mode(key):
-    """Sets the active mode if valid; returns the (possibly unchanged)
-    current mode. Callers that need to know whether it actually
-    changed should compare against current_mode() beforehand.
-    v0.7.8.2: a successful switch is persisted to the central config
-    (best-effort) so the user's choice survives restarts."""
+    """Sets the active mode if valid (normalizing legacy aliases such as
+    build/debugger/aria/dex -> alex and agent -> nova)."""
     global _current
-    if key in MODE_META:
-        _current = key
+    nk = normalize_mode_key(key)
+    if nk in MODE_META:
+        _current = nk
         _persist_current()
     return _current
 
 
 def next_mode(after=None):
     """Cycles to the next mode in MODE_ORDER after `after` (or the
-    current mode if omitted). Does not mutate state — callers decide
-    whether to set_mode() the result."""
-    base = after if after in MODE_META else _current
-    i = MODE_ORDER.index(base)
+    current mode if omitted). Does not mutate state."""
+    norm = normalize_mode_key(after) if after else _current
+    base = norm if norm in MODE_META else (_current if _current in MODE_META else MODE_ORDER[0])
+    i = MODE_ORDER.index(base) if base in MODE_ORDER else 0
     return MODE_ORDER[(i + 1) % len(MODE_ORDER)]
 
 
 def meta(key=None):
-    return MODE_META.get(key or _current, MODE_META["notebook"])
+    nk = normalize_mode_key(key) if key else _current
+    return MODE_META.get(nk, MODE_META.get("notebook", next(iter(MODE_META.values()))))
 
 
 def all_modes():
@@ -756,7 +805,8 @@ def gradient(key=None):
     """Two-stop (start_hex, end_hex) gradient for a mode (v0.7.8,
     FEATURE 3). Falls back to a self-blend of the accent when a mode
     has no explicit gradient, so no mode ever renders flat."""
-    k = key if key in MODE_META else _current
+    nk = normalize_mode_key(key) if key else _current
+    k = nk if nk in MODE_META else (_current if _current in MODE_META else MODE_ORDER[0])
     m = MODE_META[k]
     g = m.get("gradient") or (m["accent"], m["accent"])
     return f"#{g[0][0]:02x}{g[0][1]:02x}{g[0][2]:02x}", \

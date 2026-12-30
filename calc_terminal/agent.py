@@ -488,15 +488,73 @@ def _tool_read_attachment(args):
 # there's exactly one place (run_agent) that can possibly forget to.
 
 _last_change: dict = {}
-"""One-slot side channel for structured file-change info. The mutating
-file tools put their before/after snapshot here on success; run_agent
-reads (and clears) it right after spec['run'], so each executed step can
-carry a 4th 'change' element without changing what tools return."""
+_turn_diff_lock = threading.Lock()
+_turn_diff_files: dict = {}  # path -> (added_lines, removed_lines)
+
+
+def reset_turn_diff():
+    """Clear per-turn file diff accumulator before a new agent run."""
+    with _turn_diff_lock:
+        _turn_diff_files.clear()
+
+
+def get_turn_diff_stats():
+    """Return {'files': int, 'added': int, 'removed': int, 'paths': list[str]} for the latest turn."""
+    with _turn_diff_lock:
+        total_add = sum(v[0] for v in _turn_diff_files.values())
+        total_rem = sum(v[1] for v in _turn_diff_files.values())
+        paths = list(_turn_diff_files.keys())
+    return {
+        "files": len(paths),
+        "added": total_add,
+        "removed": total_rem,
+        "paths": paths,
+    }
+
+
+def consume_turn_diff_stats():
+    """Return and clear the accumulated per-turn file diff statistics."""
+    with _turn_diff_lock:
+        stats = {
+            "files": len(_turn_diff_files),
+            "added": sum(v[0] for v in _turn_diff_files.values()),
+            "removed": sum(v[1] for v in _turn_diff_files.values()),
+            "paths": list(_turn_diff_files.keys()),
+        }
+        _turn_diff_files.clear()
+    return stats
+
+
+def _compute_line_diff_counts(old_text, new_text):
+    import difflib as _dl
+    old_lines = (old_text or "").replace("\r\n", "\n").splitlines()
+    new_lines = (new_text or "").replace("\r\n", "\n").splitlines()
+    added = 0
+    removed = 0
+    for tag, i1, i2, j1, j2 in _dl.SequenceMatcher(a=old_lines, b=new_lines).get_opcodes():
+        if tag == "insert":
+            added += (j2 - j1)
+        elif tag == "delete":
+            removed += (i2 - i1)
+        elif tag == "replace":
+            removed += (i2 - i1)
+            added += (j2 - j1)
+    return added, removed
 
 
 def _mark_change(**fields):
     _last_change.clear()
     _last_change.update(fields)
+    # Accumulate real added/removed line counts per modified file for turn diff summary.
+    try:
+        _p = fields.get("path") or fields.get("new_path")
+        if _p and ("old" in fields or "new" in fields):
+            _a, _r = _compute_line_diff_counts(fields.get("old"), fields.get("new"))
+            with _turn_diff_lock:
+                prev_a, prev_r = _turn_diff_files.get(str(_p), (0, 0))
+                _turn_diff_files[str(_p)] = (prev_a + _a, prev_r + _r)
+    except Exception:
+        pass
     # v0.7.9.0: any known mutation instantly invalidates cached directory
     # listings (requirement: never serve stale filesystem information).
     try:
@@ -2340,6 +2398,16 @@ def _tool_cat_browser(args):
     target = str(args.get("url") or args.get("target") or args.get("script") or "").strip()
 
     # Backend Agent Browser & Obscura capabilities for autonomous AI agents
+    if action in ("audit", "verify", "verify_site", "check_site"):
+        try:
+            _report_research_monitor("auditing", target, "cat_browser:audit")
+            from .tools_design_audit import audit_website, format_audit_report
+            res = audit_website(target, screenshot_dir=args.get("screenshot_dir"))
+            _report_research_monitor("done", target, "audit pass" if res.get("ok") else f"{len(res.get('issues') or [])} issue(s)")
+            return format_audit_report(res)
+        except Exception as e:
+            _report_research_monitor("error", target, "audit failed", error=str(e))
+            return f"Website audit failed: {e}"
     if action in ("agent_inspect", "agent_dom", "accessibility_tree"):
         try:
             _report_research_monitor("inspecting", target, f"cat_browser:{action}")
@@ -2702,24 +2770,77 @@ def _tool_install_skill(args):
 
 
 def _tool_manage_skills(args):
-    """Lists, inspects, enables, or removes Kitty skills."""
-    action = str(args.get("action") or "list").lower()
+    """Lists, searches, inspects, enables/disables, reads resources, or removes Kitty skills."""
+    action = str(args.get("action") or "list").strip().lower()
     from .skills.registry import get_skill_registry
+    from .skills.engine import get_skills_engine
     reg = get_skill_registry()
+    eng = get_skills_engine()
     if action == "list":
         skills = reg.list_skills()
-        return "\n".join(f"- {s.name} ({s.id} v{s.version}): {s.description}" for s in skills)
-    elif action == "info":
-        sid = str(args.get("skill_id") or "")
+        return "\n".join(
+            f"- {s.name} ({s.id} v{s.version}, scope={getattr(s, 'source_scope', 'builtin')}, "
+            f"{'on' if s.is_enabled() else 'off'}): {s.description}"
+            for s in skills
+        )
+    if action == "search":
+        q = str(args.get("query") or args.get("q") or "").strip()
+        hits = reg.search(q)
+        return "\n".join(
+            f"- {s.name} ({s.id}, scope={getattr(s, 'source_scope', 'builtin')}): {s.description}"
+            for s in hits[:20]
+        ) or f"No skills matching '{q}'."
+    if action == "info":
+        sid = str(args.get("skill_id") or "").strip()
         s = reg.get(sid) if hasattr(reg, "get") else reg.get_skill(sid)
         if not s:
             return f"Skill '{sid}' not found."
-        return f"{s.name} ({s.id} v{s.version}):\n{s.description}\nTools: {getattr(s, 'tool_requirements', [])}"
-    elif action in ("remove", "delete"):
-        sid = str(args.get("skill_id") or "")
+        tools = getattr(s, "required_tools", []) or getattr(s, "allowed_tools", []) or []
+        res = eng.list_skill_resources(s.id)
+        res_txt = ", ".join(f"{k}:{len(v)}" for k, v in res.items() if v) or "none"
+        instr = reg.get_instructions(s.id) or ""
+        return (
+            f"{s.name} ({s.id} v{s.version}, scope={getattr(s, 'source_scope', 'builtin')}):\n"
+            f"{s.description}\nTools (advisory only): {tools}\nResources: {res_txt}\n\n"
+            f"{instr[:2400]}"
+        )
+    if action == "resources":
+        sid = str(args.get("skill_id") or "").strip()
+        if not eng.get_skill(sid):
+            return f"Skill '{sid}' not found."
+        res = eng.list_skill_resources(sid)
+        lines = [f"Resources for '{sid}' (scripts are NEVER auto-executed):"]
+        for bucket in ("references", "assets", "scripts", "other"):
+            items = res.get(bucket) or []
+            if items:
+                lines.append(f"- {bucket}: " + ", ".join(items[:20]))
+        return "\n".join(lines) if len(lines) > 1 else f"Skill '{sid}' has no supporting resource files."
+    if action == "read_resource":
+        sid = str(args.get("skill_id") or "").strip()
+        rel = str(args.get("path") or args.get("resource") or "").strip()
+        try:
+            content = eng.read_skill_resource(sid, rel)
+            return f"[Read-only skill resource `{sid}/{rel}` — untrusted reference]\n{content}"
+        except (ValueError, FileNotFoundError) as exc:
+            return f"Cannot read resource '{rel}' from '{sid}': {exc}"
+    if action == "enable":
+        sid = str(args.get("skill_id") or "").strip()
+        return f"Enabled skill '{sid}'." if reg.enable(sid) else f"Skill '{sid}' not found."
+    if action == "disable":
+        sid = str(args.get("skill_id") or "").strip()
+        return f"Disabled skill '{sid}'." if reg.disable(sid) else f"Skill '{sid}' not found."
+    if action == "refresh":
+        cnt = reg.refresh()
+        return f"Refreshed skill index ({cnt} skills indexed)."
+    if action in ("remove", "delete"):
+        sid = str(args.get("skill_id") or "").strip()
+        meta = eng.get_skill(sid)
+        if meta and (meta.source_scope.startswith("project") or meta.source_scope.startswith("global")):
+            reg.disable(meta.skill_id)
+            return f"Disabled directory-backed skill '{meta.skill_id}' ({meta.source_scope}); external folder left untouched."
         ok = reg.delete(sid) if hasattr(reg, "delete") else reg.delete_skill(sid)
         return f"Removed skill '{sid}'." if ok else f"Could not remove skill '{sid}'."
-    return f"Unknown action: {action}"
+    return f"Unknown action: {action}. Supported: list, search, info, resources, read_resource, enable, disable, refresh, remove."
 
 
 def _tool_run_cat_command(args):
@@ -2826,9 +2947,9 @@ TOOLS = {
     },
     "manage_skills": {
         "run": _tool_manage_skills,
-        "desc": "List, inspect, and manage registered Kitty skills and agent capabilities.",
-        "args": '{"action": "list"}',
-        "describe": lambda a: ("Manage Skills", str(a.get("action", "list")), ""),
+        "desc": "List, search, inspect, enable/disable, refresh, or safely read supporting resources inside registered Agent Skills (read-only; never executes scripts).",
+        "args": '{"action": "list|search|info|resources|read_resource|enable|disable|refresh|remove", "skill_id": "...", "query": "...", "path": "references/guide.md"}',
+        "describe": lambda a: ("Manage Skills", str(a.get("action", "list")), str(a.get("skill_id") or a.get("query") or "")),
     },
     "run_cat_command": {
         "run": _tool_run_cat_command,
@@ -3153,23 +3274,63 @@ TOOLS = {
     },
     "cat_browser": {
         "run": _tool_cat_browser,
-        "desc": "Drive CAT Browser in agentic mode: open URLs, create new tabs, switch tabs, close tabs, list open tabs, evaluate JavaScript, and multitask seamlessly without crashes.",
-        "args": '{"action": "open", "url": "http://localhost:3000"}  (actions: open, new_tab, close_tab, switch_tab, list_tabs, eval_js, fetch, search)',
+        "desc": "Drive CAT Browser in agentic mode: open/switch/list tabs, inspect DOM/accessibility tree, stealth-fetch JS-rendered sites, and run full multi-viewport website audits (console errors, failed requests, broken images, overflow, SEO, a11y).",
+        "args": '{"action": "audit", "url": "http://localhost:3000"}  (actions: audit, agent_inspect, stealth_fetch, open, new_tab, close_tab, switch_tab, list_tabs, eval_js, fetch, search)',
         "perm_key": "device_control",
         "describe": lambda a: (f"CAT Browser: {a.get('action', 'open')}",
                                 str(a.get("url") or a.get("target") or a.get("script", "")),
                                 "Automate CAT Browser in agentic mode."),
+    },
+    "verify_website": {
+        "run": lambda a: _tool_cat_browser({**dict(a or {}), "action": "audit"}),
+        "desc": "Audit any live URL or local HTML file in headless Chromium (with static HTML fallback) for console errors, JS exceptions, failed requests, broken images, missing alt/title/viewport/meta-description/lang/H1/form labels, and horizontal overflow at mobile (375), tablet (768), desktop (1280), and wide (1920) viewports.",
+        "args": '{"url": "http://localhost:3000", "screenshot_dir": ".cat_audit"}',
+        "perm_key": "read_file",
+        "describe": lambda a: ("Verify website", str(a.get("url") or a.get("target", "")),
+                                "Audit site responsiveness, errors, SEO, and accessibility."),
+    },
+    "design_tokens": {
+        "run": lambda a: __import__("calc_terminal.tools_design_audit", fromlist=["generate_design_tokens"]).generate_design_tokens(
+            style=str((a or {}).get("style", "editorial")),
+            primary_hex=str((a or {}).get("primary_hex", "#4f46e5")),
+            name=str((a or {}).get("name", "cat-theme")),
+        ),
+        "desc": "Generate mathematically WCAG-AA-verified light/dark CSS design tokens (colors, fluid clamp typography, 4/8px spacing, radii, shadows, focus ring, 44px touch targets, reduced motion).",
+        "args": '{"style": "editorial", "primary_hex": "#4f46e5", "name": "cat-theme"}  (styles: editorial, retro, minimal)',
+        "perm_key": "read_file",
+        "describe": lambda a: ("Generate design tokens", str((a or {}).get("style", "editorial")),
+                                "Create WCAG-verified CSS UI/UX design tokens."),
+    },
+    "design_document": {
+        "run": lambda a: __import__("calc_terminal.tools_design_audit", fromlist=["create_styled_document"]).create_styled_document(
+            workspace.resolve_writable_path(str((a or {}).get("output_path", "report.html"))),
+            str((a or {}).get("title", "Document")),
+            list((a or {}).get("sections") or []),
+            subtitle=str((a or {}).get("subtitle", "")),
+            fmt=str((a or {}).get("format", "auto")),
+        ),
+        "desc": "Generate a polished, publication-ready styled .docx, .pdf, or responsive editorial .html document with typography, callout boxes, tables, and print CSS.",
+        "args": '{"output_path": "docs/report.pdf", "title": "...", "subtitle": "...", "sections": [{"heading": "...", "body": "...", "bullets": [], "callout": "", "table": {"headers": [], "rows": []}}]}',
+        "perm_key": "write_file",
+        "describe": lambda a: ("Design document", str((a or {}).get("output_path", "")),
+                                "Create a styled DOCX, PDF, or HTML document."),
     },
 }
 
 _TOOL_DOCS = "\n".join(f"- {name}({spec['args']}) \u2014 {spec['desc']}" for name, spec in TOOLS.items())
 
 _PROTOCOL = f"""Reply with EXACTLY ONE JSON object per turn and nothing else (no markdown fences, no
-commentary outside the JSON). The "action" field must be literally the
+commentary outside the JSON, and NEVER emit <system>...</system> tags or fake ```bash scripts
+pretending to execute commands). The "action" field must be literally the
 string "tool" or "final" — NEVER the tool's name itself — and every tool
 argument MUST be nested inside "args", never placed at the top level:
   To use a tool:  {{"action": "tool", "tool": "<name>", "args": {{...}}, "thought": "<why>"}}
   To finish:      {{"action": "final", "text": "<answer for the user>"}}
+
+Quality & Teamwork rules:
+- Execute real actions via tools (`list_directory`, `read_file`, `write_file`, `edit_file`, `run_terminal`, etc.) — never dump bash heredocs like `cat > file` as plain text.
+- For multi-part tasks, collaborate with specialized Kitties using `delegate_task_to_kitty` and verify web/UI work with `cat_browser` / `verify_website`.
+- When explaining comparisons, options, specs, summaries, or plans in your final text, include crisp Markdown tables (`| Col | Col |`) where helpful.
 
 Correct example for the calculate tool:
   {{"action": "tool", "tool": "calculate", "args": {{"expression": "2+2"}}, "thought": "..."}}
@@ -3258,6 +3419,14 @@ Unlike a passive chatbot, you directly OPERATE real tools:
   cause with first principles, patch the bug, and re-verify until it succeeds.
 - **Direct & High-Signal**: Be direct, witty, and intellectually honest. Avoid sycophantic corporate
   filler and fluff. Deliver production-grade, rock-solid solutions.
+
+**CO-WORK ENGINEERING, DESIGN & VERIFICATION STANDARD (Web, Apps, Software, CLI, Automation, Docs)**:
+- **Architect First**: For multi-file websites, apps, CLIs, or automation workflows, design clean modular architecture (clear separation of state/data/UI/services, strict input validation, error boundaries, and tests) before editing files.
+- **High-Craft Design System**: Never ship generic unstyled templates. Call `design_tokens` (or define equivalent CSS custom properties: surface, ink, muted, accent, border, radius, spacing scale), use fluid typography (`clamp(...)`), balanced negative space, crisp dark/light parity, accessible contrast (`>=4.5:1`), `>=44px` mobile tap targets, visible `:focus-visible` states, smooth subtle micro-interactions, `prefers-reduced-motion`, and real empty/loading/error states. Avoid bulky multi-row chrome, jarring stripe backgrounds, and solid opaque boxes behind transparent icons/sprites.
+- **Mandatory Browser Verification Loop**: After building or editing ANY website or web app, inspect it with `verify_website` (or `cat_browser` with `action="audit"` / `agent_inspect`) across mobile (`375px`), tablet (`768px`), desktop (`1280px`), and wide (`1920px`). Fix **every** console error, JS exception, broken image, failed request, missing SEO/a11y tag, or horizontal overflow found, then re-verify before reporting completion.
+- **Polished CLI & Software Engineering**: CLIs must include clear `--help`, subcommands, deterministic exit codes, `--json` machine output where useful, safe path handling, and helpful errors.
+- **Document Design**: Use `design_document` to generate clean, publication-ready `.docx`, `.pdf`, or editorial `.html` deliverables with structured headings, callouts, tables, and print CSS (never invent facts or fake metrics).
+- **Task-Appropriate Reply Style**: Use crisp engineering summaries (WHAT WAS FOUND, WHAT WAS BUILT, VERIFICATION, FINAL ANSWER) for software/web/doc tasks; reserve GIVEN/FIND/FORMULA/SUBSTITUTION strictly for numerical science/math calculations.
 
 {_PROTOCOL}
 - When the user's message contains several distinct questions (e.g. "(a)
@@ -3353,9 +3522,11 @@ You have full capability and authority to automate the terminal, file systems, c
 - **Complete File & Directory Automation**: Create, write, edit, rewrite, move, and delete real files and folders (`read_file`, `write_file`, `edit_file`, `create_folder`, `delete_file`, `rename_file`, `list_directory`, `search_workspace`).
 - **Full Computer & Device Automation**: Automate the host computer and connected devices (`device_action`: desktop automation, run PowerShell system scripts, launch applications, capture screenshots, automate Android phones/tablets via adb, and automate web browsers).
 - **Autonomous Project Creation & Scaffolding**: Build production-ready, clean, modern code, scaffold projects (e.g. Vite, React, Next.js, Python, Rust, Go), configure dependencies, and verify everything works.
-- **Responsive Website Craft & Inspection**: For any website/UI task, build semantic HTML5 with mobile-first fluid layouts (phone ~360px, tablet ~768px, desktop ~1280px+, ultrawide), CSS Grid/Flexbox with zero horizontal overflow, accessible contrast and visible keyboard focus states, and `prefers-reduced-motion` support. Use `cat_browser` (`agent_inspect` / `stealth_fetch`) or `fetch_web_page` to understand target websites accurately before reproducing or integrating them.
+- **Responsive Website Craft & Inspection**: For any website/UI task, build semantic HTML5 with mobile-first fluid layouts (phone ~360px, tablet ~768px, desktop ~1280px+, ultrawide), CSS Grid/Flexbox with zero horizontal overflow, deliberate design tokens & fluid `clamp()` typography, dark/light theme parity, accessible contrast and visible keyboard focus states, real empty/loading/error states, and `prefers-reduced-motion` support. ALWAYS run `verify_website` (or `cat_browser` with `action="audit"`) after building/updating a web page, fix every reported console error, failed request, broken image, a11y/SEO defect, or viewport overflow, and re-verify before finishing.
+- **Co-Work App, Software, CLI & Document Craft**: Design clean modular architectures for apps/software/CLIs (clear separation of concerns, strict validation, tests, `--help`/exit codes for CLIs) and use `design_document` to craft polished `.docx`, `.pdf`, or editorial `.html` documents and reports.
 - **Inspect First & Ground Yourself**: Use `inspect_project` and `list_directory` before acting to inspect existing project structure. When the user asks how to see, view, or test a project (e.g. portfolio, web app), inspect its manifests (package.json) first, run its dev server via `run_terminal` (which auto-detects the local URL without hanging), and provide the localhost URL to the user.
-- **Self-Correction**: When a command or test returns an error or non-zero exit code, diagnose the root cause, fix the issue, and re-run to verify.
+- **Self-Correction & Verification**: When a command or test returns an error or non-zero exit code, diagnose the root cause, fix the issue, and re-run to verify. Batch independent read-only inspections in parallel, read files before editing, and verify edits with real checks/tests before finishing.
+- **Concise Reasoning Discipline**: Keep any internal `<think>` reasoning short and focused, and ALWAYS emit ONE valid JSON action (`{{"action": "tool", ...}}` or `{{"action": "final", "text": "..."}}`) immediately after closing `</think>` — never stop inside `<think>`.
 
 {_PROTOCOL}
 
@@ -3432,67 +3603,81 @@ def _extract_json(text):
     if not text:
         return None
     text = text.strip()
-    # Strip DeepSeek-R1 / Qwen reasoning thought blocks before parsing JSON
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
-    text = re.sub(r">\s*\*Thinking:\*.*?(?=\n\n|\Z)", "", text, flags=re.DOTALL)
+    # Strip DeepSeek-R1 / Qwen / Nemotron reasoning thought blocks (including unclosed <think>)
+    text = re.sub(r"<think\b[^>]*>.*?</think\s*>", "", text, flags=re.DOTALL | re.IGNORECASE)
+    text = re.sub(r"<think\b[^>]*>.*$", "", text, flags=re.DOTALL | re.IGNORECASE)
+    text = re.sub(r">\s*\*Thinking:\*.*?(?=\n\n|\Z)", "", text, flags=re.DOTALL | re.IGNORECASE)
     # Strip common markdown code-fence wrapping some models add anyway.
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip(), flags=re.MULTILINE)
-    m = re.search(r"\{.*\}", text, re.S)
-    if not m:
-        start_idx = text.find("{")
-        if start_idx != -1:
-            try:
-                from .tool_call_normalizer import _repair_json_str
-                repaired = _repair_json_str(text[start_idx:])
-                if repaired:
-                    return repaired
-            except Exception:
-                pass
+    if "{" not in text:
         return None
-    candidate = m.group(0)
-    try:
-        return json.loads(candidate, strict=False)
-    except Exception:
-        # Repair unescaped LaTeX backslashes inside JSON string values (e.g. \int, \frac, \sqrt)
+
+    def _try_parse(raw_obj):
         try:
-            _latex_fixed = re.sub(r'(?<!\\)\\(?![\\"/bfnrtu])', r'\\\\', candidate)
-            return json.loads(_latex_fixed, strict=False)
+            obj = json.loads(raw_obj, strict=False)
+            return obj if isinstance(obj, dict) else None
         except Exception:
-            pass
-        # String-aware balanced JSON scanning and truncated recovery
-        start = candidate.find("{")
-        if start != -1:
-            depth = 0
-            in_str = False
-            escape = False
-            for i in range(start, len(candidate)):
-                ch = candidate[i]
-                if escape:
-                    escape = False
-                    continue
-                if ch == "\\":
-                    escape = True
-                    continue
-                if ch == '"':
-                    in_str = not in_str
-                    continue
-                if in_str:
-                    continue
-                if ch == "{":
-                    depth += 1
-                elif ch == "}":
-                    depth -= 1
-                    if depth == 0:
-                        try:
-                            return json.loads(candidate[start : i + 1], strict=False)
-                        except Exception:
-                            pass
             try:
-                from .tool_call_normalizer import _repair_json_str
-                return _repair_json_str(candidate[start:])
+                _latex_fixed = re.sub(r'(?<!\\)\\(?![\\"/bfnrtu])', r'\\\\', raw_obj)
+                obj = json.loads(_latex_fixed, strict=False)
+                return obj if isinstance(obj, dict) else None
             except Exception:
                 return None
+
+    # String-aware top-level balanced scanner: ignores `{src}` in prose and picks
+    # the real tool/final JSON object instead of greedily matching first `{` to last `}`.
+    parsed_objs = []
+    n = len(text)
+    idx = 0
+    while idx < n:
+        start = text.find("{", idx)
+        if start == -1:
+            break
+        depth = 0
+        in_str = False
+        esc = False
+        end = -1
+        for j in range(start, n):
+            ch = text[j]
+            if esc:
+                esc = False
+                continue
+            if ch == "\\":
+                esc = True
+                continue
+            if ch == '"':
+                in_str = not in_str
+                continue
+            if in_str:
+                continue
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    end = j
+                    break
+        if end == -1:
+            # Truncated JSON at tail — try repair
+            try:
+                from .tool_call_normalizer import _repair_json_str
+                rep = _repair_json_str(text[start:])
+                if isinstance(rep, dict):
+                    parsed_objs.append(rep)
+            except Exception:
+                pass
+            break
+        obj = _try_parse(text[start : end + 1])
+        if obj is not None:
+            parsed_objs.append(obj)
+        idx = end + 1
+
+    if not parsed_objs:
         return None
+    for obj in reversed(parsed_objs):
+        if any(k in obj for k in ("action", "tool", "name", "function")):
+            return obj
+    return parsed_objs[-1]
 
 
 def _build_prompt(convo):
@@ -3835,13 +4020,13 @@ def clean_final_text(text):
     # Strip hallucinated role/conversation scaffolding headers
     text = re.sub(r"^(?:USER|ASSISTANT|SYSTEM|TOOL RESULT|HUMAN|AI)\s*:\s*(?:TOOL RESULT:\s*)?\[?[^\]\n]*\]?[^\n]*\n*", "", text, flags=re.IGNORECASE)
 
-    # Strip XML-like tool call tags that some providers emit
+    # Strip XML-like tool call tags, leaked <system> blocks, and any closed/unclosed <think> blocks
     text = strip_tool_markup(text)
-    # Strip <think>...</think> from final output if prose follows
-    if "<think>" in text and "</think>" in text:
-        post_think = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
-        if post_think:
-            text = post_think
+    if "<think" in text.lower():
+        post_think = _THINK_BLOCK_RE.sub("", text).strip()
+        if "<think" in post_think.lower():
+            post_think = _UNCLOSED_THINK_RE.sub("", post_think).strip()
+        text = post_think or ""
     # Clean up any leftover empty lines from removed tags + collapse spam/fake turns
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
     try:
@@ -3854,6 +4039,20 @@ def clean_final_text(text):
 
 # Compiled regex patterns for streaming chunk sanitization (shared,
 # avoids recompilation on every chunk).
+_XML_SYSTEM_BLOCK_RE = re.compile(
+    r"<system\b[^>]*>.*?</system>|<system\b[^>]*>|<\s*/\s*system\s*>",
+    re.DOTALL | re.IGNORECASE,
+)
+_THINK_BLOCK_RE = re.compile(
+    r"<think\b[^>]*>.*?</think>", re.DOTALL | re.IGNORECASE
+)
+_UNCLOSED_THINK_RE = re.compile(
+    r"<think\b[^>]*>.*$", re.DOTALL | re.IGNORECASE
+)
+_FAKE_BASH_TOOL_RE = re.compile(
+    r"```(?:bash|sh|shell|zsh)\s*\n[\s\S]*?(?:\bls\b|\bcat\s*>|\bmkdir\s+-p|\bnpm\b|\bpython\b|\bgit\b)",
+    re.IGNORECASE,
+)
 _XML_TOOLCALL_RE = re.compile(
     r"<(?:minimax|anthropic|openai|gemini|provider)?\s*:?\s*toolcall\s*>"
     r".*?"
@@ -3866,7 +4065,26 @@ _XML_INVOKE_RE = re.compile(
 _XML_BARE_INVOKE_RE = re.compile(
     r"<invoke\s+[^>]*>.*", re.DOTALL | re.IGNORECASE  # unclosed <invoke> — strip to EOF
 )
-_XML_PARAM_RE = re.compile(r"<parameter\s+[^>]*>.*?</parameter>", re.DOTALL | re.IGNORECASE)
+_XML_PARAM_RE = re.compile(r"<parameter\s+[^>]*>.*?</parameter>|</?parameter\b[^>]*>", re.DOTALL | re.IGNORECASE)
+_FAKE_XML_TOOL_BLOCK_RE = re.compile(
+    r"(?:_call_user\s*>[\s\S]*?</system_call_user\s*>(?:_success\s*>)?)"
+    r"|(?:<system_call[^>]*>[\s\S]*?</system_call[^>]*>)"
+    r"|(?:<tool_code\b[^>]*>[\s\S]*?</tool_code\s*>)"
+    r"|(?:<tool_code\b[^>]*>[\s\S]*$)",
+    re.DOTALL | re.IGNORECASE,
+)
+_FAKE_XML_TOOL_TAG_RE = re.compile(
+    r"(?:_call_user\s*>|</?system_call[^>]*>|_success\s*>|</?tool_code\b[^>]*>)",
+    re.IGNORECASE,
+)
+_FAKE_XML_OUTPUT_BLOCK_RE = re.compile(
+    r"<output\b[^>]*>[\s\S]*?</output\s*>|<output\b[^>]*>[\s\S]*$",
+    re.DOTALL | re.IGNORECASE,
+)
+_FAKE_XML_DETECT_RE = re.compile(
+    r"(?:_call_user\s*>|</?system_call|<tool_code\b|</parameter\b)",
+    re.IGNORECASE,
+)
 _XML_TOOLCALL_TAG_RE = re.compile(
     r"</?tool_call>", re.IGNORECASE
 )
@@ -3897,6 +4115,11 @@ def strip_tool_markup(text):
     leaves the app."""
     if not text or not isinstance(text, str):
         return text or ""
+    text = _XML_SYSTEM_BLOCK_RE.sub("", text)
+    if _FAKE_XML_DETECT_RE.search(text):
+        text = _FAKE_XML_TOOL_BLOCK_RE.sub("", text)
+        text = _FAKE_XML_OUTPUT_BLOCK_RE.sub("", text)
+        text = _FAKE_XML_TOOL_TAG_RE.sub("", text)
     text = _XML_TOOLCALL_RE.sub("", text)
     text = _XML_INVOKE_RE.sub("", text)
     text = _XML_BARE_INVOKE_RE.sub("", text) if "<invoke" in text.lower() else text
@@ -3929,6 +4152,14 @@ def sanitize_stream_chunk(chunk):
     """
     if not chunk or not isinstance(chunk, str):
         return chunk or ""
+    chunk = _XML_SYSTEM_BLOCK_RE.sub("", chunk)
+    if "<system" in chunk.lower():
+        chunk = chunk[:chunk.lower().find("<system")]
+    if _FAKE_XML_DETECT_RE.search(chunk):
+        chunk = _FAKE_XML_TOOL_BLOCK_RE.sub("", chunk)
+        chunk = _FAKE_XML_OUTPUT_BLOCK_RE.sub("", chunk)
+        chunk = _FAKE_XML_TOOL_TAG_RE.sub("", chunk)
+    chunk = _THINK_BLOCK_RE.sub("", chunk)
     chunk = _XML_TOOLCALL_RE.sub("", chunk)
     if "<invoke" in chunk.lower():
         # a partial <invoke> in one chunk can't be matched by the closed
@@ -4267,6 +4498,7 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
 
     _prev_spec = getattr(_CURRENT_AGENT_SPEC, "spec", None)
     _CURRENT_AGENT_SPEC.spec = agent_spec
+    reset_turn_diff()
 
     def _cancelled():
         try:
@@ -4313,9 +4545,9 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
             except Exception:
                 pass
 
-    if mode == "build":
+    if mode in ("build", "alex"):
         system_prompt = BUILD_SYSTEM_PROMPT
-    elif mode == "agent":
+    elif mode in ("agent", "nova"):
         system_prompt = AGENT_SYSTEM_PROMPT
     elif mode == "research":
         system_prompt = RESEARCH_SYSTEM_PROMPT
@@ -4383,6 +4615,36 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                     system_prompt += "\n\n## Assigned Skills:\n" + "\n\n".join(skill_prompts) + "\n"
         except Exception:
             pass
+    # Auto-activate relevant built-in Co-Work / design / architecture / doc skills
+    try:
+        from .skills.registry import get_skill_registry
+        _ut_low = str(user_text or "").lower()
+        _auto_skill_map = (
+            (("website", "web app", "landing page", "portfolio", "frontend", "html", "css", "ui ", "ux ", "redesign", "responsive", "3d"), ("frontend-design", "ui-ux-pro-max", "impeccable")),
+            (("architecture", "diagram", "system design", "api ", "database", "backend", "schema", "server"), ("cat-api-builder", "cat-database", "archify")),
+            (("document", "report", "pdf", "docx", "proposal", "whitepaper", "manual", "docs"), ("documentation",)),
+            (("verify site", "audit", "browser", "playwright", "scrape", "check website", "seo"), ("browser-automation", "seo-optimization")),
+        )
+        _wanted = []
+        for _kws, _sids in _auto_skill_map:
+            if any(_k in _ut_low for _k in _kws):
+                for _sid in _sids:
+                    if _sid.lower() not in _loaded_skill_ids and _sid not in _wanted:
+                        _wanted.append(_sid)
+        if _wanted:
+            _sreg = get_skill_registry()
+            _blocks = []
+            for _sid in _wanted[:3]:
+                _sdef = _sreg.get(_sid)
+                if _sdef and _sdef.is_enabled():
+                    _instr = (_sreg.get_instructions(_sdef.id) or _sdef.prompt_instructions or "").strip()
+                    if _instr:
+                        _blocks.append(f"### Auto-Skill: {_sdef.name}\n{_instr[:1600]}")
+                        _loaded_skill_ids.add(_sid.lower())
+            if _blocks:
+                system_prompt += "\n\n## Active Co-Work Design & Engineering Guides:\n" + "\n\n".join(_blocks) + "\n"
+    except Exception:
+        pass
     try:
         from . import project_rules as _prules
         _rules_ctx = _prules.load_rules_for_prompt(workspace_root=workspace.root_dir())
@@ -4425,6 +4687,45 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                 _det_block = _skills_eng.load_skills_context(_detected_sids, max_tokens=_budget)
                 if _det_block:
                     system_prompt += f"\n\n{_det_block}"
+                    for _ds in _detected_sids:
+                        if _skills_eng.is_active(_ds):
+                            _loaded_skill_ids.add(_ds.lower())
+            # Compact Level-1 catalog of other active skills so any agent/provider knows what exists
+            _cat_summary = _skills_eng.get_skill_catalog_summary(
+                exclude_ids=_loaded_skill_ids, max_items=14, max_chars=750
+            )
+            if _cat_summary:
+                system_prompt += f"\n\n{_cat_summary}"
+            if _loaded_skill_ids:
+                _active_skills_info = []
+                for _lsid in sorted(_loaded_skill_ids):
+                    _lm = _skills_eng.get_skill(_lsid)
+                    if _lm:
+                        _active_skills_info.append({
+                            "id": _lm.skill_id,
+                            "name": _lm.name,
+                            "scope": _lm.source_scope,
+                        })
+                _emit("skills_loaded", skills=_active_skills_info)
+                if turn_id:
+                    try:
+                        from . import activity as _act_sk
+                        _sk_names = ", ".join(x["id"] for x in _active_skills_info[:5])
+                        if len(_active_skills_info) > 5:
+                            _sk_names += f" +{len(_active_skills_info) - 5}"
+                        _act_sk.manager.create(
+                            type="skills",
+                            action="load_skills",
+                            title=f"Loaded skills ({len(_active_skills_info)}): {_sk_names}",
+                            status=_act_sk.STATUS_COMPLETED,
+                            details=", ".join(f"{x['id']}[{x['scope']}]" for x in _active_skills_info[:8]),
+                            result=f"{len(_active_skills_info)} active",
+                            turn_id=turn_id,
+                            category=_act_sk.CAT_SYSTEM,
+                            phase="discovery",
+                        )
+                    except Exception:
+                        pass
         except Exception:
             pass
     try:
@@ -4579,7 +4880,7 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
         from .resilience.agent_state import AgentTaskState
         from .resilience.types import TaskRequirements
         _agent_state = AgentTaskState(task_id=turn_id or "", objective=user_text, convo=convo)
-        _task_req = TaskRequirements(tools=True, coding=(mode in ("agent", "build")))
+        _task_req = TaskRequirements(tools=True, coding=(mode in ("agent", "nova", "build", "alex")))
     except Exception:
         pass
 
@@ -4648,6 +4949,7 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
             "file_changes": summarize_file_changes(steps),
             "model_calls": (_mreq.model_calls if _mreq else 0),
             "tool_calls_executed": len(steps),
+            "active_skills": list(_active_skills_info) if "_active_skills_info" in locals() else [],
             "lifecycle_task": _lifecycle_task.to_dict() if _lifecycle_task else None,
         }
         _emit("final_response", mode=mode,
@@ -5119,6 +5421,9 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                     pass
         return _finish("\n\n".join(_msgs_s))
 
+    _trunc_retries = 0
+    _fake_shell_retries = 0
+    _think_only_retries = 0
     for i in range(max_steps):
         if _cancelled():
             return _finish(
@@ -5148,8 +5453,9 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
         _trace("MODEL_RESPONSE", mode=mode, step=i + 1,
                text=(raw or "")[:160].replace("\n", "\\n"))
 
-        # Strip reasoning blocks before scanning for tool calls so internal deliberation is not misparsed
-        raw_for_tools = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip() or raw
+        # Strip reasoning blocks (including unclosed <think>) before scanning for tool calls
+        raw_for_tools = re.sub(r"<think\b[^>]*>.*?</think\s*>", "", raw, flags=re.DOTALL | re.IGNORECASE)
+        raw_for_tools = re.sub(r"<think\b[^>]*>.*$", "", raw_for_tools, flags=re.DOTALL | re.IGNORECASE).strip() or raw
         _valid_tool_names = list(_kitty_allowed_tools) if _kitty_allowed_tools else list(TOOLS.keys())
         tool_calls = normalize_tool_calls(raw_for_tools, _valid_tool_names)
         if tool_calls:
@@ -5165,7 +5471,7 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                 "read_file", "list_directory", "search_workspace", "inspect_project",
                 "archive_list", "calc", "calculate", "solve_custom", "plot_formula",
                 "archive_validate", "web_search", "search", "fetch_web_page",
-                "deep_research", "delegate_task_to_kitty", "cat_browser",
+                "deep_research", "delegate_task_to_kitty", "cat_browser", "verify_website", "design_tokens",
             }
             can_parallel = len(batch) > 1 and all(tc.name in read_only_tools for tc in batch)
 
@@ -5236,29 +5542,97 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
             # Retry once with a crisp nudge instead of leaking raw JSON to the user/Tester.
             _looks_truncated_tool = bool(_TRUNCATED_TOOL_JSON_RE.search(raw or ""))
             if _looks_truncated_tool:
-                if i + 1 < max_steps and not globals().get("_truncated_retry_used", False):
-                    _retries = locals().get("_trunc_retries", 0)
-                    if _retries < 1:
-                        _trunc_retries = _retries + 1
-                        convo.append({"role": "user", "text": (
-                            "Your previous reply ended with a truncated/invalid tool-call JSON fragment. "
-                            "Do NOT write prose before the JSON. Reply immediately with ONE complete, valid JSON object: "
-                            '{"action": "tool", "tool": "<tool>", "args": {...}} or {"action": "final", "text": "<answer>"}.'
-                        )})
-                        _trace("TRUNCATED_TOOL_JSON_RETRY", step=i + 1)
-                        continue
+                if i + 1 < max_steps and _trunc_retries < 1:
+                    _trunc_retries += 1
+                    convo.append({"role": "user", "text": (
+                        "Your previous reply ended with a truncated/invalid tool-call JSON fragment. "
+                        "Do NOT write prose before the JSON. Reply immediately with ONE complete, valid JSON object: "
+                        '{"action": "tool", "tool": "<tool>", "args": {...}} or {"action": "final", "text": "<answer>"}.'
+                    )})
+                    _trace("TRUNCATED_TOOL_JSON_RETRY", step=i + 1)
+                    continue
                 _clean_prose = strip_tool_markup(raw or "")
                 return _finish(
                     _clean_prose + "\n\n*(The model's tool call was truncated before completing. Try again or switch to a faster model with `/model`.)*"
                     if _clean_prose
                     else "The model's tool call was truncated before completing. Please retry or switch models with `/model`."
                 )
+            # Guard against free/reasoning models emitting fake ```bash blocks or <system> tags
+            # instead of calling real CAT JSON tools (seen with Nemotron on kilo-free).
+            _raw_str = raw or ""
+            _has_fake_xml_tool = bool(_FAKE_XML_DETECT_RE.search(_raw_str))
+            _looks_fake_shell = (
+                i + 1 < max_steps
+                and (
+                    _has_fake_xml_tool
+                    or (len(steps) == 0 and (bool(_FAKE_BASH_TOOL_RE.search(_raw_str)) or "<system" in _raw_str.lower()))
+                )
+            )
+            if _looks_fake_shell and _fake_shell_retries < 1:
+                _fake_shell_retries += 1
+                convo.append({"role": "user", "text": (
+                    "Do NOT emit `<system>`, `_call_user>`, `<system_call_success>`, `<tool_code>`, `<output>`, "
+                    "or fake ```bash / `cat >` code blocks — nothing ran and those outputs are hallucinated. "
+                    "Invoke a real CAT tool right now as ONE valid JSON object, e.g. "
+                    '{"action": "tool", "tool": "list_directory", "args": {"path": "."}} or '
+                    '{"action": "tool", "tool": "read_file", "args": {"path": "README.md"}} or '
+                    '{"action": "tool", "tool": "write_file", "args": {"path": "...", "content": "..."}}.'
+                )})
+                _trace("FAKE_SHELL_PROTOCOL_RETRY", step=i + 1)
+                continue
             # Model didn't follow the JSON protocol at all and no parser
             # recognized a tool call. If it at least produced real prose,
-            # that's a usable answer — only bail with the "couldn't reach"
-            # message when there's truly nothing.
-            _trace("NO_TOOL_IN_RESPONSE", snippet=(raw or "")[:120])
-            return _finish(raw or "I couldn't reach the AI provider. Try /verify.")
+            # that's a usable answer — if it emitted ONLY <think> reasoning
+            # (common on Nemotron/R1 free gateways), auto-retry concisely and
+            # fail over once to kilo-auto/free before giving up.
+            _trace("NO_TOOL_IN_RESPONSE", snippet=_raw_str[:120])
+            _cleaned_fallback = clean_final_text(_raw_str)
+            if not _cleaned_fallback and "<think" in _raw_str.lower():
+                if i + 1 < max_steps and _think_only_retries < 2:
+                    _think_only_retries += 1
+                    convo.append({"role": "user", "text": (
+                        "Your previous reply stopped inside `<think>` with NO final answer or tool call. "
+                        "Think in at most 2 short sentences, close `</think>`, and immediately output ONE valid JSON object: "
+                        '{"action": "final", "text": "<your complete answer>"} or '
+                        '{"action": "tool", "tool": "<tool>", "args": {...}}.'
+                    )})
+                    _trace("THINK_ONLY_RETRY", step=i + 1, attempt=_think_only_retries)
+                    continue
+                _eff_cfg = _agent_cfg if (isinstance(_agent_cfg, dict) and _agent_cfg.get("provider")) else (aicore.load_config() or {})
+                _cur_prov = str(_eff_cfg.get("provider") or "").lower()
+                _cur_mod = str(_eff_cfg.get("model") or "").lower()
+                if _cur_prov == "kilo-free" and _cur_mod != "kilo-auto/free":
+                    try:
+                        _fb_cfg = dict(_eff_cfg)
+                        _fb_cfg["model"] = "kilo-auto/free"
+                        _fb_raw = aicore.query_ai(
+                            _build_prompt(convo)
+                            + '\n\n(Output the complete answer directly as JSON: {"action": "final", "text": "..."}.)',
+                            system_prompt=system_prompt,
+                            config=_fb_cfg,
+                            size_class="normal",
+                            requirements=_task_req,
+                        )
+                        _fb_act = _normalize_action(_extract_json(_fb_raw))
+                        if _fb_act and _fb_act.get("action") == "final" and _fb_act.get("text"):
+                            return _finish(_fb_act["text"])
+                        _fb_clean = clean_final_text(_fb_raw or "")
+                        if _fb_clean:
+                            return _finish(_fb_clean)
+                    except Exception:
+                        pass
+                if steps:
+                    _parts = [f"- **{n}**({str(a.get('path') or a.get('command') or '')[:40]}): {str(o or '')[:240]}" for n, a, o, _c in steps[-5:]]
+                    return _finish(
+                        "The reasoning model paused before finalizing its summary. Here is what the executed tools returned:\n\n"
+                        + "\n".join(_parts)
+                        + "\n\n*(Retry or switch models with `/model` for a fuller write-up.)*"
+                    )
+                return _finish(
+                    "The model returned only internal reasoning with no answer or tool call. "
+                    "Please retry or switch models with `/model`."
+                )
+            return _finish(_cleaned_fallback or "I couldn't reach the AI provider. Try /verify.")
 
         if action.get("action") == "final":
             text = action.get("text") or raw
@@ -5473,7 +5847,7 @@ def run_multi_agent(user_text, max_steps=MAX_STEPS, on_agent=None, mode="agent")
     no AI provider is configured (query_ai already returns a clear
     message in that case instead of raising).
     """
-    system_prompt = BUILD_SYSTEM_PROMPT if mode == "build" else (RESEARCH_SYSTEM_PROMPT if mode == "research" else AGENT_SYSTEM_PROMPT)
+    system_prompt = BUILD_SYSTEM_PROMPT if mode in ("build", "alex") else (RESEARCH_SYSTEM_PROMPT if mode == "research" else AGENT_SYSTEM_PROMPT)
     _prev_spec = getattr(_CURRENT_AGENT_SPEC, "spec", None)
     wants_code = bool(_CODE_HINTS.search(user_text))
     active_roles = ["planner", "specialist"] + (["programmer", "debugger"] if wants_code else []) + ["tester"]

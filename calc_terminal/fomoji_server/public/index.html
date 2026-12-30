@@ -115,11 +115,11 @@
 
           <div class="alert alert-error" id="formAlert" role="alert" aria-live="assertive"></div>
 
-          <form id="loginForm" novalidate>
+          <form id="loginForm" autocomplete="off" novalidate>
             <div class="field">
               <label for="identifier">Email or username</label>
               <div class="field-row">
-                <input type="text" id="identifier" name="identifier" autocomplete="username"
+                <input type="text" id="identifier" name="identifier" autocomplete="off" autocapitalize="none" spellcheck="false"
                   placeholder="you@example.com" aria-describedby="identifierError">
               </div>
               <div class="field-error" id="identifierError" style="display:none"></div>
@@ -128,7 +128,7 @@
             <div class="field has-toggle">
               <label for="password">Password</label>
               <div class="field-row">
-                <input type="password" id="password" name="password" autocomplete="current-password"
+                <input type="password" id="password" name="password" autocomplete="new-password"
                   placeholder="••••••••" aria-describedby="passwordError">
                 <button type="button" class="toggle-vis" data-toggle-for="password"
                   aria-label="Show password">SHOW</button>
@@ -169,8 +169,7 @@
             <span class="btn-label">Continue as guest</span>
           </button>
           <div class="provider-note">
-            Guest sessions aren't saved anywhere — they last 2 hours in this browser tab and can't edit account
-            settings.
+            Guest sessions aren't saved anywhere — they last 3 hours and are automatically deleted when they expire.
           </div>
 
           <a href="connector.html" class="btn btn-primary"
@@ -199,10 +198,10 @@
 
           <div class="alert alert-error" id="resetAlert" role="alert" aria-live="assertive"></div>
 
-          <form id="resetForm" novalidate>
+          <form id="resetForm" autocomplete="off" novalidate>
             <div class="field">
               <label for="resetIdentifier">Email or username</label>
-              <input type="text" id="resetIdentifier" autocomplete="username" placeholder="you@example.com">
+              <input type="text" id="resetIdentifier" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="you@example.com">
             </div>
             <div class="field">
               <label for="resetCode">Recovery code</label>
@@ -548,6 +547,16 @@
           setLoading(false);
         }
       });
+
+      // Never pre-fill or retain a previously signed-in ID after sign-out or bfcache restore
+      function clearSavedLoginInputs() {
+        const idEl = document.getElementById('identifier');
+        const pwEl = document.getElementById('password');
+        if (idEl) idEl.value = '';
+        if (pwEl) pwEl.value = '';
+      }
+      clearSavedLoginInputs();
+      window.addEventListener('pageshow', clearSavedLoginInputs);
 
       // Preserve query parameters on links to signup page
       const pageParams = new URLSearchParams(window.location.search);

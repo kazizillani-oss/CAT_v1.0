@@ -103,6 +103,8 @@ _NAV_ITEMS_BASE = (
     ("gestures", "\u270b", "Gestures"),
     ("extensions", "\u25a3", "Extensions"),
     ("user", "\u263a", "Users"),
+    ("updates", "\u21bb", "Updates"),
+    ("whats_new", "\u2605", "What's New"),
     ("signout", "\u238b", "Sign Out"),
 )
 
@@ -378,7 +380,7 @@ if TEXTUAL_AVAILABLE:
             background: transparent;
             color: $text;
             border: none;
-            transition: background 60ms, color 60ms;
+            transition: none;
         }
         .cct-navmenu-row:hover {
             background: #25283c;
@@ -762,7 +764,7 @@ if TEXTUAL_AVAILABLE:
             border-left: tall #89b4fa;
             border-bottom: tall #585b70;
             border-right: tall #45475a;
-            transition: background 60ms, border 60ms;
+            transition: none;
         }
         .cct-permmenu-row:hover {
             background: #383d5c;

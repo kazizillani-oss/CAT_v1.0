@@ -381,7 +381,7 @@ def status(force_refresh: bool = False) -> str:
         _STATUS_CACHE["ts"] = now
         return "not_connected"
 
-    # Enforce strict 2-hour guest limit locally
+    # Enforce strict 3-hour guest limit locally
     if local.get("is_guest") or (local.get("identity", {}) and local["identity"].get("identityType") == "TEMPORARY"):
         exp = local.get("expires_at")
         if exp and now >= exp:
@@ -424,8 +424,51 @@ def status(force_refresh: bool = False) -> str:
 
 
 
+GUEST_SESSION_TTL_SECONDS = 3 * 3600  # exactly 3 hours (10800 seconds)
+
+
+def is_guest_session(local: Optional[Dict[str, Any]] = None) -> bool:
+    """Return True when the active CAT connector session is a temporary guest account."""
+    data = local if local is not None else _load_local()
+    if not data or not isinstance(data, dict):
+        return False
+    if data.get("is_guest"):
+        return True
+    ident = data.get("identity")
+    if isinstance(ident, dict):
+        if ident.get("isGuest"):
+            return True
+        if str(ident.get("identityType") or "").upper() in ("TEMPORARY", "GUEST"):
+            return True
+    return False
+
+
+def format_guest_timer(seconds: Optional[float]) -> str:
+    """Format remaining guest session time as HH:MM:SS (clamped to 00:00:00)."""
+    total = max(0, int(round(float(seconds or 0))))
+    hrs, rem = divmod(total, 3600)
+    mins, secs = divmod(rem, 60)
+    return f"{hrs:02d}:{mins:02d}:{secs:02d}"
+
+
+def _parse_iso_epoch(raw: Any) -> Optional[float]:
+    if not raw or not isinstance(raw, str):
+        return None
+    try:
+        from datetime import datetime, timezone
+        s = raw.strip()
+        if s.endswith("Z"):
+            s = s[:-1] + "+00:00"
+        dt = datetime.fromisoformat(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    except Exception:
+        return None
+
+
 def guest_login(timeout: int = 15) -> Dict[str, Any]:
-    """Create and activate a 2-hour guest session with automatic 2-hour expiration."""
+    """Create and activate a 3-hour guest session with automatic 3-hour termination."""
     ensure_fomoji_server(auto_start=True, timeout=timeout)
     result = _request(
         "POST",
@@ -434,16 +477,20 @@ def guest_login(timeout: int = 15) -> Dict[str, Any]:
         timeout=timeout,
     )
     token = result.get("token") or result.get("connectorToken")
-    identity = result.get("identity", {})
+    identity = dict(result.get("identity") or {})
+    # Never carry over any email from a previous account into a guest session
+    identity["email"] = ""
+    identity["isGuest"] = True
     now = time.time()
-    expires_at = now + 7200  # exactly 2 hours (7200 seconds)
+    exp_from_server = _parse_iso_epoch(result.get("expiresAt") or identity.get("expiresAt"))
+    expires_at = min(exp_from_server, now + GUEST_SESSION_TTL_SECONDS) if exp_from_server else (now + GUEST_SESSION_TTL_SECONDS)
     data = {
         "token": token,
         "identity": identity,
         "is_guest": True,
         "issued_at": now,
         "expires_at": expires_at,
-        "expires_at_iso": result.get("expiresAt"),
+        "expires_at_iso": result.get("expiresAt") or identity.get("expiresAt"),
     }
     _save_local(data)
     return identity
@@ -451,44 +498,95 @@ def guest_login(timeout: int = 15) -> Dict[str, Any]:
 
 def get_guest_remaining_seconds() -> Optional[float]:
     local = _load_local()
-    if not local or not local.get("is_guest"):
+    if not local or not is_guest_session(local):
         return None
     exp = local.get("expires_at")
     if not exp:
-        return None
-    rem = exp - time.time()
-    return max(0.0, rem)
+        ident = local.get("identity") if isinstance(local.get("identity"), dict) else {}
+        exp = _parse_iso_epoch(local.get("expires_at_iso") or ident.get("expiresAt"))
+    if not exp:
+        issued = float(local.get("issued_at") or 0)
+        if issued > 0:
+            exp = issued + GUEST_SESSION_TTL_SECONDS
+    if not exp:
+        # Legacy/device-flow guest cat.json created without expires_at: anchor once to
+        # the file's real creation/mtime + 3h and persist so the countdown ticks live
+        # consistently across every refresh, TUI panel, and watchdog check.
+        try:
+            st = TOKEN_PATH.stat()
+            anchor = float(st.st_mtime or time.time())
+        except OSError:
+            anchor = time.time()
+        exp = anchor + GUEST_SESSION_TTL_SECONDS
+        try:
+            updated = dict(local)
+            updated["is_guest"] = True
+            updated["issued_at"] = anchor
+            updated["expires_at"] = exp
+            ident = dict(updated.get("identity") or {})
+            ident["isGuest"] = True
+            ident["email"] = ""
+            updated["identity"] = ident
+            _save_local(updated)
+        except Exception:
+            pass
+    return max(0.0, float(exp) - time.time())
 
 
-def start_guest_watchdog(on_expire=None):
-    """Starts a background daemon thread that monitors the 2-hour guest session limit.
-    When 2 hours elapse, it clears credentials and terminates cleanly."""
+_WATCHDOG_STARTED = False
+
+
+def start_guest_watchdog(on_expire=None, *, force: bool = False):
+    """Starts a background daemon thread monitoring the 3-hour guest session limit.
+    When 3 hours elapse, it clears credentials, stops the local Fomoji server, and
+    terminates CAT CLI cleanly."""
+    global _WATCHDOG_STARTED
     local = _load_local()
-    if not local or not local.get("is_guest"):
+    if not local or not is_guest_session(local):
+        return None
+    if _WATCHDOG_STARTED and not force and on_expire is None:
         return None
 
     import threading
+    _WATCHDOG_STARTED = True
 
     def _watch():
         while True:
-            time.sleep(15)
             rem = get_guest_remaining_seconds()
-            if rem is not None and rem <= 0:
-                _clear_local()
+            if rem is None:
+                # User signed out or switched to a permanent account
+                break
+            if rem <= 0:
+                try:
+                    # Notify Fomoji server so the expired guest row is purged immediately
+                    logout(clear_local_only=False)
+                except Exception:
+                    try:
+                        _clear_local()
+                    except Exception:
+                        pass
+                    try:
+                        stop_fomoji_server()
+                    except Exception:
+                        pass
                 if on_expire:
                     try:
                         on_expire()
                     except Exception:
                         pass
+                    # Safety fallback so CAT CLI always terminates even if UI loop blocks
+                    time.sleep(2.0)
+                    os._exit(0)
                 else:
                     try:
                         from . import theme
                         theme.enable_windows_ansi()
-                        print(theme.red("\n\n  [CAT Guest Session Expired] 2-hour guest limit reached. Automatically signing out...\n", bold=True))
+                        print(theme.red("\n\n  [CAT Guest Session Expired] 3-hour guest limit reached. Terminating CAT CLI...\n", bold=True))
                     except Exception:
-                        print("\n\n  [CAT Guest Session Expired] 2-hour guest limit reached. Automatically signing out...\n")
+                        print("\n\n  [CAT Guest Session Expired] 3-hour guest limit reached. Terminating CAT CLI...\n")
                     os._exit(0)
                 break
+            time.sleep(1.0 if rem <= 120 else 5.0)
 
     t = threading.Thread(target=_watch, daemon=True, name="cat_guest_watchdog")
     t.start()
@@ -523,38 +621,23 @@ def delete_oauth_credentials(provider: str) -> Dict[str, Any]:
 
 
 def get_user_email() -> str:
-    """Resolve the active user's email from local token, git, environment, or config."""
-    # 1. Check local token identity
+    """Resolve the active authenticated user's email without leaking stale/git emails.
+
+    - Guest/temporary sessions ALWAYS return "".
+    - Signed-out state (no local connector token) ALWAYS returns "".
+    - Authenticated non-guest accounts return only the email stored on their
+      own Fomoji identity (never copying a prior account's email from git or config).
+    """
     local = _load_local()
-    if local and isinstance(local.get("identity"), dict):
-        em = str(local["identity"].get("email") or "").strip()
+    if not local or not isinstance(local, dict):
+        return ""
+    if is_guest_session(local):
+        return ""
+    ident = local.get("identity")
+    if isinstance(ident, dict):
+        em = str(ident.get("email") or "").strip()
         if em and "@" in em:
             return em
-    # 2. Check environment variables
-    for ev in ("CAT_USER_EMAIL", "USER_EMAIL", "GIT_AUTHOR_EMAIL", "EMAIL"):
-        v = os.environ.get(ev, "").strip()
-        if v and "@" in v:
-            return v
-    # 3. Check cct_config.json
-    try:
-        from .config import load_config
-        cfg = load_config()
-        cfg_em = getattr(cfg, "user_email", None) or getattr(cfg, "email", None)
-        if cfg_em and "@" in str(cfg_em):
-            return str(cfg_em).strip()
-    except Exception:
-        pass
-    # 4. Check git config
-    try:
-        import subprocess
-        res = subprocess.run(["git", "config", "user.email"], capture_output=True, text=True, timeout=2)
-        if res.returncode == 0 and res.stdout.strip() and "@" in res.stdout.strip():
-            return res.stdout.strip()
-        res_g = subprocess.run(["git", "config", "--global", "user.email"], capture_output=True, text=True, timeout=2)
-        if res_g.returncode == 0 and res_g.stdout.strip() and "@" in res_g.stdout.strip():
-            return res_g.stdout.strip()
-    except Exception:
-        pass
     return ""
 
 
@@ -571,16 +654,10 @@ def get_identity() -> Optional[Dict[str, Any]]:
     if status() != "connected":
         return None
     ident = local.get("identity")
-    if ident and isinstance(ident, dict):
-        if not ident.get("email"):
-            em = get_user_email()
-            if em:
-                ident["email"] = em
-                try:
-                    local["identity"] = ident
-                    _save_local(local)
-                except Exception:
-                    pass
+    if ident and isinstance(ident, dict) and is_guest_session(local):
+        ident = dict(ident)
+        ident["email"] = ""
+        ident["isGuest"] = True
     return ident
 
 
@@ -658,15 +735,26 @@ def poll_device_login(device_code: str, permissions=None) -> Dict[str, Any]:
     if not token:
         raise FomojiAuthError("Fomoji approved the request but returned no connector token.")
     perms = permissions if permissions is not None else DEFAULT_PERMISSIONS
+    itype = str(result.get("identityType") or "PERSON").upper()
+    is_gst = bool(result.get("isGuest") or itype in ("TEMPORARY", "GUEST"))
+    now = time.time()
     identity = {
         "fomojiId": result.get("fomojiId"),
         "name": result.get("name"),
-        "email": result.get("email") or get_user_email(),
-        "identityType": result.get("identityType", "PERSON"),
+        "email": "" if is_gst else (result.get("email") or ""),
+        "identityType": itype,
+        "isGuest": is_gst,
         "permissions": result.get("permissions", perms),
         "applicationId": result.get("applicationId", APPLICATION_ID),
     }
-    _save_local({"token": token, "identity": identity})
+    payload = {"token": token, "identity": identity}
+    if is_gst:
+        exp_iso = result.get("expiresAt")
+        exp_epoch = _parse_iso_epoch(exp_iso)
+        exp_final = min(exp_epoch, now + GUEST_SESSION_TTL_SECONDS) if exp_epoch else (now + GUEST_SESSION_TTL_SECONDS)
+        identity["expiresAt"] = exp_iso
+        payload.update({"is_guest": True, "issued_at": now, "expires_at": exp_final, "expires_at_iso": exp_iso})
+    _save_local(payload)
     invalidate_cache()
     return {"status": "approved", "identity": identity}
 
@@ -703,21 +791,17 @@ def _launch_cat_browser_for_verification(verification_url: str, user_code: str) 
         sign_up_url = f"{fomoji_base}/signup.html?redirect_uri=/connector.html&code={user_code}"
         print()
         try:
-            from . import theme
-            theme.enable_windows_ansi()
-            print(theme.dim("  ┌─────────────────────────────────────────────────────────┐"))
-            print(theme.dim("  │ FOMOJI VERIFICATION (CAT Browser)                      │"))
-            print(theme.dim("  └─────────────────────────────────────────────────────────┘"))
-            print()
-            print(theme.cyan(f"  CAT Browser is opening the verification page"))
-            print(theme.dim(f"    Sign In: {sign_in_url}"))
-            print(theme.dim(f"    Sign Up: {sign_up_url}"))
-            print()
-            print(theme.cyan(f"  Your code:"))
-            print(theme.text(f"    {user_code}", bold=True))
-            print()
-            print(theme.faint("  Approve the request in CAT's browser, then return here."))
-            print(theme.faint("  CAT will detect approval automatically."))
+            from .ui.fomoji_auth_ui import _fg, _osc8_link, _C_BORDER, _C_LINK, _C_MUTED, _C_PEACH, _C_PEACH_HI, _C_FAINT, _supports_ansi, _enable_win_vt
+            _enable_win_vt()
+            ansi = _supports_ansi()
+            if ansi:
+                print(_fg(_C_BORDER, "  ╭─ ") + _fg(_C_PEACH_HI, "CAT BROWSER VERIFICATION", bold=True) + _fg(_C_BORDER, " ────────────────────────────╮"))
+                print(_fg(_C_PEACH, "  │ Code: ") + _fg(_C_PEACH_HI, user_code, bold=True))
+                print(_fg(_C_MUTED, "  │ Sign In: ") + _fg(_C_LINK, _osc8_link(sign_in_url, sign_in_url, enable=True)))
+                print(_fg(_C_MUTED, "  │ Sign Up: ") + _fg(_C_LINK, _osc8_link(sign_up_url, sign_up_url, enable=True)))
+                print(_fg(_C_FAINT, "  ╰─ Approve in CAT Browser · auto-detects automatically ──╯"))
+            else:
+                raise RuntimeError("plain")
         except Exception:
             print(f"\n  FOMOJI VERIFICATION (CAT Browser)")
             print(f"  Code: {user_code}")
@@ -726,7 +810,7 @@ def _launch_cat_browser_for_verification(verification_url: str, user_code: str) 
             print(f"  Approve in CAT's browser, then return here.")
         try:
             from .host.launcher import launch_cat_host
-            launch_cat_host(start_browser_url=sign_in_url, start_mode="browser", block=False)
+            launch_cat_host(start_browser_url=sign_in_url, start_mode="browser", block=False, track_for_auth=True)
         except Exception:
             pass
     except Exception:
@@ -779,6 +863,12 @@ def device_login(
         result = poll_device_login(device_code, perms)
         st = result.get("status")
         if st == "approved":
+            try:
+                from .host.launcher import close_auth_browser
+                time.sleep(0.35)
+                close_auth_browser()
+            except Exception:
+                pass
             return result["identity"]
         if st == "denied":
             raise FomojiAuthError("Connection request was denied in Fomoji.")
@@ -798,39 +888,49 @@ def _print_device_prompt(user_code: str, verification_url: str) -> None:
     sign_in_url = f"{fomoji_base}/index.html?redirect_uri=/connector.html&code={user_code}"
     sign_up_url = f"{fomoji_base}/signup.html?redirect_uri=/connector.html&code={user_code}"
 
-    # --- Step 1: Print code in terminal FIRST (always visible) ---
+    # --- Step 1: Animated colorless desert hero + redesigned connector card ---
     try:
-        from . import theme
-        theme.enable_windows_ansi()
-        print()
-        print(theme.panel([
-            theme.text("CAT CONNECTOR CODE & AUTHENTICATION", bold=True),
-            "",
-            theme.text(f"     {user_code}     ", bold=True),
-            "",
-            theme.cyan(f"  Sign In: {sign_in_url}"),
-            theme.cyan(f"  Sign Up: {sign_up_url}"),
-            "",
-            theme.dim("  1. Sign in or Sign up on Fomoji via the links above"),
-            theme.dim("  2. CAT connection will be detected and approved automatically"),
-            "",
-            theme.faint("  Waiting for approval... (Ctrl+C to cancel)"),
-        ], title="fomoji auth", color=theme.CYAN, width=70))
-        print()
+        from .ui.fomoji_auth_ui import print_auth_screen
+        print_auth_screen(
+            user_code,
+            sign_in_url,
+            sign_up_url,
+            copied=True,
+            animate=True,
+        )
     except Exception:
-        print()
-        print("=" * 60)
-        print("  CAT CONNECTOR CODE & AUTHENTICATION")
-        print()
-        print(f"  >>> {user_code} <<<")
-        print()
-        print(f"  Sign In: {sign_in_url}")
-        print(f"  Sign Up: {sign_up_url}")
-        print()
-        print("  1. Sign in or Sign up on Fomoji via the links above")
-        print("  2. CAT connection will be detected and approved automatically")
-        print("=" * 60)
-        print()
+        try:
+            from . import theme
+            theme.enable_windows_ansi()
+            print()
+            print(theme.panel([
+                theme.text("CAT CONNECTOR CODE & AUTHENTICATION", bold=True),
+                "",
+                theme.text(f"     {user_code}     ", bold=True),
+                "",
+                theme.cyan(f"  Sign In: {sign_in_url}"),
+                theme.cyan(f"  Sign Up: {sign_up_url}"),
+                "",
+                theme.dim("  1. Sign in or Sign up on Fomoji via the links above"),
+                theme.dim("  2. CAT connection will be detected and approved automatically"),
+                "",
+                theme.faint("  Waiting for approval... (Ctrl+C to cancel)"),
+            ], title="fomoji auth", color=theme.CYAN, width=min(92, max(62, max(len(sign_in_url), len(sign_up_url)) + 16))))
+            print()
+        except Exception:
+            print()
+            print("=" * 60)
+            print("  CAT CONNECTOR CODE & AUTHENTICATION")
+            print()
+            print(f"  >>> {user_code} <<<")
+            print()
+            print(f"  Sign In: {sign_in_url}")
+            print(f"  Sign Up: {sign_up_url}")
+            print()
+            print("  1. Sign in or Sign up on Fomoji via the links above")
+            print("  2. CAT connection will be detected and approved automatically")
+            print("=" * 60)
+            print()
 
     # --- Step 2: Copy to clipboard (background, non-blocking) ---
     def _copy_to_clipboard():
@@ -967,7 +1067,7 @@ def logout(clear_local_only: bool = False) -> None:
         try:
             _request(
                 "POST",
-                "/api/connector/disconnect",
+                "/api/logout",
                 {"applicationId": APPLICATION_ID},
                 auth_token=local["token"],
             )
@@ -1245,18 +1345,15 @@ def _auth_cli(argv=None) -> int:
                 if is_gst:
                     rem_sec = get_guest_remaining_seconds()
                     if rem_sec is not None:
-                        mins = int(rem_sec // 60)
-                        hrs = mins // 60
-                        rem_m = mins % 60
-                        time_str = f"{hrs}h {rem_m}m" if hrs > 0 else f"{mins}m"
-                        print(theme.orange(f"    ⏱ Guest Limit: {time_str} remaining (auto-signs out after 2 hours)", bold=True))
+                        time_str = format_guest_timer(rem_sec)
+                        print(theme.orange(f"    ⏱ Guest Timer: {time_str} remaining (3h limit · auto-terminates)", bold=True))
                 if ident and ident.get("permissions"):
                     print(theme.dim(f"    Permissions: {', '.join(ident['permissions'])}"))
             elif st == "server_unreachable":
                 print(theme.red(f"  ✗ Fomoji server unreachable", bold=True))
                 print(theme.dim("    Start it: cd fomoji-updated/fomoji-server && npm start"))
             elif st == "expired":
-                print(theme.orange(f"  ○ Session expired (2-hour limit reached or revoked)", bold=True))
+                print(theme.orange(f"  ○ Session expired (3-hour limit reached or revoked)", bold=True))
                 print(theme.dim("    Run: cat --auth login  or  cat --auth guest"))
             else:
                 print(theme.orange(f"  ○ Not connected (status: {st})", bold=True))
@@ -1276,14 +1373,14 @@ def _auth_cli(argv=None) -> int:
             try:
                 from . import theme
                 theme.enable_windows_ansi()
-                print(theme.green("\n  ✓ Connected in Guest Mode (Temporary 2-Hour Session)", bold=True))
+                print(theme.green("\n  ✓ Connected in Guest Mode (Temporary 3-Hour Session)", bold=True))
                 print(theme.dim(f"    Identifier: {ident.get('fomojiId')}"))
-                print(theme.orange("    ⏱ Note: Guest access automatically expires in 2 hours.", bold=True))
-                print(theme.dim("    After 2 hours, CAT CLI will automatically sign out.\n"))
+                print(theme.orange("    ⏱ Timer: 03:00:00 — Guest access expires in 3 hours.", bold=True))
+                print(theme.dim("    After 3 hours, CAT CLI will automatically terminate.\n"))
             except Exception:
-                print("\n  ✓ Connected in Guest Mode (Temporary 2-Hour Session)")
+                print("\n  ✓ Connected in Guest Mode (Temporary 3-Hour Session)")
                 print(f"    Identifier: {ident.get('fomojiId')}")
-                print("    ⏱ Note: Guest access automatically expires in 2 hours.\n")
+                print("    ⏱ Timer: 03:00:00 — Guest access expires in 3 hours.\n")
             return 0
         except Exception as e:
             print(f"\n  ✗ Guest login failed: {e}\n")
@@ -1387,7 +1484,7 @@ def _auth_cli(argv=None) -> int:
             print(f"  Your Code: {user_code}\n")
             try:
                 from .host.launcher import launch_cat_host
-                launch_cat_host(start_browser_url=sign_up_url, start_mode="browser", block=False)
+                launch_cat_host(start_browser_url=sign_up_url, start_mode="browser", block=False, track_for_auth=True)
             except Exception:
                 pass
             _print_device_prompt(user_code, sign_up_url)
@@ -1396,6 +1493,12 @@ def _auth_cli(argv=None) -> int:
                 local = _load_local()
                 if local and local.get("token") and local.get("identity"):
                     invalidate_cache()
+                    try:
+                        from .host.launcher import close_auth_browser
+                        time.sleep(0.35)
+                        close_auth_browser()
+                    except Exception:
+                        pass
                     print(f"\n  ✓ Successfully signed up and connected as {local['identity'].get('name', 'user')}!\n")
                     return 0
                 result = _device_poll(device_code)
@@ -1409,6 +1512,12 @@ def _auth_cli(argv=None) -> int:
                     }
                     _save_local({"token": result["connectorToken"], "identity": identity})
                     invalidate_cache()
+                    try:
+                        from .host.launcher import close_auth_browser
+                        time.sleep(0.35)
+                        close_auth_browser()
+                    except Exception:
+                        pass
                     print(f"\n  ✓ Successfully signed up and connected as {identity.get('name', 'user')}!\n")
                     return 0
                 elif result.get("status") in ("denied", "expired"):
@@ -1447,7 +1556,7 @@ def _auth_cli(argv=None) -> int:
                 print(theme.cyan("  [1] Passkey") + theme.dim(" (Face ID / Windows Hello / Security Key)"))
                 print(theme.cyan("  [2] OAuth") + theme.dim(" (Google, GitHub, Microsoft, Facebook, Apple)"))
                 print(theme.cyan("  [3] Device Approval") + theme.dim(" (Standard code approval in browser)"))
-                print(theme.cyan("  [4] Guest Access") + theme.orange(" (2 Hours Temporary — auto-signout)"))
+                print(theme.cyan("  [4] Guest Access") + theme.orange(" (3 Hours Temporary — auto-terminates)"))
                 print(theme.cyan("  [5] Sign Up") + theme.dim(" (Create new Fomoji account & connect CAT)"))
                 print(theme.dim("  " + "─" * 52))
                 choice = input("  Select [1-5, default=3]: ").strip()

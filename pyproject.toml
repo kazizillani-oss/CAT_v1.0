@@ -3,17 +3,20 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-# PyPI distribution name is `cct-cli` (CLI command stays `cat`):
+# PyPI distribution name is `cct-cli` (primary collision-free command is `catx`):
 #
 #     python -m pip install cct-cli
-#     cat
+#     catx       (recommended on Windows to avoid PowerShell's `cat` -> Get-Content alias)
+#     cat-cli    (collision-free alias)
+#     cat        (backward-compatible alias)
 #
 # Published on PyPI: https://pypi.org/project/cct-cli/
 # Bare `cat` is TAKEN (unrelated project).
 # NEVER publish under `cot-ai-ide` (typo) — branding is CAT.
+# Display version: v1.0.5ab (PEP 440 package version: 1.0.5a1).
 name = "cct-cli"
-version = "1.0.2"
-description = "CAT CLI v1.0.2 - Coding Agent Terminal / terminal AI coding agent"
+version = "1.0.5a1"
+description = "CAT CLI v1.0.5ab - Coding Agent Terminal / terminal AI coding agent"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -63,6 +66,9 @@ dependencies = [
     # Desktop notifications (platform/desktop.py, function-level import with
     # console fallback). Small, pure-Python, kept required for full UX.
     "plyer>=2.1",
+    # Security: AES-256-GCM + Ed25519 verified frontend bundles and OS keychain auth vault.
+    "cryptography>=42.0",
+    "keyring>=25.0",
     # NOTE: `platformdirs` was previously listed but is NOT imported anywhere
     # in calc_terminal (verified by AST scan) — removed. App-data paths use
     # first_run.data_dir() (CCT_DATA_DIR override + OS conventions) instead.
@@ -108,15 +114,17 @@ Issues = "https://github.com/kazizillani-oss/CAT_v1.0/issues"
 Changelog = "https://github.com/kazizillani-oss/CAT_v1.0/blob/main/README.md"
 
 [project.scripts]
-# Canonical command is `cat`. `cct` is the historic alias (kept so existing
-# installs/docs keep working); `catx` avoids the GNU coreutils `cat`
-# collision on Unix and PowerShell alias quirks on Windows (see README).
-cat = "calc_terminal.cli:main"
+# `catx` is the primary collision-free command (avoids Windows PowerShell's
+# built-in `cat -> Get-Content` Path[0] alias prompt and GNU coreutils `cat`).
+# `cat-cli` is the descriptive alias; `cat` and `cct` are kept for backward compat.
 catx = "calc_terminal.cli:main"
+cat-cli = "calc_terminal.cli:main"
+cat = "calc_terminal.cli:main"
 cct = "calc_terminal.cli:main"
 cat-curl = "calc_terminal.commands.curl_cmd:main"
 cat-brew = "calc_terminal.commands.brew_cmd:main"
 cat-sudo = "calc_terminal.commands.sudo_cmd:main"
+cat-browser = "calc_terminal.browser_gui.wry_browser:main"
 
 [tool.setuptools]
 package-dir = {"" = "."}
@@ -148,6 +156,7 @@ exclude = ["calc_terminal.tests*"]
 ]
 "calc_terminal.browser_gui" = [
     "icons/*",
+    "native/*.cs",
 ]
 "calc_terminal.fomoji_server" = [
     "package.json",

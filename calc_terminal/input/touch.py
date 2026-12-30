@@ -266,6 +266,11 @@ class TouchScrollHandler:
         if self._container is None:
             return False
 
+        # Check dropped MouseUp (no button held) — never stay stuck scrolling on hover
+        if not (getattr(event, "button", 0) == 1 or (getattr(event, "buttons", 0) & 1)):
+            self.reset()
+            return False
+
         now = time.monotonic()
         cur_y = float(getattr(event, "screen_y", event.y))
         dt = max(0.001, now - self._last_move_time)
@@ -315,13 +320,26 @@ class TouchScrollHandler:
         if start_widget is None:
             return None
 
-        # Single-line text inputs, multiline editors, and buttons shouldn't trigger drag-scroll
-        from textual.widgets import Input, TextArea, Button, Select
-        if isinstance(start_widget, (Input, TextArea, Button, Select)):
+        # Single-line text inputs, multiline editors, buttons, scrollbars, and resize
+        # handles must receive native drag/click events — never hijack them as touch scroll.
+        from textual.widgets import Input, TextArea, Button, Select, Switch, Checkbox, RadioButton
+        try:
+            from textual.scrollbar import ScrollBar, ScrollBarCorner
+            _sb_types = (ScrollBar, ScrollBarCorner)
+        except Exception:
+            _sb_types = ()
+
+        skip_types = (Input, TextArea, Button, Select, Switch, Checkbox, RadioButton) + _sb_types
+        if isinstance(start_widget, skip_types):
             return None
 
         cur = start_widget
         while cur is not None:
+            if isinstance(cur, skip_types):
+                return None
+            cname = type(cur).__name__.lower()
+            if "scrollbar" in cname or "resize" in cname or "draghandle" in cname:
+                return None
             # Check for scrollable containers that actually have scrollable content
             if isinstance(cur, (ScrollableContainer, VerticalScroll, ScrollView)):
                 if getattr(cur, "max_scroll_y", 0) > 0:

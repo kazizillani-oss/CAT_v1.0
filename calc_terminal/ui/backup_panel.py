@@ -144,7 +144,7 @@ if TEXTUAL_AVAILABLE:
             padding: 0;
             opacity: 0; offset-y: 1;
             overflow: hidden hidden;
-            transition: opacity 150ms, offset 180ms;
+            transition: none;
         }
         #bpp-box.open { opacity: 1; offset-y: 0; }
         #bpp-titlebar {
@@ -180,7 +180,7 @@ if TEXTUAL_AVAILABLE:
             border-left: tall $surface-highlight;
             border-right: tall $surface-dark;
             padding: 0 1;
-            transition: background 120ms, border 120ms;
+            transition: none;
         }
         .bpp-card:hover {
             background: $surface-highlight;
@@ -204,7 +204,7 @@ if TEXTUAL_AVAILABLE:
             background: $surface-alt;
             color: $text;
             text-style: bold;
-            transition: background 100ms, border 100ms, offset 80ms;
+            transition: none;
         }
         #bpp-add-row Button.cct-btn-primary {
             background: $accent 32%;
@@ -237,7 +237,7 @@ if TEXTUAL_AVAILABLE:
             background: $surface-alt;
             color: $text;
             text-style: bold;
-            transition: background 100ms, border 100ms, offset 80ms;
+            transition: none;
         }
         #bpp-ctx-actions Button:hover {
             border: tall #ffffff $surface-dark;
@@ -266,7 +266,7 @@ if TEXTUAL_AVAILABLE:
             background: $surface-alt;
             color: $text;
             text-style: bold;
-            transition: background 100ms, border 100ms, offset 80ms;
+            transition: none;
         }
         #bpp-actions Button.cct-btn-primary {
             background: $accent 32%;
@@ -588,9 +588,13 @@ if TEXTUAL_AVAILABLE:
         _AddProviderForm { align: center middle; background: $app-background 70%; }
         #apf-box {
             width: 62; height: auto; max-height: 92%; background: $surface;
-            border: round $border; padding: 0;
+            border-top: tall $surface-highlight;
+            border-left: tall $surface-highlight;
+            border-bottom: tall $surface-shadow;
+            border-right: tall $surface-shadow;
+            padding: 0;
             opacity: 0; offset-y: 1;
-            transition: opacity 150ms, offset 180ms;
+            transition: none;
         }
         #apf-box.open { opacity: 1; offset-y: 0; }
         #apf-titlebar { height: 3; padding: 1 2 0 2; border-bottom: solid $border; }
