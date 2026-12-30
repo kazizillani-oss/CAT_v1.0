@@ -238,7 +238,7 @@ export const PixelMoon: React.FC<{
       '  111111  ',
     ].map((r, y) =>
       [...r].map((c, x) =>
-        c === ' ' ? null : (
+        c === ' ' || (c === '2' && cutColor === 'transparent') ? null : (
           <rect
             key={`${x}-${y}`}
             x={x}
@@ -365,7 +365,7 @@ export const NightTerrain: React.FC<{
         );
       })}
 
-      {/* Crescent Moon */}
+      {/* Crescent Moon (transparent cutout blends into ANY sky gradient!) */}
       {showMoon && (
         <div
           style={{
@@ -379,7 +379,7 @@ export const NightTerrain: React.FC<{
           <PixelMoon
             size={132}
             color={desert ? PALETTE.desertMoon : '#e8ecf6'}
-            cutColor={desert ? PALETTE.desertSkyMid : PALETTE.sky}
+            cutColor="transparent"
           />
         </div>
       )}
