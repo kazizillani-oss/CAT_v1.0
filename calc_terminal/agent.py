@@ -2770,24 +2770,77 @@ def _tool_install_skill(args):
 
 
 def _tool_manage_skills(args):
-    """Lists, inspects, enables, or removes Kitty skills."""
-    action = str(args.get("action") or "list").lower()
+    """Lists, searches, inspects, enables/disables, reads resources, or removes Kitty skills."""
+    action = str(args.get("action") or "list").strip().lower()
     from .skills.registry import get_skill_registry
+    from .skills.engine import get_skills_engine
     reg = get_skill_registry()
+    eng = get_skills_engine()
     if action == "list":
         skills = reg.list_skills()
-        return "\n".join(f"- {s.name} ({s.id} v{s.version}): {s.description}" for s in skills)
-    elif action == "info":
-        sid = str(args.get("skill_id") or "")
+        return "\n".join(
+            f"- {s.name} ({s.id} v{s.version}, scope={getattr(s, 'source_scope', 'builtin')}, "
+            f"{'on' if s.is_enabled() else 'off'}): {s.description}"
+            for s in skills
+        )
+    if action == "search":
+        q = str(args.get("query") or args.get("q") or "").strip()
+        hits = reg.search(q)
+        return "\n".join(
+            f"- {s.name} ({s.id}, scope={getattr(s, 'source_scope', 'builtin')}): {s.description}"
+            for s in hits[:20]
+        ) or f"No skills matching '{q}'."
+    if action == "info":
+        sid = str(args.get("skill_id") or "").strip()
         s = reg.get(sid) if hasattr(reg, "get") else reg.get_skill(sid)
         if not s:
             return f"Skill '{sid}' not found."
-        return f"{s.name} ({s.id} v{s.version}):\n{s.description}\nTools: {getattr(s, 'tool_requirements', [])}"
-    elif action in ("remove", "delete"):
-        sid = str(args.get("skill_id") or "")
+        tools = getattr(s, "required_tools", []) or getattr(s, "allowed_tools", []) or []
+        res = eng.list_skill_resources(s.id)
+        res_txt = ", ".join(f"{k}:{len(v)}" for k, v in res.items() if v) or "none"
+        instr = reg.get_instructions(s.id) or ""
+        return (
+            f"{s.name} ({s.id} v{s.version}, scope={getattr(s, 'source_scope', 'builtin')}):\n"
+            f"{s.description}\nTools (advisory only): {tools}\nResources: {res_txt}\n\n"
+            f"{instr[:2400]}"
+        )
+    if action == "resources":
+        sid = str(args.get("skill_id") or "").strip()
+        if not eng.get_skill(sid):
+            return f"Skill '{sid}' not found."
+        res = eng.list_skill_resources(sid)
+        lines = [f"Resources for '{sid}' (scripts are NEVER auto-executed):"]
+        for bucket in ("references", "assets", "scripts", "other"):
+            items = res.get(bucket) or []
+            if items:
+                lines.append(f"- {bucket}: " + ", ".join(items[:20]))
+        return "\n".join(lines) if len(lines) > 1 else f"Skill '{sid}' has no supporting resource files."
+    if action == "read_resource":
+        sid = str(args.get("skill_id") or "").strip()
+        rel = str(args.get("path") or args.get("resource") or "").strip()
+        try:
+            content = eng.read_skill_resource(sid, rel)
+            return f"[Read-only skill resource `{sid}/{rel}` — untrusted reference]\n{content}"
+        except (ValueError, FileNotFoundError) as exc:
+            return f"Cannot read resource '{rel}' from '{sid}': {exc}"
+    if action == "enable":
+        sid = str(args.get("skill_id") or "").strip()
+        return f"Enabled skill '{sid}'." if reg.enable(sid) else f"Skill '{sid}' not found."
+    if action == "disable":
+        sid = str(args.get("skill_id") or "").strip()
+        return f"Disabled skill '{sid}'." if reg.disable(sid) else f"Skill '{sid}' not found."
+    if action == "refresh":
+        cnt = reg.refresh()
+        return f"Refreshed skill index ({cnt} skills indexed)."
+    if action in ("remove", "delete"):
+        sid = str(args.get("skill_id") or "").strip()
+        meta = eng.get_skill(sid)
+        if meta and (meta.source_scope.startswith("project") or meta.source_scope.startswith("global")):
+            reg.disable(meta.skill_id)
+            return f"Disabled directory-backed skill '{meta.skill_id}' ({meta.source_scope}); external folder left untouched."
         ok = reg.delete(sid) if hasattr(reg, "delete") else reg.delete_skill(sid)
         return f"Removed skill '{sid}'." if ok else f"Could not remove skill '{sid}'."
-    return f"Unknown action: {action}"
+    return f"Unknown action: {action}. Supported: list, search, info, resources, read_resource, enable, disable, refresh, remove."
 
 
 def _tool_run_cat_command(args):
@@ -2894,9 +2947,9 @@ TOOLS = {
     },
     "manage_skills": {
         "run": _tool_manage_skills,
-        "desc": "List, inspect, and manage registered Kitty skills and agent capabilities.",
-        "args": '{"action": "list"}',
-        "describe": lambda a: ("Manage Skills", str(a.get("action", "list")), ""),
+        "desc": "List, search, inspect, enable/disable, refresh, or safely read supporting resources inside registered Agent Skills (read-only; never executes scripts).",
+        "args": '{"action": "list|search|info|resources|read_resource|enable|disable|refresh|remove", "skill_id": "...", "query": "...", "path": "references/guide.md"}',
+        "describe": lambda a: ("Manage Skills", str(a.get("action", "list")), str(a.get("skill_id") or a.get("query") or "")),
     },
     "run_cat_command": {
         "run": _tool_run_cat_command,
@@ -4634,6 +4687,45 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                 _det_block = _skills_eng.load_skills_context(_detected_sids, max_tokens=_budget)
                 if _det_block:
                     system_prompt += f"\n\n{_det_block}"
+                    for _ds in _detected_sids:
+                        if _skills_eng.is_active(_ds):
+                            _loaded_skill_ids.add(_ds.lower())
+            # Compact Level-1 catalog of other active skills so any agent/provider knows what exists
+            _cat_summary = _skills_eng.get_skill_catalog_summary(
+                exclude_ids=_loaded_skill_ids, max_items=14, max_chars=750
+            )
+            if _cat_summary:
+                system_prompt += f"\n\n{_cat_summary}"
+            if _loaded_skill_ids:
+                _active_skills_info = []
+                for _lsid in sorted(_loaded_skill_ids):
+                    _lm = _skills_eng.get_skill(_lsid)
+                    if _lm:
+                        _active_skills_info.append({
+                            "id": _lm.skill_id,
+                            "name": _lm.name,
+                            "scope": _lm.source_scope,
+                        })
+                _emit("skills_loaded", skills=_active_skills_info)
+                if turn_id:
+                    try:
+                        from . import activity as _act_sk
+                        _sk_names = ", ".join(x["id"] for x in _active_skills_info[:5])
+                        if len(_active_skills_info) > 5:
+                            _sk_names += f" +{len(_active_skills_info) - 5}"
+                        _act_sk.manager.create(
+                            type="skills",
+                            action="load_skills",
+                            title=f"Loaded skills ({len(_active_skills_info)}): {_sk_names}",
+                            status=_act_sk.STATUS_COMPLETED,
+                            details=", ".join(f"{x['id']}[{x['scope']}]" for x in _active_skills_info[:8]),
+                            result=f"{len(_active_skills_info)} active",
+                            turn_id=turn_id,
+                            category=_act_sk.CAT_SYSTEM,
+                            phase="discovery",
+                        )
+                    except Exception:
+                        pass
         except Exception:
             pass
     try:
@@ -4857,6 +4949,7 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
             "file_changes": summarize_file_changes(steps),
             "model_calls": (_mreq.model_calls if _mreq else 0),
             "tool_calls_executed": len(steps),
+            "active_skills": list(_active_skills_info) if "_active_skills_info" in locals() else [],
             "lifecycle_task": _lifecycle_task.to_dict() if _lifecycle_task else None,
         }
         _emit("final_response", mode=mode,

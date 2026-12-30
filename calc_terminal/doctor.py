@@ -649,8 +649,8 @@ def report(fix=False):
         )
         c = vst["counts"]
         print(
-            f"    Skill Dirs  : .agents={c.get('project_agents', 0)} · ~/.agents={c.get('global_agents', 0)} "
-            f"· .cat={c.get('project_cat', 0)} · ~/.cat={c.get('global_cat', 0)}"
+            f"    Skill Dirs  : .agents={c.get('project_agents', 0)} · ~/.config/agents={c.get('global_config_agents', 0)} "
+            f"· ~/.agents={c.get('global_agents', 0)} · .cat={c.get('project_cat', 0)} · ~/.cat={c.get('global_cat', 0)}"
         )
         print(f"    Indexed     : {vst['total_indexed_skills']} skills · {vst['conflicts_count']} conflict(s)")
         reg_file = getattr(_ext, "REGISTRY_FILE", None)

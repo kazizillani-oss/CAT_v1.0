@@ -50,6 +50,17 @@ if TEXTUAL_AVAILABLE:
     except Exception:
         theme_css = None
 
+    _SCOPE_LABELS = {
+        "project_agents": " · [.agents]",
+        "global_config_agents": " · [~/.config/agents]",
+        "global_agents": " · [~/.agents]",
+        "project_cat": " · [.cat]",
+        "global_cat": " · [~/.cat]",
+        "project_claude": " · [.claude]",
+        "global_claude": " · [~/.claude]",
+        "global_codex": " · [~/.codex]",
+    }
+
     def _hex(role):
         try:
             return theme_css.current_hex(role) if theme_css else "#888"
@@ -150,16 +161,7 @@ if TEXTUAL_AVAILABLE:
                 }
                 status_text, tone = status_map.get(state, ("Unknown", "text-faint"))
                 scope = str(ext.get("source_scope") or "")
-                scope_labels = {
-                    "project_agents": " · [.agents]",
-                    "global_agents": " · [~/.agents]",
-                    "project_cat": " · [.cat]",
-                    "global_cat": " · [~/.cat]",
-                    "project_claude": " · [.claude]",
-                    "global_claude": " · [~/.claude]",
-                    "global_codex": " · [~/.codex]",
-                }
-                scope_badge = f" [#7dcfff]{scope_labels[scope]}[/]" if scope in scope_labels else ""
+                scope_badge = f" [#e6b450]{_SCOPE_LABELS[scope]}[/]" if scope in _SCOPE_LABELS else ""
                 conflict_badge = "  [#ff9e64 b]⚠ conflict[/]" if ext.get("has_conflict") else ""
                 yield Static(
                     f"{creator_str}  •  v{version}  •  {category}  •  {license_name}{scope_badge}{conflict_badge}  •  [{_hex(tone)}]{status_text}[/]",
@@ -211,16 +213,7 @@ if TEXTUAL_AVAILABLE:
 
                 meta_lbl = self.query_one(".ext-meta", Static)
                 scope = str(self.ext.get("source_scope") or "")
-                scope_labels = {
-                    "project_agents": " · [.agents]",
-                    "global_agents": " · [~/.agents]",
-                    "project_cat": " · [.cat]",
-                    "global_cat": " · [~/.cat]",
-                    "project_claude": " · [.claude]",
-                    "global_claude": " · [~/.claude]",
-                    "global_codex": " · [~/.codex]",
-                }
-                scope_badge = f" [#7dcfff]{scope_labels[scope]}[/]" if scope in scope_labels else ""
+                scope_badge = f" [#e6b450]{_SCOPE_LABELS[scope]}[/]" if scope in _SCOPE_LABELS else ""
                 conflict_badge = "  [#ff9e64 b]⚠ conflict[/]" if self.ext.get("has_conflict") else ""
                 meta_lbl.update(f"{creator_str}  •  v{version}  •  {category}  •  {license_name}{scope_badge}{conflict_badge}  •  [{_hex(tone)}]{status_text}[/]")
 
@@ -433,14 +426,14 @@ if TEXTUAL_AVAILABLE:
             npx_s = "[#5af78e]Ready[/]" if st["npx_available"] else "[#ff9e64]Not found (install Node.js)[/]"
             c = st["counts"]
             return (
-                f"[b]Agent Target:[/] `cat-cli` (Universal `.agents/skills/`)\n"
-                f"[b]npx / Node:[/] {npx_s}\n"
-                f"[b]Project `.agents/skills/`:[/] {c.get('project_agents', 0)}   ·   "
-                f"[b]Global `~/.agents/skills/`:[/] {c.get('global_agents', 0)}\n"
-                f"[b]Project `.cat/skills/`:[/] {c.get('project_cat', 0)}   ·   "
-                f"[b]Global `~/.cat/skills/`:[/] {c.get('global_cat', 0)}\n"
-                f"[b]Indexed Skills:[/] {st['total_indexed_skills']}   ·   "
-                f"[b]Conflicts:[/] {st['conflicts_count']}"
+                f"[b #e6b450]Target:[/] `cat-cli`  ·  [b]npx:[/] {npx_s}  ·  "
+                f"[b]Active:[/] [#e6b450]{st.get('active_skills_count', st['total_indexed_skills'])}/{st['total_indexed_skills']}[/]  ·  "
+                f"[b]Conflicts:[/] {st['conflicts_count']}\n"
+                f"[b].agents:[/] {c.get('project_agents', 0)}  ·  "
+                f"[b]~/.config/agents:[/] {c.get('global_config_agents', 0)}  ·  "
+                f"[b]~/.agents:[/] {c.get('global_agents', 0)}  ·  "
+                f"[b].cat:[/] {c.get('project_cat', 0)}  ·  "
+                f"[b]~/.cat:[/] {c.get('global_cat', 0)}"
             )
 
         def compose(self):
@@ -1121,6 +1114,7 @@ if TEXTUAL_AVAILABLE:
             text-style: bold;
         }
 
+        #ext-skills-status { color: #e6b450; background: $surface-dark; height: 1; padding: 0 2; }
         #ext-error { color: $error; background: $surface; height: 1; padding: 0 2; display: none; }
         #ext-error.show { display: block; }
 
@@ -1418,6 +1412,7 @@ if TEXTUAL_AVAILABLE:
                     yield Button("Community", id="sub-community", classes="ext-subfilter")
                     yield Button("Imported Skills", id="sub-skills", classes="ext-subfilter")
 
+                yield Static("", id="ext-skills-status", markup=True)
                 yield Static("", id="ext-error")
 
                 # List of cards (single pass + paginated mount keeps panel open instant)
@@ -1443,7 +1438,31 @@ if TEXTUAL_AVAILABLE:
                         yield Button("＋ Create Extension", id="ext-create-btn", classes="cct-btn-sm")
                     yield Button("Close", id="ext-close2", variant="primary", classes="cct-btn-sm")
 
+        def _update_skills_status(self, syncing: bool = False):
+            try:
+                lbl = self.query_one("#ext-skills-status", Static)
+                if not skills_engine_mod:
+                    lbl.update("")
+                    return
+                eng = skills_engine_mod.get_skills_engine()
+                skills_map = getattr(eng, "_skills", {}) or {}
+                total = len(skills_map)
+                active = sum(1 for m in skills_map.values() if getattr(m, "active", False))
+                ext_cnt = sum(1 for m in skills_map.values() if getattr(m, "source_scope", "builtin") != "builtin")
+                conf_cnt = len(getattr(eng, "_conflicts", []) or [])
+                if syncing:
+                    lbl.update(f"[#e6b450]⟳ Syncing skill directories…[/]  [dim]{active}/{total} active[/]")
+                else:
+                    conf_txt = f"  ·  [#ff9e64]{conf_cnt} conflict(s)[/]" if conf_cnt else ""
+                    lbl.update(
+                        f"[#e6b450]🧠 Skills:[/] {active}/{total} active  ·  "
+                        f"{ext_cnt} project/global  ·  sources: .agents, ~/.config/agents, ~/.agents, .cat{conf_txt}"
+                    )
+            except Exception:
+                pass
+
         def on_mount(self):
+            self._update_skills_status(syncing=bool(skills_engine_mod))
             # Sync personal skills off the UI thread so modal opens instantaneously
             if skills_engine_mod:
                 import threading as _th
@@ -1453,10 +1472,17 @@ if TEXTUAL_AVAILABLE:
                         before = len(getattr(eng, "_skills", {}) or {})
                         eng.load_personal_skills()
                         after = len(getattr(eng, "_skills", {}) or {})
-                        if after != before and self.is_attached:
-                            self.app.call_from_thread(self._refresh)
+                        if self.is_attached:
+                            if after != before:
+                                self.app.call_from_thread(self._refresh)
+                            else:
+                                self.app.call_from_thread(self._update_skills_status, False)
                     except Exception:
-                        pass
+                        if self.is_attached:
+                            try:
+                                self.app.call_from_thread(self._update_skills_status, False)
+                            except Exception:
+                                pass
                 _th.Thread(target=_bg_sync_skills, daemon=True, name="cat-ext-skills-sync").start()
             self._check_portrait()
             try:
@@ -1551,7 +1577,7 @@ if TEXTUAL_AVAILABLE:
                     all_exts = [
                         e for e in all_exts
                         if e.get("id") in ("vercel-skills", "find-skills")
-                        or str(e.get("source_scope", "")) in ("project_agents", "global_agents", "project_cat", "global_cat")
+                        or str(e.get("source_scope", "")) in ("project_agents", "global_config_agents", "global_agents", "project_cat", "global_cat")
                         or "vercel" in str(e.get("publisher", "")).lower()
                         or "vercel" in " ".join(str(k) for k in (e.get("keywords") or [])).lower()
                     ]
@@ -1602,6 +1628,7 @@ if TEXTUAL_AVAILABLE:
                 if cards:
                     lst.mount_all(cards)
                 self._update_tab_counts(all_list=all_list)
+                self._update_skills_status(syncing=False)
             except Exception:
                 pass
             if msg:

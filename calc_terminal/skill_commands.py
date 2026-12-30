@@ -3,12 +3,15 @@ CAT CLI — Skills Management Commands.
 
 Supports discovery, search, inspection, validation, conflict diagnostics,
 enable/disable, Kitty assignment, installation, updates, and removal across
-`.agents/skills/` (Vercel standard), `~/.agents/skills/`, `.cat/skills/`, and built-ins.
+`.agents/skills/` (Vercel standard), `~/.config/agents/skills/` (XDG global),
+`~/.agents/skills/`, `.cat/skills/`, and built-ins.
 """
 
 from __future__ import annotations
 
 import os
+import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -28,7 +31,8 @@ def cmd_skill(arg: str) -> str:
         return (
             "🧠 **Kitty Skill Manager Commands:**\n"
             "- `/skill list` — List all registered skills (scope, status, category)\n"
-            "- `/skill search <query>` — Search available skills by name, tag, or description\n"
+            "- `/skill search <query>` — Search installed skills by name, tag, or description\n"
+            "- `/skill discover [query]` — Discover skills locally (and via `npx skills find` / skills.sh when available)\n"
             "- `/skill info <skill_id>` — Inspect metadata, tools, resources, and instructions\n"
             "- `/skill install <path_or_repo>` — Install a skill from local path, Extensions, or GitHub\n"
             "- `/skill update <skill_id>` — Update a Git-backed skill or refresh discovery\n"
@@ -44,8 +48,9 @@ def cmd_skill(arg: str) -> str:
         skills = reg.list_skills()
         if not skills:
             return "ℹ️ No skills registered yet. Try installing one with `/skill install <slug>`."
+        active_cnt = sum(1 for s in skills if s.is_enabled())
         lines = [
-            f"🧠 **Registered Skills ({len(skills)} total):**\n",
+            f"🧠 **Registered Skills ({active_cnt} active / {len(skills)} total):**\n",
             "| ID | Name | Version | Scope | Status |",
             "| :--- | :--- | :--- | :--- | :--- |",
         ]
@@ -67,6 +72,55 @@ def cmd_skill(arg: str) -> str:
             lines.append(f"- **{s.name}** (`{s.id}` v{s.version}, `{scope}`): {s.description}")
         return "\n".join(lines)
 
+    if sub in ("discover", "find"):
+        q = rest.strip()
+        lines = [f"🔎 **Skill Discovery{f' for `{q}`' if q else ''}:**\n"]
+        local_hits = reg.search(q) if q else reg.list_skills()
+        if local_hits:
+            lines.append(f"**Local & Installed ({len(local_hits)}):**")
+            for s in local_hits[:12]:
+                scope = getattr(s, "source_scope", "builtin" if s.builtin else "custom")
+                st_txt = "on" if s.is_enabled() else "off"
+                lines.append(f"- `{s.id}` ({scope}, {st_txt}): {s.description[:110]}")
+            if len(local_hits) > 12:
+                lines.append(f"- …and {len(local_hits) - 12} more (narrow with `/skill search <query>`).")
+        else:
+            lines.append("No local skills matched this query.")
+
+        npx_bin = shutil.which("npx")
+        if q and npx_bin:
+            if len(q) <= 80 and not q.startswith("-") and re.fullmatch(r"[A-Za-z0-9_.\-/@ ]+", q):
+                try:
+                    from .extensions import _sanitized_skill_env
+                    kwargs = {
+                        "capture_output": True,
+                        "text": True,
+                        "timeout": 15,
+                        "encoding": "utf-8",
+                        "errors": "replace",
+                        "shell": False,
+                        "env": _sanitized_skill_env(),
+                    }
+                    if os.name == "nt":
+                        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                    proc = subprocess.run([npx_bin, "--yes", "skills", "find", q], **kwargs)
+                    out_txt = (proc.stdout or "").strip()
+                    if proc.returncode == 0 and out_txt:
+                        clean = re.sub(r"\x1b\[[0-9;]*m", "", out_txt)
+                        lines.append("\n**Vercel Skills CLI (`npx skills find`):**")
+                        lines.append("```text\n" + clean[:1500] + "\n```")
+                    else:
+                        lines.append("\nℹ️ Remote `npx skills find` returned no matches (browse https://skills.sh/).")
+                except Exception as exc:
+                    lines.append(f"\nℹ️ Remote discovery skipped: {exc}")
+            else:
+                lines.append("\n⚠️ Query contains unsupported characters for `npx skills find`; local search completed.")
+        elif not npx_bin:
+            lines.append("\nℹ️ Node.js/`npx` is optional — native discovery works offline. Browse https://skills.sh/ or install Node.js to query `npx skills find`.")
+        else:
+            lines.append("\nTip: pass a keyword (`/skill discover react`) to also query the open ecosystem via `npx skills find` (https://skills.sh/).")
+        return "\n".join(lines)
+
     if sub == "info":
         if not rest:
             return "Usage: `/skill info <skill_id>`"
@@ -77,7 +131,13 @@ def cmd_skill(arg: str) -> str:
         agents = ", ".join(getattr(s, "applicable_modes", [])) or "All compatible agents"
         instr = reg.get_instructions(s.id)
         resources = eng.list_skill_resources(s.id)
-        res_summary = ", ".join(f"{k}:{len(v)}" for k, v in resources.items() if v) or "None"
+        res_lines = []
+        for bucket in ("references", "assets", "scripts", "other"):
+            items = resources.get(bucket) or []
+            if items:
+                label = "scripts (manual only, never auto-run)" if bucket == "scripts" else bucket
+                res_lines.append(f"{label}: {', '.join(items[:6])}")
+        res_summary = " | ".join(res_lines) if res_lines else "None"
         scope = getattr(s, "source_scope", "builtin" if s.builtin else "custom")
         preview = (instr[:400] + ("..." if len(instr) > 400 else "")) if instr else "(no body)"
         return (
@@ -165,7 +225,10 @@ def cmd_skill(arg: str) -> str:
             except Exception as e:
                 return f"❌ Failed updating `{sid}`: {e}"
         reg.refresh()
-        return f"ℹ️ `{sid}` is not a standalone git clone; metadata and instruction cache were refreshed."
+        tip = ""
+        if meta.source_scope in ("project_agents", "global_agents", "global_config_agents"):
+            tip = " To pull upstream updates for Vercel-managed skills, run `npx skills update`."
+        return f"ℹ️ `{sid}` is not a standalone git clone; metadata and instruction cache were refreshed.{tip}"
 
     if sub == "install":
         if not rest:

@@ -1,0 +1,22 @@
+{
+  "name": "cat-cli-intro",
+  "version": "1.0.5",
+  "private": true,
+  "description": "CAT CLI v1.0.5ab Remotion motion graphics introduction film",
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "remotion render CatCliIntro out/cat-cli-intro.mp4",
+    "gif": "remotion render CatCliIntro out/cat-cli-demo.gif --codec=gif"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "^4.0.240",
+    "@remotion/cli": "^4.0.240",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "typescript": "^5.6.3"
+  }
+}
