@@ -1472,8 +1472,14 @@ if TEXTUAL_AVAILABLE:
                 pass
 
         def _tick_hero_scene(self):
-            if not self.is_attached:
+            if not self.is_attached or not getattr(self, "display", True):
                 return
+            try:
+                app = self.app
+                if len(getattr(app, "screen_stack", ())) > 1:
+                    return
+            except Exception:
+                pass
             if not self._walk_done:
                 self._walk_step += 1
                 if self._walk_step >= 18:

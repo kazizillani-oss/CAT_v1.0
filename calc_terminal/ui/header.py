@@ -380,7 +380,7 @@ if TEXTUAL_AVAILABLE:
             background: transparent;
             color: $text;
             border: none;
-            transition: background 60ms, color 60ms;
+            transition: none;
         }
         .cct-navmenu-row:hover {
             background: #25283c;
@@ -764,7 +764,7 @@ if TEXTUAL_AVAILABLE:
             border-left: tall #89b4fa;
             border-bottom: tall #585b70;
             border-right: tall #45475a;
-            transition: background 60ms, border 60ms;
+            transition: none;
         }
         .cct-permmenu-row:hover {
             background: #383d5c;

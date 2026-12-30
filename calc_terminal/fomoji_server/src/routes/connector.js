@@ -118,7 +118,7 @@ function resolveConnectorAuth(req) {
 // GET /api/connector/ping — lightweight public liveness probe
 // ---------------------------------------------------------------------
 router.get('/ping', (req, res) => {
-  res.json({ ok: true, service: 'fomoji' });
+  res.json({ ok: true, service: 'fomoji', apiVersion: 2, guestTtlSeconds: 3 * 60 * 60, enclave: true });
 });
 
 // ---------------------------------------------------------------------

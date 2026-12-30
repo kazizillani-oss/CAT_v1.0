@@ -466,7 +466,7 @@ def check_server_reachable(timeout: float = 3.0, base_url: Optional[str] = None)
 
     probe_timeout = max(0.5, min(timeout, 1.8))
     for cand_base in candidates:
-        probe_url = f"{cand_base}/api/connector/applications"
+        probe_url = f"{cand_base}/api/connector/ping"
         _hdrs = {"User-Agent": "CAT-Fomoji-Probe", "Accept": "application/json"}
         try:
             from .browser_gui.security_guard import fomoji_enclave_headers
@@ -480,36 +480,33 @@ def check_server_reachable(timeout: float = 3.0, base_url: Optional[str] = None)
                     raw = resp.read().decode("utf-8", errors="replace")
                     if raw and raw.strip():
                         data = json.loads(raw)
-                        if isinstance(data, dict) and (
-                            "applications" in data or data.get("ok") is True or data.get("service") == "fomoji"
-                        ):
-                            return True
+                        if isinstance(data, dict) and data.get("service") == "fomoji":
+                            # Reject stale pre-v1.0.5ab servers (e.g. old venv copies with separate DBs).
+                            if int(data.get("apiVersion") or 0) >= 2:
+                                return True
+                            return False
         except Exception:
             pass
 
-        # Fallback check for web static / landing page
-        for fallback_path in ("/index.html", "/"):
+        # Fallback check for /api/connector/applications only when /ping didn't answer as old Fomoji
+        try:
+            app_url = f"{cand_base}/api/connector/applications"
+            _fb_hdrs = {"User-Agent": "CAT-Fomoji-Probe", "Accept": "application/json"}
             try:
-                _fb_hdrs = {"User-Agent": "CAT-Fomoji-Probe"}
-                try:
-                    from .browser_gui.security_guard import fomoji_enclave_headers
-                    _fb_hdrs.update(fomoji_enclave_headers())
-                except Exception:
-                    pass
-                fb_req = urllib.request.Request(
-                    f"{cand_base}{fallback_path}",
-                    headers=_fb_hdrs,
-                )
-                with urllib.request.urlopen(fb_req, timeout=probe_timeout) as resp:
-                    if resp.status in (200, 302, 304):
-                        cookie_hdr = resp.headers.get("Set-Cookie", "")
-                        if "fomoji" in cookie_hdr.lower():
-                            return True
-                        content = resp.read(2048).decode("utf-8", errors="replace").lower()
-                        if "fomoji" in content:
-                            return True
+                from .browser_gui.security_guard import fomoji_enclave_headers
+                _fb_hdrs.update(fomoji_enclave_headers())
             except Exception:
                 pass
+            fb_req = urllib.request.Request(app_url, headers=_fb_hdrs)
+            with urllib.request.urlopen(fb_req, timeout=probe_timeout) as resp:
+                if resp.status == 200:
+                    raw = resp.read().decode("utf-8", errors="replace")
+                    if raw and raw.strip():
+                        data = json.loads(raw)
+                        if isinstance(data, dict) and "applications" in data:
+                            return True
+        except Exception:
+            pass
 
     return False
 

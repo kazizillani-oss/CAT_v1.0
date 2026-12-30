@@ -50,7 +50,7 @@ if TEXTUAL_AVAILABLE:
             width: 62; height: auto; max-height: 90%;
             background: $surface; border: round $border; padding: 0;
             opacity: 0; offset-y: 1;
-            transition: opacity 150ms, offset 180ms;
+            transition: none;
         }
         #act-box.open { opacity: 1; offset-y: 0; }
         #act-titlebar { height: 3; padding: 1 2 0 2; border-bottom: solid $border; }

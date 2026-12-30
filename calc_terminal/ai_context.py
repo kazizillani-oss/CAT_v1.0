@@ -308,8 +308,8 @@ class AIContextManager:
         compatible_modes = {current_mode}
         if current_mode in ("chat", "notebook"):
             compatible_modes.update({"chat", "notebook"})
-        elif current_mode in ("code", "build"):
-            compatible_modes.update({"code", "build"})
+        elif current_mode in ("code", "build", "alex", "nova", "agent"):
+            compatible_modes.update({"code", "build", "alex", "nova", "agent"})
 
         filtered = []
         for msg in reversed(history):

@@ -381,7 +381,7 @@ def status(force_refresh: bool = False) -> str:
         _STATUS_CACHE["ts"] = now
         return "not_connected"
 
-    # Enforce strict 2-hour guest limit locally
+    # Enforce strict 3-hour guest limit locally
     if local.get("is_guest") or (local.get("identity", {}) and local["identity"].get("identityType") == "TEMPORARY"):
         exp = local.get("expires_at")
         if exp and now >= exp:
@@ -1067,7 +1067,7 @@ def logout(clear_local_only: bool = False) -> None:
         try:
             _request(
                 "POST",
-                "/api/connector/disconnect",
+                "/api/logout",
                 {"applicationId": APPLICATION_ID},
                 auth_token=local["token"],
             )

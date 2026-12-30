@@ -476,20 +476,28 @@ def _active_kitty_colors() -> Tuple[str, str]:
         return "#f5a962", "#ffdfb8"
 
 
-# ── Weather + Day/Night Atmosphere System (ALL 5 Mini-Games!) ─────────────────
+# ── Weather + Day/Night Atmosphere System ─────────────────────────────────────
 _TIME_PHASES = ("DAY", "SUNSET", "NIGHT", "DAWN")
-# Mostly normal weather (RAIN / SPRING / WINTER = 99%); rare special weather (FIREFLIES) = 1%!
+# 99% CLEAR skies; 1% rare weather event per run/level!
+# Cat-Tail & Cat Rush have NO weather. Cat Runner (desert) swaps WINTER -> SANDSTORM.
 _NORMAL_WEATHERS = ("RAIN", "SPRING", "WINTER")
+_DESERT_WEATHERS = ("RAIN", "SPRING", "SANDSTORM")
 _SPECIAL_WEATHERS = ("FIREFLIES",)
-_WEATHERS = _NORMAL_WEATHERS + _SPECIAL_WEATHERS
+_WEATHERS = ("CLEAR",) + _NORMAL_WEATHERS + ("SANDSTORM",) + _SPECIAL_WEATHERS
 
 
-def _pick_level_weather(rng: Optional[random.Random] = None) -> str:
-    """Pick ONE weather for the entire level/run: 99% RAIN/SPRING/WINTER, 1% rare special."""
+def _pick_level_weather(
+    rng: Optional[random.Random] = None,
+    *,
+    desert: bool = False,
+) -> str:
+    """Pick ONE weather for the entire level/run: 99% CLEAR, 1% rare weather.
+    In desert games (Cat Runner), WINTER is replaced with SANDSTORM."""
     r = rng.random() if rng is not None else random.random()
-    if r < 0.01:
-        return (rng.choice if rng is not None else random.choice)(_SPECIAL_WEATHERS)
-    return (rng.choice if rng is not None else random.choice)(_NORMAL_WEATHERS)
+    if r >= 0.01:
+        return "CLEAR"
+    pool = (_DESERT_WEATHERS if desert else _NORMAL_WEATHERS) + _SPECIAL_WEATHERS
+    return (rng.choice if rng is not None else random.choice)(pool)
 
 
 def _draw_alert_badge(cv: _PixelCanvas, center_x: int, kitty_top_px: int) -> None:
@@ -543,13 +551,12 @@ def _apply_weather_and_time(
     keep_top_row: bool = True,
     forced_weather: Optional[str] = None,
 ) -> Tuple[str, str]:
-    """Single-weather atmosphere per run/level (99% RAIN/SPRING/WINTER, 1% rare FIREFLIES)."""
+    """Single-weather atmosphere per run/level (99% CLEAR, 1% rare weather)."""
     phase = _TIME_PHASES[(score // 120) % len(_TIME_PHASES)]
     if forced_weather:
         weather = str(forced_weather).upper()
     else:
-        # Deterministic single weather fallback when called directly without a game instance
-        weather = _NORMAL_WEATHERS[weather_offset % len(_NORMAL_WEATHERS)]
+        weather = "CLEAR"
 
     top_y = 2 if keep_top_row else 0
     if phase == "NIGHT":
@@ -606,18 +613,31 @@ def _apply_weather_and_time(
             py_s = top_y + 2 + (i * 5 + ticks // 3) % max(4, cv.ph - 7)
             col_p = "#fbcfe8" if i % 3 == 0 else ("#f9a8d4" if i % 3 == 1 else "#fef9c3")
             cv.pset(px_s, py_s, col_p)
+    elif weather == "SANDSTORM":
+        # Desert sandstorm: warm dusty amber haze + sweeping horizontal wind gusts & sand grains
+        dim_h = max(top_y + 4, cv.ph - 2)
+        for y in range(top_y, dim_h):
+            frac = 0.25 + 0.75 * ((y - top_y) / float(max(1, dim_h - top_y)))
+            t_amt = 0.34 * frac
+            row = cv.px[y]
+            for x in range(cv.w):
+                row[x] = _lerp_hex(row[x], "#b45309", t_amt)
+        for g_i in range(max(5, cv.ph // 6)):
+            gy = top_y + 2 + ((g_i * 7 + ticks // 2) % max(4, cv.ph - 6))
+            gx0 = (g_i * 19 - ticks * 4) % (cv.w + 14) - 10
+            for dx in range(6 + (g_i % 4)):
+                px_g = (gx0 + dx) % cv.w
+                cv.pset(px_g, gy, "#fde68a" if dx % 3 == 0 else "#f59e0b")
+        for i in range(max(24, cv.w // 2)):
+            sx = (i * 13 - ticks * 5 + (i % 5)) % cv.w
+            sy = top_y + 1 + ((i * 5 + ticks) % max(4, cv.ph - 4))
+            cv.pset(sx, sy, "#fef3c7" if i % 4 == 0 else ("#fbbf24" if i % 2 == 0 else "#d97706"))
     elif weather == "FIREFLIES":
         for i in range(max(10, cv.w // 7)):
             fx = (i * 13 + (ticks // 2) * (1 if i % 2 == 0 else -1)) % cv.w
             fy = top_y + 3 + (i * 4 + (ticks // 3)) % max(6, cv.ph - 10)
             cv.pset(fx, fy, "#fde047" if (ticks + i * 2) % 6 < 3 else "#86efac")
-    else:
-        # Gentle living breeze / sunlit pollen motes even on CLEAR skies!
-        for i in range(max(6, cv.w // 14)):
-            mx = (i * 17 + ticks) % cv.w
-            my = top_y + 4 + (i * 5 + (ticks // 3)) % max(6, cv.ph - 10)
-            if (ticks + i) % 3 != 0:
-                cv.pset(mx, my, "#fef9c3" if i % 2 == 0 else "#e0f2fe")
+    # CLEAR weather stays crisp and clean (no distracting ambient weather clutter).
     return phase, weather
 
 
@@ -1247,7 +1267,7 @@ class _BaseCatGame:
         self.game_over = False
         self.ticks = 0
         self.mood_override = None
-        self.level_weather = _pick_level_weather()
+        self.level_weather = "CLEAR" if getattr(self, "game_id", "") in ("snake", "rush") else _pick_level_weather(desert=(getattr(self, "game_id", "") == "dino"))
 
     def resize_viewport(self, width: int, height: int) -> None:
         """Adapt game resolution natively to viewport (1:1 pixels, ZERO stretching!)."""
@@ -1822,7 +1842,8 @@ class CatMarioGame(_BaseCatGame):
 
         zone_lbl = "CASTLE" if is_castle else f"LV {self.level}"
         phase, weather = _apply_weather_and_time(cv, self.ticks, self.score, forced_weather=getattr(self, "level_weather", None))
-        cv.label(2, 0, f" {zone_lbl} · {phase}/{weather} ", "#fde047", pill_bg="#0f172a")
+        _w_lbl = f"/{weather}" if weather != "CLEAR" else ""
+        cv.label(2, 0, f" {zone_lbl} · {phase}{_w_lbl} ", "#fde047", pill_bg="#0f172a")
         cv.label(self.w - 17, 0, f" FLAG {max(0, self.flag_x - int(self.px)):3d}m ", "#7dd3fc", pill_bg="#0f172a")
         if self.banner_ticks > 0:
             cv.label(self.w // 2 - 6, 4, f" LEVEL {self.level}! ", "#0f172a", pill_bg="#fde047")
@@ -2110,9 +2131,9 @@ class CatSnakeGame(_BaseCatGame):
         if danger:
             _draw_alert_badge(cv, max(4, min(self.w - 4, hx)), k_top)
 
-        # Single consistent level weather for Cat-Tail!
-        phase, weather = _apply_weather_and_time(cv, self.ticks, self.score, forced_weather=getattr(self, "level_weather", None))
-        cv.label(2, 0, f" TAIL {len(self.body):2d} · FRUITS {self.mice_eaten:2d} · {phase}/{weather} ", "#5eead4", pill_bg="#042f2e")
+        # No weather in Cat-Tail (always crisp & clear).
+        phase = _TIME_PHASES[(self.score // 120) % len(_TIME_PHASES)]
+        cv.label(2, 0, f" TAIL {len(self.body):2d} · FRUITS {self.mice_eaten:2d} · {phase} ", "#5eead4", pill_bg="#042f2e")
         return cv
 
 
@@ -2300,9 +2321,9 @@ class CatRushGame(_BaseCatGame):
         if danger:
             _draw_alert_badge(cv, 14, k_top)
 
-        # Single consistent level weather for Cat Rush!
-        phase, weather = _apply_weather_and_time(cv, self.ticks, self.score, forced_weather=getattr(self, "level_weather", None))
-        cv.label(2, 0, f" COMBO x{self.combo} · L{self.lane + 1} · {phase}/{weather} ", "#67e8f9", pill_bg="#241046")
+        # No weather in Cat Rush (always crisp & clear).
+        phase = _TIME_PHASES[(self.score // 120) % len(_TIME_PHASES)]
+        cv.label(2, 0, f" COMBO x{self.combo} · L{self.lane + 1} · {phase} ", "#67e8f9", pill_bg="#241046")
         return cv
 
 
@@ -2482,7 +2503,8 @@ class FlappyCatGame(_BaseCatGame):
         if danger:
             _draw_alert_badge(cv, 18, k_top)
         phase, weather = _apply_weather_and_time(cv, self.ticks, self.score, forced_weather=getattr(self, "level_weather", None))
-        cv.label(2, 0, f" LV {1 + self.score // 80} · {phase}/{weather} ", "#fde047", pill_bg="#0c3d5e")
+        _w_lbl = f"/{weather}" if weather != "CLEAR" else ""
+        cv.label(2, 0, f" LV {1 + self.score // 80} · {phase}{_w_lbl} ", "#fde047", pill_bg="#0c3d5e")
         return cv
 
 
@@ -2666,8 +2688,12 @@ class CatDinoGame(_BaseCatGame):
         if danger:
             _draw_alert_badge(cv, 15, k_top)
 
-        _ph, weather = _apply_weather_and_time(cv, self.ticks, self.score, forced_weather=getattr(self, "level_weather", None))
-        cv.label(2, 0, f" {phase_name}/{weather} · {self.score:04d}m ", badge_fg, pill_bg=badge_bg)
+        _w_cur = str(getattr(self, "level_weather", "CLEAR") or "CLEAR").upper()
+        if _w_cur in ("SNOW", "WINTER"):
+            _w_cur = "SANDSTORM"
+        _ph, weather = _apply_weather_and_time(cv, self.ticks, self.score, forced_weather=_w_cur)
+        _w_lbl = f"/{weather}" if weather != "CLEAR" else ""
+        cv.label(2, 0, f" {phase_name}{_w_lbl} · {self.score:04d}m ", badge_fg, pill_bg=badge_bg)
         return cv
 
 

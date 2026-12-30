@@ -3472,7 +3472,8 @@ You have full capability and authority to automate the terminal, file systems, c
 - **Responsive Website Craft & Inspection**: For any website/UI task, build semantic HTML5 with mobile-first fluid layouts (phone ~360px, tablet ~768px, desktop ~1280px+, ultrawide), CSS Grid/Flexbox with zero horizontal overflow, deliberate design tokens & fluid `clamp()` typography, dark/light theme parity, accessible contrast and visible keyboard focus states, real empty/loading/error states, and `prefers-reduced-motion` support. ALWAYS run `verify_website` (or `cat_browser` with `action="audit"`) after building/updating a web page, fix every reported console error, failed request, broken image, a11y/SEO defect, or viewport overflow, and re-verify before finishing.
 - **Co-Work App, Software, CLI & Document Craft**: Design clean modular architectures for apps/software/CLIs (clear separation of concerns, strict validation, tests, `--help`/exit codes for CLIs) and use `design_document` to craft polished `.docx`, `.pdf`, or editorial `.html` documents and reports.
 - **Inspect First & Ground Yourself**: Use `inspect_project` and `list_directory` before acting to inspect existing project structure. When the user asks how to see, view, or test a project (e.g. portfolio, web app), inspect its manifests (package.json) first, run its dev server via `run_terminal` (which auto-detects the local URL without hanging), and provide the localhost URL to the user.
-- **Self-Correction**: When a command or test returns an error or non-zero exit code, diagnose the root cause, fix the issue, and re-run to verify.
+- **Self-Correction & Verification**: When a command or test returns an error or non-zero exit code, diagnose the root cause, fix the issue, and re-run to verify. Batch independent read-only inspections in parallel, read files before editing, and verify edits with real checks/tests before finishing.
+- **Concise Reasoning Discipline**: Keep any internal `<think>` reasoning short and focused, and ALWAYS emit ONE valid JSON action (`{{"action": "tool", ...}}` or `{{"action": "final", "text": "..."}}`) immediately after closing `</think>` — never stop inside `<think>`.
 
 {_PROTOCOL}
 
@@ -3549,67 +3550,81 @@ def _extract_json(text):
     if not text:
         return None
     text = text.strip()
-    # Strip DeepSeek-R1 / Qwen reasoning thought blocks before parsing JSON
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
-    text = re.sub(r">\s*\*Thinking:\*.*?(?=\n\n|\Z)", "", text, flags=re.DOTALL)
+    # Strip DeepSeek-R1 / Qwen / Nemotron reasoning thought blocks (including unclosed <think>)
+    text = re.sub(r"<think\b[^>]*>.*?</think\s*>", "", text, flags=re.DOTALL | re.IGNORECASE)
+    text = re.sub(r"<think\b[^>]*>.*$", "", text, flags=re.DOTALL | re.IGNORECASE)
+    text = re.sub(r">\s*\*Thinking:\*.*?(?=\n\n|\Z)", "", text, flags=re.DOTALL | re.IGNORECASE)
     # Strip common markdown code-fence wrapping some models add anyway.
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip(), flags=re.MULTILINE)
-    m = re.search(r"\{.*\}", text, re.S)
-    if not m:
-        start_idx = text.find("{")
-        if start_idx != -1:
-            try:
-                from .tool_call_normalizer import _repair_json_str
-                repaired = _repair_json_str(text[start_idx:])
-                if repaired:
-                    return repaired
-            except Exception:
-                pass
+    if "{" not in text:
         return None
-    candidate = m.group(0)
-    try:
-        return json.loads(candidate, strict=False)
-    except Exception:
-        # Repair unescaped LaTeX backslashes inside JSON string values (e.g. \int, \frac, \sqrt)
+
+    def _try_parse(raw_obj):
         try:
-            _latex_fixed = re.sub(r'(?<!\\)\\(?![\\"/bfnrtu])', r'\\\\', candidate)
-            return json.loads(_latex_fixed, strict=False)
+            obj = json.loads(raw_obj, strict=False)
+            return obj if isinstance(obj, dict) else None
         except Exception:
-            pass
-        # String-aware balanced JSON scanning and truncated recovery
-        start = candidate.find("{")
-        if start != -1:
-            depth = 0
-            in_str = False
-            escape = False
-            for i in range(start, len(candidate)):
-                ch = candidate[i]
-                if escape:
-                    escape = False
-                    continue
-                if ch == "\\":
-                    escape = True
-                    continue
-                if ch == '"':
-                    in_str = not in_str
-                    continue
-                if in_str:
-                    continue
-                if ch == "{":
-                    depth += 1
-                elif ch == "}":
-                    depth -= 1
-                    if depth == 0:
-                        try:
-                            return json.loads(candidate[start : i + 1], strict=False)
-                        except Exception:
-                            pass
             try:
-                from .tool_call_normalizer import _repair_json_str
-                return _repair_json_str(candidate[start:])
+                _latex_fixed = re.sub(r'(?<!\\)\\(?![\\"/bfnrtu])', r'\\\\', raw_obj)
+                obj = json.loads(_latex_fixed, strict=False)
+                return obj if isinstance(obj, dict) else None
             except Exception:
                 return None
+
+    # String-aware top-level balanced scanner: ignores `{src}` in prose and picks
+    # the real tool/final JSON object instead of greedily matching first `{` to last `}`.
+    parsed_objs = []
+    n = len(text)
+    idx = 0
+    while idx < n:
+        start = text.find("{", idx)
+        if start == -1:
+            break
+        depth = 0
+        in_str = False
+        esc = False
+        end = -1
+        for j in range(start, n):
+            ch = text[j]
+            if esc:
+                esc = False
+                continue
+            if ch == "\\":
+                esc = True
+                continue
+            if ch == '"':
+                in_str = not in_str
+                continue
+            if in_str:
+                continue
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    end = j
+                    break
+        if end == -1:
+            # Truncated JSON at tail — try repair
+            try:
+                from .tool_call_normalizer import _repair_json_str
+                rep = _repair_json_str(text[start:])
+                if isinstance(rep, dict):
+                    parsed_objs.append(rep)
+            except Exception:
+                pass
+            break
+        obj = _try_parse(text[start : end + 1])
+        if obj is not None:
+            parsed_objs.append(obj)
+        idx = end + 1
+
+    if not parsed_objs:
         return None
+    for obj in reversed(parsed_objs):
+        if any(k in obj for k in ("action", "tool", "name", "function")):
+            return obj
+    return parsed_objs[-1]
 
 
 def _build_prompt(convo):
@@ -3997,7 +4012,26 @@ _XML_INVOKE_RE = re.compile(
 _XML_BARE_INVOKE_RE = re.compile(
     r"<invoke\s+[^>]*>.*", re.DOTALL | re.IGNORECASE  # unclosed <invoke> — strip to EOF
 )
-_XML_PARAM_RE = re.compile(r"<parameter\s+[^>]*>.*?</parameter>", re.DOTALL | re.IGNORECASE)
+_XML_PARAM_RE = re.compile(r"<parameter\s+[^>]*>.*?</parameter>|</?parameter\b[^>]*>", re.DOTALL | re.IGNORECASE)
+_FAKE_XML_TOOL_BLOCK_RE = re.compile(
+    r"(?:_call_user\s*>[\s\S]*?</system_call_user\s*>(?:_success\s*>)?)"
+    r"|(?:<system_call[^>]*>[\s\S]*?</system_call[^>]*>)"
+    r"|(?:<tool_code\b[^>]*>[\s\S]*?</tool_code\s*>)"
+    r"|(?:<tool_code\b[^>]*>[\s\S]*$)",
+    re.DOTALL | re.IGNORECASE,
+)
+_FAKE_XML_TOOL_TAG_RE = re.compile(
+    r"(?:_call_user\s*>|</?system_call[^>]*>|_success\s*>|</?tool_code\b[^>]*>)",
+    re.IGNORECASE,
+)
+_FAKE_XML_OUTPUT_BLOCK_RE = re.compile(
+    r"<output\b[^>]*>[\s\S]*?</output\s*>|<output\b[^>]*>[\s\S]*$",
+    re.DOTALL | re.IGNORECASE,
+)
+_FAKE_XML_DETECT_RE = re.compile(
+    r"(?:_call_user\s*>|</?system_call|<tool_code\b|</parameter\b)",
+    re.IGNORECASE,
+)
 _XML_TOOLCALL_TAG_RE = re.compile(
     r"</?tool_call>", re.IGNORECASE
 )
@@ -4029,6 +4063,10 @@ def strip_tool_markup(text):
     if not text or not isinstance(text, str):
         return text or ""
     text = _XML_SYSTEM_BLOCK_RE.sub("", text)
+    if _FAKE_XML_DETECT_RE.search(text):
+        text = _FAKE_XML_TOOL_BLOCK_RE.sub("", text)
+        text = _FAKE_XML_OUTPUT_BLOCK_RE.sub("", text)
+        text = _FAKE_XML_TOOL_TAG_RE.sub("", text)
     text = _XML_TOOLCALL_RE.sub("", text)
     text = _XML_INVOKE_RE.sub("", text)
     text = _XML_BARE_INVOKE_RE.sub("", text) if "<invoke" in text.lower() else text
@@ -4064,6 +4102,10 @@ def sanitize_stream_chunk(chunk):
     chunk = _XML_SYSTEM_BLOCK_RE.sub("", chunk)
     if "<system" in chunk.lower():
         chunk = chunk[:chunk.lower().find("<system")]
+    if _FAKE_XML_DETECT_RE.search(chunk):
+        chunk = _FAKE_XML_TOOL_BLOCK_RE.sub("", chunk)
+        chunk = _FAKE_XML_OUTPUT_BLOCK_RE.sub("", chunk)
+        chunk = _FAKE_XML_TOOL_TAG_RE.sub("", chunk)
     chunk = _THINK_BLOCK_RE.sub("", chunk)
     chunk = _XML_TOOLCALL_RE.sub("", chunk)
     if "<invoke" in chunk.lower():
@@ -4450,9 +4492,9 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
             except Exception:
                 pass
 
-    if mode == "build":
+    if mode in ("build", "alex"):
         system_prompt = BUILD_SYSTEM_PROMPT
-    elif mode == "agent":
+    elif mode in ("agent", "nova"):
         system_prompt = AGENT_SYSTEM_PROMPT
     elif mode == "research":
         system_prompt = RESEARCH_SYSTEM_PROMPT
@@ -4746,7 +4788,7 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
         from .resilience.agent_state import AgentTaskState
         from .resilience.types import TaskRequirements
         _agent_state = AgentTaskState(task_id=turn_id or "", objective=user_text, convo=convo)
-        _task_req = TaskRequirements(tools=True, coding=(mode in ("agent", "build")))
+        _task_req = TaskRequirements(tools=True, coding=(mode in ("agent", "nova", "build", "alex")))
     except Exception:
         pass
 
@@ -5286,6 +5328,9 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
                     pass
         return _finish("\n\n".join(_msgs_s))
 
+    _trunc_retries = 0
+    _fake_shell_retries = 0
+    _think_only_retries = 0
     for i in range(max_steps):
         if _cancelled():
             return _finish(
@@ -5315,8 +5360,9 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
         _trace("MODEL_RESPONSE", mode=mode, step=i + 1,
                text=(raw or "")[:160].replace("\n", "\\n"))
 
-        # Strip reasoning blocks before scanning for tool calls so internal deliberation is not misparsed
-        raw_for_tools = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip() or raw
+        # Strip reasoning blocks (including unclosed <think>) before scanning for tool calls
+        raw_for_tools = re.sub(r"<think\b[^>]*>.*?</think\s*>", "", raw, flags=re.DOTALL | re.IGNORECASE)
+        raw_for_tools = re.sub(r"<think\b[^>]*>.*$", "", raw_for_tools, flags=re.DOTALL | re.IGNORECASE).strip() or raw
         _valid_tool_names = list(_kitty_allowed_tools) if _kitty_allowed_tools else list(TOOLS.keys())
         tool_calls = normalize_tool_calls(raw_for_tools, _valid_tool_names)
         if tool_calls:
@@ -5403,17 +5449,15 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
             # Retry once with a crisp nudge instead of leaking raw JSON to the user/Tester.
             _looks_truncated_tool = bool(_TRUNCATED_TOOL_JSON_RE.search(raw or ""))
             if _looks_truncated_tool:
-                if i + 1 < max_steps and not globals().get("_truncated_retry_used", False):
-                    _retries = locals().get("_trunc_retries", 0)
-                    if _retries < 1:
-                        _trunc_retries = _retries + 1
-                        convo.append({"role": "user", "text": (
-                            "Your previous reply ended with a truncated/invalid tool-call JSON fragment. "
-                            "Do NOT write prose before the JSON. Reply immediately with ONE complete, valid JSON object: "
-                            '{"action": "tool", "tool": "<tool>", "args": {...}} or {"action": "final", "text": "<answer>"}.'
-                        )})
-                        _trace("TRUNCATED_TOOL_JSON_RETRY", step=i + 1)
-                        continue
+                if i + 1 < max_steps and _trunc_retries < 1:
+                    _trunc_retries += 1
+                    convo.append({"role": "user", "text": (
+                        "Your previous reply ended with a truncated/invalid tool-call JSON fragment. "
+                        "Do NOT write prose before the JSON. Reply immediately with ONE complete, valid JSON object: "
+                        '{"action": "tool", "tool": "<tool>", "args": {...}} or {"action": "final", "text": "<answer>"}.'
+                    )})
+                    _trace("TRUNCATED_TOOL_JSON_RETRY", step=i + 1)
+                    continue
                 _clean_prose = strip_tool_markup(raw or "")
                 return _finish(
                     _clean_prose + "\n\n*(The model's tool call was truncated before completing. Try again or switch to a faster model with `/model`.)*"
@@ -5423,28 +5467,74 @@ def run_agent(user_text, max_steps=MAX_STEPS, verbose=True, on_step=None, mode="
             # Guard against free/reasoning models emitting fake ```bash blocks or <system> tags
             # instead of calling real CAT JSON tools (seen with Nemotron on kilo-free).
             _raw_str = raw or ""
+            _has_fake_xml_tool = bool(_FAKE_XML_DETECT_RE.search(_raw_str))
             _looks_fake_shell = (
-                len(steps) == 0
-                and i + 1 < max_steps
-                and (bool(_FAKE_BASH_TOOL_RE.search(_raw_str)) or "<system" in _raw_str.lower())
+                i + 1 < max_steps
+                and (
+                    _has_fake_xml_tool
+                    or (len(steps) == 0 and (bool(_FAKE_BASH_TOOL_RE.search(_raw_str)) or "<system" in _raw_str.lower()))
+                )
             )
-            if _looks_fake_shell and locals().get("_fake_shell_retries", 0) < 1:
-                _fake_shell_retries = locals().get("_fake_shell_retries", 0) + 1
+            if _looks_fake_shell and _fake_shell_retries < 1:
+                _fake_shell_retries += 1
                 convo.append({"role": "user", "text": (
-                    "Do NOT emit `<system>` tags or fake ```bash / `cat >` code blocks — nothing ran. "
+                    "Do NOT emit `<system>`, `_call_user>`, `<system_call_success>`, `<tool_code>`, `<output>`, "
+                    "or fake ```bash / `cat >` code blocks — nothing ran and those outputs are hallucinated. "
                     "Invoke a real CAT tool right now as ONE valid JSON object, e.g. "
                     '{"action": "tool", "tool": "list_directory", "args": {"path": "."}} or '
+                    '{"action": "tool", "tool": "read_file", "args": {"path": "README.md"}} or '
                     '{"action": "tool", "tool": "write_file", "args": {"path": "...", "content": "..."}}.'
                 )})
                 _trace("FAKE_SHELL_PROTOCOL_RETRY", step=i + 1)
                 continue
             # Model didn't follow the JSON protocol at all and no parser
             # recognized a tool call. If it at least produced real prose,
-            # that's a usable answer — only bail with the "couldn't reach"
-            # message when there's truly nothing.
+            # that's a usable answer — if it emitted ONLY <think> reasoning
+            # (common on Nemotron/R1 free gateways), auto-retry concisely and
+            # fail over once to kilo-auto/free before giving up.
             _trace("NO_TOOL_IN_RESPONSE", snippet=_raw_str[:120])
             _cleaned_fallback = clean_final_text(_raw_str)
             if not _cleaned_fallback and "<think" in _raw_str.lower():
+                if i + 1 < max_steps and _think_only_retries < 2:
+                    _think_only_retries += 1
+                    convo.append({"role": "user", "text": (
+                        "Your previous reply stopped inside `<think>` with NO final answer or tool call. "
+                        "Think in at most 2 short sentences, close `</think>`, and immediately output ONE valid JSON object: "
+                        '{"action": "final", "text": "<your complete answer>"} or '
+                        '{"action": "tool", "tool": "<tool>", "args": {...}}.'
+                    )})
+                    _trace("THINK_ONLY_RETRY", step=i + 1, attempt=_think_only_retries)
+                    continue
+                _eff_cfg = _agent_cfg if (isinstance(_agent_cfg, dict) and _agent_cfg.get("provider")) else (aicore.load_config() or {})
+                _cur_prov = str(_eff_cfg.get("provider") or "").lower()
+                _cur_mod = str(_eff_cfg.get("model") or "").lower()
+                if _cur_prov == "kilo-free" and _cur_mod != "kilo-auto/free":
+                    try:
+                        _fb_cfg = dict(_eff_cfg)
+                        _fb_cfg["model"] = "kilo-auto/free"
+                        _fb_raw = aicore.query_ai(
+                            _build_prompt(convo)
+                            + '\n\n(Output the complete answer directly as JSON: {"action": "final", "text": "..."}.)',
+                            system_prompt=system_prompt,
+                            config=_fb_cfg,
+                            size_class="normal",
+                            requirements=_task_req,
+                        )
+                        _fb_act = _normalize_action(_extract_json(_fb_raw))
+                        if _fb_act and _fb_act.get("action") == "final" and _fb_act.get("text"):
+                            return _finish(_fb_act["text"])
+                        _fb_clean = clean_final_text(_fb_raw or "")
+                        if _fb_clean:
+                            return _finish(_fb_clean)
+                    except Exception:
+                        pass
+                if steps:
+                    _parts = [f"- **{n}**({str(a.get('path') or a.get('command') or '')[:40]}): {str(o or '')[:240]}" for n, a, o, _c in steps[-5:]]
+                    return _finish(
+                        "The reasoning model paused before finalizing its summary. Here is what the executed tools returned:\n\n"
+                        + "\n".join(_parts)
+                        + "\n\n*(Retry or switch models with `/model` for a fuller write-up.)*"
+                    )
                 return _finish(
                     "The model returned only internal reasoning with no answer or tool call. "
                     "Please retry or switch models with `/model`."
@@ -5664,7 +5754,7 @@ def run_multi_agent(user_text, max_steps=MAX_STEPS, on_agent=None, mode="agent")
     no AI provider is configured (query_ai already returns a clear
     message in that case instead of raising).
     """
-    system_prompt = BUILD_SYSTEM_PROMPT if mode == "build" else (RESEARCH_SYSTEM_PROMPT if mode == "research" else AGENT_SYSTEM_PROMPT)
+    system_prompt = BUILD_SYSTEM_PROMPT if mode in ("build", "alex") else (RESEARCH_SYSTEM_PROMPT if mode == "research" else AGENT_SYSTEM_PROMPT)
     _prev_spec = getattr(_CURRENT_AGENT_SPEC, "spec", None)
     wants_code = bool(_CODE_HINTS.search(user_text))
     active_roles = ["planner", "specialist"] + (["programmer", "debugger"] if wants_code else []) + ["tester"]

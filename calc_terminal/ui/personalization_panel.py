@@ -94,7 +94,7 @@ if TEXTUAL_AVAILABLE:
             width: 90; max-width: 95%; height: auto; max-height: 38;
             background: $surface; border: round $border; padding: 0;
             opacity: 0; offset-y: 1;
-            transition: opacity 150ms, offset 180ms;
+            transition: none;
             layout: vertical;
         }
         #pp-box.open { opacity: 1; offset-y: 0; }

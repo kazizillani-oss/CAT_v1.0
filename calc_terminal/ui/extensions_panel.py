@@ -1142,7 +1142,7 @@ if TEXTUAL_AVAILABLE:
             layout: horizontal;
             align-vertical: middle;
             overflow: hidden;
-            transition: border 120ms, background 120ms;
+            transition: none;
         }
         .ext-card:hover {
             border-top: tall #ffffff;
@@ -1381,6 +1381,7 @@ if TEXTUAL_AVAILABLE:
                     pass
                 self._active_tab = "installed" if has_custom_installed else "builtin"
             self._active_subfilter: str = "all"
+            self._visible_limit: int = 20
             self._spin_timer = None
 
         def compose(self):
@@ -1419,10 +1420,20 @@ if TEXTUAL_AVAILABLE:
 
                 yield Static("", id="ext-error")
 
-                # List of cards (single pass avoids calling list_extensions twice)
+                # List of cards (single pass + paginated mount keeps panel open instant)
+                filtered = self._filtered(base_list=all_list)
+                limit = 60 if self._search_query.strip() else self._visible_limit
+                shown = filtered[:limit]
+                remaining = len(filtered) - len(shown)
                 with VerticalScroll(id="ext-list"):
-                    for ext in self._filtered(base_list=all_list):
+                    for ext in shown:
                         yield _ExtCard(ext)
+                    if remaining > 0:
+                        yield Button(
+                            f"Show more ({remaining} remaining)",
+                            id="ext-show-more",
+                            classes="cct-btn-sm",
+                        )
 
                 # Bottom actions
                 with Horizontal(id="ext-actions"):
@@ -1433,11 +1444,20 @@ if TEXTUAL_AVAILABLE:
                     yield Button("Close", id="ext-close2", variant="primary", classes="cct-btn-sm")
 
         def on_mount(self):
-            try:
-                if skills_engine_mod:
-                    skills_engine_mod.get_skills_engine().load_personal_skills()
-            except Exception:
-                pass
+            # Sync personal skills off the UI thread so modal opens instantaneously
+            if skills_engine_mod:
+                import threading as _th
+                def _bg_sync_skills():
+                    try:
+                        eng = skills_engine_mod.get_skills_engine()
+                        before = len(getattr(eng, "_skills", {}) or {})
+                        eng.load_personal_skills()
+                        after = len(getattr(eng, "_skills", {}) or {})
+                        if after != before and self.is_attached:
+                            self.app.call_from_thread(self._refresh)
+                    except Exception:
+                        pass
+                _th.Thread(target=_bg_sync_skills, daemon=True, name="cat-ext-skills-sync").start()
             self._check_portrait()
             try:
                 self.query_one("#ext-search-input", Input).focus()
@@ -1568,7 +1588,17 @@ if TEXTUAL_AVAILABLE:
                 all_list = ext_mgr.list_extensions(component_type=None) if ext_mgr else []
                 lst = self.query_one("#ext-list", VerticalScroll)
                 lst.remove_children()
-                cards = [_ExtCard(ext) for ext in self._filtered(base_list=all_list)]
+                filtered = self._filtered(base_list=all_list)
+                limit = 60 if self._search_query.strip() else self._visible_limit
+                shown = filtered[:limit]
+                remaining = len(filtered) - len(shown)
+                cards = [_ExtCard(ext) for ext in shown]
+                if remaining > 0:
+                    cards.append(Button(
+                        f"Show more ({remaining} remaining)",
+                        id="ext-show-more",
+                        classes="cct-btn-sm",
+                    ))
                 if cards:
                     lst.mount_all(cards)
                 self._update_tab_counts(all_list=all_list)
@@ -1707,6 +1737,7 @@ if TEXTUAL_AVAILABLE:
         def on_input_changed(self, event):
             if getattr(event.input, "id", "") == "ext-search-input":
                 self._search_query = event.value
+                self._visible_limit = 20
                 if getattr(self, "_search_timer", None):
                     try:
                         self._search_timer.stop()
@@ -1725,11 +1756,17 @@ if TEXTUAL_AVAILABLE:
                 self.dismiss(None)
                 return
 
+            if bid == "ext-show-more":
+                self._visible_limit += 25
+                self._refresh()
+                return
+
             # Top Tab Clicks
             if bid.startswith("tab-"):
                 tab_name = bid.replace("tab-", "")
                 self._active_tab = tab_name
                 self._active_subfilter = "all"
+                self._visible_limit = 20
                 for btn in self.query(".ext-tab"):
                     if btn is not event.button and btn.has_class("active"):
                         btn.remove_class("active")
@@ -1751,6 +1788,7 @@ if TEXTUAL_AVAILABLE:
             if bid.startswith("sub-"):
                 sub_name = bid.replace("sub-", "")
                 self._active_subfilter = sub_name
+                self._visible_limit = 20
                 if sub_name == "vercel" and self._active_tab not in ("builtin", "discover"):
                     self._active_tab = "builtin"
                     for tb in self.query(".ext-tab"):

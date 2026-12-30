@@ -194,10 +194,26 @@ router.get('/session', (req, res) => {
 });
 
 router.post('/logout', (req, res) => {
-  const uid = req.session && req.session.userId ? req.session.userId : null;
+  let uid = req.session && req.session.userId ? req.session.userId : null;
+  if (!uid) {
+    const authHdr = String(req.headers.authorization || '').trim();
+    const m = /^Bearer\s+(fct_[A-Za-z0-9_-]{16,})$/.exec(authHdr);
+    if (m) {
+      try {
+        const tokHash = sha256Hex(m[1]);
+        const conn = db
+          .prepare(`SELECT user_id FROM connections WHERE connector_token_hash = ? LIMIT 1`)
+          .get(tokHash);
+        if (conn && conn.user_id) uid = conn.user_id;
+      } catch (_) {}
+    }
+  }
+  purgeExpiredGuests();
   if (uid) {
-    // Delete expired guest accounts immediately on logout (keep non-expired guests blocked by IP TTL reaper)
-    purgeExpiredGuests();
+    // Cleanly remove a guest/temporary account on explicit sign-out so the user can
+    // sign in normally or start a fresh guest session without hitting a false 24h IP ban
+    // (persistent 24h signupRateLimiter still blocks guest-creation abuse).
+    deleteGuestById(uid);
   }
   req.session.loggedOut = true;
   req.session.userId = null;

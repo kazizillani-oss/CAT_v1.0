@@ -94,6 +94,10 @@ const FomojiAPI = (() => {
       case 'locked': return 'Too many attempts. Try again in a bit.';
       case 'not_authenticated': return 'You need to be signed in to do that.';
       case 'last_method': return 'This is your only sign-in method — add another before removing it.';
+      case 'ip_banned': return 'This IP is temporarily blocked for 24 hours.';
+      case 'rate_limit_exceeded': return '24-hour limit reached. Please try again later.';
+      case 'too_many_requests': return 'Too many requests. Please wait a moment and try again.';
+      case 'forbidden': return 'Access restricted to CAT Browser.';
       default: return 'Something went wrong. Try again.';
     }
   }

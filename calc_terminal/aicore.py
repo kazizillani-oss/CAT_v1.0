@@ -2250,9 +2250,11 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                     last_up[0] = time.time()
                 else:
                     now = time.time()
-                    if now - last_up[0] >= 0.1 or len(txt) > 25:
+                    if now - last_up[0] >= 0.35 or len(txt) > 120:
                         last_up[0] = now
                         f_thought = "".join(t_buf).strip()
+                        if len(f_thought) > 1200:
+                            f_thought = "…" + f_thought[-1200:]
                         lines = [l.strip() for l in f_thought.splitlines() if l.strip()]
                         snip = lines[-1] if lines else ""
                         if len(snip) > 60:
@@ -2274,6 +2276,8 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
                     from . import activity as act_mod
                     f_thought = "".join(t_buf).strip()
                     w_count = len(f_thought.split())
+                    if len(f_thought) > 4000:
+                        f_thought = f_thought[:2000] + "\n…\n" + f_thought[-1900:]
                     act_mod.manager.update(
                         t_act.id,
                         status=act_mod.STATUS_COMPLETED,
@@ -2545,20 +2549,30 @@ def _stream_ai_once(prompt, system_prompt=DEFAULT_SYSTEM_PROMPT,
             if is_nvidia or is_nemotron_any:
                 is_nemotron_ultra = ("ultra" in mod_lower or "super" in mod_lower) and is_nemotron_any
                 payload.setdefault("max_tokens", 16384 if is_nemotron_ultra else 4096)
-                if is_nvidia and is_nemotron_ultra:
+                if is_nemotron_ultra:
                     payload.setdefault("reasoning_effort", "medium")
+                if is_nvidia and is_nemotron_ultra:
                     payload.setdefault("reasoning_budget", 8192)
             resp = _track(requests.post(url, headers=headers, json=payload,
                                          timeout=t_connect_idle, stream=True))
-            # Some third-party OpenAI-compatible gateways reject stream_options with HTTP 400/422;
-            # retry once cleanly without stream_options while preserving real usage on supported hosts.
+            # Some third-party OpenAI-compatible gateways reject stream_options or reasoning_*
+            # with HTTP 400/422; strip only the rejected optional field(s) and retry once.
             if getattr(resp, "status_code", 0) in (400, 422):
                 try:
                     _err_preview = str(getattr(resp, "text", "") or "").lower()
                 except Exception:
                     _err_preview = ""
+                _retried_field = False
                 if "stream_options" in _err_preview or "include_usage" in _err_preview:
                     payload.pop("stream_options", None)
+                    _retried_field = True
+                if "reasoning_effort" in _err_preview:
+                    payload.pop("reasoning_effort", None)
+                    _retried_field = True
+                if "reasoning_budget" in _err_preview:
+                    payload.pop("reasoning_budget", None)
+                    _retried_field = True
+                if _retried_field:
                     resp = _track(requests.post(url, headers=headers, json=payload,
                                                  timeout=t_connect_idle, stream=True))
             _raise_for_status(resp)

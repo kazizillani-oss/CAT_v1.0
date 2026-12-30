@@ -78,7 +78,7 @@ class CommandPaletteModal(ModalScreen):
         color: #cdd6f4;
         border-left: tall #89b4fa;
         border-right: tall #45475a;
-        transition: background 60ms, color 60ms, border-left 60ms;
+        transition: none;
     }
     .cct-cmd-modal-row:hover {
         background: #2f3552;

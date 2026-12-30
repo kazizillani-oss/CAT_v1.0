@@ -802,7 +802,7 @@ if TEXTUAL_AVAILABLE:
         color: $text;
         text-style: bold;
         content-align: center middle;
-        transition: background 80ms, color 80ms, border 80ms;
+        transition: none;
     }
     .cat-btn:hover {
         background: $accent 24%;
@@ -834,7 +834,7 @@ if TEXTUAL_AVAILABLE:
         background: $surface;
         border: solid $border;
         padding: 1 2;
-        transition: border 100ms;
+        transition: none;
     }
     .cat-card:hover, .cat-card:focus-within {
         border: solid $accent;

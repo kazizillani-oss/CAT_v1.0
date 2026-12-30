@@ -260,7 +260,7 @@ if TEXTUAL_AVAILABLE:
             border-right: tall $border;
             padding: 0 0 1 0;
             opacity: 0; offset-y: 1;
-            transition: opacity 120ms, offset 150ms;
+            transition: none;
         }
         RecentWorkspacesScreen.is-portrait #cct-recentws-box,
         .is-portrait #cct-recentws-box {
@@ -321,7 +321,7 @@ if TEXTUAL_AVAILABLE:
             height: 1; min-height: 1; max-height: 1;
             border-left: thick transparent;
             padding: 0 1; align-vertical: middle;
-            transition: background 80ms, color 80ms;
+            transition: none;
         }
         .cct-rws-row:hover { background: $surface-alt; color: $text; }
         .cct-rws-row:hover .cct-rws-label { color: $accent; }
@@ -595,7 +595,7 @@ if TEXTUAL_AVAILABLE:
             border-right: tall $border;
             padding: 0;
             opacity: 0; offset-y: 1;
-            transition: opacity 150ms, offset 180ms;
+            transition: none;
         }
         OpenWorkspaceScreen.is-portrait #ows-box,
         .is-portrait #ows-box {
@@ -686,7 +686,7 @@ if TEXTUAL_AVAILABLE:
         .ows-recent-row {
             height: 1; color: $text-muted; padding: 0 1;
             border-left: solid transparent;
-            transition: background 80ms, color 80ms;
+            transition: none;
         }
         .ows-recent-row:hover { color: $text; border-left: solid $border-active; }
         #ows-dropzone {

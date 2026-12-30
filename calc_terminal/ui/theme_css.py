@@ -302,7 +302,7 @@ Screen { background: $app-background; }
 .cct-panel {
     background: $surface;
     border: solid $border;
-    transition: background 80ms;
+    transition: none;
 }
 
 .cct-panel:focus-within {
@@ -410,7 +410,7 @@ Toast, Toast.-information, Toast.-warning, Toast.-error {
     border-bottom: tall $surface-dark;
     border-right: tall $surface-dark;
     padding: 0 2;
-    transition: opacity 180ms;
+    transition: none;
 }
 Toast.-information {
     border-top: tall #ffffff;
@@ -492,7 +492,7 @@ Screen Button.cct-btn-3d-skeu {
     /* subtle inner sheen — visible on the body */
     tint: $accent 8%;
     /* crisp motion */
-    transition: background 90ms, offset 70ms, tint 120ms;
+    transition: none;
 }
 
 .cct-btn-3d-skeu:hover,
@@ -665,7 +665,7 @@ Screen Button.cct-dash-action:disabled {
     content-align: center middle;
     text-style: bold;
     tint: $accent 4%;
-    transition: background 80ms, color 80ms, border 80ms, offset 70ms;
+    transition: none;
 }
 .cct-nb-chip:hover, Button.cct-nb-chip:hover,
 .cct-nb-chip:focus, Button.cct-nb-chip:focus,
@@ -717,7 +717,7 @@ Screen Button.cct-dash-action:disabled {
     border-right: tall $surface-highlight;
     padding: 0 1;
     text-style: none;
-    transition: background 90ms;
+    transition: none;
 }
 
 .cct-input-3d-skeu:focus {
@@ -782,7 +782,7 @@ Button, Button:ansi.-style-default, Button:ansi.-style-flat, .cct-btn {
     border-bottom: tall $surface-dark;
     border-right: tall $surface-dark;
     tint: $accent 6%;
-    transition: background 90ms, offset 70ms, tint 120ms;
+    transition: none;
 }
 Button:hover, .cct-btn:hover {
     background: $accent 26%;
@@ -896,7 +896,7 @@ Button.cct-btn-3d {
     border-bottom: tall $accent-shadow;
     border-right: tall $accent-shadow;
     tint: $accent 6%;
-    transition: background 90ms, offset 70ms, tint 120ms;
+    transition: none;
 }
 .cct-btn-3d:hover,
 Button.cct-btn-3d:hover {
@@ -954,7 +954,7 @@ Button.cct-popup-close {
     content-align: center middle;
     align: center middle;
     offset: 0 0;
-    transition: background 80ms, color 80ms;
+    transition: none;
 }
 .cct-modal-close-btn:hover,
 Button.cct-modal-close-btn:hover,
@@ -1015,7 +1015,7 @@ Button.cct-btn, Button.cct-modal-btn, Button.cct-btn-sm, Button.cct-btn-primary 
     color: $text;
     text-style: bold;
     tint: $accent 4%;
-    transition: background 80ms, offset 60ms;
+    transition: none;
 }
 Button.cct-btn:hover, Button.cct-modal-btn:hover, Button.cct-btn-sm:hover {
     border: tall;
@@ -1076,7 +1076,7 @@ Input.cct-search-input, .cct-input-3d, #search-input, #model-search, #ext-search
     border-right: tall $surface-highlight;
     background: $app-background;
     color: $text;
-    transition: background 80ms;
+    transition: none;
 }
 Input.cct-search-input:focus, .cct-input-3d:focus, #search-input:focus, #model-search:focus, #ext-search Input:focus, #cust-search Input:focus, #mcp-search Input:focus {
     border: tall;
@@ -1094,7 +1094,7 @@ Button.cct-ctrl:ansi.-style-flat {
     background: transparent; color: $text-faint;
     border: none;
     content-align: center middle;
-    transition: background 80ms, offset 60ms;
+    transition: none;
 }
 Button.cct-ctrl:hover, .cct-ctrl:hover {
     color: $error; background: transparent; border: none;
@@ -1186,7 +1186,7 @@ Button.cct-ctl-btn, Button#btn-attach, Button#btn-mic {
     align: center middle;
     background: #25283a;
     color: #7aa2f7;
-    transition: background 100ms;
+    transition: none;
 }
 Button.cct-ctl-btn:hover, Button#btn-attach:hover, Button#btn-mic:hover {
     background: #3b4261;
@@ -1244,7 +1244,7 @@ Button.cct-ctl-send, Button#btn-send {
     align: center middle;
     background: $accent;
     color: $app-background;
-    transition: background 100ms;
+    transition: none;
 }
 Button.cct-ctl-send:hover, Button#btn-send:hover {
     background: $accent-highlight;
@@ -1286,7 +1286,7 @@ Button.cct-ctl-stop, Button#btn-stop {
     align: center middle;
     background: #dc2626;
     color: #ffffff;
-    transition: background 100ms;
+    transition: none;
 }
 Button.cct-ctl-stop:hover, Button#btn-stop:hover {
     background: #ef4444;
@@ -1344,7 +1344,7 @@ Button#cct-chat-sidebar-toggle, Button#cct-chat-sidebar-toggle:ansi.-style-defau
     content-align: center middle;
     tint: transparent;
     offset: 0 0;
-    transition: color 100ms, background 100ms;
+    transition: none;
 }
 Button#cct-chat-sidebar-toggle:hover, .cct-chat-nav-btn:hover {
     color: #ffffff;
@@ -1378,7 +1378,7 @@ Button#cct-chat-sidebar-toggle:hover, .cct-chat-nav-btn:hover {
     tint: transparent;
     background-tint: transparent;
     offset: 0 0;
-    transition: color 100ms, background 100ms;
+    transition: none;
 }
 #cct-chat-nav Button.cct-session-tab,
 #cct-chat-nav Button.cct-session-tab:ansi.-style-default {
@@ -1455,7 +1455,7 @@ OptionList > .option-list--option-hover {
     overflow: hidden;
     overflow-x: hidden;
     overflow-y: hidden;
-    transition: border 120ms, tint 120ms;
+    transition: none;
 }
 #cct-composer:focus-within {
     border: tall;
@@ -1581,7 +1581,7 @@ OptionList > .option-list--option-hover {
     color: #cdd6f4;
     border: none;
     text-style: bold;
-    transition: background 60ms, color 60ms;
+    transition: none;
 }
 #badge-notebook:hover {
     background: #383d5c;
@@ -2472,7 +2472,7 @@ Button.cct-toggle-3d {
     content-align: center middle;
     text-style: bold;
     border: none;
-    transition: background 100ms, offset 60ms;
+    transition: none;
 }
 Button.cct-toggle-3d.-on {
     background: #047857;
@@ -2579,7 +2579,7 @@ Input:focus {
     tint: $accent 5%;
     padding: 0;
     opacity: 0; offset-y: 1;
-    transition: opacity 180ms, offset 200ms;
+    transition: none;
 }
 .cct-popup-box.open { opacity: 1; offset-y: 0; }
 
@@ -2716,7 +2716,7 @@ Button.cct-wshead-close-btn:ansi.-style-flat {
     border: none; background: transparent; color: $text-muted;
     content-align: center middle; text-align: center;
     offset: 0 0;
-    transition: color 100ms, background 100ms;
+    transition: none;
 }
 Button.cct-sidebar-project-del:hover,
 Button.cct-wshead-close-btn:hover {
@@ -2852,7 +2852,7 @@ Button:ansi.-style-flat,
     border: none;
     border-left: tall #89b4fa;
     border-right: tall #45475a;
-    transition: background 60ms, color 60ms, border-left 60ms;
+    transition: none;
 }
 .cct-cmd-row:hover {
     background: #2f3552; color: #ffffff;

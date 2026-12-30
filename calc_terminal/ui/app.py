@@ -169,6 +169,31 @@ from .nav_screens import InfoPanel, ThemesPanel, SettingsPanel, UserPanel
 from .memory_center import MemoryCenterScreen, TEXTUAL_AVAILABLE as _MEM_OK
 from .activity_stream_panel import ActivityStreamPanel, TEXTUAL_AVAILABLE as _ACT_OK
 
+import queue as _queue
+_BG_PERSIST_Q: "_queue.SimpleQueue" = _queue.SimpleQueue()
+_BG_PERSIST_LOCK = threading.Lock()
+_BG_PERSIST_STARTED = False
+
+
+def _enqueue_bg_persist(fn) -> None:
+    """Run slow post-response disk writes (chat JSON, index, todos) on one
+    strict-FIFO daemon thread so the Textual UI thread never stalls on I/O."""
+    global _BG_PERSIST_STARTED
+    _BG_PERSIST_Q.put(fn)
+    if not _BG_PERSIST_STARTED:
+        with _BG_PERSIST_LOCK:
+            if not _BG_PERSIST_STARTED:
+                def _worker():
+                    while True:
+                        job = _BG_PERSIST_Q.get()
+                        try:
+                            job()
+                        except Exception:
+                            pass
+                threading.Thread(target=_worker, name="cat-bg-persist", daemon=True).start()
+                _BG_PERSIST_STARTED = True
+
+
 TEXTUAL_AVAILABLE = True
 try:
     from textual.app import App as TextualApp
@@ -250,7 +275,7 @@ _COMPONENT_CSS = """
     padding: 1 1 0 1;
     overflow-y: auto;
     overflow-x: hidden;
-    scrollbar-size: 1 1;
+    scrollbar-size: 2 1;
     scrollbar-gutter: stable;
     scrollbar-color: #565f89 #14151f;
     scrollbar-color-hover: #7aa2f7 #1a1b26;
@@ -333,7 +358,7 @@ Button.cct-msg-btn, .cct-msg-btn {
     border-right: tall #11121d;
     text-style: bold;
     content-align: center middle;
-    transition: background 100ms, color 100ms;
+    transition: none;
 }
 Button.cct-msg-btn:hover, .cct-msg-btn:hover {
     background: #363c5c;
@@ -391,17 +416,6 @@ Screen.-light #cct-conversation {
     border-bottom: tall $surface-dark;
     border-right: tall $surface-dark;
     tint: $accent 4%;
-    transition: background 150ms, border 150ms;
-}
-.cct-bubble-user:hover {
-    background: $surface-alt;
-    border: tall;
-    border-top: tall #ffffff;
-    border-left: tall $accent-highlight;
-    border-bottom: tall $surface-dark;
-    border-right: tall $surface-dark;
-    tint: $accent 8%;
-    offset-y: 0;
 }
 .cct-bubble-user.-active {
     offset-y: 0;
@@ -422,16 +436,6 @@ Screen.-light #cct-conversation {
     border-right: tall $surface-dark;
     border-bottom: tall $surface-dark;
     padding: 1 2;
-    transition: background 150ms, border 150ms;
-}
-.cct-bubble-assistant:hover {
-    background: $surface-alt;
-    border: tall;
-    border-top: tall #ffffff;
-    border-left: tall $accent-highlight;
-    border-right: tall $surface-dark;
-    border-bottom: tall $surface-dark;
-    offset-y: 0;
 }
 .cct-bubble-assistant.-active {
     offset-y: 0;
@@ -455,16 +459,6 @@ Screen.-light #cct-conversation {
     padding: 0 2;
     margin: 1 0;
     content-align: center middle;
-    transition: background 120ms, border 120ms;
-}
-.cct-bubble-system:hover {
-    background: $surface-highlight;
-    border: tall;
-    border-top: tall #ffffff;
-    border-left: tall $accent-highlight;
-    border-bottom: tall $surface-dark;
-    border-right: tall $surface-dark;
-    offset-y: 0;
 }
 .cct-bubble-system.-active {
     offset-y: 0;
@@ -488,11 +482,6 @@ LiveActivitiesBlock, .live-activities-block {
     margin: 0 0 1 0;
     overflow-x: hidden;
     overflow-y: hidden;
-    transition: background 150ms, border 150ms;
-}
-LiveActivitiesBlock:hover, .live-activities-block:hover {
-    border-top: tall $accent-highlight;
-    border-left: tall $accent-highlight;
 }
 LiveActivitiesBlock.collapsed, .live-activities-block.collapsed {
     height: auto;
@@ -533,7 +522,7 @@ LiveActivitiesBlock.collapsed #live-header, .live-activities-block.collapsed #li
     overflow: hidden;
     overflow-x: hidden;
     overflow-y: hidden;
-    transition: border 120ms, tint 120ms;
+    transition: none;
 }
 #cct-composer:hover {
     tint: transparent;
@@ -734,7 +723,7 @@ LiveActivitiesBlock.collapsed #live-header, .live-activities-block.collapsed #li
     margin-right: 1;
     width: auto;
     border: none;
-    transition: background 120ms, color 120ms;
+    transition: none;
 }
 .cct-chip:hover {
     background: $surface-highlight;
@@ -764,7 +753,7 @@ LiveActivitiesBlock.collapsed #live-header, .live-activities-block.collapsed #li
     width: 3;
     border: none;
     content-align: center middle;
-    transition: color 100ms, background 100ms;
+    transition: none;
 }
 .cct-chip-close:hover {
     color: $error;
@@ -806,7 +795,7 @@ LiveActivitiesBlock.collapsed #live-header, .live-activities-block.collapsed #li
     border: none;
     border-left: tall #89b4fa;
     border-right: tall #45475a;
-    transition: background 60ms, color 60ms, border-left 60ms;
+    transition: none;
 }
 .cct-cmd-row:hover {
     background: #2f3552;
@@ -1077,7 +1066,7 @@ Button.cct-toggle-3d {
     border: none;
     border-left: tall $surface-highlight;
     border-right: tall $surface-dark;
-    transition: background 100ms, color 100ms;
+    transition: none;
 }
 Button.cct-toggle-3d:hover {
     border: none;
@@ -1184,7 +1173,7 @@ Button.cct-perm-btn {
     margin-bottom: 1;
     text-style: bold;
     content-align: center middle;
-    transition: background 100ms, offset 60ms, border 100ms;
+    transition: none;
 }
 
 /* Allow Once: 3D Tactile Emerald */
@@ -1399,7 +1388,7 @@ Button.cct-perm-close-btn:hover {
     border-bottom: tall #585b70;
     border-right: tall #45475a;
     margin-right: 1;
-    transition: color 120ms, border 120ms, background 120ms;
+    transition: none;
 }
 .cct-menu-btn:hover {
     color: #ffffff;
@@ -1434,7 +1423,7 @@ Button.cct-perm-close-btn:hover {
     border-right: tall #45475a;
     text-style: bold;
     color: $text;
-    transition: color 120ms, background 120ms, border 120ms;
+    transition: none;
 }
 .cct-perm-pill:hover {
     background: #383d5c;
@@ -1468,7 +1457,7 @@ Button.cct-perm-close-btn:hover {
     text-style: bold;
     overflow: hidden;
     text-overflow: ellipsis;
-    transition: color 120ms, background 120ms, border 120ms;
+    transition: none;
 }
 .cct-chat-title-pill:hover {
     background: #383d5c;
@@ -1502,7 +1491,7 @@ Button.cct-perm-close-btn:hover {
     text-overflow: ellipsis;
     text-style: bold;
     color: $text;
-    transition: background 120ms, color 120ms, border 120ms;
+    transition: none;
 }
 #cct-header-right:hover {
     background: #383d5c;
@@ -1647,7 +1636,7 @@ Screen Button#cct-open-folder-btn {
     border-bottom: tall $accent-shadow;
     border-right: tall $accent-shadow;
     content-align: center middle;
-    transition: background 120ms, border 120ms, color 120ms, offset 80ms;
+    transition: none;
 }
 Button#cct-open-folder-btn:hover, Button#cct-open-folder-btn:focus,
 .cct-sidebar-open-btn:hover, .cct-sidebar-open-btn:focus,
@@ -1696,13 +1685,13 @@ Screen Button#cct-open-folder-btn.-active {
 .cct-sidebar-project {
     height: 1; color: $text-muted; width: 1fr; padding: 0 1;
     overflow: hidden; text-overflow: ellipsis;
-    transition: color 150ms;
+    transition: none;
 }
 .cct-sidebar-project:hover { color: $accent; }
 .cct-sidebar-project-row {
     width: 100%; height: 1; layout: horizontal;
     border-left: thick transparent;
-    transition: background 100ms, border-left 100ms;
+    transition: none;
 }
 .cct-sidebar-project-row:hover {
     background: $surface-alt;
@@ -1724,7 +1713,7 @@ Button.cct-wshead-close-btn:ansi.-style-flat,
     border: none; background: transparent; color: $text-muted;
     content-align: center middle; text-align: center;
     offset: 0 0;
-    transition: color 100ms, background 100ms;
+    transition: none;
 }
 Button.cct-sidebar-project-del:hover,
 Button.cct-wshead-close-btn:hover,
@@ -1750,7 +1739,7 @@ Button.cct-wshead-close-btn.-active {
 }
 .cct-sidebar-clear-recent {
     height: 1; color: $text-faint; width: auto; padding: 1 1 0 1;
-    transition: color 150ms;
+    transition: none;
 }
 .cct-sidebar-clear-recent:hover { color: $error; }
 
@@ -1779,7 +1768,7 @@ Button.cct-wshead-close-btn.-active {
     border-top: none;
     border-bottom: none;
     border-right: none;
-    transition: background 120ms;
+    transition: none;
 }
 .cct-workspace-header:hover {
     background: $surface-alt;
@@ -1790,7 +1779,7 @@ Button.cct-wshead-close-btn.-active {
 /* v0.7.7 multi-workspace collapse row (spec section 4). */
 .cct-sidebar-collapsed-row {
     height: 1; color: $text-muted; width: auto; padding: 0 1; margin-top: 1;
-    transition: color 150ms;
+    transition: none;
 }
 .cct-sidebar-collapsed-row:hover { color: $text; }
 #cct-sidebar-body {
@@ -1854,7 +1843,7 @@ Button#cct-chat-sidebar-toggle, Button#cct-chat-sidebar-toggle:ansi.-style-defau
     content-align: center middle;
     tint: transparent;
     offset: 0 0;
-    transition: color 100ms, background 100ms;
+    transition: none;
 }
 Button#cct-chat-sidebar-toggle:hover, .cct-chat-nav-btn:hover {
     color: #ffffff;
@@ -1888,7 +1877,7 @@ Button#cct-chat-sidebar-toggle:hover, .cct-chat-nav-btn:hover {
     tint: transparent;
     background-tint: transparent;
     offset: 0 0;
-    transition: color 100ms, background 100ms;
+    transition: none;
 }
 #cct-chat-nav Button.cct-session-tab,
 #cct-chat-nav Button.cct-session-tab:ansi.-style-default {
@@ -1979,7 +1968,7 @@ Button.cct-chat-nav-action {
     text-style: bold;
     content-align: center middle;
     offset: 0 0;
-    transition: color 100ms, background 100ms;
+    transition: none;
 }
 Button.cct-chat-nav-action:hover {
     color: #ffffff;
@@ -2055,7 +2044,7 @@ Button.cct-switch.-active {
     background: transparent;
     color: $text-muted;
     border: none;
-    transition: background 100ms, color 100ms;
+    transition: none;
 }
 #cct-editor-tabs Tab:hover {
     background: $surface;
@@ -2465,7 +2454,7 @@ Screen Button.cct-dash-action.-active {
     height: 1;
     padding: 0;
     background: transparent;
-    transition: color 100ms;
+    transition: none;
 }
 .cct-dash-row:hover {
     color: #ffffff;
@@ -2507,7 +2496,7 @@ Screen Button.cct-dash-action.-active {
     content-align: center middle;
     text-style: bold;
     tint: $surface-highlight 4%;
-    transition: background 80ms, color 80ms, border 80ms, offset 70ms;
+    transition: none;
 }
 .cct-nb-chip:hover, Button.cct-nb-chip:hover,
 .cct-nb-chip:focus, Button.cct-nb-chip:focus,
@@ -2539,7 +2528,7 @@ Screen Button.cct-dash-action.-active {
 #cct-workspace-body { overflow: hidden; layout: horizontal; }
 #cct-chat-col { width: 1fr; min-width: 24; height: 100%; overflow: hidden; }
 #cct-right-pane { width: 44; min-width: 24; height: 100%; overflow: hidden; border: none; }
-#cct-conversation { overflow-y: auto; overflow-x: hidden; padding: 0; scrollbar-size: 2 1; scrollbar-gutter: auto; scrollbar-color: #565f89 #14151f; scrollbar-color-hover: #7aa2f7 #1a1b26; scrollbar-color-active: #bb9af7 #101018; }
+#cct-conversation { overflow-y: auto; overflow-x: hidden; padding: 0; scrollbar-size: 2 1; scrollbar-gutter: stable; scrollbar-color: #565f89 #14151f; scrollbar-color-hover: #7aa2f7 #1a1b26; scrollbar-color-active: #bb9af7 #101018; }
 #cct-composer { min-height: 5; }
 
 /* -------------------- PORTRAIT RESPONSIVE RULES -------------------- */
@@ -3131,10 +3120,7 @@ if TEXTUAL_AVAILABLE:
                     ws_paths.auto_load_workspace()
             except Exception:
                 pass
-            if _show_welcome:
-                self.call_after_refresh(self._autoload_last_workspace)
-            else:
-                self._autoload_last_workspace()
+            self.call_after_refresh(self._autoload_last_workspace)
             # v0.7.9.5: drain any system notes queued by startup workers
             # (workspace indexing) before the ConversationView was ready.
             self.call_after_refresh(self._drain_pending_system_notes)
@@ -3298,7 +3284,14 @@ if TEXTUAL_AVAILABLE:
                 # (main chat, sidebar, ThemesPanel, ExtensionsPanel, Backup Providers, etc.).
                 # Note: terminals emit normal SGR mouse drag events without pointer_type="touch".
                 mc_active = getattr(self, "mouse_captured", None)
-                dragging_handle = mc_active is not None and getattr(mc_active, "_dragging", False)
+                mc_name = type(mc_active).__name__.lower() if mc_active is not None else ""
+                dragging_handle = mc_active is not None and (
+                    getattr(mc_active, "_dragging", False)
+                    or getattr(mc_active, "grabbed", None) is not None
+                    or "scrollbar" in mc_name
+                    or "resize" in mc_name
+                    or "draghandle" in mc_name
+                )
                 if isinstance(event, events.MouseMove) and not dragging_handle:
                     if hasattr(self, "_touch_scroll_handler") and self._touch_scroll_handler.is_scrolling:
                         self._touch_scroll_handler.on_mouse_move(event)
@@ -3615,7 +3608,10 @@ if TEXTUAL_AVAILABLE:
                 return
             try:
                 self.status_line.refresh_status()
-                self._refresh_header_right()
+                ws_disp = self._workspace_path_display()
+                if ws_disp != getattr(self, "_last_header_ws_disp", None):
+                    self._last_header_ws_disp = ws_disp
+                    self._refresh_header_right()
             except Exception:
                 pass
 
@@ -4345,9 +4341,6 @@ if TEXTUAL_AVAILABLE:
                     if not chat_store.paths_equal(chat_ws, self._active_workspace_path()):
                         _log.info("opening chat %s — switching workspace to %s", chat_id, chat_ws)
                         await self._open_folder(chat_ws)
-                restore_mode = chat.get("current_mode") or chat.get("created_mode") or "notebook"
-                if restore_mode and restore_mode in ai_modes.MODE_META:
-                    self._set_ai_mode(restore_mode, persist_chat=False)
                 self._current_chat_id = chat_id
                 self._current_chat_title = chat.get("name") or "New Chat"
                 try:
@@ -4367,16 +4360,19 @@ if TEXTUAL_AVAILABLE:
                 self.conversation.clear()
                 self._history.clear()
                 self._turn_prompts.clear()
+                restore_mode = chat.get("current_mode") or chat.get("created_mode") or "notebook"
+                if restore_mode and restore_mode in ai_modes.MODE_META:
+                    self._set_ai_mode(restore_mode, persist_chat=False)
+                batch = []
                 for turn in turns:
                     role = turn.get("role", "user")
                     content = turn.get("content", "")
                     if role in ("user", "assistant"):
                         self._history.append({"role": role, "content": content})
                     t = self._restore_turn_from_store(turn, default_mode=restore_mode)
-                    self.conversation.add_complete(
-                        t.turn_id, role, content,
-                        mode_snapshot=t.mode_snapshot,
-                    )
+                    batch.append((t.turn_id, role, content, t.mode_snapshot, None))
+                if batch:
+                    self.conversation.add_batch(batch)
                 if not turns:
                     self._show_chat_empty_state()
                 provider = chat.get("provider") or ""
@@ -7514,7 +7510,7 @@ if TEXTUAL_AVAILABLE:
                     border-right: tall $surface-dark;
                     padding: 1 2;
                     opacity: 0; offset-y: 1;
-                    transition: opacity 150ms, offset 180ms;
+                    transition: none;
                 }
                 #fileopen-box.open { opacity: 1; offset-y: 0; }
                 #fileopen-title { text-style: bold; color: $text; padding-bottom: 1; }
@@ -7527,7 +7523,7 @@ if TEXTUAL_AVAILABLE:
                     border-left: tall $surface-highlight;
                     border-bottom: tall $surface-dark;
                     border-right: tall $surface-dark;
-                    transition: offset 80ms;
+                    transition: none;
                 }
                 #fileopen-btns Button:hover {
                     offset-y: -1;
@@ -7632,7 +7628,7 @@ if TEXTUAL_AVAILABLE:
                     width: 60; height: auto; max-height: 92%;
                     background: $surface; border: round $border; padding: 1 2;
                     opacity: 0; offset-y: 1;
-                    transition: opacity 150ms, offset 180ms;
+                    transition: none;
                 }
                 #txtimport-box.open { opacity: 1; offset-y: 0; }
                 #txtimport-title { text-style: bold; padding-bottom: 1; }
@@ -8740,32 +8736,28 @@ if TEXTUAL_AVAILABLE:
                         turn.finish(event.full_text, event.duration, event.usage)
                     except Exception:
                         pass
-                # v0.8.a: Auto-save assistant response to chat store
+                # v0.8.a: Auto-save assistant response asynchronously (strict FIFO)
+                # so OneDrive/disk JSON writes never stall the UI thread after AI replies.
                 try:
                     from .. import chat_store
                     if self._current_chat_id and event.full_text:
+                        _cid = self._current_chat_id
+                        _full = event.full_text
+                        _tid = event.turn_id
                         provider, model = self._chat_provider_model()
-                        asst_turn = self.session.get(event.turn_id)
-                        chat_store.add_turn(
-                            self._current_chat_id, "assistant", event.full_text,
-                            mode=(asst_turn.mode if asst_turn else self._current_ai_mode),
-                            mode_snapshot=(asst_turn.mode_snapshot if asst_turn else ai_modes.snapshot()),
-                            provider=provider,
-                            model=model,
-                            turn_id=event.turn_id,
-                            parent_turn_id=(asst_turn.parent_turn_id if asst_turn else None),
-                        )
-                        # Auto-generate descriptive chat title if using a default title
+                        asst_turn = self.session.get(_tid)
+                        _mode = asst_turn.mode if asst_turn else self._current_ai_mode
+                        _snap = dict(asst_turn.mode_snapshot) if (asst_turn and asst_turn.mode_snapshot) else ai_modes.snapshot()
+                        _ptid = asst_turn.parent_turn_id if asst_turn else None
                         cur_title = getattr(self, "_current_chat_title", "") or ""
                         user_turns = [t for t in self.session.turns if t.role == "user" and t.text]
-                        # Title immediately on first reply ("Greeting" for hi/hello, topic title for prompts)
-                        # and refresh from "Greeting" once the conversation grows longer!
                         should_retitle = (
                             not cur_title
                             or cur_title == "New Chat"
                             or cur_title.startswith("Chat ")
                             or (cur_title == "Greeting" and len(user_turns) >= 2)
                         )
+                        _new_title = None
                         if should_retitle and user_turns:
                             pick_src = next(
                                 (t.text for t in user_turns if self._generate_quick_title(t.text) != "Greeting"),
@@ -8773,17 +8765,32 @@ if TEXTUAL_AVAILABLE:
                             )
                             smart_title = self._generate_quick_title(pick_src)
                             if smart_title and smart_title != "New Chat" and smart_title != cur_title:
-                                chat_store.rename_chat(self._current_chat_id, smart_title)
+                                _new_title = smart_title
                                 self._current_chat_title = smart_title
                                 if self.brand_header:
                                     self.brand_header.set_chat_title(smart_title)
                                 try:
                                     from .session_tabs import ChatSessionTabBar
                                     self.query_one(ChatSessionTabBar).update_session_title(
-                                        self._current_chat_id, smart_title
+                                        _cid, smart_title
                                     )
                                 except Exception:
                                     pass
+
+                        def _persist_turn(_c=_cid, _f=_full, _m=_mode, _s=_snap, _p=provider, _mo=model, _ti=_tid, _pt=_ptid, _nt=_new_title):
+                            chat_store.add_turn(
+                                _c, "assistant", _f,
+                                mode=_m,
+                                mode_snapshot=_s,
+                                provider=_p,
+                                model=_mo,
+                                turn_id=_ti,
+                                parent_turn_id=_pt,
+                            )
+                            if _nt:
+                                chat_store.rename_chat(_c, _nt)
+
+                        _enqueue_bg_persist(_persist_turn)
                 except Exception:
                     pass
                 try:
@@ -8855,12 +8862,15 @@ if TEXTUAL_AVAILABLE:
                     pass
 
                 try:
-                    self._detect_and_add_ai_todos(event.full_text)
+                    _txt_for_todos = event.full_text
+                    if _txt_for_todos:
+                        _enqueue_bg_persist(lambda _t=_txt_for_todos: self._detect_and_add_ai_todos(_t))
                 except Exception:
                     pass
 
                 try:
-                    self.conversation.refresh_dashboard_stats()
+                    if getattr(self.conversation, "_dashboard", None) is not None:
+                        self.conversation.refresh_dashboard_stats()
                 except Exception:
                     pass
 
@@ -9175,7 +9185,7 @@ if TEXTUAL_AVAILABLE:
                 history = self.session.as_prompt_history(before_turn_id=before_turn_id, mode=mode)
 
                 # ---------------- MULTI-AI PATH (requirements #20-24) ---
-                if decision.use_multi_agent and mode == "agent":
+                if decision.use_multi_agent and mode in ("agent", "nova"):
                     activity("multi_agent")
                     status_line("> \U0001f9e0 CAT Multi-AI: decomposing task...\n")
                     from ..collaboration import MultiAgentOrchestrator
@@ -9209,14 +9219,18 @@ if TEXTUAL_AVAILABLE:
                         sep = "\n\n" if pieces else ""
                         status_line(sep + final_text.lstrip())
                 # ---------------- AGENT / TOOL PATH ----------------------
-                elif (decision.path == "agent" or mode in ("agent", "build", "research", "debugger", "plan", "notebook") or decision.use_tools) and not (decision.fast and mode in ("notebook", "chat") and not decision.use_tools and not attachments):
-                    # All Kitties (Nova, Aria, Dex, Mira, Sage, Qala) route through CAT's actual tool-executing
+                elif (decision.path == "agent" or mode in ("agent", "nova", "build", "alex", "research", "debugger", "plan", "notebook") or decision.use_tools) and not (decision.fast and mode in ("notebook", "chat") and not decision.use_tools and not attachments):
+                    # All Kitties (Nova, Alex [Build+Debug], Sage, Mira, Qala) route through CAT's actual tool-executing
                     # loop; Live tool progress streams into the chat and Live Activities as it happens.
                     activity("thinking")
                     if attachments:
                         # The tool loop must see attached files/images.
                         cct_agent.set_attachments(attachments)
-                    agent_persona = mode if mode in ("build", "agent", "research", "debugger", "plan", "notebook") else "agent"
+                    agent_persona = (
+                        "build" if mode in ("build", "alex") else
+                        "agent" if mode in ("agent", "nova") else
+                        mode if mode in ("research", "debugger", "plan", "notebook") else "agent"
+                    )
 
                     active_spec = None
                     try:
@@ -9368,7 +9382,7 @@ if TEXTUAL_AVAILABLE:
                         status_line(sep + final_text.lstrip())
                     else:
                         changes = cct_agent.summarize_file_changes(_steps, markdown=True) or ""
-                        if mode == "build":
+                        if mode == "build" or (mode == "alex" and any(c for _, _, _, c in _steps)):
                             final_text = self._hide_build_code(final_text)
                         if changes:
                             final_text = final_text.rstrip() + "\n\n" + changes
@@ -11208,9 +11222,11 @@ if TEXTUAL_AVAILABLE:
             self._forked_from = self.session
             self.session = fork
             self.conversation.clear()
-            for t in fork.turns:
-                self.conversation.add_complete(t.turn_id, t.role, t.text,
-                                                mode_snapshot=t.mode_snapshot)
+            if fork.turns:
+                self.conversation.add_batch([
+                    (t.turn_id, t.role, t.text, t.mode_snapshot, None)
+                    for t in fork.turns
+                ])
             self._turn_prompts.clear()
             self._system_note(
                 "Forked the conversation from this message \u2014 you're now in the new "

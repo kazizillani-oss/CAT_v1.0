@@ -50,10 +50,36 @@ try:
     from rich.table import Table
     from rich.panel import Panel
     from rich import box
+    from rich.segment import Segment as _RichSegment
+    from rich.style import Style as _RichStyle
+    from textual.strip import Strip as _TextualStrip
+    from textual.geometry import Region as _TextualRegion
 except Exception:
     TEXTUAL_AVAILABLE = False
+    _RichSegment = None
+    _RichStyle = None
+    _TextualStrip = None
+    _TextualRegion = None
 
 _FENCE_RE = re.compile(r"```(\w*)\n(.*?)```", re.DOTALL)
+# Precomputed sRGB <-> linear lookup tables for smooth, non-muddy perceptual fades
+_SRGB_TO_LIN = tuple(((i / 255.0) ** 2.2) for i in range(256))
+_LIN_TO_SRGB = tuple(
+    max(0, min(255, int(round((i / 4095.0) ** (1.0 / 2.2) * 255.0))))
+    for i in range(4096)
+)
+
+
+def _blend_rgb_linear(c_trip, bg_rgb, alpha_f: float) -> str:
+    """Blend two sRGB triplets in linear-light space so saturated hues (amber,
+    violet, cyan) fade smoothly into dark/light backgrounds without muddy shifts."""
+    it = 1.0 - alpha_f
+    lut = _SRGB_TO_LIN
+    inv = _LIN_TO_SRGB
+    r = inv[int(round((lut[c_trip[0]] * it + lut[bg_rgb[0]] * alpha_f) * 4095.0))]
+    g = inv[int(round((lut[c_trip[1]] * it + lut[bg_rgb[1]] * alpha_f) * 4095.0))]
+    b = inv[int(round((lut[c_trip[2]] * it + lut[bg_rgb[2]] * alpha_f) * 4095.0))]
+    return f"#{r:02x}{g:02x}{b:02x}"
 
 from ..mathtext import render_math as _render_math
 from ..mathtext import chem_formula as _chem_formula
@@ -503,11 +529,13 @@ if TEXTUAL_AVAILABLE:
 
         def __init__(self, turn_id, role, text="", id=None, streaming=False,
                      timestamp=None, show_timestamp=True, meta_lines=None,
-                     mode_snapshot=None, attachments=None, contributions=None):
+                     mode_snapshot=None, attachments=None, contributions=None,
+                     animate_entrance=True):
             self.turn_id = turn_id
             self.role = role
             self._text = text
             self._streaming = streaming
+            self._animate_entrance = bool(animate_entrance)
             self._timestamp = timestamp if timestamp is not None else time.time()
             self._show_timestamp = show_timestamp
             # Rich-markup lines from thinking.completion_summary_lines()
@@ -991,10 +1019,10 @@ if TEXTUAL_AVAILABLE:
                         bg_hex = f"#{bg_r:02x}{bg_g:02x}{bg_b:02x}"
                         self.styles.background = bg_hex
                         self.styles.color = "#f8fafc"
-                        self.styles.border_top = ("tall", hi)
-                        self.styles.border_left = ("tall", hi)
-                        self.styles.border_right = ("tall", sh)
-                        self.styles.border_bottom = ("tall", sh)
+                        self.styles.border_top = ("tall", accent)
+                        self.styles.border_left = ("tall", accent)
+                        self.styles.border_right = ("tall", accent)
+                        self.styles.border_bottom = ("tall", accent)
                     self.styles.padding = (1, 2, 1, 2)
                 elif self.role == "assistant":
                     if is_light:
@@ -1025,10 +1053,10 @@ if TEXTUAL_AVAILABLE:
                         bg_hex = f"#{bg_r:02x}{bg_g:02x}{bg_b:02x}"
                         self.styles.background = bg_hex
                         self.styles.color = "#f1f5f9"
-                        self.styles.border_top = ("tall", hi)
-                        self.styles.border_left = ("tall", hi)
-                        self.styles.border_right = ("tall", sh)
-                        self.styles.border_bottom = ("tall", sh)
+                        self.styles.border_top = ("tall", accent)
+                        self.styles.border_left = ("tall", accent)
+                        self.styles.border_right = ("tall", accent)
+                        self.styles.border_bottom = ("tall", accent)
                     self.styles.padding = (1, 2)
                 elif self.role == "system":
                     self.styles.background = "#ffffff" if is_light else theme_css.current_hex("surface-alt")
@@ -1041,62 +1069,28 @@ if TEXTUAL_AVAILABLE:
                         self.styles.border_right = ("tall", b_bot)
                         self.styles.border_bottom = ("tall", b_bot)
                     else:
-                        self.styles.border_top = ("tall", hi)
-                        self.styles.border_left = ("tall", hi)
-                        self.styles.border_right = ("tall", sh)
-                        self.styles.border_bottom = ("tall", sh)
+                        self.styles.border_top = ("tall", accent)
+                        self.styles.border_left = ("tall", accent)
+                        self.styles.border_right = ("tall", accent)
+                        self.styles.border_bottom = ("tall", accent)
                     self.styles.padding = (0, 2)
             except Exception:
                 pass
 
         def on_enter(self, event) -> None:
-            # Skip hover border/reflow mutations while streaming so chat buttons
-            # and hotkeys stay snappy without layout thrashing.
-            try:
-                if self._streaming or getattr(self.app, "_is_streaming", False):
-                    return
-                from .. import theme as _theme
-                is_light = _theme.is_light()
-                t = _theme.get_theme_obj()
-                snap = self._mode_snapshot or {}
-                accent = snap.get("accent_hex") or "#38bdf8"
-                hi, sh = _bevel_colors(accent)
-                if self.role == "system":
-                    if is_light:
-                        glow = t.hex("accent_alt") if t else "#007acc"
-                        self.styles.border_top = ("tall", glow)
-                        self.styles.border_left = ("tall", glow)
-                    else:
-                        self.styles.border_top = ("tall", "#ffffff")
-                        self.styles.border_left = ("tall", hi)
-                elif self.role in ("user", "assistant"):
-                    if is_light:
-                        glow = t.hex("accent_alt") if t else "#007acc"
-                        self.styles.border_top = ("tall", glow)
-                        self.styles.border_left = ("tall", glow)
-                        self.styles.border_right = ("tall", t.hex("border") if t else "#8c959f")
-                        self.styles.border_bottom = ("tall", t.hex("accent") if t else "#005faf")
-                    else:
-                        self.styles.border_top = ("tall", "#ffffff")
-                        self.styles.border_left = ("tall", hi)
-                        self.styles.border_right = ("tall", sh)
-                        self.styles.border_bottom = ("tall", accent)
-            except Exception:
-                pass
+            # Never mutate border/background styles on hover: changing those on a
+            # tall Markdown Static bubble invalidates its full Rich render cache
+            # (~175ms freeze per bubble crossed while scrolling).
+            return
 
         def on_leave(self, event) -> None:
-            try:
-                if self._streaming or getattr(self.app, "_is_streaming", False):
-                    return
-                self._freeze_mode_style()
-            except Exception:
-                pass
+            return
 
         def on_mount(self):
             self._freeze_mode_style()
-            # 3D entrance bloom animation: smooth opacity fade + luminous accent tint pulse
-            # Skip animation while streaming to prevent flickering / rendering clash with incoming chunks
-            if self.role not in ("user", "assistant") or self._streaming:
+            # 3D entrance bloom animation strictly for single live turns; skip on
+            # bulk-restored previous chats (avoids 30-120 concurrent compositor animations).
+            if self.role not in ("user", "assistant") or self._streaming or not self._animate_entrance:
                 return
             try:
                 from textual.color import Color
@@ -1489,6 +1483,229 @@ if TEXTUAL_AVAILABLE:
             # v0.7.9 Live Activities: per-turn inline blocks (USER TASK -> LIVE -> RESPONSE)
             self._live_blocks: dict[str, object] = {}
             self._live_container = None
+            self._prev_top_fade = False
+            self._prev_bot_fade = False
+            self._fade_style_cache = {}
+            self._fade_bg_cache_key = None
+
+        @staticmethod
+        def _parse_hex_rgb(hx, fallback=(30, 30, 36)):
+            s = str(hx or "").strip().lstrip("#")
+            if len(s) == 3:
+                s = "".join(c * 2 for c in s)
+            if len(s) != 6:
+                return fallback
+            try:
+                return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+            except Exception:
+                return fallback
+
+        def _blend_strip_to_bg(self, strip, bg_rgb, alpha: float):
+            """Fast, style-cached linear-light RGB blend preserving reverse/bold/italic/
+            underline/strike so tall-border glyphs (▊/▎/▔/▁) keep their exact geometry."""
+            if strip is None or alpha <= 0.0 or _RichSegment is None:
+                return strip
+            alpha_f = max(0.0, min(1.0, float(alpha)))
+            br, bg_g, bb = bg_rgb
+            alpha_key = int(round(alpha_f * 100))
+            if self._fade_bg_cache_key != bg_rgb or len(self._fade_style_cache) > 1024:
+                self._fade_bg_cache_key = bg_rgb
+                self._fade_style_cache = {}
+            scache = self._fade_style_cache
+            bg_hex = f"#{br:02x}{bg_g:02x}{bb:02x}"
+            default_fg = (192, 202, 245)
+            out = []
+            _Seg = _RichSegment
+            _Sty = _RichStyle
+            for seg in strip._segments:
+                if seg.control is not None or not seg.text:
+                    out.append(seg)
+                    continue
+                st = seg.style
+                if st is None:
+                    if not seg.text.strip():
+                        out.append(seg)
+                        continue
+                    ck = (default_fg, bg_rgb, alpha_key, 0)
+                    new_st = scache.get(ck)
+                    if new_st is None:
+                        new_st = _Sty(color=_blend_rgb_linear(default_fg, bg_rgb, alpha_f), bgcolor=bg_hex)
+                        scache[ck] = new_st
+                    out.append(_Seg(seg.text, new_st))
+                    continue
+                c_obj = st.color
+                b_obj = st.bgcolor
+                b_trip = b_obj.triplet if (b_obj is not None and b_obj.triplet is not None) else bg_rgb
+                # Skip plain empty spaces already painted in the exact app background
+                if not st.reverse and b_trip == bg_rgb and not seg.text.strip():
+                    out.append(seg)
+                    continue
+                c_trip = c_obj.triplet if (c_obj is not None and c_obj.triplet is not None) else default_fg
+                if st.link or st.meta:
+                    fc = _blend_rgb_linear(c_trip, bg_rgb, alpha_f)
+                    bc = bg_hex if b_trip == bg_rgb else _blend_rgb_linear(b_trip, bg_rgb, alpha_f)
+                    out.append(_Seg(seg.text, st + _Sty(color=fc, bgcolor=bc)))
+                    continue
+                flags = (
+                    (1 if st.bold else 0)
+                    | (2 if st.italic else 0)
+                    | (4 if st.dim else 0)
+                    | (8 if st.reverse else 0)
+                    | (16 if st.underline else 0)
+                    | (32 if st.strike else 0)
+                )
+                ck = (c_trip, b_trip, alpha_key, flags)
+                new_st = scache.get(ck)
+                if new_st is None:
+                    fc = _blend_rgb_linear(c_trip, bg_rgb, alpha_f)
+                    bc = bg_hex if b_trip == bg_rgb else _blend_rgb_linear(b_trip, bg_rgb, alpha_f)
+                    new_st = _Sty(
+                        color=fc,
+                        bgcolor=bc,
+                        bold=st.bold,
+                        italic=st.italic,
+                        dim=st.dim,
+                        reverse=st.reverse,
+                        underline=st.underline,
+                        strike=st.strike,
+                    )
+                    scache[ck] = new_st
+                out.append(_Seg(seg.text, new_st))
+            return _TextualStrip(out, strip.cell_length)
+
+        def _has_text_layout(self) -> bool:
+            # Allow smooth scroll-edge fade on BOTH conversations and scrollable dashboards
+            # (never fades when un-scrollable because _edge_fade_state checks scroll_y/max_scroll_y).
+            return bool(self._items) or self._welcome is not None or self._dashboard is not None
+
+        def _edge_fade_state(self):
+            if not self._has_text_layout():
+                return (False, False)
+            try:
+                cur_y = float(getattr(self, "scroll_y", 0.0) or 0.0)
+                max_y = float(getattr(self, "max_scroll_y", 0.0) or 0.0)
+            except Exception:
+                return (False, False)
+            return (cur_y > 0.2, cur_y < max_y - 0.2)
+
+        def _install_scroll_edge_fade(self):
+            """Hook this screen's compositor _render_chops once so scrolled chat
+            or dashboard content dissolves smoothly into $app-background at BOTH
+            the full top edge and immediately outside/above the chat composer
+            resizer (never over modals/popups)."""
+            try:
+                scr = self.screen
+                comp = getattr(scr, "_compositor", None)
+                if comp is None:
+                    return
+                if getattr(comp, "_cat_conv_fade_installed", False):
+                    comp._cat_conv_ref = self
+                    return
+                orig = comp._render_chops
+                comp._cat_orig_render_chops = orig
+                comp._cat_conv_ref = self
+                comp._cat_conv_fade_installed = True
+
+                def _faded_render_chops(crop, is_rendered_line):
+                    chops = orig(crop, is_rendered_line)
+                    conv = getattr(comp, "_cat_conv_ref", None)
+                    if conv is None or not getattr(conv, "is_mounted", False) or not getattr(conv, "display", True):
+                        return chops
+                    try:
+                        app = conv.app
+                        if len(getattr(app, "screen_stack", ())) > 1 or getattr(app, "screen", None) is not conv.screen:
+                            return chops
+                        top_on, bot_on = conv._edge_fade_state()
+                        if not top_on and not bot_on:
+                            return chops
+                        r = conv.content_region
+                        if r.height < 6 or r.width < 4:
+                            return chops
+                        # Symmetric smoothstep linear-light edge fade (top AND bottom match!)
+                        if r.height >= 16:
+                            fade_alphas = (0.95, 0.78, 0.56, 0.32, 0.12)
+                        elif r.height >= 10:
+                            fade_alphas = (0.94, 0.70, 0.42, 0.16)
+                        else:
+                            fade_alphas = (0.92, 0.58, 0.24)
+                        targets = []
+                        n_chops = len(chops)
+                        if top_on:
+                            for idx, a in enumerate(fade_alphas):
+                                y = r.y + idx
+                                if 0 <= y < n_chops and is_rendered_line(y):
+                                    targets.append((y, a))
+                        if bot_on:
+                            for idx, a in enumerate(fade_alphas):
+                                y = r.bottom - 1 - idx
+                                if 0 <= y < n_chops and is_rendered_line(y):
+                                    targets.append((y, a))
+                        if not targets:
+                            return chops
+                        bg_rgb = conv._parse_hex_rgb(theme_css.current_hex("app-background") or "#1e1e24")
+                        rx = r.x
+                        # Exclude the vertical scrollbar track so it stays sharp and un-faded
+                        sb_w = 0
+                        try:
+                            if getattr(conv, "show_vertical_scrollbar", False):
+                                sb = getattr(conv, "vertical_scrollbar", None)
+                                if sb is not None and getattr(sb, "display", True):
+                                    sb_w = int(getattr(sb.region, "width", 0) or 0)
+                        except Exception:
+                            sb_w = 0
+                        rright = max(rx + 1, r.right - sb_w)
+                        for y, alpha in targets:
+                            row = chops[y]
+                            for cut_x in row:
+                                if rx <= cut_x < rright:
+                                    stp = row[cut_x]
+                                    if stp is not None:
+                                        row[cut_x] = conv._blend_strip_to_bg(stp, bg_rgb, alpha)
+                    except Exception:
+                        pass
+                    return chops
+
+                comp._render_chops = _faded_render_chops
+            except Exception:
+                pass
+
+        def _uninstall_scroll_edge_fade(self):
+            try:
+                comp = getattr(self.screen, "_compositor", None)
+                if comp is not None and getattr(comp, "_cat_conv_ref", None) is self:
+                    orig = getattr(comp, "_cat_orig_render_chops", None)
+                    if orig is not None:
+                        comp._render_chops = orig
+                    comp._cat_conv_fade_installed = False
+                    comp._cat_conv_ref = None
+            except Exception:
+                pass
+
+        def _refresh_edge_fade_bands(self):
+            try:
+                if _TextualRegion is None:
+                    return
+                w = max(1, int(self.size.width or 1))
+                h = max(1, int(self.size.height or 1))
+                band = 5 if h >= 16 else (4 if h >= 10 else 3)
+                self.refresh(_TextualRegion(0, 0, w, min(band, h)))
+                self.refresh(_TextualRegion(0, max(0, h - band), w, min(band, h)))
+            except Exception:
+                pass
+
+        def watch_scroll_y(self, old_value: float, new_value: float) -> None:
+            super().watch_scroll_y(old_value, new_value)
+            top_on, bot_on = self._edge_fade_state()
+            if top_on != self._prev_top_fade or bot_on != self._prev_bot_fade:
+                self._prev_top_fade = top_on
+                self._prev_bot_fade = bot_on
+                self._refresh_edge_fade_bands()
+
+        def on_mount(self) -> None:
+            self._install_scroll_edge_fade()
+
+        def on_unmount(self) -> None:
+            self._uninstall_scroll_edge_fade()
 
         def on_click(self, event) -> None:
             # Clicking empty chat area or conversation view focuses composer input
@@ -1576,7 +1793,7 @@ if TEXTUAL_AVAILABLE:
             self._dashboard = None
             self.remove_class("has-dashboard")
             try:
-                self.styles.scrollbar_size_vertical = 1
+                self.styles.scrollbar_size_vertical = 2
                 self.styles.scrollbar_gutter = "stable"
                 self.styles.overflow_y = "auto"
                 self.styles.overflow_x = "hidden"
@@ -1692,19 +1909,53 @@ if TEXTUAL_AVAILABLE:
             self.mount(row)
             return row
 
-        def add_complete(self, turn_id, role, text, mode_snapshot=None, attachments=None):
-            item = ConversationItem(turn_id, role, text, mode_snapshot=mode_snapshot,
-                                    attachments=attachments)
+        def add_complete(self, turn_id, role, text, mode_snapshot=None, attachments=None,
+                         animate_entrance=True, scroll_to_end=True):
+            item = ConversationItem(
+                turn_id, role, text, mode_snapshot=mode_snapshot,
+                attachments=attachments, animate_entrance=animate_entrance,
+            )
             self._items[turn_id] = item
             self._mount_row(item)
-            try:
-                self.scroll_end(animate=True, duration=0.2)
-            except Exception:
+            if scroll_to_end:
                 try:
                     self.scroll_end(animate=False)
                 except Exception:
                     pass
             return item
+
+        def add_batch(self, entries):
+            """Mount restored previous-chat / forked turns in a single mount_all()
+            pass with entrance animations disabled and a single final scroll_end."""
+            rows = []
+            for entry in entries:
+                if len(entry) >= 5:
+                    turn_id, role, text, mode_snapshot, attachments = entry[:5]
+                elif len(entry) == 4:
+                    turn_id, role, text, mode_snapshot = entry
+                    attachments = None
+                else:
+                    turn_id, role, text = entry[:3]
+                    mode_snapshot = None
+                    attachments = None
+                item = ConversationItem(
+                    turn_id, role, text, mode_snapshot=mode_snapshot,
+                    attachments=attachments, animate_entrance=False,
+                )
+                self._items[turn_id] = item
+                rows.append(MessageRow(item, item.role, id=f"row-{item.turn_id}"))
+            if not rows:
+                return []
+            if hasattr(self, "mount_all"):
+                self.mount_all(rows)
+            else:
+                for row in rows:
+                    self.mount(row)
+            try:
+                self.scroll_end(animate=False)
+            except Exception:
+                pass
+            return rows
 
         def start_streaming(self, turn_id, role="assistant", mode_snapshot=None):
             item = ConversationItem(turn_id, role, "", streaming=True, show_timestamp=False,
@@ -2135,8 +2386,21 @@ if TEXTUAL_AVAILABLE:
         def clear(self):
             self._items = {}
             self._welcome = None
+            self._dashboard = None
             self._agent_indicator = None
             self._live_blocks = {}
+            self._prev_top_fade = False
+            self._prev_bot_fade = False
+            self._fade_style_cache = {}
+            self._fade_bg_cache_key = None
+            self.remove_class("has-dashboard")
+            try:
+                self.styles.scrollbar_size_vertical = 2
+                self.styles.scrollbar_gutter = "stable"
+                self.styles.overflow_y = "auto"
+                self.styles.overflow_x = "hidden"
+            except Exception:
+                pass
             for child in list(self.children):
                 child.remove()
             # v0.7.9 Live Activities: clear stored activities for this session's turns
